@@ -13,10 +13,12 @@ The full product vision is in `VISION.md`.
 - **Language**: Python
 - **Database**: Postgres + pgvector (relational, metadata, and vector storage unified)
 - **Integration surface**: MCP server as the interoperability layer — no tightly coupled UI
-- **Retrieval**: Hybrid (vector + full-text + metadata filtering) with reranking
+- **Retrieval**: Hybrid (vector + full-text + metadata filtering) with RRF reranking
 - **Graph strategy**: GraphRAG-lite in Postgres (entities and typed relationships stored as relational data, no separate graph DB)
 - **Processing model**: Async background workers via procrastinate (Postgres-backed task queue)
 - **DB driver**: psycopg (v3), used by both SQLAlchemy and procrastinate
+- **AI models**: Local-first via Ollama (OpenAI-compatible API), with OpenRouter for expensive tasks. No direct OpenAI/Anthropic API key dependency.
+- **Document parsing**: markitdown (PDF, DOCX, XLSX) + trafilatura (web content extraction)
 
 ## Key Components
 
@@ -41,7 +43,9 @@ Source item → Acquire → Normalize → Chunk → Embed → Summarize → Extr
 
 ## Database Schema
 
-Five core tables: `sources` (type lookup), `documents` (content + metadata), `summaries` (per-document markdown), `chunks` (text + vector embedding, ordered by position), `links` (typed document-to-document relationships with score and evidence). Managed via Alembic migrations in `migrations/versions/`.
+Five core tables: `sources` (type lookup), `documents` (raw + normalized content, status, metadata), `summaries` (per-document markdown), `chunks` (text + vector embedding, ordered by position, with full-text search index), `links` (typed document-to-document relationships with score and evidence). Managed via Alembic migrations in `migrations/versions/`.
+
+Documents track processing status (`pending` → `processing` → `ready` | `failed`). The `raw_content` column stores original bytes; `normalized_content` stores the extracted markdown. Vector dimensions are unconstrained to support any embedding model.
 
 ## Dev Commands
 

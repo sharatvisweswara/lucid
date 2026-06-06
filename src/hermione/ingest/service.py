@@ -1,1 +1,114 @@
+"""Ingest service — accepts content, creates documents, and runs the processing pipeline."""
 
+import logging
+import uuid
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from hermione.config import settings
+from hermione.db import async_session
+from hermione.embed import embed_texts
+from hermione.ingest.acquire import AcquiredContent, acquire_file, acquire_note, acquire_url
+from hermione.ingest.chunk import chunk_text
+from hermione.ingest.normalize import normalize
+from hermione.llm import summarize
+from hermione.models.knowledge import Chunk, Document, DocumentStatus, Source, Summary
+
+log = logging.getLogger(__name__)
+
+
+async def _get_or_create_source(session: AsyncSession, name: str) -> int:
+    """Get or create a source by name, returning its id."""
+    result = await session.execute(select(Source).where(Source.name == name))
+    source = result.scalar_one_or_none()
+    if source:
+        return source.id
+    source = Source(name=name)
+    session.add(source)
+    await session.flush()
+    return source.id
+
+
+async def ingest_and_process(
+    acquired: AcquiredContent,
+    source_name: str,
+    note_text: str | None = None,
+) -> uuid.UUID:
+    """Create a document from acquired content and run the full processing pipeline.
+
+    Returns the document id.
+    """
+    async with async_session() as session:
+        source_id = await _get_or_create_source(session, source_name)
+
+        doc = Document(
+            title=acquired.title,
+            content_type=acquired.content_type,
+            raw_content=acquired.raw_bytes or None,
+            source_id=source_id,
+            source_meta=acquired.meta,
+            status=DocumentStatus.processing,
+        )
+        session.add(doc)
+        await session.flush()
+        doc_id = doc.id
+
+        try:
+            normalized = normalize(acquired.raw_bytes, acquired.content_type, note_text=note_text)
+            if not normalized.strip():
+                raise ValueError("normalization produced empty content")
+
+            doc.normalized_content = normalized
+
+            chunks = chunk_text(
+                normalized, size=settings.chunk_size, overlap=settings.chunk_overlap
+            )
+            log.info("document %s: %d chunks", doc_id, len(chunks))
+
+            embeddings = await embed_texts(chunks)
+
+            for i, (text, emb) in enumerate(zip(chunks, embeddings, strict=True)):
+                session.add(
+                    Chunk(
+                        document_id=doc_id,
+                        position=i,
+                        content=text,
+                        embedding=emb,
+                    )
+                )
+
+            summary_text = await summarize(normalized, title=acquired.title)
+            session.add(Summary(document_id=doc_id, content=summary_text))
+
+            doc.status = DocumentStatus.ready
+            log.info("document %s processed successfully", doc_id)
+
+        except Exception:
+            doc.status = DocumentStatus.failed
+            import traceback
+
+            doc.error_message = traceback.format_exc()
+            log.exception("failed to process document %s", doc_id)
+
+        await session.commit()
+
+    return doc_id
+
+
+async def ingest_url(url: str) -> uuid.UUID:
+    """Ingest a URL into the knowledge base."""
+    acquired = await acquire_url(url)
+    return await ingest_and_process(acquired, source_name="url")
+
+
+async def ingest_file(path: str) -> uuid.UUID:
+    """Ingest a local file into the knowledge base."""
+    acquired = acquire_file(path)
+    return await ingest_and_process(acquired, source_name="file")
+
+
+async def ingest_note(text: str, title: str | None = None) -> uuid.UUID:
+    """Ingest a short note into the knowledge base."""
+    acquired = acquire_note(text, title=title)
+    return await ingest_and_process(acquired, source_name="note", note_text=text)

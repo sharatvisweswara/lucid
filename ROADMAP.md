@@ -1,15 +1,15 @@
 # Roadmap
 
-## Milestone 0: Foundation
+## Milestone 0: Foundation ✓
 
 Get the core infrastructure working end-to-end with no real features yet.
 
-- Database schema for knowledge objects, chunks, and embeddings
-- Alembic migrations wired up and running against Postgres + pgvector
-- Background worker infrastructure (framework choice, job dispatch)
-- Basic CLI skeleton with subcommands
-- MCP server skeleton that starts and responds to tool listings
-- Configuration and logging
+- [x] Database schema for knowledge objects, chunks, and embeddings
+- [x] Alembic migrations wired up and running against Postgres + pgvector
+- [x] Background worker infrastructure (framework choice, job dispatch)
+- [x] Basic CLI skeleton with subcommands
+- [x] MCP server skeleton that starts and responds to tool listings
+- [x] Configuration and logging
 
 ## Milestone 1: Core Corpus
 
