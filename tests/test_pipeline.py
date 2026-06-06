@@ -1,6 +1,6 @@
 """Pipeline integration tests — mock AI services, hit real DB."""
 
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
 from sqlalchemy import select

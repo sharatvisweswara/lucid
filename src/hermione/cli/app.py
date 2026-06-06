@@ -84,9 +84,9 @@ def query_search(
         if r.source_meta:
             meta_str = ", ".join(f"{k}={v}" for k, v in r.source_meta.items())
             table.add_row("Source", meta_str)
-        table.add_row("Chunk", r.chunk_text[:300] + ("..." if len(r.chunk_text) > 300 else ""))
         if r.summary:
             table.add_row("Summary", r.summary[:300] + ("..." if len(r.summary) > 300 else ""))
+        table.add_row("Match", r.best_chunk[:300] + ("..." if len(r.best_chunk) > 300 else ""))
         console.print(table)
         console.print()
 

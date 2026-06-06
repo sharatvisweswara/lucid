@@ -19,13 +19,25 @@ _RRF_K = 60
 
 @dataclass
 class SearchResult:
-    """A single search result with provenance."""
+    """A document-level search result."""
 
     document_id: uuid.UUID
     title: str
-    chunk_text: str
     score: float
+    best_chunk: str
     summary: str = ""
+    source_meta: dict = field(default_factory=dict)
+
+
+@dataclass
+class ChunkResult:
+    """A chunk-level search result for RAG contexts."""
+
+    chunk_id: int
+    document_id: uuid.UUID
+    title: str
+    content: str
+    score: float
     source_meta: dict = field(default_factory=dict)
 
 
@@ -34,43 +46,96 @@ async def search(
     limit: int = 10,
     source_type: str | None = None,
 ) -> list[SearchResult]:
-    """Run hybrid search: vector similarity + full-text, combined with RRF."""
-    query_embedding = await embed_query(query)
+    """Search for documents. Returns one result per document, deduplicated."""
+    ranked_chunks = await _ranked_chunks(query, limit * 3, source_type)
 
-    async with async_session() as session:
-        vector_results = await _vector_search(session, query_embedding, limit * 2, source_type)
-        fts_results = await _fulltext_search(session, query, limit * 2, source_type)
+    # keep best chunk per document
+    seen: dict[uuid.UUID, tuple[int, float, str]] = {}
+    for chunk_id, doc_id, content, score in ranked_chunks:
+        if doc_id not in seen or score > seen[doc_id][1]:
+            seen[doc_id] = (chunk_id, score, content)
 
-    fused = _rrf_fuse(vector_results, fts_results)
-    ranked = sorted(fused.items(), key=lambda kv: kv[1], reverse=True)[:limit]
-    best = ranked[0][1] if ranked else 1.0
-    top = [(chunk_id, score / best) for chunk_id, score in ranked]
-    top = [(chunk_id, score) for chunk_id, score in top if score >= 0.5]
+    doc_scores = sorted(seen.items(), key=lambda kv: kv[1][1], reverse=True)[:limit]
 
-    all_chunks = {r.id: r for r in vector_results + fts_results}
     results: list[SearchResult] = []
-
     async with async_session() as session:
-        for chunk_id, score in top:
-            chunk = all_chunks[chunk_id]
+        for doc_id, (_, score, best_chunk) in doc_scores:
             doc = await session.execute(
                 select(Document)
                 .options(joinedload(Document.summary))
-                .where(Document.id == chunk.document_id)
+                .where(Document.id == doc_id)
             )
             doc = doc.scalar_one()
             results.append(
                 SearchResult(
                     document_id=doc.id,
                     title=doc.title,
-                    chunk_text=chunk.content,
                     score=score,
+                    best_chunk=best_chunk,
                     summary=doc.summary.content if doc.summary else "",
                     source_meta=doc.source_meta or {},
                 )
             )
 
     return results
+
+
+async def search_chunks(
+    query: str,
+    limit: int = 20,
+    source_type: str | None = None,
+) -> list[ChunkResult]:
+    """Search for individual chunks. Intended for RAG retrieval."""
+    ranked = await _ranked_chunks(query, limit, source_type)
+
+    chunk_ids = [chunk_id for chunk_id, _, _, _ in ranked]
+    if not chunk_ids:
+        return []
+
+    results: list[ChunkResult] = []
+    async with async_session() as session:
+        for chunk_id, doc_id, content, score in ranked:
+            doc = await session.execute(
+                select(Document).where(Document.id == doc_id)
+            )
+            doc = doc.scalar_one()
+            results.append(
+                ChunkResult(
+                    chunk_id=chunk_id,
+                    document_id=doc_id,
+                    title=doc.title,
+                    content=content,
+                    score=score,
+                    source_meta=doc.source_meta or {},
+                )
+            )
+
+    return results
+
+
+async def _ranked_chunks(
+    query: str,
+    limit: int,
+    source_type: str | None,
+) -> list[tuple[int, uuid.UUID, str, float]]:
+    """Run hybrid search and return scored chunks as (chunk_id, doc_id, content, score)."""
+    query_embedding = await embed_query(query)
+
+    async with async_session() as session:
+        vector_results = await _vector_search(session, query_embedding, limit, source_type)
+        fts_results = await _fulltext_search(session, query, limit, source_type)
+
+    fused = _rrf_fuse(vector_results, fts_results)
+    ranked = sorted(fused.items(), key=lambda kv: kv[1], reverse=True)[:limit]
+    best = ranked[0][1] if ranked else 1.0
+    scored = [(cid, score / best) for cid, score in ranked]
+    scored = [(cid, score) for cid, score in scored if score >= 0.5]
+
+    all_chunks = {r.id: r for r in vector_results + fts_results}
+    return [
+        (chunk_id, all_chunks[chunk_id].document_id, all_chunks[chunk_id].content, score)
+        for chunk_id, score in scored
+    ]
 
 
 @dataclass

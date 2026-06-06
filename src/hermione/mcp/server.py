@@ -25,7 +25,7 @@ async def ingest_note(text: str, title: str = "") -> str:
 
 @mcp.tool()
 async def search(query: str, limit: int = 5, source_type: str = "") -> str:
-    """Search the knowledge base. Returns relevant chunks with source information."""
+    """Search the knowledge base. Returns matching documents with summaries."""
     from hermione.query.service import search as _search
 
     results = await _search(query, limit=limit, source_type=source_type or None)
@@ -40,12 +40,29 @@ async def search(query: str, limit: int = 5, source_type: str = "") -> str:
         if r.source_meta:
             meta = ", ".join(f"{k}={v}" for k, v in r.source_meta.items())
             block += f"**Source:** {meta}\n"
-        block += f"\n{r.chunk_text}\n"
         if r.summary:
-            block += f"\n**Summary:** {r.summary}\n"
+            block += f"\n{r.summary}\n"
+        block += f"\n**Best match:** {r.best_chunk}\n"
         parts.append(block)
 
     return "\n---\n".join(parts)
+
+
+@mcp.tool()
+async def retrieve_chunks(query: str, limit: int = 20, source_type: str = "") -> str:
+    """Retrieve individual text chunks for RAG context. Returns raw chunk content."""
+    from hermione.query.service import search_chunks as _search_chunks
+
+    results = await _search_chunks(query, limit=limit, source_type=source_type or None)
+
+    if not results:
+        return "No results found."
+
+    parts: list[str] = []
+    for r in results:
+        parts.append(f"[{r.title}] (score: {r.score:.4f})\n{r.content}")
+
+    return "\n\n---\n\n".join(parts)
 
 
 def main():
