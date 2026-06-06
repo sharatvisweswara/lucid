@@ -38,17 +38,18 @@ Source item → Acquire → Normalize → Chunk → Embed → Summarize → Extr
 3. RSS, email, calendar ingestion
 4. Dedicated graph UX and richer exploration
 
-## Build & Dev Commands
+## Dev Commands
+
+All common commands are in `Taskfile.yml` and run via `task <name>`. Key ones:
 
 | Task | Command |
 |---|---|
-| Install dependencies | `uv sync` |
-| Run tests | `uv run pytest` |
-| Lint | `uv run ruff check src/ tests/` |
-| Format | `uv run ruff format src/ tests/` |
-| Start database | `docker compose up -d` |
-| Stop database | `docker compose down` |
-| New migration | `uv run alembic revision --autogenerate -m "description"` |
-| Apply migrations | `uv run alembic upgrade head` |
-| Run CLI | `uv run hermione` |
-| Run MCP server | `uv run hermione-mcp` |
+| Install dependencies | `task setup` |
+| Run tests | `task test` |
+| Lint + test | `task check` |
+| Format code | `task format` |
+| Start database | `task db:up` |
+| Apply migrations | `task migrate` |
+| New migration | `task migrate:new -- "description"` |
+| Run CLI | `task cli` |
+| Run MCP server | `task mcp` |

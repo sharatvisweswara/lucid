@@ -1,0 +1,69 @@
+version: "3"
+
+tasks:
+  setup:
+    desc: Install dependencies and set up the project
+    cmds:
+      - uv sync
+
+  test:
+    desc: Run tests
+    cmds:
+      - uv run pytest {{.CLI_ARGS}}
+
+  lint:
+    desc: Run linter
+    cmds:
+      - uv run ruff check src/ tests/
+
+  format:
+    desc: Format code
+    cmds:
+      - uv run ruff format src/ tests/
+
+  check:
+    desc: Run lint and tests
+    cmds:
+      - task: lint
+      - task: test
+
+  db:up:
+    desc: Start the database
+    cmds:
+      - docker compose up -d
+
+  db:down:
+    desc: Stop the database
+    cmds:
+      - docker compose down
+
+  db:reset:
+    desc: Stop the database and delete all data
+    prompt: This will delete all database data. Continue?
+    cmds:
+      - docker compose down -v
+
+  db:logs:
+    desc: Tail database logs
+    cmds:
+      - docker compose logs -f db
+
+  migrate:
+    desc: Apply all pending migrations
+    cmds:
+      - uv run alembic upgrade head
+
+  migrate:new:
+    desc: Create a new migration
+    cmds:
+      - uv run alembic revision --autogenerate -m "{{.CLI_ARGS}}"
+
+  cli:
+    desc: Run the Hermione CLI
+    cmds:
+      - uv run hermione {{.CLI_ARGS}}
+
+  mcp:
+    desc: Run the MCP server
+    cmds:
+      - uv run hermione-mcp
