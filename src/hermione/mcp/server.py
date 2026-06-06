@@ -65,6 +65,20 @@ async def retrieve_chunks(query: str, limit: int = 20, source_type: str = "") ->
     return "\n\n---\n\n".join(parts)
 
 
+@mcp.tool()
+async def answer(question: str, source_type: str = "") -> str:
+    """Ask a question and get an answer grounded in the knowledge base."""
+    from hermione.query.service import answer as _answer
+
+    result = await _answer(question, source_type=source_type or None)
+
+    text = result.text
+    if result.sources:
+        titles = {s.title for s in result.sources}
+        text += f"\n\n**Sources:** {', '.join(titles)}"
+    return text
+
+
 def main():
     """Hermione MCP server entry point."""
     setup_logging()

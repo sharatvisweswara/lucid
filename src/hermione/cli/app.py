@@ -91,6 +91,26 @@ def query_search(
         console.print()
 
 
+@query_app.command("answer")
+def query_answer(
+    question: str,
+    limit: int = typer.Option(10, help="Maximum number of chunks to use as context."),
+    source: str = typer.Option("", help="Filter by source type (url, file, note)."),
+) -> None:
+    """Ask a question and get an answer based on your knowledge base."""
+    from hermione.query.service import answer
+
+    result = asyncio.run(answer(question, limit=limit, source_type=source or None))
+
+    console.print()
+    console.print(result.text)
+    console.print()
+
+    if result.sources:
+        titles = {s.title for s in result.sources}
+        console.print(f"[dim]Sources: {', '.join(titles)}[/dim]")
+
+
 @worker_app.command("run")
 def worker_run() -> None:
     """Start background workers."""

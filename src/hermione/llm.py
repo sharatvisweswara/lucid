@@ -30,6 +30,42 @@ def _has_thinking_mode(model: str) -> bool:
     return any(prefix in model.lower() for prefix in _THINKING_MODELS)
 
 
+async def answer(question: str, context_chunks: list[tuple[str, str]]) -> str:
+    """Answer a question using retrieved context chunks.
+
+    context_chunks is a list of (title, content) pairs.
+    """
+    client = _get_client()
+
+    prefix = "/no_think\n" if _has_thinking_mode(settings.llm_model) else ""
+    context = "\n\n---\n\n".join(
+        f"[{title}]\n{content}" for title, content in context_chunks
+    )
+
+    resp = await client.chat.completions.create(
+        model=settings.llm_model,
+        messages=[
+            {
+                "role": "system",
+                "content": (
+                    f"{prefix}"
+                    "Answer the user's question based on the provided context. "
+                    "Cite which source(s) you drew from. "
+                    "If the context doesn't contain enough information, say so. "
+                    "Be concise."
+                ),
+            },
+            {
+                "role": "user",
+                "content": f"Context:\n\n{context}\n\nQuestion: {question}",
+            },
+        ],
+        temperature=0.3,
+        max_tokens=1024,
+    )
+    return resp.choices[0].message.content or ""
+
+
 async def summarize(text: str, title: str = "") -> str:
     """Generate a summary with key takeaways for the given text."""
     client = _get_client()

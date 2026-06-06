@@ -113,6 +113,31 @@ async def search_chunks(
     return results
 
 
+@dataclass
+class AnswerResult:
+    """An LLM-generated answer backed by retrieved sources."""
+
+    text: str
+    sources: list[ChunkResult]
+
+
+async def answer(
+    question: str,
+    limit: int = 10,
+    source_type: str | None = None,
+) -> AnswerResult:
+    """Answer a question using RAG: retrieve chunks, inject as context, generate answer."""
+    from hermione.llm import answer as llm_answer
+
+    chunks = await search_chunks(question, limit=limit, source_type=source_type)
+    if not chunks:
+        return AnswerResult(text="No relevant content found in the knowledge base.", sources=[])
+
+    context = [(c.title, c.content) for c in chunks]
+    response = await llm_answer(question, context)
+    return AnswerResult(text=response, sources=chunks)
+
+
 async def _ranked_chunks(
     query: str,
     limit: int,
