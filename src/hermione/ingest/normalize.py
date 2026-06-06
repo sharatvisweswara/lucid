@@ -1,6 +1,7 @@
 """Normalize raw content to canonical markdown."""
 
 import logging
+import re
 from tempfile import NamedTemporaryFile
 
 import trafilatura
@@ -16,7 +17,7 @@ def normalize_html(raw: bytes) -> str:
     text = trafilatura.extract(raw, output_format="txt", include_links=True)
     if not text:
         text = trafilatura.extract(raw, output_format="txt")
-    return text or ""
+    return _clean_text(text or "")
 
 
 def normalize_document(raw: bytes, content_type: str) -> str:
@@ -26,7 +27,7 @@ def normalize_document(raw: bytes, content_type: str) -> str:
         tmp.write(raw)
         tmp.flush()
         result = _converter.convert(tmp.name)
-    return result.text_content.strip() if result.text_content else ""
+    return _clean_text(result.text_content) if result.text_content else ""
 
 
 def normalize_text(raw: bytes) -> str:
@@ -54,6 +55,23 @@ def normalize(raw: bytes, content_type: str, note_text: str | None = None) -> st
 
     log.warning("unsupported content type %s, attempting text decode", content_type)
     return normalize_text(raw)
+
+
+_CITATION_NOISE = re.compile(
+    r"\[{1,2}\d+\]{1,2}\([^)]*\)"  # [[1]](#cite_note-1), [2](link)
+    r"|\[{1,2}\d+\]{1,2}"          # [1], [[2]], [22]
+    r"|\[edit\]"                    # [edit] links from Wikipedia
+)
+_EXCESS_WHITESPACE = re.compile(r"[ \t]+")
+_EXCESS_NEWLINES = re.compile(r"\n{3,}")
+
+
+def _clean_text(text: str) -> str:
+    """Remove citation markers and other extraction noise."""
+    text = _CITATION_NOISE.sub("", text)
+    text = _EXCESS_WHITESPACE.sub(" ", text)
+    text = _EXCESS_NEWLINES.sub("\n\n", text)
+    return text.strip()
 
 
 _CONTENT_TYPE_TO_EXT = {
