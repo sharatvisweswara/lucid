@@ -15,7 +15,8 @@ The full product vision is in `VISION.md`.
 - **Integration surface**: MCP server as the interoperability layer — no tightly coupled UI
 - **Retrieval**: Hybrid (vector + full-text + metadata filtering) with reranking
 - **Graph strategy**: GraphRAG-lite in Postgres (entities and typed relationships stored as relational data, no separate graph DB)
-- **Processing model**: Async background workers for parsing, transcription, enrichment, indexing
+- **Processing model**: Async background workers via procrastinate (Postgres-backed task queue)
+- **DB driver**: psycopg (v3), used by both SQLAlchemy and procrastinate
 
 ## Key Components
 
@@ -37,6 +38,10 @@ Source item → Acquire → Normalize → Chunk → Embed → Summarize → Extr
 2. Entity extraction, typed document links, relationship-aware retrieval
 3. RSS, email, calendar ingestion
 4. Dedicated graph UX and richer exploration
+
+## Database Schema
+
+Five core tables: `sources` (type lookup), `documents` (content + metadata), `summaries` (per-document markdown), `chunks` (text + vector embedding, ordered by position), `links` (typed document-to-document relationships with score and evidence). Managed via Alembic migrations in `migrations/versions/`.
 
 ## Dev Commands
 

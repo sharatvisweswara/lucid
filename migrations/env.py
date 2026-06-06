@@ -1,16 +1,22 @@
+import asyncio
 from logging.config import fileConfig
 
 from alembic import context
 from sqlalchemy import pool
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
+from pgvector.sqlalchemy import Vector  # noqa: F401 — ensures autogenerate renders Vector
+
 from hermione.config import settings
+from hermione.models.knowledge import Base
 
 config = context.config
 config.set_main_option("sqlalchemy.url", str(settings.database_url))
 
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
+
+target_metadata = Base.metadata
 
 
 def run_migrations_offline() -> None:
@@ -20,7 +26,7 @@ def run_migrations_offline() -> None:
 
 
 def do_run_migrations(connection):
-    context.configure(connection=connection)
+    context.configure(connection=connection, target_metadata=target_metadata)
     with context.begin_transaction():
         context.run_migrations()
 
@@ -39,6 +45,4 @@ async def run_migrations_online() -> None:
 if context.is_offline_mode():
     run_migrations_offline()
 else:
-    import asyncio
-
     asyncio.run(run_migrations_online())

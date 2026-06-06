@@ -63,7 +63,7 @@ Uses `src/` layout so `hermione` is an installable package and imports are unamb
 | Package | Purpose |
 |---|---|
 | `sqlalchemy` | ORM and database toolkit |
-| `asyncpg` | Async Postgres driver |
+| `psycopg` (v3) | Async Postgres driver |
 | `alembic` | Database migrations |
 | `pgvector` | pgvector SQLAlchemy integration |
 | `pydantic` | Data validation, domain models |
@@ -71,6 +71,7 @@ Uses `src/` layout so `hermione` is an installable package and imports are unamb
 | `mcp` | MCP SDK for Python |
 | `typer` | CLI framework |
 | `rich` | Terminal output formatting (installed with typer) |
+| `procrastinate` | Postgres-backed async task queue |
 
 These are the minimum to get the skeleton connected end-to-end. Parsing libraries (docling, etc.), embedding models, and worker frameworks will be added when those features are built.
 
