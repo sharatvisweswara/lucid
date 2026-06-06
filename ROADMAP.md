@@ -1,0 +1,56 @@
+# Roadmap
+
+## Milestone 0: Foundation
+
+Get the core infrastructure working end-to-end with no real features yet.
+
+- Database schema for knowledge objects, chunks, and embeddings
+- Alembic migrations wired up and running against Postgres + pgvector
+- Background worker infrastructure (framework choice, job dispatch)
+- Basic CLI skeleton with subcommands
+- MCP server skeleton that starts and responds to tool listings
+- Configuration and logging
+
+## Milestone 1: Core Corpus
+
+Ingest content, generate summaries, and query it back.
+
+- Ingest pipeline for URLs, PDFs, markdown, DOCX, plain text, and short notes
+- Content normalization to canonical markdown representation
+- Chunking and embedding generation
+- Summary and key takeaway generation per item
+- Hybrid retrieval: vector search + full-text search + metadata filtering
+- Reranking over retrieved candidates
+- MCP tools for ingestion and querying
+- CLI commands for ingestion and querying
+
+## Milestone 2: GraphRAG-lite
+
+Connect ideas across documents with entities and typed relationships.
+
+- Entity extraction (people, organizations, projects, topics, etc.)
+- Typed relationship extraction (supports, contradicts, references, same-topic)
+- Entity and relationship storage in Postgres
+- Relationship-aware query expansion during retrieval
+- MCP tools for entity traversal and relationship queries
+- CLI commands for exploring entities and connections
+
+## Milestone 3: Personal Streams
+
+Expand the corpus beyond documents into ongoing activity.
+
+- RSS feed ingestion with polling
+- Email ingestion
+- Calendar event ingestion
+- Source-specific metadata preservation (threads, senders, attendees, dates)
+- Cross-source relationship discovery (e.g., email references a document discussed in a meeting)
+
+## Milestone 4: Exploration UX
+
+Purpose-built interface for navigating and discovering knowledge.
+
+- Decide on UI approach (web app, native app, or both)
+- Graph visualization for entities and relationships
+- Timeline views across source types
+- Collection and workspace management
+- Search and filter UI beyond what MCP clients provide
