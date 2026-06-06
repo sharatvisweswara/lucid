@@ -39,7 +39,8 @@ async def summarize(text: str, title: str = "") -> str:
         f"{prefix}"
         "Summarize the following document concisely. "
         "Produce a short summary paragraph followed by up to 5 key takeaways as a bulleted list. "
-        "Use markdown formatting. Be brief.\n\n"
+        "Use markdown formatting. Be brief. "
+        "Start directly with the summary — no preamble, no introductory sentence.\n\n"
     )
     if title:
         prompt += f"Title: {title}\n\n"
