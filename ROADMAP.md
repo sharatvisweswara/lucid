@@ -11,18 +11,18 @@ Get the core infrastructure working end-to-end with no real features yet.
 - [x] MCP server skeleton that starts and responds to tool listings
 - [x] Configuration and logging
 
-## Milestone 1: Core Corpus
+## Milestone 1: Core Corpus ✓
 
 Ingest content, generate summaries, and query it back.
 
-- Ingest pipeline for URLs, PDFs, markdown, DOCX, plain text, and short notes
-- Content normalization to canonical markdown representation
-- Chunking and embedding generation
-- Summary and key takeaway generation per item
-- Hybrid retrieval: vector search + full-text search + metadata filtering
-- Reranking over retrieved candidates
-- MCP tools for ingestion and querying
-- CLI commands for ingestion and querying
+- [x] Ingest pipeline for URLs, PDFs, markdown, DOCX, plain text, and short notes
+- [x] Content normalization to canonical markdown representation
+- [x] Chunking and embedding generation
+- [x] Summary and key takeaway generation per item
+- [x] Hybrid retrieval: vector search + full-text search + metadata filtering
+- [x] Reranking over retrieved candidates
+- [x] MCP tools for ingestion and querying
+- [x] CLI commands for ingestion and querying
 
 ## Milestone 2: GraphRAG-lite
 
