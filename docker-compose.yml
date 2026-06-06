@@ -1,0 +1,15 @@
+services:
+  db:
+    build:
+      context: docker/postgres
+    ports:
+      - "19432:5432"
+    environment:
+      POSTGRES_USER: hermione
+      POSTGRES_PASSWORD: hermione
+      POSTGRES_DB: hermione
+    volumes:
+      - hermione-pgdata:/var/lib/postgresql/data
+
+volumes:
+  hermione-pgdata:
