@@ -78,7 +78,10 @@ async def ingest_and_process(
                     )
                 )
 
-            summary_text = await summarize(normalized, title=acquired.title)
+            if acquired.content_type == "text/x-note" and len(normalized) <= settings.chunk_size:
+                summary_text = normalized
+            else:
+                summary_text = await summarize(normalized, title=acquired.title)
             session.add(Summary(document_id=doc_id, content=summary_text))
 
             doc.status = DocumentStatus.ready

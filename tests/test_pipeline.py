@@ -32,8 +32,9 @@ def _mock_ai():
 
 @pytest.mark.usefixtures("_mock_ai")
 async def test_ingest_note_pipeline():
-    acquired = acquire_note("This is a test note about knowledge engines.")
-    doc_id = await ingest_and_process(acquired, source_name="note", note_text=acquired.title)
+    note_text = "This is a test note about knowledge engines."
+    acquired = acquire_note(note_text)
+    doc_id = await ingest_and_process(acquired, source_name="note", note_text=note_text)
 
     async with async_session() as session:
         doc = await session.get(Document, doc_id)
@@ -51,7 +52,7 @@ async def test_ingest_note_pipeline():
         summary = (
             await session.execute(select(Summary).where(Summary.document_id == doc_id))
         ).scalar_one()
-        assert "summary" in summary.content.lower()
+        assert summary.content == note_text  # short notes use the note itself as summary
 
 
 @pytest.mark.usefixtures("_mock_ai")

@@ -42,7 +42,10 @@ async def search(
         fts_results = await _fulltext_search(session, query, limit * 2, source_type)
 
     fused = _rrf_fuse(vector_results, fts_results)
-    top = sorted(fused.items(), key=lambda kv: kv[1], reverse=True)[:limit]
+    ranked = sorted(fused.items(), key=lambda kv: kv[1], reverse=True)[:limit]
+    best = ranked[0][1] if ranked else 1.0
+    top = [(chunk_id, score / best) for chunk_id, score in ranked]
+    top = [(chunk_id, score) for chunk_id, score in top if score >= 0.5]
 
     all_chunks = {r.id: r for r in vector_results + fts_results}
     results: list[SearchResult] = []
