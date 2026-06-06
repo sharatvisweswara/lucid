@@ -33,10 +33,16 @@ def ingest_file(path: str) -> None:
 @ingest_app.command("url")
 def ingest_url(url: str) -> None:
     """Ingest a URL into the knowledge base."""
+    from httpx import HTTPStatusError
+
     from hermione.ingest.service import ingest_url as _ingest
 
     console.print(f"Ingesting [bold]{url}[/bold] ...")
-    doc_id = asyncio.run(_ingest(url))
+    try:
+        doc_id = asyncio.run(_ingest(url))
+    except HTTPStatusError as exc:
+        console.print(f"[red]Failed to fetch URL: {exc.response.status_code}[/red]")
+        raise typer.Exit(1) from None
     console.print(f"Document [green]{doc_id}[/green] ingested.")
 
 
