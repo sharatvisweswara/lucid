@@ -26,8 +26,11 @@ def ingest_file(path: str) -> None:
     from hermione.ingest.service import ingest_file as _ingest
 
     console.print(f"Ingesting [bold]{path}[/bold] ...")
-    doc_id = asyncio.run(_ingest(path))
-    console.print(f"Document [green]{doc_id}[/green] ingested.")
+    result = asyncio.run(_ingest(path))
+    if result.failed:
+        console.print(f"[red]Document {result.doc_id} failed to process.[/red]")
+        raise typer.Exit(1)
+    console.print(f"Document [green]{result.doc_id}[/green] ingested.")
 
 
 @ingest_app.command("url")
@@ -39,11 +42,14 @@ def ingest_url(url: str) -> None:
 
     console.print(f"Ingesting [bold]{url}[/bold] ...")
     try:
-        doc_id = asyncio.run(_ingest(url))
+        result = asyncio.run(_ingest(url))
     except HTTPStatusError as exc:
         console.print(f"[red]Failed to fetch URL: {exc.response.status_code}[/red]")
         raise typer.Exit(1) from None
-    console.print(f"Document [green]{doc_id}[/green] ingested.")
+    if result.failed:
+        console.print(f"[red]Document {result.doc_id} failed to process.[/red]")
+        raise typer.Exit(1)
+    console.print(f"Document [green]{result.doc_id}[/green] ingested.")
 
 
 @ingest_app.command("note")
@@ -55,8 +61,11 @@ def ingest_note(
     from hermione.ingest.service import ingest_note as _ingest
 
     console.print("Ingesting note ...")
-    doc_id = asyncio.run(_ingest(text, title=title or None))
-    console.print(f"Document [green]{doc_id}[/green] ingested.")
+    result = asyncio.run(_ingest(text, title=title or None))
+    if result.failed:
+        console.print(f"[red]Document {result.doc_id} failed to process.[/red]")
+        raise typer.Exit(1)
+    console.print(f"Document [green]{result.doc_id}[/green] ingested.")
 
 
 @query_app.command("search")

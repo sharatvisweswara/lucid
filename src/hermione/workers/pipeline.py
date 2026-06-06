@@ -9,7 +9,7 @@ from hermione.workers import app
 async def process_url(url: str) -> str:
     """Ingest and process a URL in the background."""
     acquired = await acquire_url(url)
-    doc_id = await ingest_and_process(acquired, source_name="url")
+    doc_id, _ = await ingest_and_process(acquired, source_name="url")
     return str(doc_id)
 
 
@@ -17,7 +17,7 @@ async def process_url(url: str) -> str:
 async def process_file(path: str) -> str:
     """Ingest and process a file in the background."""
     acquired = acquire_file(path)
-    doc_id = await ingest_and_process(acquired, source_name="file")
+    doc_id, _ = await ingest_and_process(acquired, source_name="file")
     return str(doc_id)
 
 
@@ -25,5 +25,5 @@ async def process_file(path: str) -> str:
 async def process_note(text: str, title: str = "") -> str:
     """Ingest and process a note in the background."""
     acquired = acquire_note(text, title=title or None)
-    doc_id = await ingest_and_process(acquired, source_name="note", note_text=text)
+    doc_id, _ = await ingest_and_process(acquired, source_name="note", note_text=text)
     return str(doc_id)

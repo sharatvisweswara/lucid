@@ -22,16 +22,23 @@ def _get_client() -> AsyncOpenAI:
 
 
 async def embed_texts(texts: list[str]) -> list[list[float]]:
-    """Generate embeddings for a batch of texts."""
+    """Generate embeddings for a list of texts, one at a time.
+
+    Ollama's embeddings endpoint can reject batched inputs that
+    individually fit the context window, so we embed sequentially.
+    """
     if not texts:
         return []
 
     client = _get_client()
-    resp = await client.embeddings.create(
-        model=settings.embedding_model,
-        input=texts,
-    )
-    return [item.embedding for item in resp.data]
+    embeddings: list[list[float]] = []
+    for text in texts:
+        resp = await client.embeddings.create(
+            model=settings.embedding_model,
+            input=text,
+        )
+        embeddings.append(resp.data[0].embedding)
+    return embeddings
 
 
 async def embed_query(text: str) -> list[float]:

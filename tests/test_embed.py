@@ -27,14 +27,14 @@ def _reset_client():
 @patch("hermione.embed._get_client")
 async def test_embed_texts(mock_get_client):
     client = AsyncMock()
-    client.embeddings.create = AsyncMock(return_value=_mock_response(["hello", "world"]))
+    client.embeddings.create = AsyncMock(return_value=_mock_response(["single"]))
     mock_get_client.return_value = client
 
     result = await embed_texts(["hello", "world"])
 
     assert len(result) == 2
     assert len(result[0]) == 768
-    client.embeddings.create.assert_awaited_once()
+    assert client.embeddings.create.await_count == 2
 
 
 @patch("hermione.embed._get_client")

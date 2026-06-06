@@ -29,7 +29,9 @@ def chunk_text(text: str, size: int = 1500, overlap: int = 200) -> list[str]:
 
         if current:
             chunks.append(current.strip())
-            tail = _tail(current, overlap)
+
+        if len(para) <= size:
+            tail = _tail(current, overlap) if current else ""
             current = f"{tail}\n\n{para}" if tail else para
         else:
             for sub in _split_long(para, size, overlap):

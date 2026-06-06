@@ -10,8 +10,10 @@ async def ingest_url(url: str) -> str:
     """Ingest a URL into the knowledge base. Returns the document ID."""
     from hermione.ingest.service import ingest_url as _ingest
 
-    doc_id = await _ingest(url)
-    return f"Ingested URL as document {doc_id}"
+    result = await _ingest(url)
+    if result.failed:
+        return f"Failed to process URL (document {result.doc_id})"
+    return f"Ingested URL as document {result.doc_id}"
 
 
 @mcp.tool()
@@ -19,8 +21,10 @@ async def ingest_note(text: str, title: str = "") -> str:
     """Ingest a short note into the knowledge base. Returns the document ID."""
     from hermione.ingest.service import ingest_note as _ingest
 
-    doc_id = await _ingest(text, title=title or None)
-    return f"Ingested note as document {doc_id}"
+    result = await _ingest(text, title=title or None)
+    if result.failed:
+        return f"Failed to process note (document {result.doc_id})"
+    return f"Ingested note as document {result.doc_id}"
 
 
 @mcp.tool()

@@ -94,24 +94,41 @@ async def ingest_and_process(
             doc.error_message = traceback.format_exc()
             log.exception("failed to process document %s", doc_id)
 
+        final_status = doc.status
         await session.commit()
 
-    return doc_id
+    return doc_id, final_status
 
 
-async def ingest_url(url: str) -> uuid.UUID:
+class IngestResult:
+    """Result of an ingestion operation."""
+
+    def __init__(self, doc_id: uuid.UUID, status: DocumentStatus):
+        self.doc_id = doc_id
+        self.status = status
+
+    @property
+    def failed(self) -> bool:
+        """Whether processing failed."""
+        return self.status == DocumentStatus.failed
+
+
+async def ingest_url(url: str) -> IngestResult:
     """Ingest a URL into the knowledge base."""
     acquired = await acquire_url(url)
-    return await ingest_and_process(acquired, source_name="url")
+    doc_id, status = await ingest_and_process(acquired, source_name="url")
+    return IngestResult(doc_id, status)
 
 
-async def ingest_file(path: str) -> uuid.UUID:
+async def ingest_file(path: str) -> IngestResult:
     """Ingest a local file into the knowledge base."""
     acquired = acquire_file(path)
-    return await ingest_and_process(acquired, source_name="file")
+    doc_id, status = await ingest_and_process(acquired, source_name="file")
+    return IngestResult(doc_id, status)
 
 
-async def ingest_note(text: str, title: str | None = None) -> uuid.UUID:
+async def ingest_note(text: str, title: str | None = None) -> IngestResult:
     """Ingest a short note into the knowledge base."""
     acquired = acquire_note(text, title=title)
-    return await ingest_and_process(acquired, source_name="note", note_text=text)
+    doc_id, status = await ingest_and_process(acquired, source_name="note", note_text=text)
+    return IngestResult(doc_id, status)

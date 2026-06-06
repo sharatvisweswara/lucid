@@ -34,7 +34,7 @@ def _mock_ai():
 async def test_ingest_note_pipeline():
     note_text = "This is a test note about knowledge engines."
     acquired = acquire_note(note_text)
-    doc_id = await ingest_and_process(acquired, source_name="note", note_text=note_text)
+    doc_id, _ = await ingest_and_process(acquired, source_name="note", note_text=note_text)
 
     async with async_session() as session:
         doc = await session.get(Document, doc_id)
@@ -58,7 +58,7 @@ async def test_ingest_note_pipeline():
 @pytest.mark.usefixtures("_mock_ai")
 async def test_ingest_empty_note_fails_gracefully():
     acquired = acquire_note("")
-    doc_id = await ingest_and_process(acquired, source_name="note", note_text="")
+    doc_id, _ = await ingest_and_process(acquired, source_name="note", note_text="")
 
     async with async_session() as session:
         doc = await session.get(Document, doc_id)
@@ -76,7 +76,7 @@ async def test_ingest_with_broken_embedding():
         patch("hermione.ingest.service.summarize", new_callable=AsyncMock),
     ):
         acquired = acquire_note("test note")
-        doc_id = await ingest_and_process(
+        doc_id, _ = await ingest_and_process(
             acquired, source_name="note", note_text="test note"
         )
 
