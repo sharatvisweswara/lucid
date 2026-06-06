@@ -38,10 +38,13 @@ tasks:
       - docker compose down
 
   db:reset:
-    desc: Stop the database and delete all data
+    desc: Reset the database (destroy, recreate, migrate)
     prompt: This will delete all database data. Continue?
     cmds:
       - docker compose down -v
+      - docker compose up -d
+      - sleep 2
+      - task: migrate
 
   db:logs:
     desc: Tail database logs
