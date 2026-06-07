@@ -337,34 +337,44 @@ def db_seed() -> None:
 @feed_app.command("add")
 def feed_add(
     url: str,
-    backfill: int = typer.Option(0, help="Number of recent entries to ingest immediately (0 = skip backfill)."),
+    backfill: int = typer.Option(
+        -1,
+        help=(
+            "Number of recent entries to ingest now. "
+            "Defaults to stream_backfill_count from config. Pass 0 to skip."
+        ),
+    ),
 ) -> None:
     """Subscribe to an RSS feed."""
+    import asyncio as _asyncio
+
+    import feedparser
     from sqlalchemy.exc import IntegrityError
 
     from hermione.config import settings
-    from hermione.ingest.streams.rss import fetch_feed
+    from hermione.ingest.streams.rss import _assert_public
     from hermione.models.knowledge import StreamKind
     from hermione.streams.service import create_stream, ingest_stream_item
 
+    effective_backfill = backfill if backfill >= 0 else settings.stream_backfill_count
+
     async def _add():
         try:
-            entries, _etag, _lm, _nm = await fetch_feed(url)
+            _assert_public(url)
         except ValueError as exc:
             console.print(f"[red]{exc}[/red]")
             raise typer.Exit(1) from None
+
+        try:
+            parsed = await _asyncio.get_event_loop().run_in_executor(
+                None, lambda: feedparser.parse(url)
+            )
         except Exception as exc:
             console.print(f"[red]Failed to fetch feed: {exc}[/red]")
             raise typer.Exit(1) from None
 
-        # Try to read title from the feed
-        title = url
-        try:
-            import feedparser
-            parsed = feedparser.parse(url)
-            title = (getattr(parsed.feed, "title", "") or url).strip() or url
-        except Exception:
-            pass
+        title = (getattr(parsed.feed, "title", "") or url).strip() or url
+        entries = list(parsed.entries or [])
 
         try:
             stream = await create_stream(kind=StreamKind.rss, url=url, title=title)
@@ -374,17 +384,18 @@ def feed_add(
             console.print(f"[yellow]Feed already exists:[/yellow] {url}")
             return
 
-        if backfill > 0 and entries:
-            to_ingest = entries[:backfill]
+        if effective_backfill > 0 and entries:
+            to_ingest = entries[:effective_backfill]
             console.print(f"Backfilling {len(to_ingest)} entries ...")
             from hermione.ingest.streams.rss import acquire_rss_entry, rss_entry_external_id
+
             count = 0
             for entry in to_ingest:
                 ext_id = rss_entry_external_id(entry)
                 if ext_id is None:
                     continue
                 try:
-                    acquired = await acquire_rss_entry(entry, parsed.feed if "parsed" in dir() else stream)
+                    acquired = await acquire_rss_entry(entry, parsed.feed)
                     await ingest_stream_item(acquired, "rss", stream.id, ext_id)
                     count += 1
                 except Exception as exc:
