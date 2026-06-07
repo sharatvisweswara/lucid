@@ -15,6 +15,7 @@ query_app = typer.Typer(help="Query the knowledge base.")
 graph_app = typer.Typer(help="Explore entities and relationships.")
 worker_app = typer.Typer(help="Manage background workers.")
 db_app = typer.Typer(help="Database operations.")
+feed_app = typer.Typer(help="Manage RSS feed subscriptions.")
 
 app.add_typer(ingest_app, name="ingest")
 app.add_typer(docs_app, name="docs")
@@ -22,6 +23,7 @@ app.add_typer(query_app, name="query")
 app.add_typer(graph_app, name="graph")
 app.add_typer(worker_app, name="worker")
 app.add_typer(db_app, name="db")
+app.add_typer(feed_app, name="feed")
 
 
 @ingest_app.command("file")
@@ -330,6 +332,182 @@ def db_seed() -> None:
 
     asyncio.run(_seed())
     console.print("[green]Sources seeded.[/green]")
+
+
+@feed_app.command("add")
+def feed_add(
+    url: str,
+    backfill: int = typer.Option(0, help="Number of recent entries to ingest immediately (0 = skip backfill)."),
+) -> None:
+    """Subscribe to an RSS feed."""
+    from sqlalchemy.exc import IntegrityError
+
+    from hermione.config import settings
+    from hermione.ingest.streams.rss import fetch_feed
+    from hermione.models.knowledge import StreamKind
+    from hermione.streams.service import create_stream, ingest_stream_item
+
+    async def _add():
+        try:
+            entries, _etag, _lm, _nm = await fetch_feed(url)
+        except ValueError as exc:
+            console.print(f"[red]{exc}[/red]")
+            raise typer.Exit(1) from None
+        except Exception as exc:
+            console.print(f"[red]Failed to fetch feed: {exc}[/red]")
+            raise typer.Exit(1) from None
+
+        # Try to read title from the feed
+        title = url
+        try:
+            import feedparser
+            parsed = feedparser.parse(url)
+            title = (getattr(parsed.feed, "title", "") or url).strip() or url
+        except Exception:
+            pass
+
+        try:
+            stream = await create_stream(kind=StreamKind.rss, url=url, title=title)
+            console.print(f"[green]Subscribed to feed:[/green] {title}")
+            console.print(f"  ID: {stream.id}")
+        except IntegrityError:
+            console.print(f"[yellow]Feed already exists:[/yellow] {url}")
+            return
+
+        if backfill > 0 and entries:
+            to_ingest = entries[:backfill]
+            console.print(f"Backfilling {len(to_ingest)} entries ...")
+            from hermione.ingest.streams.rss import acquire_rss_entry, rss_entry_external_id
+            count = 0
+            for entry in to_ingest:
+                ext_id = rss_entry_external_id(entry)
+                if ext_id is None:
+                    continue
+                try:
+                    acquired = await acquire_rss_entry(entry, parsed.feed if "parsed" in dir() else stream)
+                    await ingest_stream_item(acquired, "rss", stream.id, ext_id)
+                    count += 1
+                except Exception as exc:
+                    console.print(f"[yellow]  skipped entry {ext_id}: {exc}[/yellow]")
+            console.print(f"[green]Backfilled {count} entries.[/green]")
+
+    asyncio.run(_add())
+
+
+@feed_app.command("list")
+def feed_list() -> None:
+    """List all RSS feed subscriptions."""
+    from hermione.streams.service import get_streams
+
+    async def _list():
+        return await get_streams()
+
+    streams = asyncio.run(_list())
+
+    if not streams:
+        console.print("[yellow]No feeds subscribed.[/yellow]")
+        return
+
+    table = Table(show_header=True, title="RSS Feeds")
+    table.add_column("ID", style="dim", width=8)
+    table.add_column("Title", style="bold")
+    table.add_column("URL")
+    table.add_column("Enabled", justify="center")
+    table.add_column("Failures", justify="right")
+    table.add_column("Last polled")
+
+    for s in streams:
+        last_polled = str(s.last_polled_at)[:19] if s.last_polled_at else "—"
+        table.add_row(
+            str(s.id)[:8],
+            s.title or "—",
+            s.url,
+            "✓" if s.enabled else "✗",
+            str(s.consecutive_failures),
+            last_polled,
+        )
+
+    console.print(table)
+
+
+@feed_app.command("remove")
+def feed_remove(stream_id: str) -> None:
+    """Remove a feed subscription (existing documents are retained but unlinked)."""
+    import uuid as _uuid
+
+    from hermione.streams.service import delete_stream, get_streams
+
+    async def _remove():
+        try:
+            sid = _uuid.UUID(stream_id)
+        except ValueError:
+            console.print("[red]Invalid stream ID format.[/red]")
+            raise typer.Exit(1) from None
+
+        streams = await get_streams()
+        if not any(s.id == sid for s in streams):
+            console.print(f"[yellow]No stream found with ID {stream_id}.[/yellow]")
+            return
+
+        await delete_stream(sid)
+        console.print(f"[green]Removed feed {stream_id}.[/green]")
+        console.print("[dim]Existing documents from this feed are retained but unlinked.[/dim]")
+
+    asyncio.run(_remove())
+
+
+@feed_app.command("poll")
+def feed_poll(
+    stream_id: str = typer.Argument("", help="Stream ID to poll (omit to poll all enabled feeds)."),
+) -> None:
+    """Synchronously poll one or all RSS feeds."""
+    import uuid as _uuid
+
+    from hermione.streams.service import get_streams, poll_rss_stream
+
+    async def _poll():
+        if stream_id:
+            try:
+                sid = _uuid.UUID(stream_id)
+            except ValueError:
+                console.print("[red]Invalid stream ID format.[/red]")
+                raise typer.Exit(1) from None
+            streams = await get_streams()
+            to_poll = [s for s in streams if s.id == sid]
+            if not to_poll:
+                console.print(f"[yellow]No stream found with ID {stream_id}.[/yellow]")
+                return
+        else:
+            to_poll = await get_streams(enabled_only=True)
+
+        for s in to_poll:
+            console.print(f"Polling [bold]{s.title or s.url}[/bold] ...")
+            try:
+                await poll_rss_stream(s)
+                console.print(f"  [green]Done.[/green]")
+            except Exception as exc:
+                console.print(f"  [red]Failed: {exc}[/red]")
+
+    asyncio.run(_poll())
+
+
+@feed_app.command("reset-cursor")
+def feed_reset_cursor(stream_id: str) -> None:
+    """Reset ETag/Last-Modified cursor so the next poll re-fetches all entries."""
+    import uuid as _uuid
+
+    from hermione.streams.service import reset_stream_cursor
+
+    async def _reset():
+        try:
+            sid = _uuid.UUID(stream_id)
+        except ValueError:
+            console.print("[red]Invalid stream ID format.[/red]")
+            raise typer.Exit(1) from None
+        await reset_stream_cursor(sid)
+        console.print(f"[green]Cursor reset for {stream_id}.[/green]")
+
+    asyncio.run(_reset())
 
 
 def main():
