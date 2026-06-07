@@ -137,19 +137,28 @@ async def poll_imap_mailbox(
         cursor_highest_uid = 0
 
     search_from = cursor_highest_uid + 1
-    search_resp = await conn.uid("SEARCH", f"UID {search_from}:*")
-    if search_resp.result != "OK":
-        raise RuntimeError(f"UID SEARCH failed: {search_resp.result}")
 
-    raw = search_resp.lines[0]
-    if isinstance(raw, (bytes, bytearray)):
-        raw = raw.decode(errors="replace")
-    else:
-        raw = str(raw)
+    # aioimaplib's uid() only supports COPY, FETCH, EXPUNGE, STORE — not SEARCH.
+    # UID FETCH with a UID range is equivalent: per RFC 3501 the server MUST
+    # include the UID in every UID FETCH response, so we get back exactly the UIDs
+    # that exist in the range [search_from, *] without requesting message bodies.
+    fetch_resp = await conn.uid("FETCH", f"{search_from}:*", "(FLAGS)")
+    if fetch_resp.result != "OK":
+        # Some servers return NO/BAD when the UID range is empty; treat as no new messages.
+        log.debug("UID FETCH %s:* returned %r for mailbox %r", search_from, fetch_resp.result, mailbox)
+        return [], server_uidvalidity, cursor_highest_uid
 
-    uid_strs = raw.strip().split() if raw.strip() else []
-    uids = sorted(int(u) for u in uid_strs if u.isdigit())
+    uid_re = re.compile(rb"UID\s+(\d+)", re.IGNORECASE)
+    uids = []
+    for line in fetch_resp.lines:
+        if isinstance(line, (bytes, bytearray)):
+            m = uid_re.search(line)
+            if m:
+                uid_val = int(m.group(1))
+                if uid_val >= search_from:
+                    uids.append(uid_val)
 
+    uids = sorted(set(uids))
     new_highest_uid = max(uids) if uids else cursor_highest_uid
 
     return uids, server_uidvalidity, new_highest_uid

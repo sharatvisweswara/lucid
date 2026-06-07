@@ -191,15 +191,23 @@ def test_extract_attachments_skips_non_pdf_docx():
 
 @pytest.mark.asyncio
 async def test_poll_imap_mailbox_uidvalidity_unchanged():
-    """When UIDVALIDITY matches cursor, search uses UID > highest_uid."""
+    """When UIDVALIDITY matches cursor, FETCH uses UID range from highest_uid+1."""
     conn = AsyncMock()
     conn.select = AsyncMock(
         return_value=_make_imap_response(
             "OK", [b"[UIDVALIDITY 1000] UIDs valid", b"10 EXISTS"]
         )
     )
+    # UID FETCH response: each line is a FETCH response containing UID
     conn.uid = AsyncMock(
-        return_value=_make_imap_response("OK", [b"101 102", b"OK UID SEARCH completed"])
+        return_value=_make_imap_response(
+            "OK",
+            [
+                b"10 FETCH (UID 101 FLAGS (\\Seen))",
+                b"11 FETCH (UID 102 FLAGS ())",
+                b"OK UID FETCH completed",
+            ],
+        )
     )
 
     cursor = {"uidvalidity": 1000, "highest_uid": 100}
@@ -207,40 +215,49 @@ async def test_poll_imap_mailbox_uidvalidity_unchanged():
         conn, "INBOX", cursor
     )
 
-    # uid search should have been called with criteria containing UID > 100
     calls = conn.uid.call_args_list
-    assert any("SEARCH" in str(c) or "search" in str(c) for c in calls)
+    assert any("FETCH" in str(c) or "fetch" in str(c) for c in calls)
     assert new_uidvalidity == 1000
-    # Returned UIDs from mock: 101, 102
-    assert new_highest_uid >= 100
+    assert set(messages) == {101, 102}
+    assert new_highest_uid == 102
 
 
 @pytest.mark.asyncio
 async def test_poll_imap_mailbox_uidvalidity_changed_resets_cursor():
-    """When UIDVALIDITY changes, cursor resets and backfill starts from UID 0."""
+    """When UIDVALIDITY changes, cursor resets and FETCH starts from UID 1."""
     conn = AsyncMock()
     conn.select = AsyncMock(
         return_value=_make_imap_response(
             "OK", [b"[UIDVALIDITY 9999] UIDs valid", b"5 EXISTS"]
         )
     )
-    # When UIDVALIDITY changes, the cursor is reset and search uses UID > 0
     conn.uid = AsyncMock(
-        return_value=_make_imap_response("OK", [b"1 2 3 4 5", b"OK UID SEARCH completed"])
+        return_value=_make_imap_response(
+            "OK",
+            [
+                b"1 FETCH (UID 1 FLAGS ())",
+                b"2 FETCH (UID 2 FLAGS ())",
+                b"3 FETCH (UID 3 FLAGS ())",
+                b"4 FETCH (UID 4 FLAGS ())",
+                b"5 FETCH (UID 5 FLAGS ())",
+                b"OK UID FETCH completed",
+            ],
+        )
     )
 
-    cursor = {"uidvalidity": 1000, "highest_uid": 500}  # old uidvalidity
+    cursor = {"uidvalidity": 1000, "highest_uid": 500}
     messages, new_uidvalidity, new_highest_uid = await poll_imap_mailbox(
         conn, "INBOX", cursor
     )
 
     assert new_uidvalidity == 9999
-    assert new_highest_uid >= 0
+    assert set(messages) == {1, 2, 3, 4, 5}
+    assert new_highest_uid == 5
 
 
 @pytest.mark.asyncio
 async def test_poll_imap_mailbox_no_new_messages():
-    """When no new UIDs found, returns empty list."""
+    """When FETCH returns no FETCH lines, returns empty list."""
     conn = AsyncMock()
     conn.select = AsyncMock(
         return_value=_make_imap_response(
@@ -248,7 +265,7 @@ async def test_poll_imap_mailbox_no_new_messages():
         )
     )
     conn.uid = AsyncMock(
-        return_value=_make_imap_response("OK", [b"", b"OK UID SEARCH completed"])
+        return_value=_make_imap_response("OK", [b"OK UID FETCH completed"])
     )
 
     cursor = {"uidvalidity": 1000, "highest_uid": 100}
