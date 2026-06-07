@@ -1,0 +1,85 @@
+{
+  "verdict": "needs_revision",
+  "iteration": 2,
+  "summary": "All CRITICAL and HIGH findings from round 1 are fixed. Two new issues require attention: the architecture diagram contradicts the A3 design fix (RSS now synchronous in poll_stream), and the email ingest path passes a tmp_path across procrastinate task boundaries — a cross-task temp file handoff that is fragile on worker restart or /tmp eviction.",
+  "prior_findings": [
+    {
+      "id": "A1",
+      "verdict": "FIXED",
+      "evidence": "Phase 3 Step 1 shows `.configure(queueing_lock=f'poll:{stream_id}').defer_async(...)` with explicit callout that the decorator cannot reference stream_id. README.md lines 265-270 and Decisions section line 464."
+    },
+    {
+      "id": "A2",
+      "verdict": "FIXED",
+      "evidence": "Phase 0 Step 4 fixes annotation to `-> tuple[uuid.UUID, DocumentStatus]`. Phase 1 ingest_stream_item spec explicitly shows `doc_id, status = await ingest_and_process(...)`. README.md lines 134, 177."
+    },
+    {
+      "id": "A3",
+      "verdict": "FIXED",
+      "evidence": "RSS ingest now synchronous in poll_rss_stream. ETag advances only after all entries processed and tagged. reset-cursor CLI added for recovery. README.md lines 183-186, Phase 3 worker dispatch comment, Decisions line 464."
+    },
+    {
+      "id": "A4",
+      "verdict": "FIXED",
+      "evidence": "Phase 6 Step 3 requires explicit try/finally: os.unlink(tmp.name) pattern and states 'required; tested'. README.md line 361."
+    },
+    {
+      "id": "A5",
+      "verdict": "FIXED",
+      "evidence": "Resolved by A3 + EC-11. Phase 1 poll_rss_stream documents fallback chain; writes failed document with stream tags set if no content. README.md lines 185-187."
+    },
+    {
+      "id": "A6",
+      "verdict": "FIXED",
+      "evidence": "Phase 0 Step 6 adds worker_defaults={'delete_jobs': 'always'} to App definition. README.md line 136."
+    },
+    {
+      "id": "A7",
+      "verdict": "FIXED",
+      "evidence": "ingest_stream_item now has pre-flight SELECT; returns existing doc_id immediately if already present. IntegrityError handler kept as last resort, no delete. README.md lines 176-180."
+    },
+    {
+      "id": "A8",
+      "verdict": "FIXED",
+      "evidence": "Phase 6 Step 4 says 'If parent document not yet ingested, log DEBUG and skip — non-fatal'. README.md line 363."
+    },
+    {
+      "id": "A9",
+      "verdict": "PARTIALLY",
+      "evidence": "Phase 0 rollback (line 152-153) has the full-rollback note. Phase 1 rollback (line 227) says only 'delete the new files; revert pyproject.toml' with no coupling note. Phase 2, 3, 5, 6, 7 rollback blocks are similarly silent on reverse-order dependency."
+    },
+    {
+      "id": "A10",
+      "verdict": "FIXED",
+      "evidence": "Phase 0 Step 2 explicitly uses Index(..., postgresql_where=text('stream_id IS NOT NULL')) and calls out NOT using UniqueConstraint. README.md line 132."
+    },
+    {
+      "id": "A11",
+      "verdict": "FIXED",
+      "evidence": "Phase 0 Step 2 specifies ON DELETE SET NULL. Phase 2 documents behavior in CLI help text. README.md lines 131, 240."
+    },
+    {
+      "id": "A12",
+      "verdict": "NOT_FIXED",
+      "evidence": "Phase 0 Step 3 lists Python field names but does not document expected env var names (STREAM_POLL_INTERVAL_SECONDS etc.) and does not mention .env.example. Low severity."
+    }
+  ],
+  "new_findings": [
+    {
+      "id": "N1",
+      "severity": "CRITICAL",
+      "title": "Email ingest passes tmp_path across procrastinate task boundaries — fragile on worker restart or /tmp eviction",
+      "location": "specs/personal-streams/README.md Phase 3 Step 1 (ingest_email_message task signature), Phase 6 Step 3 (email poll flow)",
+      "detail": "poll_imap_mailbox writes RFC822 bytes to a temp file, advances the UID cursor per-message, then enqueues ingest_email_message(stream_id, uid, uidvalidity, tmp_path, ...). The UID cursor advances before the ingest task runs. If the worker process dies between cursor commit and ingest task execution — due to OS restart, /tmp purge (common on Linux with systemd-tmpfiles), or disk pressure — the temp file is gone. The ingest task fails to open tmp_path, the document is never written, and the UID is already past the message. It is permanently skipped. The plan frames per-message UID advance as a crash-safety measure, but this is only true for crashes within the poll session, not cross-process or cross-reboot scenarios.",
+      "fix": "Two options: (a) Keep tmp_path approach but write to a persistent data directory (settings.data_dir / 'imap_tmp', not /tmp) and have the ingest task fall back to re-fetching the raw RFC822 via IMAP UID fetch if the path is missing. (b) For messages under a size threshold (e.g., 1 MB), pass RFC822 bytes base64-encoded in procrastinate job args directly, eliminating the file entirely. At minimum, add a risk entry for this scenario and confirm hermione mailbox reset-cursor is documented as a recovery path when ingest_email_message fails permanently due to missing tmp_path."
+    },
+    {
+      "id": "N2",
+      "severity": "WARNING",
+      "title": "Architecture diagram still shows ingest queue for all items, contradicting the A3 synchronous-RSS fix",
+      "location": "specs/personal-streams/README.md lines 60-67 (architecture ASCII diagram)",
+      "detail": "The diagram shows poll_stream enqueuing all items to queue='ingest' via ingest_stream_item_task. The A3 fix made RSS ingest synchronous inside the poll job — no ingest queue for RSS. Only email goes to the ingest queue. The diagram is now inaccurate for RSS. A developer following the diagram will implement the wrong design.",
+      "fix": "Update the diagram to show two paths from poll_stream: RSS path calls ingest_stream_item directly (inline, no queue); email path enqueues ingest_email_message to the ingest queue."
+    }
+  ]
+}

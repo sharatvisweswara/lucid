@@ -6,5 +6,6 @@ app = procrastinate.App(
     connector=procrastinate.PsycopgConnector(
         conninfo=settings.database_url.replace("postgresql+psycopg://", "postgresql://"),
     ),
-    import_paths=["hermione.workers.pipeline"],
+    import_paths=["hermione.workers.pipeline", "hermione.workers.streams"],
+    worker_defaults={"delete_jobs": "always"},
 )

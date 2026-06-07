@@ -4,6 +4,7 @@ from datetime import datetime
 
 from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
+    Boolean,
     DateTime,
     Float,
     ForeignKey,
@@ -14,6 +15,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
@@ -28,8 +30,39 @@ class DocumentStatus(enum.Enum):
     failed = "failed"
 
 
+class StreamKind(enum.Enum):
+    rss = "rss"
+    email = "email"
+    calendar = "calendar"
+
+
 class Base(DeclarativeBase):
     pass
+
+
+class Stream(Base):
+    __tablename__ = "streams"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    kind: Mapped[StreamKind] = mapped_column(nullable=False)
+    url: Mapped[str] = mapped_column(Text, nullable=False)
+    title: Mapped[str | None] = mapped_column(Text, nullable=True)
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    poll_interval_seconds: Mapped[int] = mapped_column(Integer, nullable=False, default=3600)
+    config: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    secret_ref: Mapped[str | None] = mapped_column(Text, nullable=True)
+    cursor: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    last_polled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_success_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    consecutive_failures: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    documents: Mapped[list["Document"]] = relationship(
+        back_populates="stream", foreign_keys="Document.stream_id"
+    )
+
+    __table_args__ = (UniqueConstraint("kind", "url", name="uq_streams_kind_url"),)
 
 
 class Source(Base):
@@ -57,18 +90,35 @@ class Document(Base):
     error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
     source_id: Mapped[int] = mapped_column(ForeignKey("sources.id"), nullable=False)
     source_meta: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    stream_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("streams.id", ondelete="SET NULL"), nullable=True
+    )
+    external_id: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(_ts, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         _ts, server_default=func.now(), onupdate=func.now()
     )
 
     source: Mapped["Source"] = relationship(back_populates="documents")
+    stream: Mapped["Stream | None"] = relationship(
+        back_populates="documents", foreign_keys=[stream_id]
+    )
     summary: Mapped["Summary | None"] = relationship(back_populates="document", uselist=False)
     chunks: Mapped[list["Chunk"]] = relationship(
         back_populates="document", order_by="Chunk.position"
     )
     document_entities: Mapped[list["DocumentEntity"]] = relationship(
         back_populates="document", cascade="all, delete-orphan"
+    )
+
+    __table_args__ = (
+        Index(
+            "uq_documents_stream_external",
+            "stream_id",
+            "external_id",
+            unique=True,
+            postgresql_where=text("stream_id IS NOT NULL"),
+        ),
     )
 
 

@@ -1,0 +1,65 @@
+{
+  "reviewer": "threat-modeler",
+  "schema_version": "1.0",
+  "iteration": 2,
+  "status": "ok",
+  "verdict": "needs_revision",
+  "summary": "All seven round-1 findings are fixed. Two new medium findings: (TM-8) the ingest_email_message procrastinate task passes tmp_path as a job argument stored in Postgres, enabling path traversal by any party with DB write access; (TM-9) the SSRF guard resolves the hostname at add_feed validation time, but the actual RSS fetch occurs later in a scheduled worker — a DNS rebinding attack can serve a public IP during validation then switch to a private address before the fetch fires. Neither is critical for a single-user local tool, but both reflect design-level trust assumptions that a motivated attacker can violate.",
+  "prior_findings": [
+    {
+      "id": "TM-1",
+      "verdict": "FIXED",
+      "evidence": "Phase 6 step 2 specifies the LLM context marker verbatim. Risk R8 names it. Decisions section confirms."
+    },
+    {
+      "id": "TM-2",
+      "verdict": "FIXED",
+      "evidence": "Phase 5 step 3 requires SSRF guard blocking loopback, link-local, RFC1918. test_feed_mcp.py must include SSRF-blocked URL test. Decisions section confirms."
+    },
+    {
+      "id": "TM-3",
+      "verdict": "FIXED",
+      "evidence": "Phase 1 service.py record_stream_failure mandates base64/AUTH/LOGIN/PLAIN sanitizer. Phase 6 auth failure path writes fixed string and skips record_stream_failure entirely."
+    },
+    {
+      "id": "TM-4",
+      "verdict": "FIXED",
+      "evidence": "Phase 7 step 2: secret_ref = imap_keyring_prefix/stream_uuid — opaque UUID path. Decisions section confirms."
+    },
+    {
+      "id": "TM-5",
+      "verdict": "FIXED",
+      "evidence": "Phase 6 step 3 requires try/finally os.unlink pattern. test_imap_acquire.py explicitly tests cleanup on ingest_and_process raise."
+    },
+    {
+      "id": "TM-6",
+      "verdict": "FIXED",
+      "evidence": "Phase 1 rss_entry_external_id: truncate to 512 chars, strip null bytes. test_rss_acquire.py includes assertion."
+    },
+    {
+      "id": "TM-7",
+      "verdict": "FIXED",
+      "evidence": "Phase 5 step 4: strip Markdown metacharacters from feed titles in MCP responses. Decisions section confirms."
+    }
+  ],
+  "findings": [
+    {
+      "id": "TM-8",
+      "severity": "medium",
+      "category": "security",
+      "file": "architecture",
+      "line": null,
+      "finding": "The ingest_email_message procrastinate task (Phase 3, step 1) accepts tmp_path as a serialized job argument stored in the Postgres procrastinate_jobs table. The design assumes tmp_path always points to a worker-written temp file. Any party with DB write access (SQL injection elsewhere, or direct local DB access) can insert a job with tmp_path pointing to an arbitrary filesystem path — e.g., ~/.ssh/id_rsa, .env, or keyring wallet files. The worker will read and ingest that file into the corpus, making it queryable.",
+      "suggested_fix": "Pass only stream_id, uid, and uidvalidity as job arguments. Keep the RFC822 bytes in memory within the poll coroutine, or write the temp file reference only inside the worker process without externalizing the path. If tmp_path must be serialized, validate at task start that the path is under tempfile.gettempdir() and reject anything outside it."
+    },
+    {
+      "id": "TM-9",
+      "severity": "medium",
+      "category": "security",
+      "file": "architecture",
+      "line": null,
+      "finding": "The SSRF guard in add_feed (Phase 5) resolves the feed URL's hostname at MCP-call time. The actual HTTP fetch runs later in poll_rss_stream, inside a scheduled procrastinate worker. A DNS rebinding attack can present a public IP address during the guard check, then switch the DNS record to a private address (e.g., 169.254.169.254 for cloud metadata endpoints, or any RFC1918 host) before the poll job fires. The worker fetches the private address without rechecking.",
+      "suggested_fix": "Repeat the SSRF host-resolution check inside fetch_feed in rss.py, immediately before opening the HTTP connection. The Phase 5 guard provides a fast-fail for the MCP response, but the per-fetch check in the RSS adapter is the one that closes the rebinding window. A socket.getaddrinfo call before connecting is sufficient."
+    }
+  ]
+}

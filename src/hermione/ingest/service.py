@@ -34,10 +34,10 @@ async def ingest_and_process(
     acquired: AcquiredContent,
     source_name: str,
     note_text: str | None = None,
-) -> uuid.UUID:
+) -> tuple[uuid.UUID, DocumentStatus]:
     """Create a document from acquired content and run the full processing pipeline.
 
-    Returns the document id.
+    Returns (document_id, final_status).
     """
     async with async_session() as session:
         source_id = await _get_or_create_source(session, source_name)

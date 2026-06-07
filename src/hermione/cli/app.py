@@ -322,7 +322,7 @@ def db_seed() -> None:
 
     async def _seed():
         async with async_session() as session:
-            for name in ("url", "file", "note"):
+            for name in ("url", "file", "note", "rss", "email"):
                 exists = await session.execute(select(Source).where(Source.name == name))
                 if not exists.scalar_one_or_none():
                     session.add(Source(name=name))

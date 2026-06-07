@@ -27,7 +27,7 @@ async def _setup_test_db():
     import hermione.db as db_mod
 
     db_mod.engine = create_async_engine(_TEST_DB_URL)
-    db_mod.async_session = db_mod.async_sessionmaker(
+    db_mod._factory = db_mod.async_sessionmaker(
         db_mod.engine, class_=db_mod.AsyncSession, expire_on_commit=False
     )
 

@@ -1,0 +1,139 @@
+{
+  "schema_version": "1.0",
+  "feature": "personal-streams",
+  "produced_by": "tester-stage-3-round-1",
+  "verdict": "needs_revision",
+  "summary": "The design is structurally sound and the spec audit covers the main failure modes. Seven gaps remain unaddressed or under-specified: duplicate feed URL creates two streams (silent double-ingest forever), RSS entries with no id/link/title produce unbounded re-ingest or crash, 404 on entry links cause infinite procrastinate retries, UIDVALIDITY handling is correct in outline but UIDVALIDITY injection into external_id is not specified, keyring unavailability is unhandled at the CLI level, the crash window R1 mitigation does not cover failed-status patch, and CLI-vs-worker concurrent polls bypass the queueing_lock.",
+  "findings": [
+    {
+      "id": "EC-1",
+      "severity": "MEDIUM",
+      "title": "Zero-entry feed on feed add produces no user feedback",
+      "scenario": "hermione feed add with a feed that has zero <item> elements",
+      "what_happens": "feedparser returns empty entries list; stream is created, no documents, no error, no user feedback about empty feed",
+      "impact": "UX confusion — user cannot distinguish empty feed from configuration error",
+      "fix": "Print entry count on add and first poll; warn if 0 on first add",
+      "test": "test_feed_cli.py: mock zero-entry RSS feed; assert stream created, output contains '0 entries', no documents created"
+    },
+    {
+      "id": "EC-2",
+      "severity": "HIGH",
+      "title": "Duplicate feed add for same URL creates two streams and silently double-ingests all entries",
+      "scenario": "hermione feed add <url> run twice",
+      "what_happens": "No unique constraint on streams.url; two stream rows created; queueing_lock is per-stream-id so both polls run; (stream_id, external_id) dedup does not fire because stream_ids differ; every entry ingested twice permanently",
+      "impact": "Silent duplicate documents for all entries, forever",
+      "fix": "Add UNIQUE constraint on streams.url (or streams(kind,url)); in create_stream catch IntegrityError; in CLI query for existing before insert and print 'already subscribed'",
+      "test": "test_feed_cli.py: feed add twice same URL; assert second call prints already-subscribed and stream count = 1. test_stream_models.py: duplicate URL insert raises IntegrityError"
+    },
+    {
+      "id": "EC-3",
+      "severity": "HIGH",
+      "title": "RSS entry with no id, no link, no title causes unbounded re-ingest or None external_id",
+      "scenario": "Malformed feed entry missing id, link, and title fields",
+      "what_happens": "external_id becomes None; PostgreSQL partial unique index treats NULL != NULL so every poll re-ingests the same phantom entry; or empty string causes failed document on every poll",
+      "impact": "Unbounded duplicate document creation per poll cycle for ghost entries",
+      "fix": "In acquire_rss_entry, require at least one of entry.id or entry.link; fall back to content-hash of summary+title; if all absent skip with warning; guard title with non-empty fallback",
+      "test": "test_rss_acquire.py: entry with no id/link/title/summary; assert returns None (skipped) or non-None deterministic external_id; never returns None external_id on a non-skipped entry"
+    },
+    {
+      "id": "EC-4",
+      "severity": "HIGH",
+      "title": "404 on RSS entry link causes infinite procrastinate retries",
+      "scenario": "acquire_url raises HTTPStatusError with 404 inside ingest_stream_item_task",
+      "what_happens": "Exception propagates out of task; procrastinate retries indefinitely; job queue bloats; stream failure counter does not increment",
+      "impact": "Retry queue bloat; silent per-item failure; no stream-level signal",
+      "fix": "Catch HTTPStatusError 4xx in ingest_stream_item_task before acquire; on 404/410/451 return without error (no retry); on 429/5xx allow retry",
+      "test": "test_stream_workers.py: mock acquire_url raising HTTPStatusError 404; assert task completes without raising; no document created. Separate test: 5xx raises (retry allowed)"
+    },
+    {
+      "id": "EC-5",
+      "severity": "CRITICAL",
+      "title": "UIDVALIDITY mismatch: cursor reset is correct but UIDVALIDITY injection into external_id is unspecified",
+      "scenario": "Stored cursor has uidvalidity=1000; server reports UIDVALIDITY=1001",
+      "what_happens": "Cursor reset to highest_uid=0 is correct (F4). Gap: spec does not specify how UIDVALIDITY is passed to external_id_for_message. If UIDVALIDITY is not available inside acquire_email_message, the fallback external_id cannot be constructed correctly. Old documents under uidvalidity=1000 remain as orphans with no documented retention decision.",
+      "impact": "Potential silent message miss or incorrect external_id generation after UIDVALIDITY change; orphaned documents from old namespace",
+      "fix": "Pass UIDVALIDITY as explicit parameter to poll_imap_mailbox and acquire_email_message. Document orphan retention decision. Add test asserting first post-reset search uses UID > 0.",
+      "test": "test_imap_acquire.py: stored uidvalidity=1000 server reports 1001; assert cursor reset to {uidvalidity:1001, highest_uid:0}; assert next UID SEARCH uses UID > 0; assert old external_ids still present in corpus (orphan retention)"
+    },
+    {
+      "id": "EC-6",
+      "severity": "HIGH",
+      "title": "Email with no text/plain and empty HTML causes stream failure counter to increment",
+      "scenario": "Calendar invitation or notification email with empty text/plain and empty text/html",
+      "what_happens": "Both body parts empty; normalization raises ValueError; document created with status=failed. If ingest_stream_item does not distinguish per-item content failure from transport failure, record_stream_failure is called. Enough such emails auto-disable a healthy stream.",
+      "impact": "Healthy mailbox stream auto-disabled due to calendar invitations or blank notifications",
+      "fix": "Distinguish error categories: transport/auth errors increment failure counter; per-item content errors (empty body, parse failure) are logged only. Add min_body_length check in IMAP adapter to skip empty messages before ingest.",
+      "test": "test_imap_acquire.py: MIME message with empty text/plain and empty text/html; assert acquire_email_message returns None or empty-body flag; assert poll_email_stream does NOT call record_stream_failure"
+    },
+    {
+      "id": "EC-7",
+      "severity": "HIGH",
+      "title": "Email attachment > 100 MB: OOM and DB bloat",
+      "scenario": "Email with a 150 MB PDF attachment",
+      "what_happens": "aioimaplib fetches full RFC822 bytes; base64 decode produces 150 MB in memory; temp file written; acquire_file reads file back via p.read_bytes(); ingest_and_process stores raw_bytes in documents.raw_content (LargeBinary). Peak ~3x attachment size in memory; 150 MB stored in DB per attachment.",
+      "impact": "OOM on large attachments; DB bloat from raw_content column",
+      "fix": "Add max_attachment_bytes config (default 50 MB); skip oversized attachments in extract_attachments with warning; consider streaming decode to temp file",
+      "test": "test_imap_acquire.py: attachment payload whose decoded size exceeds max_attachment_bytes; assert extract_attachments skips it and logs warning; no temp file created"
+    },
+    {
+      "id": "EC-8",
+      "severity": "HIGH",
+      "title": "Keyring unavailable: silent credential loss, stream immediately disabled",
+      "scenario": "Linux headless server without libsecret; keyring.set_password raises NoKeyringError or silently falls back to plaintext",
+      "what_happens": "hermione mailbox add creates stream row with secret_ref; keyring.get_password on next poll returns None; IMAP connect fails auth; stream auto-disabled with 'Authentication failed' message. User has no indication the real problem is the keyring, not their password.",
+      "impact": "Silent credential loss; confusing error; stream immediately disabled with no path to recovery",
+      "fix": "After keyring.set_password, immediately verify with keyring.get_password round-trip; if returns None or NoKeyringError, abort with actionable error and do not create stream row",
+      "test": "test_mailbox_cli.py: mock keyring.set_password raising NoKeyringError; assert exit non-zero, actionable error message, no stream row created. Also: mock get_password returning None after set; same assertion."
+    },
+    {
+      "id": "EC-9",
+      "severity": "MEDIUM",
+      "title": "CLI poll races with worker poll: untagged duplicate documents",
+      "scenario": "Worker mid-execution of poll_stream(stream_id=X); user runs hermione feed poll X",
+      "what_happens": "CLI poll calls service function directly, bypassing queueing_lock. Both polls pass dedup check for the same entries. ingest_stream_item called twice for same (stream_id, external_id). Second ingest creates a document; patch step hits IntegrityError (ON CONFLICT DO NOTHING); second document remains with stream_id=NULL. Future polls do not deduplicate it.",
+      "impact": "Untagged duplicate documents that persist forever when CLI and worker poll simultaneously",
+      "fix": "CLI poll should acquire a DB advisory lock keyed on stream_id, or do a pre-check query before ingest_and_process. Alternatively, ingest_and_process should accept stream_id/external_id and do atomic upsert.",
+      "test": "test_stream_service.py: two concurrent calls to ingest_stream_item same (stream_id, external_id); assert exactly one document exists after both complete; assert no document with stream_id=NULL exists"
+    },
+    {
+      "id": "EC-10",
+      "severity": "MEDIUM",
+      "title": "DB down during scheduler_tick: cursor not advanced, wasted re-poll work",
+      "scenario": "Postgres unavailable when poll_stream tries to update cursor",
+      "what_happens": "update_stream_cursor fails; cursor not advanced; next scheduler_tick re-enqueues poll for same stream; same items fetched again; dedup prevents double ingestion but work is repeated",
+      "impact": "Low correctness risk (dedup handles it); operational annoyance without monitoring",
+      "fix": "No code change needed; document explicitly. Add test asserting dedup safety on un-advanced cursor.",
+      "test": "test_stream_service.py: update_stream_cursor raises OperationalError; subsequent poll with un-advanced cursor does not produce duplicate documents"
+    },
+    {
+      "id": "EC-11",
+      "severity": "CRITICAL",
+      "title": "Crash window R1: ingest_stream_item must patch stream_id/external_id even on status=failed",
+      "scenario": "ingest_and_process returns status=failed (e.g. normalization error, embedding failure)",
+      "what_happens": "If ingest_stream_item skips the patch when status=failed, the failed document has stream_id=NULL. Next poll dedup check finds nothing; re-enqueues ingest. Same content fails again. Infinite re-ingest loop for poisoned content.",
+      "impact": "Infinite re-ingest loop for any entry whose content consistently fails processing",
+      "fix": "Spec must explicitly state: patch stream_id/external_id regardless of final_status. Implementation must not skip the patch on failure.",
+      "test": "test_stream_service.py: ingest_stream_item where ingest_and_process returns status=failed; assert stream_id and external_id are patched on the failed document"
+    },
+    {
+      "id": "EC-12",
+      "severity": "MEDIUM",
+      "title": "Same message copied to two folders: duplicate ingest for messages without Message-ID",
+      "scenario": "Message copied from INBOX to Archive; both folders monitored under same stream; message lacks Message-ID",
+      "what_happens": "With Message-ID: same external_id in both folders → dedup fires correctly. Without Message-ID: fallback external_id is UIDVALIDITY:UID; same message has different UIDs in INBOX vs Archive → different external_ids → two documents created.",
+      "impact": "Duplicate documents for messages without Message-ID appearing in multiple folders",
+      "fix": "Add content-hash (SHA-1 of raw RFC822 body) as secondary dedup key for messages lacking Message-ID. Document as known limitation.",
+      "test": "test_imap_acquire.py: identical message with Message-ID in two folders → same external_id. Identical message without Message-ID in two folders → different external_ids (document known limitation)."
+    },
+    {
+      "id": "EC-13",
+      "severity": "HIGH",
+      "title": "ingest_stream_item patch skipped on failed documents causes infinite re-ingest",
+      "scenario": "Article whose HTML consistently fails Docling normalization",
+      "what_happens": "ingest_and_process returns (doc_id, DocumentStatus.failed). If implementation conditionally patches only on status=ready, the document remains with stream_id=NULL. Next poll re-enqueues ingest. Same failure repeats every poll cycle.",
+      "impact": "Infinite ingest loop; growing failed document count; entity extraction and chunk creation attempted repeatedly",
+      "fix": "Explicitly document and test that the stream_id/external_id patch is unconditional (applied regardless of status). This is a spec clarity issue, not just a test gap.",
+      "test": "test_stream_service.py: (same as EC-11 — these are the same finding from two angles)"
+    }
+  ]
+}

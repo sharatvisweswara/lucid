@@ -1,0 +1,87 @@
+{
+  "schema_version": "1.0",
+  "feature": "personal-streams",
+  "produced_by": "tester-stage-3-round-1",
+  "edge_cases": [
+    {
+      "id": "EC-2",
+      "title": "Duplicate feed URL creates two streams and silently double-ingests all entries",
+      "surface": "src/hermione/streams/service.py + migrations",
+      "expected": "Second feed add for same URL prints 'already subscribed' and creates no second stream row; UNIQUE constraint on streams.url (or streams(kind,url)) enforced at DB level",
+      "test_stub": "async def test_duplicate_feed_add_same_url(db_session):\n    await create_stream(kind='rss', url='https://example.com/feed')\n    with pytest.raises(IntegrityError):\n        await create_stream(kind='rss', url='https://example.com/feed')\n    count = await db_session.scalar(select(func.count()).select_from(Stream))\n    assert count == 1",
+      "layer": "integration",
+      "source": "design",
+      "component": "service"
+    },
+    {
+      "id": "EC-3",
+      "title": "RSS entry with no id, no link, no title causes None external_id and unbounded re-ingest",
+      "surface": "src/hermione/ingest/streams/rss.py",
+      "expected": "acquire_rss_entry either returns None (skip) or a non-None deterministic external_id derived from content hash; never returns an AcquiredContent with external_id=None",
+      "test_stub": "def test_entry_no_id_no_link_no_title():\n    entry = {'summary': '', 'title': '', 'id': '', 'link': ''}\n    result = acquire_rss_entry(entry, feed_meta={}, stream_id=uuid4())\n    # currently: may return external_id=None or '' causing unbounded re-ingest\n    assert result is None or result.external_id is not None\n    if result is not None:\n        assert result.external_id != ''",
+      "layer": "unit",
+      "source": "design",
+      "component": "rss"
+    },
+    {
+      "id": "EC-4",
+      "title": "404 on RSS entry link causes infinite procrastinate retries",
+      "surface": "src/hermione/workers/streams.py (ingest_stream_item_task)",
+      "expected": "4xx HTTP errors on article fetch cause task to complete without raising (no retry); 5xx errors allow retry; no document created on 404",
+      "test_stub": "async def test_ingest_task_404_no_retry(mock_acquire_url):\n    mock_acquire_url.side_effect = httpx.HTTPStatusError(\n        '404', request=..., response=MagicMock(status_code=404)\n    )\n    # currently: exception propagates, procrastinate retries indefinitely\n    await ingest_stream_item_task(\n        stream_id=str(uuid4()), external_id='test', url='https://dead.example.com/article',\n        source_name='rss', title='Dead article'\n    )\n    # assert: no exception raised, no document in DB\n    async with async_session() as s:\n        count = await s.scalar(select(func.count()).select_from(Document))\n    assert count == 0",
+      "layer": "unit",
+      "source": "design",
+      "component": "worker"
+    },
+    {
+      "id": "EC-5",
+      "title": "UIDVALIDITY mismatch: UIDVALIDITY not passed to external_id_for_message",
+      "surface": "src/hermione/ingest/streams/imap.py",
+      "expected": "On UIDVALIDITY change: cursor reset to {uidvalidity: new, highest_uid: 0}; next UID SEARCH uses UID > 0; UIDVALIDITY passed explicitly to external_id_for_message as parameter",
+      "test_stub": "async def test_uidvalidity_reset_on_change(mock_imap_conn):\n    stored_cursor = {'INBOX': {'uidvalidity': 1000, 'highest_uid': 500}}\n    mock_imap_conn.select.return_value = ('OK', [b'[UIDVALIDITY 1001]'])\n    messages, new_cursor = await poll_imap_mailbox(\n        mock_imap_conn, 'INBOX', stored_cursor['INBOX']\n    )\n    # currently: may not reset cursor; may use old highest_uid in search\n    assert new_cursor['uidvalidity'] == 1001\n    assert new_cursor['highest_uid'] == 0\n    # verify UID SEARCH was called with UID > 0, not UID > 500\n    search_calls = [str(c) for c in mock_imap_conn.uid.call_args_list]\n    assert any('UID 1:*' in c or 'UID > 0' in c for c in search_calls)",
+      "layer": "unit",
+      "source": "design",
+      "component": "imap"
+    },
+    {
+      "id": "EC-6",
+      "title": "Empty email body increments stream failure counter and auto-disables healthy stream",
+      "surface": "src/hermione/ingest/streams/imap.py + src/hermione/streams/service.py",
+      "expected": "Email with empty text/plain and empty text/html is skipped (not ingested); record_stream_failure is NOT called; stream remains enabled",
+      "test_stub": "async def test_empty_body_email_does_not_increment_failure_counter(mock_record_failure):\n    raw = make_mime_message(text_plain='', html='<html><body></body></html>')\n    result = acquire_email_message(raw, stream_id=uuid4())\n    # currently: may call ingest_and_process with empty content → status=failed → record_failure\n    assert result is None  # or has empty_body flag\n    mock_record_failure.assert_not_called()",
+      "layer": "unit",
+      "source": "design",
+      "component": "imap"
+    },
+    {
+      "id": "EC-7",
+      "title": "Email attachment > max_attachment_bytes causes OOM and DB bloat",
+      "surface": "src/hermione/ingest/streams/imap.py",
+      "expected": "Attachments exceeding max_attachment_bytes are skipped with a WARNING log; no temp file created; no OOM",
+      "test_stub": "def test_oversized_attachment_skipped(caplog):\n    large_payload = b'X' * (51 * 1024 * 1024)  # 51 MB, over 50 MB default\n    msg = make_mime_with_attachment(payload=large_payload, filename='big.pdf')\n    attachments = extract_attachments(msg, max_bytes=50 * 1024 * 1024)\n    # currently: no size guard; all attachments returned regardless of size\n    assert attachments == []\n    assert any('skipped' in r.message.lower() for r in caplog.records)",
+      "layer": "unit",
+      "source": "design",
+      "component": "imap"
+    },
+    {
+      "id": "EC-8",
+      "title": "Keyring unavailable: silent credential loss, stream immediately disabled with confusing error",
+      "surface": "src/hermione/cli/app.py (mailbox add command)",
+      "expected": "If keyring.set_password raises NoKeyringError or round-trip returns None, mailbox add exits non-zero with actionable error; no stream row created",
+      "test_stub": "def test_mailbox_add_keyring_unavailable(cli_runner, mock_keyring):\n    mock_keyring.set_password.side_effect = keyring.errors.NoKeyringError()\n    result = cli_runner.invoke(app, ['mailbox', 'add', 'imap.example.com', 'user@example.com'],\n                               input='password\\n')\n    # currently: NoKeyringError unhandled; stream row may be created with broken secret_ref\n    assert result.exit_code != 0\n    assert 'keyring' in result.output.lower() or 'credential' in result.output.lower()\n    async with async_session() as s:\n        count = await s.scalar(select(func.count()).select_from(Stream))\n    assert count == 0",
+      "layer": "integration",
+      "source": "design",
+      "component": "cli"
+    },
+    {
+      "id": "EC-11",
+      "title": "ingest_stream_item skips patch on failed documents, causing infinite re-ingest loop",
+      "surface": "src/hermione/streams/service.py (ingest_stream_item)",
+      "expected": "stream_id and external_id are patched on the document regardless of final_status (ready or failed); failed documents are deduplicated on subsequent polls",
+      "test_stub": "async def test_patch_applied_on_failed_document(mock_ingest_and_process):\n    stream_id = uuid4()\n    external_id = 'entry-123'\n    doc_id = uuid4()\n    mock_ingest_and_process.return_value = (doc_id, DocumentStatus.failed)\n    await ingest_stream_item(acquired=..., source_name='rss',\n                             stream_id=stream_id, external_id=external_id)\n    # currently: implementation may skip patch when status=failed\n    async with async_session() as s:\n        doc = await s.get(Document, doc_id)\n    assert doc.stream_id == stream_id\n    assert doc.external_id == external_id",
+      "layer": "unit",
+      "source": "design",
+      "component": "service"
+    }
+  ]
+}

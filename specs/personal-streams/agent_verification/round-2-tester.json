@@ -1,0 +1,133 @@
+{
+  "schema_version": "1.0",
+  "feature": "personal-streams",
+  "produced_by": "tester-stage-3-round-2",
+  "iteration": 2,
+  "verdict": "ship_it_with_clarification",
+  "summary": "All CRITICAL and HIGH round-1 findings are fixed. EC-5 UIDVALIDITY threading is fully specified including function signature. EC-11 unconditional patch is explicitly stated and a named test exists. EC-2 UNIQUE(kind,url) is in Phase 0 schema. EC-3 sha256 fallback is in Phase 1 rss.py spec. EC-4 resolved by A3+EC-11 combination. EC-6 record_stream_failure transport-only is explicit. EC-7 size limit in Phase 0 config. EC-8 keyring round-trip in Phase 7. One new MEDIUM finding (NEW-2): auth failure vs record_stream_failure is ambiguous in Phase 6 spec — needs one-sentence clarification before coding starts.",
+  "round_1_verdicts": [
+    {
+      "id": "EC-1",
+      "severity": "MEDIUM",
+      "title": "Zero-entry feed: no user feedback",
+      "verdict": "PARTIALLY",
+      "evidence": "Phase 2 step 2 does not mention zero-entry warning or entry count output. Test matrix for test_feed_cli.py does not list zero-entry scenario."
+    },
+    {
+      "id": "EC-2",
+      "severity": "HIGH",
+      "title": "Duplicate feed add creates two streams",
+      "verdict": "FIXED",
+      "evidence": "Phase 0 step 1: UNIQUE(kind, url) on streams table. Phase 1 create_stream: checks duplicate url+kind. Phase 2 feed add: update and inform user. test_stream_models.py lists unique constraint test."
+    },
+    {
+      "id": "EC-3",
+      "severity": "HIGH",
+      "title": "NULL external_id from empty entry",
+      "verdict": "FIXED",
+      "evidence": "Phase 1 rss_entry_external_id: sha256 fallback, None-return skip, 512-char truncation. test_rss_acquire.py lists all three scenarios explicitly."
+    },
+    {
+      "id": "EC-4",
+      "severity": "HIGH",
+      "title": "404 on entry link causes infinite retry",
+      "verdict": "FIXED",
+      "evidence": "Resolved by A3 (synchronous RSS ingest) + EC-11 fix. Failed docs with stream tags prevent re-enqueue. record_stream_failure not called on per-entry failures (Decisions section, Phase 1 spec)."
+    },
+    {
+      "id": "EC-5",
+      "severity": "CRITICAL",
+      "title": "UIDVALIDITY not threaded to external_id_for_message",
+      "verdict": "FIXED",
+      "evidence": "Phase 6 acquire_email_message signature includes uidvalidity: int. external_id_for_message(msg, uid, uidvalidity) specified. poll_imap_mailbox returns new_uidvalidity. Decisions section explicitly calls this out. test_imap_acquire.py lists UIDVALIDITY-change test."
+    },
+    {
+      "id": "EC-6",
+      "severity": "HIGH",
+      "title": "Empty email body auto-disables stream",
+      "verdict": "FIXED",
+      "evidence": "Phase 6 poll_email_stream: record_stream_failure ONLY on transport/auth failures. test_imap_acquire.py: empty body test asserts record_stream_failure NOT called. Decisions section confirms."
+    },
+    {
+      "id": "EC-7",
+      "severity": "HIGH",
+      "title": "Attachment OOM",
+      "verdict": "FIXED",
+      "evidence": "Phase 0 config adds imap_max_attachment_size_mb. Phase 6 extract_attachments skips oversized attachments. test_imap_acquire.py lists both under-limit and over-limit tests."
+    },
+    {
+      "id": "EC-8",
+      "severity": "HIGH",
+      "title": "Keyring unavailable: silent failure",
+      "verdict": "FIXED",
+      "evidence": "Phase 7 mailbox add: round-trip verify after set_password; if None or NoKeyringError, clear error message, exit non-zero, no stream row created. Decisions section and risk audit R9 confirm."
+    },
+    {
+      "id": "EC-9",
+      "severity": "MEDIUM",
+      "title": "CLI/worker poll race",
+      "verdict": "PARTIALLY",
+      "evidence": "Per-item race covered by pre-flight SELECT + IntegrityError (Risk R2). Full concurrent poll-stream race at the CLI level is not addressed — CLI poll calls service directly, bypasses procrastinate queueing_lock."
+    },
+    {
+      "id": "EC-10",
+      "severity": "MEDIUM",
+      "title": "DB down: cursor not advanced",
+      "verdict": "FIXED",
+      "evidence": "Documented in Risk R2 with dedup safety. Finding requested documentation only; provided."
+    },
+    {
+      "id": "EC-11",
+      "severity": "CRITICAL",
+      "title": "Unconditional stream tag patch",
+      "verdict": "FIXED",
+      "evidence": "Phase 1 ingest_stream_item: 'Patch stream_id/external_id unconditionally (even if status=failed)'. Decisions section confirms. fixes.md explicitly names test: 'failed ingest still tags stream columns'. test_stream_service.py lists this scenario."
+    },
+    {
+      "id": "EC-12",
+      "severity": "MEDIUM",
+      "title": "Same message in two folders without Message-ID",
+      "verdict": "NOT_FIXED",
+      "evidence": "No mention in README. Original recommendation was to document as known limitation — that documentation is absent. No production-correctness consequence; low priority."
+    },
+    {
+      "id": "EC-13",
+      "severity": "HIGH",
+      "title": "Duplicate of EC-11",
+      "verdict": "FIXED",
+      "evidence": "Same fix as EC-11."
+    }
+  ],
+  "new_findings": [
+    {
+      "id": "NEW-1",
+      "severity": "LOW",
+      "title": "UIDVALIDITY orphan retention undocumented",
+      "scenario": "UIDVALIDITY changes on server; documents from old namespace stay in corpus",
+      "what_happens": "Old documents with external_ids of old_uidvalidity:uid form are never re-deduped against new namespace. Cursor resets correctly but no operator guidance exists for clearing orphans.",
+      "impact": "Corpus pollution over time; no correctness failure",
+      "fix": "One sentence in Phase 6 or risk audit: orphan documents from old UIDVALIDITY namespace are retained; use reset-cursor + remove-and-re-add to clear if desired.",
+      "test": "Not required at this severity"
+    },
+    {
+      "id": "NEW-2",
+      "severity": "MEDIUM",
+      "title": "Auth failure vs record_stream_failure path is ambiguous",
+      "scenario": "IMAP auth failure in poll_email_stream",
+      "what_happens": "Phase 6 says: auth failure sets enabled=False, fixed last_error, no consecutive_failures increment. It also says record_stream_failure is called on transport/auth failures. These two statements conflict: record_stream_failure increments consecutive_failures by definition. Implementer must choose one path — either auth uses a separate disable_stream_immediately path or record_stream_failure needs a skip-counter flag.",
+      "impact": "Implementer writes incorrect code: either auth failure increments consecutive_failures (contradicting spec) or there is no specified code path for direct disable",
+      "fix": "Clarify Phase 6: 'Auth failures call a direct disable path (not record_stream_failure). Transport/connection failures (not auth) call record_stream_failure.' The test already specifies correct behavior; the spec needs to match.",
+      "test": "test_imap_acquire.py already lists 'IMAP auth failure: stream disabled immediately; consecutive_failures NOT incremented' — correct assertion, needs unambiguous code path specified"
+    },
+    {
+      "id": "NEW-3",
+      "severity": "LOW",
+      "title": "temp file orphan on worker crash before ingest task runs",
+      "scenario": "poll_email_stream writes temp file, enqueues ingest_email_message task, worker process crashes before task runs",
+      "what_happens": "try/finally in task body never executes; temp file in /tmp persists indefinitely. On repeated crashes, /tmp can fill up.",
+      "impact": "Temp file accumulation; low practical risk on single-user local tool",
+      "fix": "Document as known limitation. Optional: startup-time scan for stale stream-temp files older than N minutes.",
+      "test": "Not required; document only"
+    }
+  ]
+}

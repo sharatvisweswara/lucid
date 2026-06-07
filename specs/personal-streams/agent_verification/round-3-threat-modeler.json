@@ -1,0 +1,21 @@
+{
+  "reviewer": "threat-modeler",
+  "schema_version": "1.0",
+  "iteration": 3,
+  "status": "ok",
+  "verdict": "approved",
+  "summary": "Both round-2 findings are fully fixed. TM-8: ingest_email_message now takes only (stream_id, mailbox, uid, uidvalidity) — no tmp_path in Postgres job args. TM-9: fetch_feed re-resolves the hostname and validates the IP immediately before opening the HTTP connection, closing the DNS rebinding window. No new trust assumptions found.",
+  "prior_findings": [
+    {
+      "id": "TM-8",
+      "verdict": "FIXED",
+      "evidence": "Architecture diagram shows ingest_email_message(stream_id, mailbox, uid, uidvalidity) with 'no tmp_path' annotation. Phase 3 step 1 states task eliminates tmp_path from job args. Decisions section confirms no path serialized into Postgres."
+    },
+    {
+      "id": "TM-9",
+      "verdict": "FIXED",
+      "evidence": "Phase 1 fetch_feed spec says SSRF guard runs at fetch time (not just subscription time), resolves hostname and validates IP before opening connection. Decisions section confirms guard runs at subscription time AND at each fetch, covering add_feed MCP tool, hermione feed add CLI, and fetch_feed in rss.py."
+    }
+  ],
+  "findings": []
+}

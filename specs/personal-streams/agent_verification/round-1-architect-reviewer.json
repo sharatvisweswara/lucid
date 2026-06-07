@@ -1,0 +1,102 @@
+{
+  "verdict": "needs_revision",
+  "summary": "The design is broadly sound and follows industry patterns correctly. Four issues block safe implementation: a CRITICAL bug in the queueing_lock decorator usage, a CRITICAL return-type mismatch in the existing ingest_and_process that the plan silently assumes away, a HIGH cursor-before-ingest race that creates a permanent dedup blind spot, and a HIGH missing boundary on temp-file lifetime during IMAP attachment failures. The remaining findings are medium/low.",
+  "findings": [
+    {
+      "id": "A1",
+      "severity": "CRITICAL",
+      "title": "queueing_lock=f\"poll:{stream_id}\" in @app.task decorator is impossible — decorator argument is evaluated at module load, stream_id is not known then",
+      "location": "specs/personal-streams/README.md Phase 3, workers/streams.py (planned)",
+      "detail": "The plan writes: @app.task(name='poll_stream', queue='poll', queueing_lock='poll:{stream_id}'). The queueing_lock parameter on @app.task is a static string set once at decoration time (Task.__init__ stores self.queueing_lock as a plain str). There is no template-substitution mechanism in procrastinate's task decorator. The f-string would either be a literal 'poll:{stream_id}' (all poll tasks share one lock — serialising every feed globally) or cause a NameError if written as an actual f-string. The correct pattern is to pass the per-stream lock at defer time: poll_stream_task.configure(queueing_lock=f'poll:{stream_id}').defer_async(stream_id=stream_id). The procrastinate Task.configure() method accepts queueing_lock as an override at call time (confirmed in tasks.py line 225-239).",
+      "fix": "Remove queueing_lock from the @app.task decorator. Inside scheduler_tick, defer each per-stream job as: await poll_stream_task.configure(queueing_lock=f'poll:{stream_id}').defer_async(stream_id=str(stream_id)). Add a test that asserts the correct queueing_lock is set on the deferred job."
+    },
+    {
+      "id": "A2",
+      "severity": "CRITICAL",
+      "title": "ingest_and_process has a mismatched return type annotation vs actual return value; the plan's wrapper will silently break",
+      "location": "src/hermione/ingest/service.py line 33 and 136",
+      "detail": "The function is annotated -> uuid.UUID but line 136 returns 'return doc_id, final_status' — a 2-tuple. All existing callers unpack it as 'doc_id, status = await ingest_and_process(...)'. The plan's ingest_stream_item wrapper says it 'calls ingest_and_process then patches stream columns'. If the wrapper author trusts the type annotation and writes 'doc_id = await ingest_and_process(...)' without unpacking, they get a tuple assigned to doc_id, and the subsequent UPDATE patches the wrong value. This is not a new bug, but the plan does not mention it — the wrapper spec must explicitly unpack both values.",
+      "fix": "Fix the annotation to -> tuple[uuid.UUID, DocumentStatus]. In the ingest_stream_item spec (Phase 1, service.py), explicitly document that the call must be 'doc_id, status = await ingest_and_process(...)' and that the wrapper should propagate the status back to the caller."
+    },
+    {
+      "id": "A3",
+      "severity": "HIGH",
+      "title": "Cursor updated before ingest jobs complete — dedup blind spot survives worker restart",
+      "location": "specs/personal-streams/README.md Architecture diagram, Phase 3",
+      "detail": "The architecture shows poll_stream updating cursor + last_polled_at after enqueuing ingest jobs, not after they complete. If the worker restarts between poll_stream committing the updated cursor and ingest_stream_item running, the entries were marked as 'seen' in the cursor but never ingested and have no documents row with stream_id/external_id set. On the next poll, the feed returns the same items, but the conditional-GET cursor (ETag/Last-Modified) or UID cursor now points past them — they are silently skipped forever. The plan's R1 risk note only addresses the crash window inside ingest_stream_item (doc created, not tagged). It does not address this larger window where the cursor advances past items that have no committed document.",
+      "fix": "Two options: (a) Do not advance the cursor until ingest jobs complete. This requires poll_stream to await all ingest tasks synchronously — acceptable for a single-worker personal tool. (b) Keep the current design but dedup at the poll level using the documents table (stream_id, external_id), not the cursor, as the authoritative dedup signal. The cursor only controls what entries the feed/IMAP returns; the unique constraint on documents is the real guard. On restart, re-fetch the feed, re-check all entries against the unique constraint, re-enqueue only those missing. Document this explicitly: cursor = performance optimisation (reduces round trips); documents unique constraint = correctness guard."
+    },
+    {
+      "id": "A4",
+      "severity": "HIGH",
+      "title": "Temp file for IMAP attachments has no guaranteed cleanup on ingest failure",
+      "location": "specs/personal-streams/README.md Phase 6, F7 in spec_audit.md",
+      "detail": "The plan says 'write to tempfile.NamedTemporaryFile and call acquire_file(tmp.name), cleaning up the temp file afterward'. The spec_audit mentions 'verify cleanup even on ingest failure'. But the plan's actual implementation spec in Phase 6 has no code sketch showing a try/finally or context manager ensuring deletion. NamedTemporaryFile with delete=True on Unix deletes when the file object is GC'd, but if the path is passed to an async function and the caller does not hold the file object open, it may be deleted before acquire_file reads it (on systems where delete=True unlinks immediately on close). If delete=False is used to avoid this, an exception before manual cleanup leaks the file.",
+      "fix": "Require the implementation to use: with tempfile.NamedTemporaryFile(delete=False, suffix=ext) as tmp: tmp.write(raw_bytes); try: acquired = acquire_file(tmp.name); finally: os.unlink(tmp.name). Add an explicit test for the cleanup path on ingest exception."
+    },
+    {
+      "id": "A5",
+      "severity": "HIGH",
+      "title": "RSS re-fetch in ingest job can fail after dedup entry is considered seen — paywall/404 not handled correctly",
+      "location": "specs/personal-streams/README.md Phase 3 Note on serialization, Risk R7",
+      "detail": "The plan decides: for RSS, pass the entry link and re-fetch in the ingest job. If the re-fetch fails (paywall, 404, rate-limit), the plan's fallback is 'fall back to inline entry content'. But the dedup check was already done in poll_stream when the entry was seen (external_id was found, unique constraint would be checked). The entry's external_id was committed as 'seen' (via the unique constraint on the document row, or the cursor advance). If the ingest job fails and the document row is in DocumentStatus.failed (or rolled back), the next poll will see the same entry, pass dedup again, and re-enqueue — leading to repeated failed ingest attempts until the feed rotates the entry out. Risk R7 is listed as LOW but the failure handling is incomplete.",
+      "fix": "When acquire_url fails inside ingest_stream_item: (a) if entry.content or entry.summary is available from feedparser, use that as fallback content before marking failed; (b) on failure, still write the document row with status=failed and stream_id/external_id set — so the dedup check correctly prevents re-queuing. The current design only patches stream_id/external_id after a successful ingest_and_process call. A failed call means no document row, which means infinite re-try on next poll."
+    },
+    {
+      "id": "A6",
+      "severity": "MEDIUM",
+      "title": "scheduler_tick at cron='* * * * *' runs one DB query per minute — procrastinate periodic mechanism does not make this free",
+      "location": "specs/personal-streams/README.md Decisions Made, Phase 3",
+      "detail": "The plan's Decisions section says 'Scheduler tick cron: * * * * * (every minute); actual gating on last_polled_at + poll_interval_seconds inside the tick avoids over-polling.' This is fine for correctness, but the plan positions it as 'no issue for a personal tool'. What actually happens: procrastinate defers a new scheduler_tick job every minute, which executes and queries the streams table. For a personal tool with 5-10 feeds this is negligible. However, procrastinate's periodic deferrer itself runs a tight loop (periodic.py line 134: 'while True') waking up sub-minute to check the cron schedule. The minute-level job is deferred into the queue, adding one job row per minute to procrastinate_jobs. Over a week, that is 10,080 rows (cleaned up by delete_jobs policy only if configured). This is not a correctness issue but the plan should document that delete_jobs='always' or a periodic cleanup should be configured.",
+      "fix": "Add a note to Phase 3 specifying worker_defaults={'delete_jobs': 'always'} in the App definition, or set up procrastinate's built-in remove_old_jobs periodic task. Without this, the procrastinate_jobs table accumulates indefinitely."
+    },
+    {
+      "id": "A7",
+      "severity": "MEDIUM",
+      "title": "ingest_stream_item 'race-safe IntegrityError + delete duplicate' logic is under-specified and probably wrong",
+      "location": "specs/personal-streams/README.md Phase 1, spec_audit.md F2",
+      "detail": "F2 says: if a duplicate document is created by a concurrent job, catch IntegrityError and delete the duplicate. But ingest_and_process commits its own session (line 134: await session.commit()). By the time ingest_stream_item catches the IntegrityError from the PATCH UPDATE, the document row (with all its chunks, summary, entities) is already committed by the first transaction. The IntegrityError comes from the second UPDATE's WHERE clause matching 0 rows or from a constraint — but actually the unique constraint is on (stream_id, external_id) and the first job patches those columns. The second job calls ingest_and_process first (creating a second document without stream_id), then tries to patch. The patch does not violate the unique constraint if the first job already set it — the second document just has NULL stream_id/external_id. The dedup check in poll_stream would have already prevented double-enqueuing if queueing_lock works correctly. The delete-duplicate recovery path is complex and the plan does not show how to identify which document is the duplicate without a race of its own.",
+      "fix": "Simplify: rely on queueing_lock (correctly implemented per A1) as the primary guard. For the ingest_stream_item wrapper, do a pre-flight SELECT before calling ingest_and_process: if a document with (stream_id, external_id) already exists, return early. This avoids the problem entirely. The IntegrityError handler should remain as a last-resort guard but the 'delete duplicate' action should be reconsidered — just return the existing doc_id instead."
+    },
+    {
+      "id": "A8",
+      "severity": "MEDIUM",
+      "title": "Email attachment threading link (In-Reply-To) is created after ingest but parent may not exist yet",
+      "location": "specs/personal-streams/README.md Phase 6",
+      "detail": "Phase 6 says: 'after ingest, query document by In-Reply-To external_id → create reply-to link'. If emails arrive out of order (a reply before the original), the parent document does not exist in the DB yet. The link creation silently fails (or must be deferred). The plan does not specify what happens in this case.",
+      "fix": "Document explicitly: if the parent is not found, skip link creation and log at DEBUG. A subsequent enrichment pass (out of scope) could backfill links. Alternatively, defer link creation to a separate low-priority task that retries after a delay."
+    },
+    {
+      "id": "A9",
+      "severity": "MEDIUM",
+      "title": "Phase rollback steps are not actually executable in 5 minutes for Phase 1 and later",
+      "location": "specs/personal-streams/README.md Phase 1-7 rollback sections",
+      "detail": "Phase 0 rollback is clean: alembic downgrade -1. Phase 1+ rollback says 'delete the new files; revert pyproject.toml'. But if Phase 0 was rolled back, Phase 1 files reference the Stream model and streams table that no longer exist — imports will fail at worker startup. If Phase 0 is NOT rolled back but Phase 1 is, the streams table exists but has no service layer — CLI commands referencing it (Phase 2 onwards) still fail. The phases are tightly coupled: you cannot roll back Phase 1 without also rolling back Phase 0 (or leaving dead schema). The plan implies independent rollback per phase but does not state that rollback must be done in reverse order.",
+      "fix": "Add to each Phase rollback: 'Phase N rollback requires rolling back all phases > N first, in reverse order.' For oncall use, provide a single 'full rollback' procedure: alembic downgrade base and delete all new files."
+    },
+    {
+      "id": "A10",
+      "severity": "LOW",
+      "title": "stream_id/external_id as nullable columns on documents vs. join table — the choice is correct but the partial index needs verification",
+      "location": "specs/personal-streams/README.md DB additions, Phase 0",
+      "detail": "The plan uses a partial unique index: UNIQUE (stream_id, external_id) WHERE stream_id IS NOT NULL. This is correct for the dedup use case and is safe (NULL-NULL pairs on manually ingested docs do not conflict). The concern is: Postgres partial unique indexes are not enforced by SQLAlchemy's UniqueConstraint — they must be defined as an Index with unique=True and a postgresql_where clause. If the implementation uses UniqueConstraint instead, the partial condition is silently dropped. This is a plausible implementation mistake.",
+      "fix": "In the migration and model, use: Index('uq_documents_stream_external', 'stream_id', 'external_id', unique=True, postgresql_where=text('stream_id IS NOT NULL')). Add a test that inserts two documents with stream_id=NULL and external_id=NULL and verifies no constraint error, then inserts two with the same stream_id/external_id and verifies it raises IntegrityError."
+    },
+    {
+      "id": "A11",
+      "severity": "LOW",
+      "title": "hermione feed remove does not specify cascade behavior for ingested documents",
+      "location": "specs/personal-streams/README.md Phase 2",
+      "detail": "Phase 2 says 'hermione feed remove <id> — delete stream (confirm if has documents?)'. The streams table FK from documents.stream_id is nullable. If the stream row is deleted, documents.stream_id becomes a dangling foreign key unless ON DELETE SET NULL is specified in the migration. The plan does not state which cascade behavior to use.",
+      "fix": "Specify ON DELETE SET NULL on documents.stream_id FK. This means removing a feed orphans its documents (they become untagged, still queryable). Document this behavior explicitly in the CLI help text: 'Documents ingested from this feed are retained but unlinked from the feed.'"
+    },
+    {
+      "id": "A12",
+      "severity": "LOW",
+      "title": "pydantic_settings prefix for new stream config fields is not confirmed",
+      "location": "specs/personal-streams/README.md Phase 0, src/hermione/config.py",
+      "detail": "config.py uses BaseSettings with env_file='.env' but no env_prefix configured. Pydantic Settings without a prefix reads env vars by their exact field name, case-insensitive. So stream_poll_interval_seconds maps to STREAM_POLL_INTERVAL_SECONDS. The spec_audit F13 flags this but the master plan does not resolve it — it just says 'add new settings to config.py'. The plan should state the expected env var names so documentation and .env.example can be updated.",
+      "fix": "Document the exact env var names in Phase 0. Example: STREAM_POLL_INTERVAL_SECONDS=3600, STREAM_BACKFILL_COUNT=20, STREAM_FAILURE_THRESHOLD=5. Update .env.example (if it exists) or add a comment block in config.py."
+    }
+  ]
+}
