@@ -225,18 +225,22 @@ async def disable_stream_immediately(stream_id: uuid.UUID, reason: str) -> None:
 
 
 async def poll_email_stream(stream: Stream) -> None:
-    """Poll an email stream: find new UIDs and defer an ingest task per message.
+    """Poll an email stream: find new UIDs, fetch and ingest each message inline.
 
-    Cursor is advanced per-UID (not per-batch) so a crash mid-loop doesn't
-    cause the same UID to be deferred twice after restart.
+    Mirrors poll_rss_stream — ingestion is synchronous using the already-open
+    IMAP connection, so mailbox poll works without a background worker.
+    Cursor is advanced per-message so a crash mid-poll doesn't re-ingest.
 
     Auth failure → disable_stream_immediately (NOT record_stream_failure).
     """
     import keyring
 
-    from hermione.config import settings
-    from hermione.ingest.streams.imap import connect_imap, poll_imap_mailbox
-    from hermione.workers.streams import ingest_email_message
+    from hermione.ingest.streams.imap import (
+        acquire_email_message,
+        connect_imap,
+        external_id_for_message,
+        poll_imap_mailbox,
+    )
 
     config = stream.config or {}
     secret_ref = config.get("secret_ref", "")
@@ -253,7 +257,6 @@ async def poll_email_stream(stream: Stream) -> None:
     try:
         conn = await connect_imap(config, password)
     except PermissionError as exc:
-        # Auth failure — disable immediately, do NOT increment failure counter
         await disable_stream_immediately(stream.id, str(exc))
         return
     except Exception as exc:
@@ -262,6 +265,8 @@ async def poll_email_stream(stream: Stream) -> None:
         return
 
     try:
+        import email as _email
+
         cursor = stream.cursor or {}
         mailboxes = config.get("mailboxes", ["INBOX"])
 
@@ -278,24 +283,34 @@ async def poll_email_stream(stream: Stream) -> None:
                 await record_stream_failure(stream.id, str(exc), threshold=5)
                 continue
 
-            # Advance cursor per-message: if we crash after deferring UID N, on restart
-            # we start from N+1 rather than repeating from the beginning of the batch.
             for uid in uids:
                 try:
-                    await ingest_email_message.configure(
-                        queueing_lock=f"email:{stream.id}:{mailbox}:{uid}"
-                    ).defer_async(
-                        stream_id=str(stream.id),
-                        mailbox=mailbox,
-                        uid=uid,
-                        uidvalidity=new_uidvalidity,
-                    )
+                    await conn.select(mailbox)
+                    fetch_resp = await conn.uid("FETCH", str(uid), "(RFC822)")
+                    if fetch_resp.result != "OK" or len(fetch_resp.lines) < 2:
+                        log.warning(
+                            "email stream %s: UID FETCH failed for uid=%d", stream.id, uid
+                        )
+                    else:
+                        raw_rfc822 = bytes(fetch_resp.lines[1])
+                        msg = _email.message_from_bytes(raw_rfc822)
+                        external_id = external_id_for_message(msg, uid, new_uidvalidity)
+                        acquired = await acquire_email_message(
+                            raw_rfc822, stream.id, uid, new_uidvalidity
+                        )
+                        try:
+                            await ingest_stream_item(acquired, "email", stream.id, external_id)
+                        except Exception:
+                            log.exception(
+                                "email stream %s: ingest failed for uid=%d", stream.id, uid
+                            )
                 except Exception:
                     log.exception(
-                        "email stream %s: failed to defer ingest for uid %d", stream.id, uid
+                        "email stream %s: fetch/ingest failed for uid=%d", stream.id, uid
                     )
 
-                # Advance per-message cursor
+                # Advance cursor per-message regardless of ingest outcome so
+                # a failed message doesn't block subsequent ones on retry.
                 cursor = {**cursor, mailbox: {"uidvalidity": new_uidvalidity, "highest_uid": uid}}
                 await update_stream_cursor(stream.id, cursor)
 
