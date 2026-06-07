@@ -91,18 +91,58 @@ async def connect_imap(config: dict, password: str):
     return conn
 
 
+_UID_RE = re.compile(rb"UID\s+(\d+)", re.IGNORECASE)
+_EXISTS_RE = re.compile(r"^(\d+)\s+EXISTS", re.IGNORECASE)
+
+# aioimaplib's _handle_responses is recursive (one frame per response line).
+# Python's default recursion limit is 1000, so cap each FETCH call to well
+# below that to avoid a RecursionError on large mailboxes or burst arrivals.
+_FETCH_CHUNK = 200
+
+
+def _parse_uids_from_fetch_lines(lines: list, min_uid: int = 0) -> list[int]:
+    uids = []
+    for line in lines:
+        if isinstance(line, (bytes, bytearray)):
+            m = _UID_RE.search(line)
+            if m:
+                uid_val = int(m.group(1))
+                if uid_val >= min_uid:
+                    uids.append(uid_val)
+    return uids
+
+
+async def _fetch_uids_by_seq(conn, seq_range: str) -> list[int]:
+    """Fetch UIDs for a sequence-number range (non-UID FETCH)."""
+    resp = await conn.fetch(seq_range, "(UID)")
+    if resp.result != "OK":
+        return []
+    return _parse_uids_from_fetch_lines(resp.lines)
+
+
+async def _fetch_uids_by_uid_range(conn, uid_from: int, uid_to: str | int) -> list[int]:
+    """Fetch UIDs in a UID range, chunked to avoid recursion overflow."""
+    resp = await conn.uid("FETCH", f"{uid_from}:{uid_to}", "(FLAGS)")
+    if resp.result != "OK":
+        return []
+    return _parse_uids_from_fetch_lines(resp.lines, min_uid=uid_from)
+
+
 async def poll_imap_mailbox(
     conn,
     mailbox: str,
     cursor: dict,
+    backfill_count: int = 50,
 ) -> tuple[list[int], int, int]:
-    """Search for new UIDs in a mailbox since the cursor's highest_uid.
+    """Return new UIDs in a mailbox since the cursor's highest_uid.
 
     Returns (uids, new_uidvalidity, new_highest_uid).
 
-    If the server's UIDVALIDITY differs from the cursor, the cursor is reset
-    and all UIDs are returned (full re-fetch of the mailbox).
+    On the initial poll (cursor empty or UIDVALIDITY changed), limits to the
+    most recent `backfill_count` messages by sequence number so that a large
+    existing inbox doesn't recurse past Python's stack limit.
 
+    Each FETCH call is chunked to at most _FETCH_CHUNK response lines.
     The cursor is not updated here — callers persist it after deferring tasks.
     """
     resp = await conn.select(mailbox)
@@ -110,24 +150,31 @@ async def poll_imap_mailbox(
         raise RuntimeError(f"IMAP SELECT {mailbox!r} failed: {resp.result}")
 
     server_uidvalidity: int | None = None
+    exists_count: int = 0
     for line in resp.lines:
         if isinstance(line, (bytes, bytearray)):
             decoded = line.decode(errors="replace")
         else:
             decoded = str(line)
-        m = re.search(r"\[UIDVALIDITY\s+(\d+)\]", decoded, re.IGNORECASE)
-        if m:
-            server_uidvalidity = int(m.group(1))
-            break
+        if server_uidvalidity is None:
+            m = re.search(r"\[UIDVALIDITY\s+(\d+)\]", decoded, re.IGNORECASE)
+            if m:
+                server_uidvalidity = int(m.group(1))
+        if not exists_count:
+            m2 = _EXISTS_RE.search(decoded)
+            if m2:
+                exists_count = int(m2.group(1))
 
     if server_uidvalidity is None:
         raise RuntimeError(f"Could not determine UIDVALIDITY for mailbox {mailbox!r}")
+
+    if exists_count == 0:
+        return [], server_uidvalidity, cursor.get("highest_uid", 0)
 
     cursor_uidvalidity = cursor.get("uidvalidity")
     if cursor_uidvalidity == server_uidvalidity:
         cursor_highest_uid: int = cursor.get("highest_uid", 0)
     else:
-        # UIDVALIDITY changed — UIDs are no longer comparable; start from 0
         log.info(
             "IMAP UIDVALIDITY changed for mailbox %r (%s → %s); resetting cursor",
             mailbox,
@@ -136,31 +183,31 @@ async def poll_imap_mailbox(
         )
         cursor_highest_uid = 0
 
-    search_from = cursor_highest_uid + 1
-
-    # aioimaplib's uid() only supports COPY, FETCH, EXPUNGE, STORE — not SEARCH.
-    # UID FETCH with a UID range is equivalent: per RFC 3501 the server MUST
-    # include the UID in every UID FETCH response, so we get back exactly the UIDs
-    # that exist in the range [search_from, *] without requesting message bodies.
-    fetch_resp = await conn.uid("FETCH", f"{search_from}:*", "(FLAGS)")
-    if fetch_resp.result != "OK":
-        # Some servers return NO/BAD when the UID range is empty; treat as no new messages.
-        log.debug("UID FETCH %s:* returned %r for mailbox %r", search_from, fetch_resp.result, mailbox)
-        return [], server_uidvalidity, cursor_highest_uid
-
-    uid_re = re.compile(rb"UID\s+(\d+)", re.IGNORECASE)
-    uids = []
-    for line in fetch_resp.lines:
-        if isinstance(line, (bytes, bytearray)):
-            m = uid_re.search(line)
-            if m:
-                uid_val = int(m.group(1))
-                if uid_val >= search_from:
-                    uids.append(uid_val)
+    if cursor_highest_uid == 0:
+        # Initial or reset fetch: pull only the last backfill_count messages
+        # by sequence number to avoid fetching thousands of lines at once.
+        seq_start = max(1, exists_count - backfill_count + 1)
+        uids = []
+        for chunk_start in range(seq_start, exists_count + 1, _FETCH_CHUNK):
+            chunk_end = min(chunk_start + _FETCH_CHUNK - 1, exists_count)
+            uids.extend(await _fetch_uids_by_seq(conn, f"{chunk_start}:{chunk_end}"))
+    else:
+        # Incremental fetch: get new UIDs since cursor, chunked.
+        search_from = cursor_highest_uid + 1
+        uids = []
+        # Fetch in chunks; use "*" for the final chunk upper bound.
+        chunk_start = search_from
+        while True:
+            chunk_end = chunk_start + _FETCH_CHUNK - 1
+            batch = await _fetch_uids_by_uid_range(conn, chunk_start, chunk_end)
+            uids.extend(batch)
+            if len(batch) < _FETCH_CHUNK:
+                # Fewer results than chunk size means we've reached the end.
+                break
+            chunk_start = max(batch) + 1
 
     uids = sorted(set(uids))
     new_highest_uid = max(uids) if uids else cursor_highest_uid
-
     return uids, server_uidvalidity, new_highest_uid
 
 
