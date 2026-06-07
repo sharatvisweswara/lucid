@@ -1,3 +1,6 @@
+import re
+import uuid
+
 from mcp.server.fastmcp import FastMCP
 
 from hermione.logging import setup_logging
@@ -194,6 +197,99 @@ async def document_links(document_id: str) -> str:
             f"- [{lk.direction}] **{lk.link_type}** → {lk.other_title}{score_str}{evidence_str}"
         )
     return f"Links for document {document_id}:\n" + "\n".join(lines)
+
+
+_MARKDOWN_LINK = re.compile(r"\[([^\]]*)\]\([^)]*\)")  # [text](url) → text
+_URL_SCHEME = re.compile(r"\S+://\S*")
+_MARKDOWN_META = re.compile(r"[*_`\[\]()#!]")
+
+
+def _safe_title(title: str | None) -> str:
+    """Sanitize feed title for inclusion in MCP responses (prompt-injection guard).
+
+    Strips Markdown link syntax [text](url), bare URLs (scheme://...), and
+    Markdown metacharacters so crafted feed titles can't inject commands.
+    """
+    if not title:
+        return ""
+    text = _MARKDOWN_LINK.sub(r"\1", title)
+    text = _URL_SCHEME.sub("", text)
+    text = _MARKDOWN_META.sub("", text)
+    return text.strip()
+
+
+@mcp.tool()
+async def add_feed(url: str, title: str = "") -> str:
+    """Subscribe to an RSS feed.
+
+    The URL must resolve to a public address — private/loopback addresses are blocked.
+    Returns a confirmation message with the feed ID, or an error string.
+    """
+    import feedparser
+    from sqlalchemy.exc import IntegrityError
+
+    from hermione.ingest.streams.rss import _assert_public
+    from hermione.models.knowledge import StreamKind
+    from hermione.streams.service import create_stream
+
+    try:
+        _assert_public(url)
+    except ValueError:
+        return "URL must resolve to a public address."
+
+    try:
+        import asyncio as _asyncio
+
+        parsed = await _asyncio.get_event_loop().run_in_executor(
+            None, lambda: feedparser.parse(url)
+        )
+        feed_title = _safe_title(title or getattr(parsed.feed, "title", "") or url)
+    except Exception:
+        feed_title = _safe_title(title or url)
+
+    try:
+        stream = await create_stream(kind=StreamKind.rss, url=url, title=feed_title)
+    except IntegrityError:
+        return f"Feed already subscribed: {_safe_title(url)}"
+
+    return f"Subscribed to feed {feed_title!r} (id={stream.id})."
+
+
+@mcp.tool()
+async def list_feeds() -> str:
+    """List all RSS feed subscriptions."""
+    from hermione.streams.service import get_streams
+
+    streams = await get_streams()
+    if not streams:
+        return "No feeds subscribed."
+
+    lines = []
+    for s in streams:
+        enabled = "enabled" if s.enabled else "disabled"
+        title = _safe_title(s.title) or s.url
+        lines.append(f"- {s.id} — {title} ({enabled}, {s.consecutive_failures} failures)")
+    return "\n".join(lines)
+
+
+@mcp.tool()
+async def remove_feed(stream_id: str) -> str:
+    """Remove an RSS feed subscription. Existing documents are retained but unlinked."""
+    import uuid as _uuid
+
+    from hermione.streams.service import delete_stream, get_streams
+
+    try:
+        sid = _uuid.UUID(stream_id)
+    except ValueError:
+        return f"Invalid stream ID: {stream_id}"
+
+    streams = await get_streams()
+    if not any(s.id == sid for s in streams):
+        return f"No feed found with ID {stream_id}."
+
+    await delete_stream(sid)
+    return f"Removed feed {stream_id}. Existing documents are retained but unlinked."
 
 
 def main():
