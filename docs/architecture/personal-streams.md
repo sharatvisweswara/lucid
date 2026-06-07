@@ -487,17 +487,22 @@ A few additions to `Settings`:
 - IMAP defaults: port and TLS on/off, default mailbox (`INBOX`), connection
   timeout. The keyring service-name prefix used to build `secret_ref`.
 
+## Settled decisions
+
+- **Source granularity.** One shared `Source` per stream kind (`rss`, `email`),
+  not one per feed/account, so the existing `source_type` filter stays meaningful.
+  Per-stream filtering is done through `source_meta.stream_id`.
+- **Dedup location.** Stable-id columns (`stream_id`, `external_id`) on
+  `documents` with a unique index, not a separate `stream_items` table. Simpler,
+  and a single indexed lookup per item. Revisit only if we need to track entries
+  we deliberately chose *not* to ingest.
+- **Content source (RSS).** When an entry has both a link and inline content,
+  prefer the full article fetched from the link (via `acquire_url` + trafilatura),
+  falling back to the entry's inline `content`/`summary` when there's no link, the
+  fetch fails, or extraction is empty.
+
 ## Open questions to settle before building
 
-- **Source granularity.** One shared `Source` named `rss` (so `source_type="rss"`
-  filters all feeds) versus one `Source` per feed (finer filtering, more rows).
-  Recommendation: a single `rss` source, with per-stream filtering done through
-  `source_meta.stream_id`, to keep the existing source-type filter meaningful.
-- **Dedup location.** Columns on `documents` (proposed) versus a dedicated
-  `stream_items` table. Columns are simpler and sufficient unless we later need to
-  track entries we chose *not* to ingest.
-- **Full-article vs inline content** as the default when both exist (proposed:
-  prefer full article, fall back to inline).
 - **Retention.** Whether high-volume feeds or mailboxes need a cap or age-based
   pruning.
 - **Email HTML bodies.** Whether to convert HTML-only emails with a lightweight
