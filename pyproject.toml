@@ -21,6 +21,8 @@ dependencies = [
     "feedparser>=6.0",
     "keyring>=25.7.0",
     "aioimaplib>=2.0.1",
+    "certifi>=2026.5.20",
+    "truststore>=0.10.4",
 ]
 
 [project.scripts]
