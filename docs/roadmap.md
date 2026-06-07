@@ -42,8 +42,13 @@ Expand the corpus beyond documents into ongoing activity.
 - RSS feed ingestion with polling
 - Email ingestion
 - Calendar event ingestion
+- Mutable-item support: re-ingest items that change after first ingestion, gated by content hash (see `plans/dev-streams.md`)
+- GitHub ingestion (issues, PRs, reviews, releases) as mutable items
+- Jira ingestion (issues, comments, status changes) as mutable items
 - Source-specific metadata preservation (threads, senders, attendees, dates)
-- Cross-source relationship discovery (e.g., email references a document discussed in a meeting)
+- Cross-source relationship discovery (e.g., email references a document discussed in a meeting; GitHub PR ↔ Jira ticket reference links)
+- Stream item triage: admission control and stream-specific labeling (see `plans/stream-triage.md`)
+- Aspirational: Slack ingestion, gated on triage being proven on lower-noise sources
 
 ## Milestone 4: Exploration UX
 
