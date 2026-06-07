@@ -647,6 +647,42 @@ def mailbox_remove(stream_id: str) -> None:
     asyncio.run(_remove())
 
 
+@mailbox_app.command("poll")
+def mailbox_poll(
+    stream_id: str = typer.Argument("", help="Stream ID to poll (omit to poll all enabled mailboxes)."),
+) -> None:
+    """Synchronously poll one or all email streams."""
+    import uuid as _uuid
+
+    from hermione.models.knowledge import StreamKind
+    from hermione.streams.service import get_streams, poll_email_stream
+
+    async def _poll():
+        if stream_id:
+            try:
+                sid = _uuid.UUID(stream_id)
+            except ValueError:
+                console.print("[red]Invalid stream ID format.[/red]")
+                raise typer.Exit(1) from None
+            streams = await get_streams(kind=StreamKind.email)
+            to_poll = [s for s in streams if s.id == sid]
+            if not to_poll:
+                console.print(f"[yellow]No email stream found with ID {stream_id}.[/yellow]")
+                return
+        else:
+            to_poll = await get_streams(kind=StreamKind.email, enabled_only=True)
+
+        for s in to_poll:
+            console.print(f"Polling [bold]{s.title or s.url}[/bold] ...")
+            try:
+                await poll_email_stream(s)
+                console.print("  [green]Done.[/green]")
+            except Exception as exc:
+                console.print(f"  [red]Failed: {exc}[/red]")
+
+    asyncio.run(_poll())
+
+
 @mailbox_app.command("reset-cursor")
 def mailbox_reset_cursor(stream_id: str) -> None:
     """Reset the UID cursor so the next poll re-fetches all messages."""
