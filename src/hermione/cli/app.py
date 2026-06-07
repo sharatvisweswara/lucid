@@ -519,16 +519,18 @@ def mailbox_add(
     port: int = typer.Option(993, help="IMAP port (default 993 for IMAPS)."),
     mailboxes: str = typer.Option("INBOX", help="Comma-separated list of mailboxes to poll."),
     password: str = typer.Option(
-        ...,
-        prompt=True,
-        hide_input=True,
-        help="IMAP password (stored in OS keyring — never written to disk or logs).",
+        None,
+        help=(
+            "IMAP password. If omitted and a credential already exists in the OS keyring "
+            "for this username/host, that credential is reused. Otherwise you will be prompted."
+        ),
     ),
 ) -> None:
     """Subscribe to an IMAP email account.
 
-    The password is stored in the OS keyring. It is never written to the database or logs.
-    The MCP surface never accepts a password; credential entry is only available here.
+    Keyring key: service=hermione:imap:<host>, username=<username>.
+    If the keyring already holds a credential for that key, no password prompt is shown.
+    The password is never written to the database or logs.
     """
     import keyring
     from sqlalchemy.exc import IntegrityError
@@ -546,8 +548,18 @@ def mailbox_add(
     mailbox_list = [m.strip() for m in mailboxes.split(",") if m.strip()]
     secret_ref = f"hermione:imap:{host}"
 
-    # Store credential in keyring before creating the stream record
-    keyring.set_password(secret_ref, username, password)
+    # Reuse existing keyring credential if present; only prompt when absent.
+    if password is None:
+        password = keyring.get_password(secret_ref, username)
+        if password is None:
+            password = typer.prompt(f"Password for {username}", hide_input=True)
+            keyring.set_password(secret_ref, username, password)
+            console.print("[dim]Password stored in OS keyring.[/dim]")
+        else:
+            console.print("[dim]Using existing credential from OS keyring.[/dim]")
+    else:
+        keyring.set_password(secret_ref, username, password)
+        console.print("[dim]Password stored in OS keyring.[/dim]")
 
     config = {
         "host": host,

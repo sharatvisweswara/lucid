@@ -32,6 +32,7 @@ def test_mailbox_add_stores_credential_in_keyring():
     with (
         patch("hermione.ingest.streams.imap._assert_public_host"),
         patch("hermione.streams.service.create_stream", new_callable=AsyncMock) as mock_create,
+        patch("keyring.get_password", return_value=None),
         patch("keyring.set_password") as mock_set,
     ):
         mock_create.return_value = _EMAIL_STREAM
@@ -52,16 +53,28 @@ def test_mailbox_add_stores_credential_in_keyring():
         mock_create.assert_called_once()
 
 
+def test_mailbox_add_reuses_existing_keyring_credential():
+    with (
+        patch("hermione.ingest.streams.imap._assert_public_host"),
+        patch("hermione.streams.service.create_stream", new_callable=AsyncMock) as mock_create,
+        patch("keyring.get_password", return_value="existing-password"),
+        patch("keyring.set_password") as mock_set,
+    ):
+        mock_create.return_value = _EMAIL_STREAM
+        result = runner.invoke(
+            app,
+            ["mailbox", "add", "user@example.com", "imap.example.com"],
+        )
+        assert result.exit_code == 0, result.output
+        mock_set.assert_not_called()
+        assert "existing" in result.output.lower() or "keyring" in result.output.lower()
+        mock_create.assert_called_once()
+
+
 def test_mailbox_add_rejects_private_host():
-    # Do NOT mock _assert_public_host — let the real SSRF guard run on 127.0.0.1
     result = runner.invoke(
         app,
-        [
-            "mailbox", "add",
-            "user@example.com",
-            "127.0.0.1",
-            "--password", "s3cr3t",
-        ],
+        ["mailbox", "add", "user@example.com", "127.0.0.1", "--password", "s3cr3t"],
     )
     assert result.exit_code != 0
 
@@ -72,17 +85,13 @@ def test_mailbox_add_duplicate_is_handled():
     with (
         patch("hermione.ingest.streams.imap._assert_public_host"),
         patch("hermione.streams.service.create_stream", new_callable=AsyncMock) as mock_create,
+        patch("keyring.get_password", return_value="existing-password"),
         patch("keyring.set_password"),
     ):
         mock_create.side_effect = IntegrityError(None, None, None)
         result = runner.invoke(
             app,
-            [
-                "mailbox", "add",
-                "user@example.com",
-                "imap.example.com",
-                "--password", "s3cr3t",
-            ],
+            ["mailbox", "add", "user@example.com", "imap.example.com"],
         )
         assert result.exit_code == 0
         assert "already" in result.output.lower() or "exists" in result.output.lower()
