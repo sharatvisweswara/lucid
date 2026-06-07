@@ -16,6 +16,7 @@ graph_app = typer.Typer(help="Explore entities and relationships.")
 worker_app = typer.Typer(help="Manage background workers.")
 db_app = typer.Typer(help="Database operations.")
 feed_app = typer.Typer(help="Manage RSS feed subscriptions.")
+mailbox_app = typer.Typer(help="Manage email (IMAP) stream subscriptions.")
 
 app.add_typer(ingest_app, name="ingest")
 app.add_typer(docs_app, name="docs")
@@ -24,6 +25,7 @@ app.add_typer(graph_app, name="graph")
 app.add_typer(worker_app, name="worker")
 app.add_typer(db_app, name="db")
 app.add_typer(feed_app, name="feed")
+app.add_typer(mailbox_app, name="mailbox")
 
 
 @ingest_app.command("file")
@@ -505,6 +507,159 @@ def feed_poll(
 @feed_app.command("reset-cursor")
 def feed_reset_cursor(stream_id: str) -> None:
     """Reset ETag/Last-Modified cursor so the next poll re-fetches all entries."""
+    import uuid as _uuid
+
+    from hermione.streams.service import reset_stream_cursor
+
+    async def _reset():
+        try:
+            sid = _uuid.UUID(stream_id)
+        except ValueError:
+            console.print("[red]Invalid stream ID format.[/red]")
+            raise typer.Exit(1) from None
+        await reset_stream_cursor(sid)
+        console.print(f"[green]Cursor reset for {stream_id}.[/green]")
+
+    asyncio.run(_reset())
+
+
+@mailbox_app.command("add")
+def mailbox_add(
+    username: str = typer.Argument(help="IMAP username (email address)."),
+    host: str = typer.Argument(help="IMAP server hostname."),
+    port: int = typer.Option(993, help="IMAP port (default 993 for IMAPS)."),
+    mailboxes: str = typer.Option("INBOX", help="Comma-separated list of mailboxes to poll."),
+    password: str = typer.Option(
+        ...,
+        prompt=True,
+        hide_input=True,
+        help="IMAP password (stored in OS keyring — never written to disk or logs).",
+    ),
+) -> None:
+    """Subscribe to an IMAP email account.
+
+    The password is stored in the OS keyring. It is never written to the database or logs.
+    The MCP surface never accepts a password; credential entry is only available here.
+    """
+    import keyring
+    from sqlalchemy.exc import IntegrityError
+
+    from hermione.ingest.streams.imap import _assert_public_host
+    from hermione.models.knowledge import StreamKind
+    from hermione.streams.service import create_stream
+
+    try:
+        _assert_public_host(host)
+    except ValueError as exc:
+        console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(1) from None
+
+    mailbox_list = [m.strip() for m in mailboxes.split(",") if m.strip()]
+    secret_ref = f"hermione:imap:{host}"
+
+    # Store credential in keyring before creating the stream record
+    keyring.set_password(secret_ref, username, password)
+
+    config = {
+        "host": host,
+        "port": port,
+        "username": username,
+        "secret_ref": secret_ref,
+        "mailboxes": mailbox_list,
+    }
+
+    url = f"imap://{host}"
+
+    async def _add():
+        try:
+            stream = await create_stream(
+                kind=StreamKind.email,
+                url=url,
+                title=f"{username} ({host})",
+                config=config,
+            )
+            console.print(f"[green]Subscribed to mailbox:[/green] {username} on {host}")
+            console.print(f"  Stream ID: {stream.id}")
+            console.print(f"  Mailboxes: {', '.join(mailbox_list)}")
+            console.print(
+                "[dim]Password stored in OS keyring. "
+                "Not written to database or logs.[/dim]"
+            )
+        except IntegrityError:
+            console.print(
+                f"[yellow]Email stream already exists for {username} on {host}.[/yellow]"
+            )
+
+    asyncio.run(_add())
+
+
+@mailbox_app.command("list")
+def mailbox_list_cmd() -> None:
+    """List all email (IMAP) stream subscriptions."""
+    from hermione.models.knowledge import StreamKind
+    from hermione.streams.service import get_streams
+
+    streams = asyncio.run(get_streams(kind=StreamKind.email))
+
+    if not streams:
+        console.print("[yellow]No email streams subscribed.[/yellow]")
+        return
+
+    table = Table(show_header=True, title="Email Streams")
+    table.add_column("ID", style="dim", width=8)
+    table.add_column("Title", style="bold")
+    table.add_column("Host")
+    table.add_column("Mailboxes")
+    table.add_column("Enabled", justify="center")
+    table.add_column("Failures", justify="right")
+    table.add_column("Last polled")
+
+    for s in streams:
+        cfg = s.config or {}
+        last_polled = str(s.last_polled_at)[:19] if s.last_polled_at else "—"
+        mailboxes_str = ", ".join(cfg.get("mailboxes", []))
+        table.add_row(
+            str(s.id)[:8],
+            s.title or "—",
+            cfg.get("host", s.url),
+            mailboxes_str,
+            "✓" if s.enabled else "✗",
+            str(s.consecutive_failures),
+            last_polled,
+        )
+
+    console.print(table)
+
+
+@mailbox_app.command("remove")
+def mailbox_remove(stream_id: str) -> None:
+    """Remove an email stream subscription (existing documents are retained)."""
+    import uuid as _uuid
+
+    from hermione.streams.service import delete_stream, get_streams
+
+    async def _remove():
+        try:
+            sid = _uuid.UUID(stream_id)
+        except ValueError:
+            console.print("[red]Invalid stream ID format.[/red]")
+            raise typer.Exit(1) from None
+
+        streams = await get_streams()
+        if not any(s.id == sid for s in streams):
+            console.print(f"[yellow]No stream found with ID {stream_id}.[/yellow]")
+            return
+
+        await delete_stream(sid)
+        console.print(f"[green]Removed email stream {stream_id}.[/green]")
+        console.print("[dim]Existing documents are retained but unlinked.[/dim]")
+
+    asyncio.run(_remove())
+
+
+@mailbox_app.command("reset-cursor")
+def mailbox_reset_cursor(stream_id: str) -> None:
+    """Reset the UID cursor so the next poll re-fetches all messages."""
     import uuid as _uuid
 
     from hermione.streams.service import reset_stream_cursor

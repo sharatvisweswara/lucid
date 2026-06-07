@@ -201,6 +201,113 @@ async def record_stream_success(stream_id: uuid.UUID) -> None:
         await session.commit()
 
 
+async def disable_stream_immediately(stream_id: uuid.UUID, reason: str) -> None:
+    """Disable a stream immediately without incrementing consecutive_failures.
+
+    Use for auth failures — the account could be locked out if we keep retrying,
+    and the failure count is misleading when the issue is a bad credential.
+    """
+    sanitized = _sanitize_error(reason)
+
+    async with async_session() as session:
+        stream = await session.get(Stream, stream_id)
+        if stream is None:
+            return
+        stream.enabled = False
+        stream.last_error = sanitized
+        await session.commit()
+
+    log.warning(
+        "stream %s disabled immediately (auth failure): %s",
+        stream_id,
+        sanitized[:120],
+    )
+
+
+async def poll_email_stream(stream: Stream) -> None:
+    """Poll an email stream: find new UIDs and defer an ingest task per message.
+
+    Cursor is advanced per-UID (not per-batch) so a crash mid-loop doesn't
+    cause the same UID to be deferred twice after restart.
+
+    Auth failure → disable_stream_immediately (NOT record_stream_failure).
+    """
+    import keyring
+
+    from hermione.config import settings
+    from hermione.ingest.streams.imap import connect_imap, poll_imap_mailbox
+    from hermione.workers.streams import ingest_email_message
+
+    config = stream.config or {}
+    secret_ref = config.get("secret_ref", "")
+    if not secret_ref:
+        log.error("email stream %s has no secret_ref in config", stream.id)
+        return
+
+    password = keyring.get_password(secret_ref, config.get("username", ""))
+    if not password:
+        log.error("email stream %s: no password found in keyring for ref %r", stream.id, secret_ref)
+        await disable_stream_immediately(stream.id, "No password found in keyring")
+        return
+
+    try:
+        conn = await connect_imap(config, password)
+    except PermissionError as exc:
+        # Auth failure — disable immediately, do NOT increment failure counter
+        await disable_stream_immediately(stream.id, str(exc))
+        return
+    except Exception as exc:
+        log.exception("email stream %s: IMAP connect failed", stream.id)
+        await record_stream_failure(stream.id, str(exc), threshold=5)
+        return
+
+    try:
+        cursor = stream.cursor or {}
+        mailboxes = config.get("mailboxes", ["INBOX"])
+
+        for mailbox in mailboxes:
+            mailbox_cursor = cursor.get(mailbox, {})
+            try:
+                uids, new_uidvalidity, new_highest_uid = await poll_imap_mailbox(
+                    conn, mailbox, mailbox_cursor
+                )
+            except Exception as exc:
+                log.exception(
+                    "email stream %s: poll_imap_mailbox failed for %r", stream.id, mailbox
+                )
+                await record_stream_failure(stream.id, str(exc), threshold=5)
+                continue
+
+            # Advance cursor per-message: if we crash after deferring UID N, on restart
+            # we start from N+1 rather than repeating from the beginning of the batch.
+            for uid in uids:
+                try:
+                    await ingest_email_message.configure(
+                        queueing_lock=f"email:{stream.id}:{mailbox}:{uid}"
+                    ).defer_async(
+                        stream_id=str(stream.id),
+                        mailbox=mailbox,
+                        uid=uid,
+                        uidvalidity=new_uidvalidity,
+                    )
+                except Exception:
+                    log.exception(
+                        "email stream %s: failed to defer ingest for uid %d", stream.id, uid
+                    )
+
+                # Advance per-message cursor
+                cursor = {**cursor, mailbox: {"uidvalidity": new_uidvalidity, "highest_uid": uid}}
+                await update_stream_cursor(stream.id, cursor)
+
+        await record_stream_success(stream.id)
+
+    finally:
+        try:
+            await conn.logout()
+        except Exception:
+            pass
+
+
 async def poll_rss_stream(stream: Stream) -> None:
     """Poll an RSS stream, ingest new entries, and advance the cursor.
 

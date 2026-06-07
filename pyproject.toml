@@ -19,6 +19,8 @@ dependencies = [
     "docling>=2.90",
     "openai>=1.0",
     "feedparser>=6.0",
+    "keyring>=25.7.0",
+    "aioimaplib>=2.0.1",
 ]
 
 [project.scripts]

@@ -54,8 +54,9 @@ async def poll_stream(stream_id: str) -> None:
 
         await poll_rss_stream(stream)
     elif stream.kind == StreamKind.email:
-        # Email poll is implemented in Phase 6; log and skip for now.
-        log.info("poll_stream: email polling not yet implemented for stream %s", stream_id)
+        from hermione.streams.service import poll_email_stream
+
+        await poll_email_stream(stream)
     else:
         log.warning("poll_stream: unknown kind %s for stream %s", stream.kind, stream_id)
 
@@ -80,4 +81,82 @@ async def ingest_email_message(
         uid,
         uidvalidity,
     )
-    # Phase 6 fills in the full IMAP re-fetch and ingest logic here.
+
+    import keyring
+
+    from hermione.ingest.streams.imap import acquire_email_message, connect_imap
+    from hermione.streams.service import (
+        disable_stream_immediately,
+        ingest_stream_item,
+        record_stream_failure,
+    )
+
+    sid = uuid.UUID(stream_id)
+
+    async with async_session() as session:
+        stream = await session.get(Stream, sid)
+
+    if stream is None:
+        log.warning("ingest_email_message: stream %s not found, skipping", stream_id)
+        return
+
+    if not stream.enabled:
+        log.info("ingest_email_message: stream %s is disabled, skipping", stream_id)
+        return
+
+    config = stream.config or {}
+    secret_ref = config.get("secret_ref", "")
+    password = keyring.get_password(secret_ref, config.get("username", "")) if secret_ref else None
+    if not password:
+        log.error("ingest_email_message: no password for stream %s", stream_id)
+        await disable_stream_immediately(sid, "No password found in keyring")
+        return
+
+    try:
+        conn = await connect_imap(config, password)
+    except PermissionError as exc:
+        await disable_stream_immediately(sid, str(exc))
+        return
+    except Exception as exc:
+        log.exception("ingest_email_message: IMAP connect failed for stream %s", stream_id)
+        await record_stream_failure(sid, str(exc), threshold=5)
+        return
+
+    try:
+        await conn.select(mailbox)
+        fetch_resp = await conn.uid("FETCH", str(uid), "(RFC822)")
+        if fetch_resp.result != "OK" or len(fetch_resp.lines) < 2:
+            log.error(
+                "ingest_email_message: UID FETCH failed for uid=%d stream=%s result=%r",
+                uid,
+                stream_id,
+                fetch_resp.result,
+            )
+            return
+
+        raw_rfc822 = fetch_resp.lines[1]
+        if not isinstance(raw_rfc822, (bytes, bytearray)):
+            log.error(
+                "ingest_email_message: unexpected RFC822 type %s for uid=%d", type(raw_rfc822), uid
+            )
+            return
+
+        acquired = await acquire_email_message(
+            raw_rfc822=bytes(raw_rfc822),
+            stream_id=sid,
+            uid=uid,
+            uidvalidity=uidvalidity,
+        )
+        external_id: str = acquired.meta["external_id"]
+
+        await ingest_stream_item(acquired, "email", sid, external_id)
+
+    except Exception:
+        log.exception(
+            "ingest_email_message: ingest failed for uid=%d stream=%s", uid, stream_id
+        )
+    finally:
+        try:
+            await conn.logout()
+        except Exception:
+            pass

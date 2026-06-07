@@ -273,6 +273,35 @@ async def list_feeds() -> str:
 
 
 @mcp.tool()
+async def list_mailboxes() -> str:
+    """List all email (IMAP) stream subscriptions.
+
+    Returns ID, host, mailboxes, and status for each configured account.
+    Passwords are never returned — they are stored in the OS keyring and
+    are not accessible through this interface.
+    """
+    from hermione.models.knowledge import StreamKind
+    from hermione.streams.service import get_streams
+
+    streams = await get_streams(kind=StreamKind.email)
+    if not streams:
+        return "No email streams configured."
+
+    lines = []
+    for s in streams:
+        cfg = s.config or {}
+        host = cfg.get("host", s.url)
+        mailboxes = ", ".join(cfg.get("mailboxes", []))
+        username = cfg.get("username", "")
+        enabled = "enabled" if s.enabled else "disabled"
+        lines.append(
+            f"- {s.id} — {username} on {host}"
+            f" (mailboxes: {mailboxes}, {enabled}, {s.consecutive_failures} failures)"
+        )
+    return "\n".join(lines)
+
+
+@mcp.tool()
 async def remove_feed(stream_id: str) -> str:
     """Remove an RSS feed subscription. Existing documents are retained but unlinked."""
     import uuid as _uuid
