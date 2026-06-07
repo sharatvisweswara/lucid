@@ -3,7 +3,8 @@
 Milestone 3 expands the corpus from one-shot items (a URL, a file, a note you
 hand the system once) into ongoing sources that keep producing new items over
 time: RSS feeds, email, and calendar. This document describes the general model
-those sources share, then the specifics of the first one, RSS feed ingestion.
+those sources share, then the specifics of the first two: RSS feed ingestion and
+email (IMAP). Calendar follows the same model and is left for a later pass.
 
 The aim is to add as little new machinery as possible. Everything a stream
 produces should become an ordinary document and flow through the existing
@@ -98,13 +99,20 @@ in a JSONB column rather than a wide fixed schema. (Distinct from the existing
 | `id` | Primary key |
 | `kind` | `rss`, `email`, `calendar` |
 | `url` / locator | Feed URL, account address, calendar id |
-| `title` | Human label, often discovered from the feed |
+| `title` | Human label, often discovered from the source |
 | `enabled` | Whether the scheduler should poll it |
 | `interval` | Desired poll cadence (or a global default) |
-| `cursor` (JSONB) | Incremental-fetch state: ETag, Last-Modified, last-seen timestamp, sync token |
+| `config` (JSONB) | Type-specific connection settings (e.g. IMAP host/port/TLS, mailbox list) |
+| `secret_ref` (nullable) | Keyring lookup id for credentials; never the credentials themselves. Null for sources that need none (RSS) |
+| `cursor` (JSONB) | Incremental-fetch state: ETag, Last-Modified, last-seen timestamp, IMAP UID, sync token |
 | `last_polled_at`, `last_success_at` | Observability |
-| `consecutive_failures`, `last_error` | Backoff and surfacing broken feeds |
+| `consecutive_failures`, `last_error` | Backoff and surfacing broken sources |
 | `created_at` | Provenance |
+
+`secret_ref` holds only a reference. The actual credential lives in the OS
+keyring (Keychain on macOS, Secret Service on Linux, Credential Locker on
+Windows), accessed through the `keyring` library. Nothing secret is ever written
+to Postgres or to logs.
 
 ### Item identity and dedup
 
@@ -298,25 +306,147 @@ support per-stream filtering and later timeline views.
 - A single bad entry within an otherwise healthy feed fails only that item's
   ingest; the rest of the batch proceeds.
 
+## Email feature (IMAP)
+
+Email is the second stream type. It reuses the whole stream model — a `streams`
+row, the scheduler tick, poll jobs, per-item ingest, dedup columns — and only
+adds an IMAP acquire adapter plus credential handling. Each message becomes a
+document and flows through the existing pipeline unchanged.
+
+### Scope
+
+IMAP only, for now. No OAuth/provider APIs (Gmail, Graph), no POP3, and no
+sending (SMTP). The system reads mail; it doesn't manage a mailbox. Provider
+APIs and push (IMAP IDLE) are deferred (see open questions).
+
+### Credentials and the keyring
+
+This is the one genuinely new concern email adds. Credentials must never touch
+Postgres or logs.
+
+- The `streams` row stores `secret_ref` only — a stable lookup id (for example
+  `hermione/imap/<stream_id>`).
+- The password or app-specific password lives in the OS keyring via the `keyring`
+  library. On macOS that's the Keychain; the same code uses Secret Service on
+  Linux and Credential Locker on Windows, so no platform branching is needed.
+- A poll resolves `secret_ref` to the live credential at connection time and
+  holds it only in memory for that connection.
+- `config` (JSONB) holds the non-secret connection settings: host, port, TLS
+  flag, username, and the mailbox(es) to sync (default `INBOX`).
+
+### Libraries
+
+`keyring` for credential storage, and an IMAP client for fetching. The pipeline
+is async, so an async IMAP client (`aioimaplib`) is the natural fit; the stdlib
+`imaplib` run in a thread executor is an acceptable fallback. Message parsing
+uses the standard-library `email` module — no extra dependency.
+
+### Poll flow
+
+```mermaid
+flowchart TD
+    A[Poll email stream] --> B[Resolve secret_ref via keyring]
+    B --> C[IMAP connect + login over TLS]
+    C --> D[Select mailbox]
+    D --> E{UIDVALIDITY changed?}
+    E -->|yes| F[Reset stored UID cursor]
+    E -->|no| G[Search UIDs greater than last-seen]
+    F --> G
+    G --> H{For each new UID}
+    H --> I[Fetch RFC822 message]
+    I --> J[external_id = Message-ID\nfallback UIDVALIDITY:UID]
+    J --> K{Already ingested?}
+    K -->|yes| H
+    K -->|no| L[Parse headers + body\ninto AcquiredContent]
+    L --> M[ingest_and_process\nsource = email]
+    M --> H
+    H --> N[Save highest UID + UIDVALIDITY to cursor]
+```
+
+### Incremental fetch
+
+IMAP's own sequencing is the cursor. Per mailbox, store `UIDVALIDITY` and the
+highest seen `UID`. Each poll selects the mailbox, checks `UIDVALIDITY` (a change
+means the server renumbered and the cursor must reset), then fetches only UIDs
+above the last seen. This is the email analog of RSS conditional GET: no full
+re-scan once the stream is established.
+
+### Deduplication
+
+`external_id` = the message's `Message-ID` header, which is globally stable and
+survives across mailboxes and `UIDVALIDITY` resets. Fall back to a
+`UIDVALIDITY:UID` composite when a message lacks `Message-ID`. Checked against
+`(stream_id, external_id)` before ingest, same as RSS.
+
+### Content acquisition
+
+Fetch the raw RFC822 bytes and parse with the `email` module. For the document
+body, prefer the `text/plain` part; when only `text/html` exists, convert it to
+markdown. The raw message bytes are kept in `raw_content` for provenance, exactly
+as files keep their originals. `content_type` is `message/rfc822`.
+
+### Attachments
+
+A natural integration point, not required for the first cut. Attachments (PDF,
+DOCX, XLSX) are already ingestable by the existing file path. The design can fan
+each attachment out through `acquire`/`normalize` (Docling) as its own document,
+linked back to the email. Default for the first version: ingest the message body
+only; treat attachment fan-out as a follow-up.
+
+### Metadata captured
+
+Into `source_meta` per message: `from`, `to`, `cc`, `subject`, `date`,
+`message-id`, `in-reply-to`, `references`, mailbox/folder, and `stream_id`. The
+`in-reply-to`/`references` headers carry thread structure.
+
+### Threading and relationships
+
+`In-Reply-To` and `References` let messages in the same thread link to each
+other (a `reply-to` link type), giving the roadmap's thread preservation. As with
+every document, shared-entity links via `compute_document_links` already connect
+an email to documents and notes on the same subject, so cross-source discovery
+(an email referencing a PDF) works without email-specific code.
+
+### Backfill and retention
+
+- **On add:** bounded backfill — the most recent N messages, or messages since a
+  cutoff date, rather than the entire mailbox.
+- **Retention:** messages are ordinary documents and persist; a pruning policy is
+  an open question, not required initially.
+
+### Error handling and backoff
+
+- Distinguish authentication failures from transient ones. A transient network
+  error increments `consecutive_failures` and retries on the next cycle. An auth
+  failure should disable the stream and surface a clear "re-authenticate" state
+  rather than retrying a bad credential repeatedly (which can lock an account).
+- A single unparseable message fails only its own ingest; the rest of the batch
+  proceeds.
+
 ## Surfaces: CLI and MCP
 
 New management commands and tools, mirroring the existing ingest surface.
 
 | Surface | Addition | Purpose |
 |---|---|---|
-| CLI | `hermione feed add <url>` | Subscribe, discover title, optional immediate backfill |
+| CLI | `hermione feed add <url>` | Subscribe to an RSS feed, discover title, optional immediate backfill |
 | CLI | `hermione feed list` | Show feeds with status, last poll, failure count |
 | CLI | `hermione feed remove <id>` | Unsubscribe (decide whether to keep past items) |
 | CLI | `hermione feed poll [<id>]` | Force a poll now, for testing without waiting on the scheduler |
-| MCP | `add_feed`, `list_feeds`, `remove_feed` | Let an AI client manage subscriptions |
+| CLI | `hermione mailbox add <host> <user>` | Add an IMAP account; prompts for the password and stores it in the keyring |
+| CLI | `hermione mailbox list` / `remove` / `poll` | Manage and force-poll email streams |
+| MCP | `add_feed`, `list_feeds`, `remove_feed` | Let an AI client manage RSS subscriptions |
+| MCP | `list_mailboxes` (no credential entry) | Let an AI client see email streams; secrets are entered via the CLI, not MCP |
 
-These verbs say "feed" because they manage the RSS *kind* of stream, where that's
-the natural user-facing noun; they write `streams` rows with `kind = rss`. Later
-stream kinds get their own verbs (e.g. an email mailbox) over the same table.
+RSS verbs say "feed" and email verbs say "mailbox" because those are the natural
+user-facing nouns for each *kind*; both write `streams` rows (`kind = rss` /
+`kind = email`) over the same table. Credential entry stays on the CLI, where it
+can prompt and write to the keyring directly; the MCP surface never accepts a
+password.
 
-Querying needs no new surface: feed items are reachable through the existing
+Querying needs no new surface: stream items are reachable through the existing
 `search`, `answer`, `retrieve_chunks`, and entity/link tools, with
-`source_type="rss"` as an optional filter.
+`source_type="rss"` or `source_type="email"` as an optional filter.
 
 ## Decision record: task queue
 
@@ -351,9 +481,11 @@ nothing in the streams milestone does.
 A few additions to `Settings`:
 
 - Default poll interval.
-- Default backfill count on first add.
+- Default backfill count on first add (RSS entries / email messages).
 - Failure threshold before auto-disable.
 - Per-feed HTTP timeout (can reuse the acquire client settings).
+- IMAP defaults: port and TLS on/off, default mailbox (`INBOX`), connection
+  timeout. The keyring service-name prefix used to build `secret_ref`.
 
 ## Open questions to settle before building
 
@@ -366,24 +498,45 @@ A few additions to `Settings`:
   track entries we chose *not* to ingest.
 - **Full-article vs inline content** as the default when both exist (proposed:
   prefer full article, fall back to inline).
-- **Retention.** Whether high-volume feeds need a cap or age-based pruning.
+- **Retention.** Whether high-volume feeds or mailboxes need a cap or age-based
+  pruning.
+- **Email HTML bodies.** Whether to convert HTML-only emails with a lightweight
+  html-to-markdown step or route them through the existing trafilatura path
+  (trafilatura targets web pages and may over-strip email markup).
+- **Attachment fan-out.** Whether, and when, to ingest email attachments as
+  separate linked documents (proposed: body-only first, attachments later).
+- **Email push.** Whether to add IMAP IDLE for near-real-time delivery instead of
+  interval polling, once polling is proven.
+- **Provider APIs.** Whether to add OAuth-based Gmail/Graph access later for
+  accounts that don't allow app passwords (out of scope now; IMAP only).
 - **Worker lifecycle.** Streams assume a long-running worker. How that process is
   supervised on a single-user machine (manual, launchd/systemd, packaged daemon)
   ties into the deferred packaging decision in the vision doc.
 
 ## Suggested build order
 
-1. `streams` table + `documents` dedup columns (migration).
+RSS first, then email on the same machinery:
+
+1. `streams` table (with `config` and `secret_ref`) + `documents` dedup columns
+   (migration).
 2. RSS acquire adapter (`feedparser` + reuse `acquire_url`) producing
    `AcquiredContent`, wired into `ingest_and_process` with `source = rss`.
 3. CLI `feed add` / `list` / `remove` / `poll`, with `poll` driving ingestion
    synchronously for testing.
-4. Periodic scheduler task + per-feed poll task in the workers package.
+4. Periodic scheduler task + per-stream poll task in the workers package.
 5. Conditional GET, backfill bound, and failure backoff.
 6. MCP feed-management tools.
 
 Stages 1–3 give a usable manual "poll this feed now" feature; stages 4–5 make it
-autonomous; stage 6 exposes it to AI clients. Email and calendar reuse stages 1
-and 4–5 unchanged, supplying their own acquire adapters in place of stage 2.
-</content>
-</invoke>
+autonomous; stage 6 exposes it to AI clients.
+
+Email then reuses stages 1 and 4–5 unchanged and adds:
+
+7. `keyring` integration and `hermione mailbox add` (prompt + store credential).
+8. IMAP acquire adapter (`aioimaplib` + stdlib `email`) producing
+   `AcquiredContent` with `source = email`; UID/UIDVALIDITY cursor and
+   Message-ID dedup.
+9. Remaining `mailbox` CLI verbs and the `list_mailboxes` MCP tool.
+
+Calendar, the third stream type, reuses the same stages with its own acquire
+adapter.
