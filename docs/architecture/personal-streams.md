@@ -381,17 +381,23 @@ survives across mailboxes and `UIDVALIDITY` resets. Fall back to a
 ### Content acquisition
 
 Fetch the raw RFC822 bytes and parse with the `email` module. For the document
-body, prefer the `text/plain` part; when only `text/html` exists, convert it to
-markdown. The raw message bytes are kept in `raw_content` for provenance, exactly
-as files keep their originals. `content_type` is `message/rfc822`.
+body, prefer the `text/plain` part; when only `text/html` exists, normalize it
+with **Docling's HTML backend** rather than the trafilatura web path. Docling
+preserves email structure (tables, lists, emphasis) and yields `canonical_json`,
+so HTML email bodies get the same structure-aware chunking as documents; the
+trafilatura path, built for web articles, discards tables and other "non-article"
+structure. (The URL ingestion path keeps trafilatura; only email HTML changes.)
+The raw message bytes are kept in `raw_content` for provenance, exactly as files
+keep their originals. `content_type` is `message/rfc822`.
 
 ### Attachments
 
-A natural integration point, not required for the first cut. Attachments (PDF,
-DOCX, XLSX) are already ingestable by the existing file path. The design can fan
-each attachment out through `acquire`/`normalize` (Docling) as its own document,
-linked back to the email. Default for the first version: ingest the message body
-only; treat attachment fan-out as a follow-up.
+PDF and DOCX attachments are ingested as their own documents and linked back to
+the email; all other attachment types (images, spreadsheets, archives, etc.) are
+skipped. This reuses the existing file path (`acquire`/`normalize` → Docling)
+unchanged — the only new work is extracting qualifying attachment parts from the
+message and creating the email-to-attachment link. The email body is always
+ingested regardless of attachments.
 
 ### Metadata captured
 
@@ -500,23 +506,26 @@ A few additions to `Settings`:
   prefer the full article fetched from the link (via `acquire_url` + trafilatura),
   falling back to the entry's inline `content`/`summary` when there's no link, the
   fetch fails, or extraction is empty.
+- **Retention.** Infinite for now. Stream items are kept indefinitely, like every
+  other document. No cap or age-based pruning until volume proves it necessary.
+- **Email HTML bodies.** Normalize with Docling's HTML backend, not trafilatura.
+  Verified empirically: on a representative email, trafilatura dropped the data
+  table, signature, and emphasis, while Docling preserved the table and produced
+  `canonical_json` for structure-aware chunking. The URL path keeps trafilatura;
+  only email HTML uses Docling.
+- **Attachments.** Ingest PDF and DOCX attachments as separate linked documents
+  through the existing file path; skip all other types. The email body is always
+  ingested regardless.
 
-## Open questions to settle before building
+## Out of scope (deferred to later milestones)
 
-- **Retention.** Whether high-volume feeds or mailboxes need a cap or age-based
-  pruning.
-- **Email HTML bodies.** Whether to convert HTML-only emails with a lightweight
-  html-to-markdown step or route them through the existing trafilatura path
-  (trafilatura targets web pages and may over-strip email markup).
-- **Attachment fan-out.** Whether, and when, to ingest email attachments as
-  separate linked documents (proposed: body-only first, attachments later).
-- **Email push.** Whether to add IMAP IDLE for near-real-time delivery instead of
-  interval polling, once polling is proven.
-- **Provider APIs.** Whether to add OAuth-based Gmail/Graph access later for
-  accounts that don't allow app passwords (out of scope now; IMAP only).
-- **Worker lifecycle.** Streams assume a long-running worker. How that process is
-  supervised on a single-user machine (manual, launchd/systemd, packaged daemon)
-  ties into the deferred packaging decision in the vision doc.
+- **Email push (IMAP IDLE).** Near-real-time delivery. Interval polling first;
+  revisit once it's proven.
+- **Provider APIs / OAuth.** Gmail/Graph and other OAuth-based access. IMAP only
+  for now.
+- **Worker lifecycle.** How the long-running worker is supervised on a single-user
+  machine (manual, launchd/systemd, packaged daemon). Tied to the deferred
+  packaging decision in the vision doc; addressed in a later milestone.
 
 ## Suggested build order
 
