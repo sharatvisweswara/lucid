@@ -89,6 +89,10 @@ def docs_list(
             "failed: pipeline error."
         ),
     ),
+    source: str = typer.Option(
+        "",
+        help="Filter by source type: url, file, note, rss, email.",
+    ),
 ) -> None:
     """List all indexed documents."""
     from hermione.docs.service import list_documents
@@ -102,7 +106,7 @@ def docs_list(
             console.print(f"[red]Unknown status '{status}'. Valid values: pending, processing, ready, failed.[/red]")
             raise typer.Exit(1) from None
 
-    rows = asyncio.run(list_documents(limit=limit, status=status_filter))
+    rows = asyncio.run(list_documents(limit=limit, status=status_filter, source_type=source or None))
     if not rows:
         console.print("[yellow]No documents found.[/yellow]")
         return

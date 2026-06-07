@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from sqlalchemy import select
 
 from hermione.db import async_session
-from hermione.models.knowledge import Document, DocumentStatus, Summary
+from hermione.models.knowledge import Document, DocumentStatus, Source, Summary
 
 
 @dataclass
@@ -19,10 +19,15 @@ class DocumentSummary:
 async def list_documents(
     limit: int = 50,
     status: DocumentStatus | None = None,
+    source_type: str | None = None,
 ) -> list[DocumentSummary]:
-    """Return documents ordered by ID, optionally filtered by status."""
+    """Return documents ordered by ID, optionally filtered by status and/or source type."""
     async with async_session() as session:
         q = select(Document.id, Document.title, Document.status)
+        if source_type is not None:
+            q = q.join(Source, Source.id == Document.source_id).where(
+                Source.name == source_type
+            )
         if status is not None:
             q = q.where(Document.status == status)
         q = q.order_by(Document.id).limit(limit)
