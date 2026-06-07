@@ -39,6 +39,9 @@ class ChunkResult:
     content: str
     score: float
     source_meta: dict = field(default_factory=dict)
+    section_path: str | None = None
+    chunk_type: str | None = None
+    page: int | None = None
 
 
 async def search(
@@ -56,7 +59,7 @@ async def search(
 
     # keep best chunk per document
     seen: dict[uuid.UUID, tuple[int, float, str]] = {}
-    for chunk_id, doc_id, content, score in ranked_chunks:
+    for chunk_id, doc_id, content, score, *_ in ranked_chunks:
         if doc_id not in seen or score > seen[doc_id][1]:
             seen[doc_id] = (chunk_id, score, content)
 
@@ -137,13 +140,12 @@ async def search_chunks(
     """Search for individual chunks. Intended for RAG retrieval."""
     ranked = await _ranked_chunks(query, limit, source_type)
 
-    chunk_ids = [chunk_id for chunk_id, _, _, _ in ranked]
-    if not chunk_ids:
+    if not ranked:
         return []
 
     results: list[ChunkResult] = []
     async with async_session() as session:
-        for chunk_id, doc_id, content, score in ranked:
+        for chunk_id, doc_id, content, score, section_path, chunk_type, page in ranked:
             doc = await session.execute(
                 select(Document).where(Document.id == doc_id)
             )
@@ -156,6 +158,9 @@ async def search_chunks(
                     content=content,
                     score=score,
                     source_meta=doc.source_meta or {},
+                    section_path=section_path,
+                    chunk_type=chunk_type,
+                    page=page,
                 )
             )
 
@@ -191,7 +196,7 @@ async def _ranked_chunks(
     query: str,
     limit: int,
     source_type: str | None,
-) -> list[tuple[int, uuid.UUID, str, float]]:
+) -> list[tuple[int, uuid.UUID, str, float, str | None, str | None, int | None]]:
     """Run hybrid search and return scored chunks as (chunk_id, doc_id, content, score)."""
     query_embedding = await embed_query(query)
 
@@ -207,7 +212,15 @@ async def _ranked_chunks(
 
     all_chunks = {r.id: r for r in vector_results + fts_results}
     return [
-        (chunk_id, all_chunks[chunk_id].document_id, all_chunks[chunk_id].content, score)
+        (
+            chunk_id,
+            all_chunks[chunk_id].document_id,
+            all_chunks[chunk_id].content,
+            score,
+            all_chunks[chunk_id].section_path,
+            all_chunks[chunk_id].chunk_type,
+            all_chunks[chunk_id].page,
+        )
         for chunk_id, score in scored
     ]
 
@@ -218,6 +231,9 @@ class _RankedChunk:
     document_id: uuid.UUID
     content: str
     rank: int
+    section_path: str | None = None
+    chunk_type: str | None = None
+    page: int | None = None
 
 
 async def _vector_search(
@@ -232,6 +248,9 @@ async def _vector_search(
             Chunk.id,
             Chunk.document_id,
             Chunk.content,
+            Chunk.section_path,
+            Chunk.chunk_type,
+            Chunk.page,
             Chunk.embedding.cosine_distance(embedding).label("distance"),
         )
         .where(Chunk.embedding.isnot(None))
@@ -249,7 +268,15 @@ async def _vector_search(
 
     rows = (await session.execute(stmt)).all()
     return [
-        _RankedChunk(id=row.id, document_id=row.document_id, content=row.content, rank=i)
+        _RankedChunk(
+            id=row.id,
+            document_id=row.document_id,
+            content=row.content,
+            rank=i,
+            section_path=row.section_path,
+            chunk_type=row.chunk_type,
+            page=row.page,
+        )
         for i, row in enumerate(rows)
     ]
 
@@ -266,7 +293,7 @@ async def _fulltext_search(
     rank = func.ts_rank(tsvector, tsquery).label("rank")
 
     stmt = (
-        select(Chunk.id, Chunk.document_id, Chunk.content, rank)
+        select(Chunk.id, Chunk.document_id, Chunk.content, Chunk.section_path, Chunk.chunk_type, Chunk.page, rank)
         .where(tsvector.op("@@")(tsquery))
         .order_by(text("rank desc"))
         .limit(limit)
@@ -282,7 +309,15 @@ async def _fulltext_search(
 
     rows = (await session.execute(stmt)).all()
     return [
-        _RankedChunk(id=row.id, document_id=row.document_id, content=row.content, rank=i)
+        _RankedChunk(
+            id=row.id,
+            document_id=row.document_id,
+            content=row.content,
+            rank=i,
+            section_path=row.section_path,
+            chunk_type=row.chunk_type,
+            page=row.page,
+        )
         for i, row in enumerate(rows)
     ]
 

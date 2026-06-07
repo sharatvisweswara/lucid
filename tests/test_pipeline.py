@@ -48,6 +48,9 @@ async def test_ingest_note_pipeline():
         ).scalars().all()
         assert len(chunks) >= 1
         assert chunks[0].embedding is not None
+        # metadata columns exist (None for notes which use chunk_text fallback)
+        assert chunks[0].section_path is None
+        assert chunks[0].chunk_type is None
 
         summary = (
             await session.execute(select(Summary).where(Summary.document_id == doc_id))

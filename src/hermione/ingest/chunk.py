@@ -1,14 +1,65 @@
-"""Split normalized text into overlapping chunks for embedding."""
+"""Split documents into overlapping chunks for embedding."""
 
 import re
+from dataclasses import dataclass
 
 
-def chunk_text(text: str, size: int = 1500, overlap: int = 200) -> list[str]:
-    """Split text into chunks of approximately `size` characters with `overlap`.
+@dataclass
+class ChunkWithMeta:
+    text: str
+    section_path: str | None
+    chunk_type: str | None
+    page: int | None
+    meta: dict | None
 
-    Tries to break on paragraph boundaries, then sentence boundaries,
-    then word boundaries.
-    """
+
+def chunk_document(doc_dict: dict) -> list[ChunkWithMeta]:
+    """Structure-aware chunking via Docling's HybridChunker."""
+    from docling.chunking import HybridChunker
+    from docling.datamodel.document import DoclingDocument
+
+    doc = DoclingDocument.model_validate(doc_dict)
+    chunker = HybridChunker()
+    results: list[ChunkWithMeta] = []
+
+    for chunk in chunker.chunk(dl_doc=doc):
+        headings = chunk.meta.headings or []
+        section_path = " > ".join(headings) if headings else None
+
+        page = None
+        chunk_type = None
+        doc_items = chunk.meta.doc_items or []
+        if doc_items:
+            first = doc_items[0]
+            label = getattr(first, "label", None)
+            if label is not None:
+                chunk_type = label.value if hasattr(label, "value") else str(label)
+            prov = getattr(first, "prov", None)
+            if prov:
+                page = getattr(prov[0], "page_no", None)
+
+        results.append(
+            ChunkWithMeta(
+                text=chunk.text,
+                section_path=section_path,
+                chunk_type=chunk_type,
+                page=page,
+                meta=None,
+            )
+        )
+
+    return results
+
+
+def chunk_text(text: str, size: int = 1500, overlap: int = 200) -> list[ChunkWithMeta]:
+    """Fallback: fixed-size chunking for notes/plain text without a DoclingDocument."""
+    return [
+        ChunkWithMeta(text=t, section_path=None, chunk_type=None, page=None, meta=None)
+        for t in _split_text(text, size, overlap)
+    ]
+
+
+def _split_text(text: str, size: int, overlap: int) -> list[str]:
     if not text.strip():
         return []
     if len(text) <= size:
@@ -45,7 +96,6 @@ def chunk_text(text: str, size: int = 1500, overlap: int = 200) -> list[str]:
 
 
 def _tail(text: str, length: int) -> str:
-    """Return the last `length` characters of text, breaking at a word boundary."""
     if length <= 0 or not text:
         return ""
     if len(text) <= length:
@@ -58,7 +108,6 @@ def _tail(text: str, length: int) -> str:
 
 
 def _split_long(text: str, size: int, overlap: int) -> list[str]:
-    """Split a single long block that exceeds `size` into sentence-aligned pieces."""
     sentences = re.split(r"(?<=[.!?])\s+", text)
     chunks: list[str] = []
     current = ""
@@ -72,7 +121,6 @@ def _split_long(text: str, size: int, overlap: int) -> list[str]:
                 tail = _tail(current, overlap)
                 current = f"{tail} {sent}" if tail else sent
             else:
-                # single sentence longer than size — force split on words
                 chunks.extend(_split_by_words(sent, size, overlap))
                 current = ""
 
@@ -83,7 +131,6 @@ def _split_long(text: str, size: int, overlap: int) -> list[str]:
 
 
 def _split_by_words(text: str, size: int, overlap: int) -> list[str]:
-    """Last resort: split on word boundaries."""
     words = text.split()
     chunks: list[str] = []
     current = ""

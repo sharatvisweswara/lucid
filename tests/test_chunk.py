@@ -1,10 +1,23 @@
-from hermione.ingest.chunk import chunk_text
+from hermione.ingest.chunk import ChunkWithMeta, chunk_text
 
 
 def test_short_text_returns_single_chunk():
-    text = "Hello, world."
-    chunks = chunk_text(text, size=100, overlap=20)
-    assert chunks == ["Hello, world."]
+    chunks = chunk_text("Hello, world.", size=100, overlap=20)
+    assert len(chunks) == 1
+    assert chunks[0].text == "Hello, world."
+
+
+def test_returns_chunk_with_meta_type():
+    chunks = chunk_text("Hello, world.", size=100, overlap=20)
+    assert isinstance(chunks[0], ChunkWithMeta)
+
+
+def test_chunk_text_metadata_fields_are_none():
+    chunks = chunk_text("Some text.", size=100, overlap=20)
+    assert chunks[0].section_path is None
+    assert chunks[0].chunk_type is None
+    assert chunks[0].page is None
+    assert chunks[0].meta is None
 
 
 def test_empty_text_returns_empty():
@@ -17,7 +30,7 @@ def test_respects_size_limit():
     chunks = chunk_text(text, size=40, overlap=10)
     assert len(chunks) >= 2
     for c in chunks:
-        assert len(c) <= 60  # allow some flexibility for overlap
+        assert len(c.text) <= 60  # allow some flexibility for overlap
 
 
 def test_multiple_paragraphs_split():
@@ -26,7 +39,7 @@ def test_multiple_paragraphs_split():
     chunks = chunk_text(text, size=100, overlap=20)
     assert len(chunks) > 1
     for c in chunks:
-        assert c.strip()
+        assert c.text.strip()
 
 
 def test_single_long_paragraph():
@@ -34,4 +47,4 @@ def test_single_long_paragraph():
     text = " ".join(words)
     chunks = chunk_text(text, size=200, overlap=30)
     assert len(chunks) > 1
-    assert all(c.strip() for c in chunks)
+    assert all(c.text.strip() for c in chunks)

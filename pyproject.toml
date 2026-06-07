@@ -16,7 +16,7 @@ dependencies = [
     "procrastinate[sqlalchemy]>=3.0",
     "httpx>=0.28",
     "trafilatura>=2.0",
-    "markitdown[pdf]>=0.1",
+    "docling>=2.90",
     "openai>=1.0",
 ]
 

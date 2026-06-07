@@ -10,7 +10,7 @@ from hermione.config import settings
 from hermione.db import async_session
 from hermione.embed import embed_texts
 from hermione.ingest.acquire import AcquiredContent, acquire_file, acquire_note, acquire_url
-from hermione.ingest.chunk import chunk_text
+from hermione.ingest.chunk import chunk_document, chunk_text
 from hermione.ingest.normalize import normalize
 from hermione.llm import extract_entities, summarize
 from hermione.models.knowledge import Chunk, Document, DocumentStatus, Source, Summary
@@ -56,32 +56,41 @@ async def ingest_and_process(
 
         try:
             normalized = normalize(acquired.raw_bytes, acquired.content_type, note_text=note_text)
-            if not normalized.strip():
+            if not normalized.markdown.strip():
                 raise ValueError("normalization produced empty content")
 
-            doc.normalized_content = normalized
+            doc.normalized_content = normalized.markdown
+            doc.canonical_json = normalized.canonical_json
 
-            chunks = chunk_text(
-                normalized, size=settings.chunk_size, overlap=settings.chunk_overlap
-            )
+            if normalized.canonical_json is not None:
+                chunks = chunk_document(normalized.canonical_json)
+            else:
+                chunks = chunk_text(
+                    normalized.markdown, size=settings.chunk_size, overlap=settings.chunk_overlap
+                )
             log.info("document %s: %d chunks", doc_id, len(chunks))
 
-            embeddings = await embed_texts(chunks)
+            texts = [c.text for c in chunks]
+            embeddings = await embed_texts(texts)
 
-            for i, (text, emb) in enumerate(zip(chunks, embeddings, strict=True)):
+            for i, (chunk, emb) in enumerate(zip(chunks, embeddings, strict=True)):
                 session.add(
                     Chunk(
                         document_id=doc_id,
                         position=i,
-                        content=text,
+                        content=chunk.text,
                         embedding=emb,
+                        section_path=chunk.section_path,
+                        chunk_type=chunk.chunk_type,
+                        page=chunk.page,
+                        meta=chunk.meta,
                     )
                 )
 
-            if acquired.content_type == "text/x-note" and len(normalized) <= settings.chunk_size:
-                summary_text = normalized
+            if acquired.content_type == "text/x-note" and len(normalized.markdown) <= settings.chunk_size:
+                summary_text = normalized.markdown
             else:
-                summary_text = await summarize(normalized, title=acquired.title)
+                summary_text = await summarize(normalized.markdown, title=acquired.title)
             session.add(Summary(document_id=doc_id, content=summary_text))
 
             doc.status = DocumentStatus.ready

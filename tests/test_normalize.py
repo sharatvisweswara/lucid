@@ -1,33 +1,47 @@
-from hermione.ingest.normalize import _clean_text, normalize
+from hermione.ingest.normalize import NormalizedDocument, _clean_text, normalize
 
 
 def test_normalize_plain_text():
     raw = b"Hello, this is plain text content."
     result = normalize(raw, "text/plain")
-    assert result == "Hello, this is plain text content."
+    assert isinstance(result, NormalizedDocument)
+    assert "Hello" in result.markdown
 
 
 def test_normalize_markdown():
     raw = b"# Heading\n\nSome **bold** text."
     result = normalize(raw, "text/markdown")
-    assert "Heading" in result
-    assert "bold" in result
+    assert isinstance(result, NormalizedDocument)
+    assert "Heading" in result.markdown
+    assert "bold" in result.markdown
 
 
 def test_normalize_note():
     result = normalize(b"", "text/x-note", note_text="My short note")
-    assert result == "My short note"
+    assert isinstance(result, NormalizedDocument)
+    assert result.markdown == "My short note"
+    assert result.canonical_json is None
 
 
 def test_normalize_note_without_text():
     result = normalize(b"", "text/x-note")
-    assert result == ""
+    assert isinstance(result, NormalizedDocument)
+    assert result.markdown == ""
+    assert result.canonical_json is None
 
 
 def test_normalize_unknown_type_falls_back_to_text():
     raw = b"Some content as unknown type"
     result = normalize(raw, "application/octet-stream")
-    assert result == "Some content as unknown type"
+    assert isinstance(result, NormalizedDocument)
+    assert "Some content" in result.markdown
+
+
+def test_normalize_html_returns_no_canonical_json():
+    raw = b"<html><body><p>Hello world</p></body></html>"
+    result = normalize(raw, "text/html")
+    assert isinstance(result, NormalizedDocument)
+    assert result.canonical_json is None
 
 
 def test_clean_text_strips_citation_markers():

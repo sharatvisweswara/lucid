@@ -18,7 +18,7 @@ The full product vision is in `VISION.md`.
 - **Processing model**: Async background workers via procrastinate (Postgres-backed task queue)
 - **DB driver**: psycopg (v3), used by both SQLAlchemy and procrastinate
 - **AI models**: Local-first via Ollama (OpenAI-compatible API), with OpenRouter for expensive tasks. No direct OpenAI/Anthropic API key dependency.
-- **Document parsing**: markitdown (PDF, DOCX, XLSX) + trafilatura (web content extraction)
+- **Document parsing**: Docling (PDF, DOCX, XLSX, HTML, images) + trafilatura (web content extraction for URLs)
 
 ## Key Components
 
@@ -32,7 +32,7 @@ The full product vision is in `VISION.md`.
 
 ## Processing Pipeline
 
-Source item → Acquire → Normalize → Chunk → Embed → Summarize → Extract entities → Extract relationships → Index/Store → Queryable
+Source item → Acquire → Convert (Docling) → Store canonical JSON → Derive markdown → Chunk (structure-aware) → Embed → Summarize → Extract entities → Extract relationships → Index/Store → Queryable
 
 ## Phase Plan
 
@@ -43,9 +43,9 @@ Source item → Acquire → Normalize → Chunk → Embed → Summarize → Extr
 
 ## Database Schema
 
-Five core tables: `sources` (type lookup), `documents` (raw + normalized content, status, metadata), `summaries` (per-document markdown), `chunks` (text + vector embedding, ordered by position, with full-text search index), `links` (typed document-to-document relationships with score and evidence). Managed via Alembic migrations in `migrations/versions/`.
+Five core tables: `sources` (type lookup), `documents` (raw + normalized content, canonical JSON, status, metadata), `summaries` (per-document markdown), `chunks` (text + vector embedding + structural metadata, ordered by position, with full-text search index), `links` (typed document-to-document relationships with score and evidence). Managed via Alembic migrations in `migrations/versions/`.
 
-Documents track processing status (`pending` → `processing` → `ready` | `failed`). The `raw_content` column stores original bytes; `normalized_content` stores the extracted markdown. Vector dimensions are unconstrained to support any embedding model.
+Documents track processing status (`pending` → `processing` → `ready` | `failed`). The `raw_content` column stores original bytes; `normalized_content` stores derived markdown; `canonical_json` stores the `DoclingDocument` dict (null for notes and URL content). Chunks carry `section_path`, `chunk_type`, and `page` from Docling's structure-aware chunker. Vector dimensions are unconstrained to support any embedding model.
 
 ## Dev Commands
 
@@ -60,5 +60,6 @@ All common commands are in `Taskfile.yml` and run via `task <name>`. Key ones:
 | Start database | `task db:up` |
 | Apply migrations | `task migrate` |
 | New migration | `task migrate:new -- "description"` |
+| Reset database | `task db:reset` |
 | Run CLI | `task cli` |
 | Run MCP server | `task mcp` |

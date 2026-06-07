@@ -99,7 +99,7 @@ The most important product capabilities happen after ingestion. The system shoul
 
 For each ingested item, the system should aim to produce:
 
-- Canonical normalized content, typically markdown or structured text.
+- Canonical normalized content: for documents, a `DoclingDocument` JSON stored as the durable representation, with markdown as a derived view for model input and human inspection; for notes and URL content, markdown only.
 - A concise summary.[Sources: 5, 12]
 - Key takeaways.[Sources: 5, 12]
 - Topics and tags.[Sources: 5, 10]
@@ -338,7 +338,7 @@ flowchart LR
 
 These questions remain strategically important and should be revisited as the product evolves:
 
-- What should the canonical knowledge object look like across documents, emails, events, and transcripts?[Sources: 5, 6, 11]
+- What should the canonical knowledge object look like across documents, emails, events, and transcripts?[Sources: 5, 6, 11] (Partially answered for documents: `DoclingDocument` JSON is the canonical form, with markdown as a derived view. The form for email, calendar, and transcripts remains open.)
 - Which relationship types are most valuable early: reference, discussion, support, contradiction, or shared-entity links?[Sources: 14, 10, 15]
 - How much enrichment should happen eagerly at ingest time versus lazily on demand?[Sources: 10]
 - Which source-specific metadata should be mandatory for retrieval quality once RSS, email, and calendar are added?[Sources: 27, 28, 29]
