@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Hermione is a private, single-user, local-first knowledge engine. It ingests heterogeneous content (URLs, PDFs, markdown, DOCX, XLSX, notes, audio/video), normalizes everything into canonical knowledge objects, enriches them with AI (summaries, entities, relationships), and exposes the corpus through an MCP server so any compatible AI client can query it.
 
-The full product vision is in `VISION.md`.
+The full product vision is in `docs/vision.md`.
 
 ## Architectural Decisions (Settled)
 
@@ -63,3 +63,23 @@ All common commands are in `Taskfile.yml` and run via `task <name>`. Key ones:
 | Reset database | `task db:reset` |
 | Run CLI | `task cli` |
 | Run MCP server | `task mcp` |
+
+## Documentation
+
+All documentation lives under `docs/` except `CLAUDE.md` (which stays at root by convention).
+
+| Directory | What goes here | Examples |
+|---|---|---|
+| `docs/` (root) | Top-level product docs | `vision.md`, `roadmap.md` |
+| `docs/architecture/` | Design documents and architecture decisions | Pipeline design, ADRs, system diagrams |
+| `docs/plans/` | Implementation plans for upcoming work | Migration plans, integration plans |
+| `docs/guides/` | How-to guides for development and usage | Dev setup, CLI usage, MCP server usage |
+| `docs/future/` | Ideas and improvements to revisit later | Parked research, speculative features |
+| `docs/history/` | Superseded docs kept for context | Original scaffold proposal, retired designs |
+
+Rules:
+- Don't put docs at the project root. `CLAUDE.md` is the only exception.
+- Plans move to `history/` once the work is complete.
+- Architecture docs describe how the system works or why it was designed that way. They stay current.
+- Guides describe how to do something. They stay current.
+- Future docs are time-stamped implicitly by git. Revisit or delete when acted on.
