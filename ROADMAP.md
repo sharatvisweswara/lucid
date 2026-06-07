@@ -24,16 +24,16 @@ Ingest content, generate summaries, and query it back.
 - [x] MCP tools for ingestion and querying
 - [x] CLI commands for ingestion and querying
 
-## Milestone 2: GraphRAG-lite
+## Milestone 2: GraphRAG-lite ✓
 
 Connect ideas across documents with entities and typed relationships.
 
-- Entity extraction (people, organizations, projects, topics, etc.)
-- Typed relationship extraction (supports, contradicts, references, same-topic)
-- Entity and relationship storage in Postgres
-- Relationship-aware query expansion during retrieval
-- MCP tools for entity traversal and relationship queries
-- CLI commands for exploring entities and connections
+- [x] Entity extraction (people, organizations, projects, topics, etc.)
+- [x] Typed relationship extraction (supports, contradicts, references, same-topic)
+- [x] Entity and relationship storage in Postgres
+- [x] Relationship-aware query expansion during retrieval
+- [x] MCP tools for entity traversal and relationship queries
+- [x] CLI commands for exploring entities and connections
 
 ## Milestone 3: Personal Streams
 

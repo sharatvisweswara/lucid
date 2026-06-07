@@ -12,6 +12,7 @@ from sqlalchemy import (
     LargeBinary,
     String,
     Text,
+    UniqueConstraint,
     func,
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID
@@ -64,6 +65,9 @@ class Document(Base):
     summary: Mapped["Summary | None"] = relationship(back_populates="document", uselist=False)
     chunks: Mapped[list["Chunk"]] = relationship(
         back_populates="document", order_by="Chunk.position"
+    )
+    document_entities: Mapped[list["DocumentEntity"]] = relationship(
+        back_populates="document", cascade="all, delete-orphan"
     )
 
 
@@ -118,4 +122,49 @@ class Link(Base):
     __table_args__ = (
         Index("ix_links_from_document", "from_document_id"),
         Index("ix_links_to_document", "to_document_id"),
+    )
+
+
+class Entity(Base):
+    """A named entity extracted from one or more documents."""
+
+    __tablename__ = "entities"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(Text, nullable=False)
+    entity_type: Mapped[str] = mapped_column(String(50), nullable=False)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(_ts, server_default=func.now())
+
+    document_entities: Mapped[list["DocumentEntity"]] = relationship(back_populates="entity")
+
+    __table_args__ = (
+        UniqueConstraint("name", "entity_type", name="uq_entities_name_type"),
+        Index("ix_entities_name", "name"),
+    )
+
+
+class DocumentEntity(Base):
+    """Join table linking entities to the documents that mention them."""
+
+    __tablename__ = "document_entities"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    document_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("documents.id", ondelete="CASCADE"), nullable=False
+    )
+    entity_id: Mapped[int] = mapped_column(
+        ForeignKey("entities.id", ondelete="CASCADE"), nullable=False
+    )
+    mention_count: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    context: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(_ts, server_default=func.now())
+
+    document: Mapped["Document"] = relationship(back_populates="document_entities")
+    entity: Mapped["Entity"] = relationship(back_populates="document_entities")
+
+    __table_args__ = (
+        UniqueConstraint("document_id", "entity_id", name="uq_document_entities"),
+        Index("ix_document_entities_document", "document_id"),
+        Index("ix_document_entities_entity", "entity_id"),
     )

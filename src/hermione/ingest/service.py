@@ -12,7 +12,7 @@ from hermione.embed import embed_texts
 from hermione.ingest.acquire import AcquiredContent, acquire_file, acquire_note, acquire_url
 from hermione.ingest.chunk import chunk_text
 from hermione.ingest.normalize import normalize
-from hermione.llm import summarize
+from hermione.llm import extract_entities, summarize
 from hermione.models.knowledge import Chunk, Document, DocumentStatus, Source, Summary
 
 log = logging.getLogger(__name__)
@@ -93,6 +93,26 @@ async def ingest_and_process(
 
             doc.error_message = traceback.format_exc()
             log.exception("failed to process document %s", doc_id)
+
+        # Entity extraction is non-fatal: failures leave the document in ready status.
+        if doc.status == DocumentStatus.ready:
+            try:
+                from hermione.graph.service import compute_document_links, upsert_entities
+
+                entities = await extract_entities(
+                    doc.normalized_content or "", title=doc.title
+                )
+                if entities:
+                    await upsert_entities(session, doc_id, entities)
+                    links_created = await compute_document_links(session, doc_id)
+                    log.info(
+                        "document %s: %d entities, %d new links",
+                        doc_id,
+                        len(entities),
+                        links_created,
+                    )
+            except Exception:
+                log.exception("entity extraction failed for document %s (non-fatal)", doc_id)
 
         final_status = doc.status
         await session.commit()

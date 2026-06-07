@@ -45,8 +45,13 @@ async def search(
     query: str,
     limit: int = 10,
     source_type: str | None = None,
+    expand: bool = True,
 ) -> list[SearchResult]:
-    """Search for documents. Returns one result per document, deduplicated."""
+    """Search for documents. Returns one result per document, deduplicated.
+
+    When expand is True, documents related to the top results via entity
+    links are appended at the end (score capped at 0.4) up to the limit.
+    """
     ranked_chunks = await _ranked_chunks(query, limit * 3, source_type)
 
     # keep best chunk per document
@@ -77,6 +82,50 @@ async def search(
                 )
             )
 
+    if expand and results and len(results) < limit:
+        results = await _expand_with_related(results, limit)
+
+    return results
+
+
+async def _expand_with_related(
+    results: list[SearchResult],
+    limit: int,
+) -> list[SearchResult]:
+    """Append entity-linked documents not already in results."""
+    from hermione.graph.service import get_related_document_ids
+
+    existing_ids = {r.document_id for r in results}
+    top_ids = [r.document_id for r in results[: min(5, len(results))]]
+    related = await get_related_document_ids(top_ids, exclude_ids=existing_ids)
+    if not related:
+        return results
+
+    slots = limit - len(results)
+    to_add = related[:slots]
+
+    async with async_session() as session:
+        for doc_id, link_score in to_add:
+            row = await session.execute(
+                select(Document)
+                .options(joinedload(Document.summary))
+                .where(Document.id == doc_id)
+            )
+            doc = row.scalar_one_or_none()
+            if doc is None:
+                continue
+            # Cap related-doc scores below direct results
+            adjusted_score = min(link_score * 0.4, 0.4)
+            results.append(
+                SearchResult(
+                    document_id=doc.id,
+                    title=doc.title,
+                    score=adjusted_score,
+                    best_chunk="",
+                    summary=doc.summary.content if doc.summary else "",
+                    source_meta=doc.source_meta or {},
+                )
+            )
     return results
 
 

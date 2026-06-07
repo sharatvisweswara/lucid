@@ -11,11 +11,13 @@ console = Console()
 
 ingest_app = typer.Typer(help="Ingest content into the knowledge base.")
 query_app = typer.Typer(help="Query the knowledge base.")
+graph_app = typer.Typer(help="Explore entities and relationships.")
 worker_app = typer.Typer(help="Manage background workers.")
 db_app = typer.Typer(help="Database operations.")
 
 app.add_typer(ingest_app, name="ingest")
 app.add_typer(query_app, name="query")
+app.add_typer(graph_app, name="graph")
 app.add_typer(worker_app, name="worker")
 app.add_typer(db_app, name="db")
 
@@ -29,7 +31,7 @@ def ingest_file(path: str) -> None:
     result = asyncio.run(_ingest(path))
     if result.failed:
         console.print(f"[red]Document {result.doc_id} failed to process.[/red]")
-        raise typer.Exit(1)
+        raise typer.Exit(1) from None
     console.print(f"Document [green]{result.doc_id}[/green] ingested.")
 
 
@@ -48,7 +50,7 @@ def ingest_url(url: str) -> None:
         raise typer.Exit(1) from None
     if result.failed:
         console.print(f"[red]Document {result.doc_id} failed to process.[/red]")
-        raise typer.Exit(1)
+        raise typer.Exit(1) from None
     console.print(f"Document [green]{result.doc_id}[/green] ingested.")
 
 
@@ -64,7 +66,7 @@ def ingest_note(
     result = asyncio.run(_ingest(text, title=title or None))
     if result.failed:
         console.print(f"[red]Document {result.doc_id} failed to process.[/red]")
-        raise typer.Exit(1)
+        raise typer.Exit(1) from None
     console.print(f"Document [green]{result.doc_id}[/green] ingested.")
 
 
@@ -118,6 +120,120 @@ def query_answer(
     if result.sources:
         titles = {s.title for s in result.sources}
         console.print(f"[dim]Sources: {', '.join(titles)}[/dim]")
+
+
+@graph_app.command("entities")
+def graph_entities(
+    query: str = typer.Option("", help="Filter by name (substring match)."),
+    type_filter: str = typer.Option("", "--type", help="Filter by entity type."),
+    limit: int = typer.Option(20, help="Maximum number of results."),
+) -> None:
+    """List extracted entities, sorted by document count."""
+    from hermione.graph.service import get_entities
+
+    results = asyncio.run(get_entities(query=query, entity_type=type_filter, limit=limit))
+    if not results:
+        console.print("[yellow]No entities found.[/yellow]")
+        return
+
+    table = Table(title="Entities", show_header=True)
+    table.add_column("ID", style="dim", width=6)
+    table.add_column("Name", style="bold")
+    table.add_column("Type", style="cyan")
+    table.add_column("Docs", justify="right")
+    table.add_column("Description")
+    for e in results:
+        table.add_row(
+            str(e.entity_id),
+            e.name,
+            e.entity_type,
+            str(e.document_count),
+            (e.description or "")[:60],
+        )
+    console.print(table)
+
+
+@graph_app.command("entity")
+def graph_entity(entity_id: int) -> None:
+    """Show an entity and all documents that mention it."""
+    from hermione.graph.service import get_entity_documents
+
+    docs = asyncio.run(get_entity_documents(entity_id))
+
+    if not docs:
+        console.print(f"[yellow]No documents found for entity {entity_id}.[/yellow]")
+        return
+
+    table = Table(title=f"Entity {entity_id} — documents", show_header=True)
+    table.add_column("Document ID", style="dim")
+    table.add_column("Title", style="bold")
+    table.add_column("Mentions", justify="right")
+    for d in docs:
+        table.add_row(str(d.document_id), d.title, str(d.mention_count))
+    console.print(table)
+
+
+@graph_app.command("doc-entities")
+def graph_doc_entities(document_id: str) -> None:
+    """Show entities extracted from a document."""
+    import uuid as _uuid
+
+    from hermione.graph.service import get_document_entities
+
+    try:
+        doc_uuid = _uuid.UUID(document_id)
+    except ValueError:
+        console.print("[red]Invalid document ID format.[/red]")
+        raise typer.Exit(1) from None
+
+    entities = asyncio.run(get_document_entities(doc_uuid))
+    if not entities:
+        console.print("[yellow]No entities found for this document.[/yellow]")
+        return
+
+    table = Table(title=f"Entities for {document_id[:8]}…", show_header=True)
+    table.add_column("ID", style="dim", width=6)
+    table.add_column("Name", style="bold")
+    table.add_column("Type", style="cyan")
+    table.add_column("Description")
+    for e in entities:
+        table.add_row(str(e.entity_id), e.name, e.entity_type, (e.description or "")[:60])
+    console.print(table)
+
+
+@graph_app.command("links")
+def graph_links(document_id: str) -> None:
+    """Show typed document-to-document relationships for a document."""
+    import uuid as _uuid
+
+    from hermione.graph.service import get_document_links
+
+    try:
+        doc_uuid = _uuid.UUID(document_id)
+    except ValueError:
+        console.print("[red]Invalid document ID format.[/red]")
+        raise typer.Exit(1) from None
+
+    links = asyncio.run(get_document_links(doc_uuid))
+    if not links:
+        console.print("[yellow]No links found for this document.[/yellow]")
+        return
+
+    table = Table(title=f"Links for {document_id[:8]}…", show_header=True)
+    table.add_column("Direction", style="cyan")
+    table.add_column("Type", style="bold")
+    table.add_column("Score", justify="right")
+    table.add_column("Other Document")
+    table.add_column("Evidence")
+    for lk in links:
+        table.add_row(
+            lk.direction,
+            lk.link_type,
+            f"{lk.score:.3f}" if lk.score is not None else "",
+            lk.other_title[:50],
+            (lk.evidence or "")[:60],
+        )
+    console.print(table)
 
 
 @worker_app.command("run")

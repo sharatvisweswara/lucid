@@ -83,6 +83,94 @@ async def answer(question: str, source_type: str = "") -> str:
     return text
 
 
+@mcp.tool()
+async def search_entities(query: str = "", entity_type: str = "", limit: int = 20) -> str:
+    """Search for entities in the knowledge base.
+
+    entity_type can be one of: person, organization, project, product,
+    topic, concept, location, event.
+    """
+    from hermione.graph.service import get_entities
+
+    results = await get_entities(query=query, entity_type=entity_type, limit=limit)
+    if not results:
+        return "No entities found."
+
+    lines: list[str] = []
+    for e in results:
+        line = f"- **{e.name}** ({e.entity_type}, id={e.entity_id}, docs={e.document_count})"
+        if e.description:
+            line += f": {e.description}"
+        lines.append(line)
+    return "\n".join(lines)
+
+
+@mcp.tool()
+async def entity_documents(entity_id: int) -> str:
+    """Get all documents that mention a given entity (by entity ID)."""
+    from hermione.graph.service import get_entity_documents
+
+    docs = await get_entity_documents(entity_id)
+    if not docs:
+        return f"No documents found for entity {entity_id}."
+
+    lines: list[str] = []
+    for d in docs:
+        lines.append(f"- **{d.title}** (id={d.document_id}, mentions={d.mention_count})")
+    return f"Documents mentioning entity {entity_id}:\n" + "\n".join(lines)
+
+
+@mcp.tool()
+async def document_entities(document_id: str) -> str:
+    """Get all entities extracted from a document (by document ID)."""
+    import uuid
+
+    from hermione.graph.service import get_document_entities
+
+    try:
+        doc_uuid = uuid.UUID(document_id)
+    except ValueError:
+        return f"Invalid document ID: {document_id}"
+
+    entities = await get_document_entities(doc_uuid)
+    if not entities:
+        return f"No entities found for document {document_id}."
+
+    lines: list[str] = []
+    for e in entities:
+        line = f"- **{e.name}** ({e.entity_type}, id={e.entity_id})"
+        if e.description:
+            line += f": {e.description}"
+        lines.append(line)
+    return f"Entities in document {document_id}:\n" + "\n".join(lines)
+
+
+@mcp.tool()
+async def document_links(document_id: str) -> str:
+    """Get typed relationships between a document and other documents."""
+    import uuid
+
+    from hermione.graph.service import get_document_links
+
+    try:
+        doc_uuid = uuid.UUID(document_id)
+    except ValueError:
+        return f"Invalid document ID: {document_id}"
+
+    links = await get_document_links(doc_uuid)
+    if not links:
+        return f"No links found for document {document_id}."
+
+    lines: list[str] = []
+    for lk in links:
+        score_str = f" (score={lk.score:.3f})" if lk.score is not None else ""
+        evidence_str = f" — {lk.evidence}" if lk.evidence else ""
+        lines.append(
+            f"- [{lk.direction}] **{lk.link_type}** → {lk.other_title}{score_str}{evidence_str}"
+        )
+    return f"Links for document {document_id}:\n" + "\n".join(lines)
+
+
 def main():
     """Hermione MCP server entry point."""
     setup_logging()

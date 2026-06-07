@@ -1,1 +1,319 @@
+"""Graph service — entity and relationship CRUD for GraphRAG-lite."""
 
+import logging
+import uuid
+from dataclasses import dataclass, field
+
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import joinedload
+
+from hermione.db import async_session
+from hermione.models.knowledge import Document, DocumentEntity, Entity, Link
+
+log = logging.getLogger(__name__)
+
+
+@dataclass
+class EntityResult:
+    """An entity with its document count."""
+
+    entity_id: int
+    name: str
+    entity_type: str
+    description: str | None
+    document_count: int
+
+
+@dataclass
+class EntityDocument:
+    """A document associated with an entity."""
+
+    document_id: uuid.UUID
+    title: str
+    mention_count: int
+    source_meta: dict = field(default_factory=dict)
+
+
+@dataclass
+class DocumentLink:
+    """A typed relationship between two documents."""
+
+    link_id: int
+    other_document_id: uuid.UUID
+    other_title: str
+    link_type: str
+    direction: str  # "outgoing" or "incoming"
+    score: float | None
+    evidence: str | None
+
+
+async def upsert_entities(
+    session: AsyncSession,
+    document_id: uuid.UUID,
+    entities: list[dict],
+) -> list[Entity]:
+    """Upsert entities and create document-entity associations.
+
+    Deduplicates entities by (name, entity_type), case-insensitively.
+    Returns the list of Entity objects that were created or found.
+    """
+    result: list[Entity] = []
+    for e in entities:
+        name = e["name"].strip()
+        entity_type = e["type"].strip().lower()
+        description = e.get("description")
+
+        # Case-insensitive dedup
+        stmt = select(Entity).where(
+            func.lower(Entity.name) == name.lower(),
+            Entity.entity_type == entity_type,
+        )
+        entity = (await session.execute(stmt)).scalar_one_or_none()
+
+        if entity is None:
+            entity = Entity(name=name, entity_type=entity_type, description=description)
+            session.add(entity)
+            await session.flush()
+        elif description and not entity.description:
+            entity.description = description
+
+        # Upsert the document-entity link
+        de_stmt = select(DocumentEntity).where(
+            DocumentEntity.document_id == document_id,
+            DocumentEntity.entity_id == entity.id,
+        )
+        de = (await session.execute(de_stmt)).scalar_one_or_none()
+        if de is None:
+            session.add(DocumentEntity(document_id=document_id, entity_id=entity.id))
+        else:
+            de.mention_count += 1
+
+        result.append(entity)
+
+    return result
+
+
+async def compute_document_links(
+    session: AsyncSession,
+    document_id: uuid.UUID,
+) -> int:
+    """Create same-topic links to documents sharing entities with this document.
+
+    Requires at least 2 shared entities to create a link. Score is the
+    fraction of this document's entities that are shared. Returns the
+    number of new links created.
+    """
+    stmt = select(DocumentEntity.entity_id).where(
+        DocumentEntity.document_id == document_id
+    )
+    entity_ids = list((await session.execute(stmt)).scalars().all())
+    if not entity_ids:
+        return 0
+
+    # Docs with ≥2 shared entities
+    overlap_stmt = (
+        select(
+            DocumentEntity.document_id,
+            func.count(DocumentEntity.entity_id).label("shared"),
+        )
+        .where(
+            DocumentEntity.entity_id.in_(entity_ids),
+            DocumentEntity.document_id != document_id,
+        )
+        .group_by(DocumentEntity.document_id)
+        .having(func.count(DocumentEntity.entity_id) >= 2)
+    )
+    rows = (await session.execute(overlap_stmt)).all()
+
+    count = 0
+    total = len(entity_ids)
+    for row in rows:
+        other_id = row.document_id
+        shared = row.shared
+        score = round(shared / total, 4)
+
+        existing = (
+            await session.execute(
+                select(Link).where(
+                    Link.from_document_id == document_id,
+                    Link.to_document_id == other_id,
+                    Link.link_type == "same-topic",
+                )
+            )
+        ).scalar_one_or_none()
+
+        if existing is None:
+            session.add(
+                Link(
+                    from_document_id=document_id,
+                    to_document_id=other_id,
+                    link_type="same-topic",
+                    score=score,
+                    evidence=f"Shares {shared} of {total} entities",
+                )
+            )
+            count += 1
+
+    return count
+
+
+async def get_entities(
+    query: str = "",
+    entity_type: str = "",
+    limit: int = 50,
+) -> list[EntityResult]:
+    """List entities, optionally filtered by name query and/or type.
+
+    Returns entities sorted by document count descending.
+    """
+    async with async_session() as session:
+        stmt = (
+            select(
+                Entity.id,
+                Entity.name,
+                Entity.entity_type,
+                Entity.description,
+                func.count(DocumentEntity.id).label("doc_count"),
+            )
+            .outerjoin(DocumentEntity, DocumentEntity.entity_id == Entity.id)
+            .group_by(Entity.id)
+            .order_by(func.count(DocumentEntity.id).desc())
+            .limit(limit)
+        )
+        if query:
+            stmt = stmt.where(Entity.name.ilike(f"%{query}%"))
+        if entity_type:
+            stmt = stmt.where(Entity.entity_type == entity_type.lower())
+
+        rows = (await session.execute(stmt)).all()
+        return [
+            EntityResult(
+                entity_id=r.id,
+                name=r.name,
+                entity_type=r.entity_type,
+                description=r.description,
+                document_count=r.doc_count,
+            )
+            for r in rows
+        ]
+
+
+async def get_entity_documents(entity_id: int) -> list[EntityDocument]:
+    """Get all documents associated with an entity."""
+    async with async_session() as session:
+        stmt = (
+            select(DocumentEntity, Document)
+            .join(Document, Document.id == DocumentEntity.document_id)
+            .where(DocumentEntity.entity_id == entity_id)
+            .order_by(DocumentEntity.mention_count.desc())
+        )
+        rows = (await session.execute(stmt)).all()
+        return [
+            EntityDocument(
+                document_id=row.Document.id,
+                title=row.Document.title,
+                mention_count=row.DocumentEntity.mention_count,
+                source_meta=row.Document.source_meta or {},
+            )
+            for row in rows
+        ]
+
+
+async def get_document_entities(document_id: uuid.UUID) -> list[EntityResult]:
+    """Get all entities extracted from a document."""
+    async with async_session() as session:
+        stmt = (
+            select(Entity, DocumentEntity.mention_count)
+            .join(DocumentEntity, DocumentEntity.entity_id == Entity.id)
+            .where(DocumentEntity.document_id == document_id)
+            .order_by(DocumentEntity.mention_count.desc())
+        )
+        rows = (await session.execute(stmt)).all()
+        return [
+            EntityResult(
+                entity_id=row.Entity.id,
+                name=row.Entity.name,
+                entity_type=row.Entity.entity_type,
+                description=row.Entity.description,
+                document_count=row.mention_count,
+            )
+            for row in rows
+        ]
+
+
+async def get_document_links(document_id: uuid.UUID) -> list[DocumentLink]:
+    """Get all typed links for a document (both outgoing and incoming)."""
+    async with async_session() as session:
+        # Outgoing links
+        out_stmt = (
+            select(Link, Document)
+            .join(Document, Document.id == Link.to_document_id)
+            .where(Link.from_document_id == document_id)
+            .options(joinedload(Link.to_document))
+        )
+        out_rows = (await session.execute(out_stmt)).all()
+
+        # Incoming links
+        in_stmt = (
+            select(Link, Document)
+            .join(Document, Document.id == Link.from_document_id)
+            .where(Link.to_document_id == document_id)
+        )
+        in_rows = (await session.execute(in_stmt)).all()
+
+        results: list[DocumentLink] = []
+        for row in out_rows:
+            results.append(
+                DocumentLink(
+                    link_id=row.Link.id,
+                    other_document_id=row.Document.id,
+                    other_title=row.Document.title,
+                    link_type=row.Link.link_type,
+                    direction="outgoing",
+                    score=row.Link.score,
+                    evidence=row.Link.evidence,
+                )
+            )
+        for row in in_rows:
+            results.append(
+                DocumentLink(
+                    link_id=row.Link.id,
+                    other_document_id=row.Document.id,
+                    other_title=row.Document.title,
+                    link_type=row.Link.link_type,
+                    direction="incoming",
+                    score=row.Link.score,
+                    evidence=row.Link.evidence,
+                )
+            )
+        return results
+
+
+async def get_related_document_ids(
+    document_ids: list[uuid.UUID],
+    exclude_ids: set[uuid.UUID] | None = None,
+) -> list[tuple[uuid.UUID, float]]:
+    """Find documents related to a set of documents via the links table.
+
+    Returns (document_id, score) pairs for documents not in the input set,
+    sorted by score descending.
+    """
+    if not document_ids:
+        return []
+    exclude = set(document_ids) | (exclude_ids or set())
+
+    async with async_session() as session:
+        stmt = (
+            select(Link.to_document_id, func.max(Link.score).label("score"))
+            .where(
+                Link.from_document_id.in_(document_ids),
+                Link.to_document_id.notin_(list(exclude)),
+                Link.score.isnot(None),
+            )
+            .group_by(Link.to_document_id)
+            .order_by(func.max(Link.score).desc())
+            .limit(10)
+        )
+        rows = (await session.execute(stmt)).all()
+        return [(row.to_document_id, row.score) for row in rows]
