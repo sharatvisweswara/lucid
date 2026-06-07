@@ -421,26 +421,15 @@ def feed_list() -> None:
         console.print("[yellow]No feeds subscribed.[/yellow]")
         return
 
-    table = Table(show_header=True, title="RSS Feeds")
-    table.add_column("ID", style="dim", width=8)
-    table.add_column("Title", style="bold")
-    table.add_column("URL")
-    table.add_column("Enabled", justify="center")
-    table.add_column("Failures", justify="right")
-    table.add_column("Last polled")
-
     for s in streams:
         last_polled = str(s.last_polled_at)[:19] if s.last_polled_at else "—"
-        table.add_row(
-            str(s.id)[:8],
-            s.title or "—",
-            s.url,
-            "✓" if s.enabled else "✗",
-            str(s.consecutive_failures),
-            last_polled,
-        )
-
-    console.print(table)
+        enabled = "enabled" if s.enabled else "disabled"
+        console.print(f"[bold]{s.title or s.url}[/bold]")
+        console.print(f"  id:          {s.id}")
+        console.print(f"  url:         {s.url}")
+        console.print(f"  status:      {enabled}, {s.consecutive_failures} failure(s)")
+        console.print(f"  last polled: {last_polled}")
+        console.print()
 
 
 @feed_app.command("remove")
@@ -605,30 +594,19 @@ def mailbox_list_cmd() -> None:
         console.print("[yellow]No email streams subscribed.[/yellow]")
         return
 
-    table = Table(show_header=True, title="Email Streams")
-    table.add_column("ID", style="dim", width=8)
-    table.add_column("Title", style="bold")
-    table.add_column("Host")
-    table.add_column("Mailboxes")
-    table.add_column("Enabled", justify="center")
-    table.add_column("Failures", justify="right")
-    table.add_column("Last polled")
-
     for s in streams:
         cfg = s.config or {}
         last_polled = str(s.last_polled_at)[:19] if s.last_polled_at else "—"
         mailboxes_str = ", ".join(cfg.get("mailboxes", []))
-        table.add_row(
-            str(s.id)[:8],
-            s.title or "—",
-            cfg.get("host", s.url),
-            mailboxes_str,
-            "✓" if s.enabled else "✗",
-            str(s.consecutive_failures),
-            last_polled,
-        )
-
-    console.print(table)
+        enabled = "enabled" if s.enabled else "disabled"
+        console.print(f"[bold]{s.title or s.url}[/bold]")
+        console.print(f"  id:          {s.id}")
+        console.print(f"  host:        {cfg.get('host', s.url)}")
+        console.print(f"  username:    {cfg.get('username', '—')}")
+        console.print(f"  mailboxes:   {mailboxes_str or '—'}")
+        console.print(f"  status:      {enabled}, {s.consecutive_failures} failure(s)")
+        console.print(f"  last polled: {last_polled}")
+        console.print()
 
 
 @mailbox_app.command("remove")

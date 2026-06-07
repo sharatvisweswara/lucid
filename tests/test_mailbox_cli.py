@@ -96,8 +96,8 @@ def test_mailbox_list_shows_entries():
         result = runner.invoke(app, ["mailbox", "list"])
 
     assert result.exit_code == 0
-    # Rich may truncate long values — check for stable, short tokens
-    assert "INBOX" in result.output or str(_STREAM_ID)[:8] in result.output
+    assert str(_STREAM_ID) in result.output
+    assert "imap.example.com" in result.output
 
 
 def test_mailbox_list_empty():
