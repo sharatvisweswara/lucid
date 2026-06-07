@@ -154,6 +154,85 @@ async def extract_entities(text: str, title: str = "") -> list[dict]:
     return entities
 
 
+_TITLE_PROMPT = (
+    "Produce a document title. "
+    "Rules: at least three words, at most ten words, title case, no subtitle, no trailing punctuation. "
+    "The title must explicitly name the primary subject — a condition, person, product, topic, or event — even if that costs extra words. "
+    "If the document has a reference identifier (invoice number, report code, case number, etc.), preserve it in the title. "
+    "The summary is the authority on content; the hint is supplementary context only. "
+    "Return ONLY the title — no explanation, no preamble.\n"
+    "Example: a paper about type 2 diabetes risk from sugary drinks → "
+    "\"Diabetes and Cardiovascular Risk from Sugar-Sweetened Beverages\"\n\n"
+)
+
+
+async def derive_title(summary: str, hint: str = "") -> str:
+    """Derive a clean document title from its summary.
+
+    hint is the raw filename stem or URL — supplementary context only.
+    """
+    client = _get_client()
+    prefix = "/no_think\n" if _has_thinking_mode(settings.llm_model) else ""
+    prompt = f"{prefix}{_TITLE_PROMPT}"
+    if hint:
+        prompt += f"Hint: {hint}\n\n"
+    prompt += f"Summary:\n{summary[:4000]}"
+
+    resp = await client.chat.completions.create(
+        model=settings.llm_model,
+        messages=[{"role": "user", "content": prompt}],
+        temperature=0.2,
+        max_tokens=64,
+    )
+    result = (resp.choices[0].message.content or "").strip().strip('"').strip()
+    return result or hint or "Untitled"
+
+
+async def derive_titles(items: list[tuple[str, str]]) -> list[str]:
+    """Batch-derive document titles in a single LLM call.
+
+    items is a list of (summary, hint) pairs. Returns titles in the same order.
+    """
+    if not items:
+        return []
+    client = _get_client()
+    prefix = "/no_think\n" if _has_thinking_mode(settings.llm_model) else ""
+
+    numbered = "\n\n".join(
+        f"[{i}]\nHint: {hint}\nSummary: {summary[:800]}"
+        for i, (summary, hint) in enumerate(items)
+    )
+    prompt = (
+        f"{prefix}{_TITLE_PROMPT}"
+        "Process each numbered entry below. "
+        "Return ONLY a JSON object mapping each index (as a string) to its title (2–7 words). "
+        "No text outside the JSON. No long titles.\n"
+        'Example: {"0": "Machine Learning Basics", "1": "Climate Change Report 2024"}\n\n'
+        f"{numbered}"
+    )
+
+    resp = await client.chat.completions.create(
+        model=settings.llm_model,
+        messages=[{"role": "user", "content": prompt}],
+        temperature=0.1,
+        max_tokens=len(items) * 20 + 64,
+    )
+    raw = (resp.choices[0].message.content or "").strip()
+    if "```" in raw:
+        raw = re.sub(r"^```(?:json)?\s*\n?", "", raw, flags=re.MULTILINE)
+        raw = re.sub(r"\n?```\s*$", "", raw, flags=re.MULTILINE)
+        raw = raw.strip()
+    try:
+        data = json.loads(raw)
+        return [
+            str(data.get(str(i), hint or "Untitled")).strip().strip('"') or hint or "Untitled"
+            for i, (_, hint) in enumerate(items)
+        ]
+    except json.JSONDecodeError:
+        log.warning("failed to parse derive_titles response: %r", raw[:300])
+        return [hint or "Untitled" for _, hint in items]
+
+
 async def summarize(text: str, title: str = "") -> str:
     """Generate a summary with key takeaways for the given text."""
     client = _get_client()

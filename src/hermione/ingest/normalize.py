@@ -14,6 +14,7 @@ log = logging.getLogger(__name__)
 class NormalizedDocument:
     markdown: str
     canonical_json: dict | None
+    extracted_title: str | None = None
 
 
 def normalize(raw: bytes, content_type: str, note_text: str | None = None) -> NormalizedDocument:
@@ -38,11 +39,35 @@ def normalize(raw: bytes, content_type: str, note_text: str | None = None) -> No
     return _normalize_text(raw, "text/plain")
 
 
+def _extract_h1(md: str) -> str | None:
+    for line in md.splitlines():
+        line = line.strip()
+        if line.startswith("# "):
+            return line[2:].strip() or None
+    return None
+
+
+def _extract_html_title(raw: bytes) -> str | None:
+    try:
+        from lxml import etree
+        tree = etree.fromstring(raw, parser=etree.HTMLParser())
+        titles = tree.xpath("//title/text()")
+        if titles and titles[0].strip():
+            return titles[0].strip()
+        h1s = tree.xpath("//h1/text()")
+        if h1s and h1s[0].strip():
+            return h1s[0].strip()
+    except Exception:
+        pass
+    return None
+
+
 def _normalize_html(raw: bytes) -> NormalizedDocument:
     text = trafilatura.extract(raw, output_format="txt", include_links=True)
     if not text:
         text = trafilatura.extract(raw, output_format="txt")
-    return NormalizedDocument(markdown=_clean_text(text or ""), canonical_json=None)
+    md = _clean_text(text or "")
+    return NormalizedDocument(markdown=md, canonical_json=None, extracted_title=_extract_html_title(raw))
 
 
 def _make_converter():
@@ -67,9 +92,11 @@ def _normalize_text(raw: bytes, content_type: str) -> NormalizedDocument:
             tmp.flush()
             result = _make_converter().convert(tmp.name)
         doc = result.document
+        md = _clean_text(doc.export_to_markdown())
         return NormalizedDocument(
-            markdown=_clean_text(doc.export_to_markdown()),
+            markdown=md,
             canonical_json=doc.export_to_dict(),
+            extracted_title=_extract_h1(md),
         )
     except Exception:
         log.warning("docling failed for %s, falling back to raw text", content_type, exc_info=True)
@@ -83,9 +110,11 @@ def _normalize_document(raw: bytes, content_type: str) -> NormalizedDocument:
         tmp.flush()
         result = _make_converter().convert(tmp.name)
     doc = result.document
+    md = _clean_text(doc.export_to_markdown())
     return NormalizedDocument(
-        markdown=_clean_text(doc.export_to_markdown()),
+        markdown=md,
         canonical_json=doc.export_to_dict(),
+        extracted_title=_extract_h1(md),
     )
 
 

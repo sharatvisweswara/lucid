@@ -75,7 +75,16 @@ def ingest_note(
 @docs_app.command("list")
 def docs_list(
     limit: int = typer.Option(50, help="Maximum number of documents to return."),
-    status: str = typer.Option("", help="Filter by status (pending, processing, ready, failed)."),
+    status: str = typer.Option(
+        "",
+        help=(
+            "Filter by processing status. "
+            "pending: queued, not yet started. "
+            "processing: pipeline actively running. "
+            "ready: fully processed and queryable. "
+            "failed: pipeline error."
+        ),
+    ),
 ) -> None:
     """List all indexed documents."""
     from hermione.docs.service import list_documents
@@ -101,6 +110,31 @@ def docs_list(
     for doc in rows:
         table.add_row(str(doc.document_id), doc.title, doc.status)
     console.print(table)
+
+
+@docs_app.command("clean-titles")
+def docs_clean_titles(
+    dry_run: bool = typer.Option(False, "--dry-run", help="Preview changes without writing them."),
+) -> None:
+    """Derive clean titles for all indexed documents using the LLM."""
+    from hermione.docs.service import retitle_documents
+
+    if dry_run:
+        console.print("[dim]Dry run — no changes will be written.[/dim]")
+
+    changes = asyncio.run(retitle_documents(dry_run=dry_run))
+
+    if not changes:
+        console.print("[green]All titles are already clean.[/green]")
+        return
+
+    for doc_id, old, new in changes:
+        console.print(f"[dim]{doc_id}[/dim]")
+        console.print(f"  [yellow]{old}[/yellow]")
+        console.print(f"  [green bold]{new}[/green bold]")
+
+    if not dry_run:
+        console.print(f"\n[green]Updated {len(changes)} title(s).[/green]")
 
 
 @query_app.command("search")

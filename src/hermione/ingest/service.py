@@ -12,7 +12,7 @@ from hermione.embed import embed_texts
 from hermione.ingest.acquire import AcquiredContent, acquire_file, acquire_note, acquire_url
 from hermione.ingest.chunk import chunk_document, chunk_text
 from hermione.ingest.normalize import normalize
-from hermione.llm import extract_entities, summarize
+from hermione.llm import derive_title, extract_entities, summarize
 from hermione.models.knowledge import Chunk, Document, DocumentStatus, Source, Summary
 
 log = logging.getLogger(__name__)
@@ -92,6 +92,13 @@ async def ingest_and_process(
             else:
                 summary_text = await summarize(normalized.markdown, title=acquired.title)
             session.add(Summary(document_id=doc_id, content=summary_text))
+
+            if acquired.content_type != "text/x-note":
+                if normalized.extracted_title:
+                    doc.title = normalized.extracted_title
+                else:
+                    doc.title = await derive_title(summary_text, hint=acquired.title)
+                log.debug("document %s title: %r", doc_id, doc.title)
 
             doc.status = DocumentStatus.ready
             log.info("document %s processed successfully", doc_id)
