@@ -66,6 +66,28 @@ hermione ingest note "Meeting notes from 2026-06-06" --title "Weekly sync"
 
 ---
 
+## docs
+
+### `hermione docs list`
+
+List all indexed documents, showing ID, title, and processing status.
+
+**Options**
+
+| Flag | Default | Description |
+|---|---|---|
+| `--limit INT` | `50` | Maximum number of documents to return |
+| `--status TEXT` | _(all)_ | Filter by status: `pending`, `processing`, `ready`, or `failed` |
+
+**Example**
+
+```
+hermione docs list
+hermione docs list --status ready --limit 20
+```
+
+---
+
 ## query
 
 ### `hermione query search <query>`

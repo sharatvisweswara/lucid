@@ -28,6 +28,31 @@ async def ingest_note(text: str, title: str = "") -> str:
 
 
 @mcp.tool()
+async def list_documents(limit: int = 50, status: str = "") -> str:
+    """List documents in the knowledge base.
+
+    status filters by processing state: pending, processing, ready, failed.
+    Omit to return all documents.
+    """
+    from hermione.docs.service import list_documents as _list
+    from hermione.models.knowledge import DocumentStatus
+
+    status_filter = None
+    if status:
+        try:
+            status_filter = DocumentStatus[status]
+        except KeyError:
+            return f"Unknown status '{status}'. Valid values: pending, processing, ready, failed."
+
+    docs = await _list(limit=limit, status=status_filter)
+    if not docs:
+        return "No documents found."
+
+    lines = [f"- {d.document_id} — {d.title} ({d.status})" for d in docs]
+    return "\n".join(lines)
+
+
+@mcp.tool()
 async def search(query: str, limit: int = 5, source_type: str = "") -> str:
     """Search the knowledge base. Returns matching documents with summaries."""
     from hermione.query.service import search as _search

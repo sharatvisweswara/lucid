@@ -63,6 +63,19 @@ Returns a confirmation string with the assigned document ID, or an error message
 
 ---
 
+### `list_documents`
+
+Lists documents in the knowledge base with their IDs, titles, and processing status.
+
+| Parameter | Type | Required | Description |
+|---|---|---|---|
+| `limit` | integer | no | Max documents to return (default: 50) |
+| `status` | string | no | Filter by status: `pending`, `processing`, `ready`, `failed` |
+
+Returns a list of lines in the format `id — title (status)`.
+
+---
+
 ### `search`
 
 Searches the knowledge base using hybrid retrieval. Returns one result per matching document, including its summary and the best-matching chunk.

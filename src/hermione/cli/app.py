@@ -10,12 +10,14 @@ app = typer.Typer(name="hermione", help="Hermione knowledge engine CLI.")
 console = Console()
 
 ingest_app = typer.Typer(help="Ingest content into the knowledge base.")
+docs_app = typer.Typer(help="Browse indexed documents.")
 query_app = typer.Typer(help="Query the knowledge base.")
 graph_app = typer.Typer(help="Explore entities and relationships.")
 worker_app = typer.Typer(help="Manage background workers.")
 db_app = typer.Typer(help="Database operations.")
 
 app.add_typer(ingest_app, name="ingest")
+app.add_typer(docs_app, name="docs")
 app.add_typer(query_app, name="query")
 app.add_typer(graph_app, name="graph")
 app.add_typer(worker_app, name="worker")
@@ -68,6 +70,37 @@ def ingest_note(
         console.print(f"[red]Document {result.doc_id} failed to process.[/red]")
         raise typer.Exit(1) from None
     console.print(f"Document [green]{result.doc_id}[/green] ingested.")
+
+
+@docs_app.command("list")
+def docs_list(
+    limit: int = typer.Option(50, help="Maximum number of documents to return."),
+    status: str = typer.Option("", help="Filter by status (pending, processing, ready, failed)."),
+) -> None:
+    """List all indexed documents."""
+    from hermione.docs.service import list_documents
+    from hermione.models.knowledge import DocumentStatus
+
+    status_filter = None
+    if status:
+        try:
+            status_filter = DocumentStatus[status]
+        except KeyError:
+            console.print(f"[red]Unknown status '{status}'. Valid values: pending, processing, ready, failed.[/red]")
+            raise typer.Exit(1) from None
+
+    rows = asyncio.run(list_documents(limit=limit, status=status_filter))
+    if not rows:
+        console.print("[yellow]No documents found.[/yellow]")
+        return
+
+    table = Table(show_header=True)
+    table.add_column("ID", style="dim")
+    table.add_column("Title", style="bold")
+    table.add_column("Status", style="cyan")
+    for doc in rows:
+        table.add_row(str(doc.document_id), doc.title, doc.status)
+    console.print(table)
 
 
 @query_app.command("search")
