@@ -2,6 +2,11 @@
 
 ## Status
 
+**Superseded — kept for context.** This was the Milestone 4 planning doc. The work is
+built; the durable design now lives in `docs/architecture/web-ui.md` (system design)
+and `docs/guides/api.md` (routes and run instructions). Read those for current state;
+this records the original thinking.
+
 Design for Milestone 4 (Exploration UX). This settles the cross-cutting pieces of
 the interface: platform direction, the mental model, the design system, and the
 pages and panels. It's deliberately above implementation detail; component-level

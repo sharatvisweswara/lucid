@@ -54,8 +54,14 @@ Expand the corpus beyond documents into ongoing activity.
 
 Purpose-built interface for navigating and discovering knowledge.
 
-- Decide on UI approach (web app, native app, or both)
-- Graph visualization for entities and relationships
+- [x] UI approach decided: local web app served by the backend (native deferred)
+- [x] FastAPI HTTP API (`src/hermione/api/`) wrapping the service functions
+- [x] React web app: inbox-first three-pane shell, item detail, Ask, Library, entity pages
+- [x] Search and filter UI beyond what MCP clients provide
+- Graph visualization for entities and relationships (entity pages exist; force-directed view pending)
 - Timeline views across source types
 - Collection and workspace management
-- Search and filter UI beyond what MCP clients provide
+- Handled-state (archive / read / unread) so the inbox can reach empty — needs a `documents` column + migration
+
+The web UI and API design is documented in `docs/architecture/web-ui.md`; the route
+reference and run instructions in `docs/guides/api.md`.

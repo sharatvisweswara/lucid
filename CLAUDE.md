@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Hermione is a private, single-user, local-first knowledge engine. It ingests heterogeneous content (URLs, PDFs, markdown, DOCX, XLSX, notes, audio/video), normalizes everything into canonical knowledge objects, enriches them with AI (summaries, entities, relationships), and exposes the corpus through an MCP server so any compatible AI client can query it.
+Hermione is a private, single-user, local-first knowledge engine. It ingests heterogeneous content (URLs, PDFs, markdown, DOCX, XLSX, notes, audio/video), normalizes everything into canonical knowledge objects, enriches them with AI (summaries, entities, relationships), and exposes the corpus two ways: through an MCP server for AI clients, and through a local web UI (served by a FastAPI HTTP API) for human exploration.
 
 The full product vision is in `docs/vision.md`.
 
@@ -12,7 +12,7 @@ The full product vision is in `docs/vision.md`.
 
 - **Language**: Python
 - **Database**: Postgres + pgvector (relational, metadata, and vector storage unified)
-- **Integration surface**: MCP server as the interoperability layer — no tightly coupled UI
+- **Integration surface**: MCP server as the interoperability layer for AI clients; a local web UI on a thin FastAPI HTTP API (`src/hermione/api/`) for human exploration. Both wrap the same service functions — neither holds business logic. See `docs/architecture/web-ui.md`.
 - **Retrieval**: Hybrid (vector + full-text + metadata filtering) with RRF reranking
 - **Graph strategy**: GraphRAG-lite in Postgres (entities and typed relationships stored as relational data, no separate graph DB)
 - **Processing model**: Async background workers via procrastinate (Postgres-backed task queue)
@@ -25,6 +25,8 @@ The full product vision is in `docs/vision.md`.
 | Component | Purpose |
 |---|---|
 | MCP server | Exposes tools and resources to AI clients |
+| HTTP API (`src/hermione/api/`) | FastAPI layer under `/api`; thin JSON adapters over the service functions for the web UI |
+| Web UI (`web/`) | React + TypeScript app; inbox-first three-pane shell over a typed `dataClient` seam (mock or HTTP) |
 | Ingest service | Accepts content from files, URLs, notes, feeds, email, calendar |
 | Background workers | Async parsing, transcription, enrichment, indexing |
 | Query service | Hybrid retrieval, reranking, source-backed answers |
@@ -39,7 +41,7 @@ Source item → Acquire → Convert (Docling) → Store canonical JSON → Deriv
 1. Core document/note/URL ingestion, summaries, hybrid retrieval
 2. Entity extraction, typed document links, relationship-aware retrieval
 3. RSS, email, calendar ingestion
-4. Dedicated graph UX and richer exploration
+4. Local web UI (inbox-first, three-pane) on the HTTP API; richer exploration, with dedicated graph UX still to come
 
 ## Database Schema
 
@@ -63,6 +65,7 @@ All common commands are in `Taskfile.yml` and run via `task <name>`. Key ones:
 | Reset database | `task db:reset` |
 | Run CLI | `task cli` |
 | Run MCP server | `task mcp` |
+| Run HTTP API | `task api` |
 
 ## Documentation
 
