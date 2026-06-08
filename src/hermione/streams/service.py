@@ -1,5 +1,6 @@
 """Stream service — CRUD and ingest helpers for RSS/email streams."""
 
+import contextlib
 import logging
 import re
 import uuid
@@ -10,7 +11,7 @@ from sqlalchemy.exc import IntegrityError
 from hermione.db import async_session
 from hermione.ingest.acquire import AcquiredContent
 from hermione.ingest.service import ingest_and_process
-from hermione.models.knowledge import Document, DocumentStatus, Stream, StreamKind
+from hermione.models.knowledge import Document, Stream, StreamKind
 
 log = logging.getLogger(__name__)
 
@@ -225,11 +226,11 @@ async def disable_stream_immediately(stream_id: uuid.UUID, reason: str) -> None:
 
 
 async def poll_email_stream(stream: Stream) -> None:
-    """Poll an email stream: find new UIDs, fetch and ingest each message inline.
+    """Poll an email stream: find new UIDs, triage each message, ingest admitted ones.
 
-    Mirrors poll_rss_stream — ingestion is synchronous using the already-open
-    IMAP connection, so mailbox poll works without a background worker.
-    Cursor is advanced per-message so a crash mid-poll doesn't re-ingest.
+    Triage runs before ingest so junk never reaches the LLM enrichment pipeline.
+    The ledger is the dedup store — a message seen in any prior poll is skipped
+    regardless of its prior disposition.
 
     Auth failure → disable_stream_immediately (NOT record_stream_failure).
     """
@@ -240,6 +241,15 @@ async def poll_email_stream(stream: Stream) -> None:
         connect_imap,
         external_id_for_message,
         poll_imap_mailbox,
+    )
+    from hermione.ingest.streams.triage import POLICY_VERSION, triage_email_message
+    from hermione.models.knowledge import TriageDisposition
+    from hermione.triage.service import (
+        document_id_for_stream_item,
+        get_email_triage_config,
+        ledger_entry_exists,
+        update_ledger_document_id,
+        write_ledger_entry,
     )
 
     config = stream.config or {}
@@ -263,6 +273,8 @@ async def poll_email_stream(stream: Stream) -> None:
         log.exception("email stream %s: IMAP connect failed", stream.id)
         await record_stream_failure(stream.id, str(exc), threshold=5)
         return
+
+    triage_cfg = await get_email_triage_config(stream.id)
 
     try:
         import email as _email
@@ -295,32 +307,123 @@ async def poll_email_stream(stream: Stream) -> None:
                         raw_rfc822 = bytes(fetch_resp.lines[1])
                         msg = _email.message_from_bytes(raw_rfc822)
                         external_id = external_id_for_message(msg, uid, new_uidvalidity)
-                        acquired = await acquire_email_message(
-                            raw_rfc822, stream.id, uid, new_uidvalidity
-                        )
-                        try:
-                            await ingest_stream_item(acquired, "email", stream.id, external_id)
-                        except Exception:
-                            log.exception(
-                                "email stream %s: ingest failed for uid=%d", stream.id, uid
+
+                        # Ledger dedup: skip if seen in any prior poll
+                        if await ledger_entry_exists(stream.id, external_id):
+                            log.debug(
+                                "email stream %s: uid=%d already in ledger, skipping",
+                                stream.id, uid,
                             )
+                        else:
+                            # Back-compat: message ingested before triage existed; record and skip
+                            existing_doc_id = await document_id_for_stream_item(
+                                stream.id, external_id
+                            )
+                            if existing_doc_id is not None:
+                                await write_ledger_entry(
+                                    stream_id=stream.id,
+                                    external_id=external_id,
+                                    disposition=TriageDisposition.indexed,
+                                    decided_by_rule="pre_triage",
+                                    policy_version=POLICY_VERSION,
+                                    document_id=existing_doc_id,
+                                )
+                            else:
+                                await _triage_and_ingest(
+                                    msg=msg,
+                                    raw_rfc822=raw_rfc822,
+                                    stream=stream,
+                                    mailbox=mailbox,
+                                    uid=uid,
+                                    uidvalidity=new_uidvalidity,
+                                    external_id=external_id,
+                                    triage_cfg=triage_cfg,
+                                    triage_email_message=triage_email_message,
+                                    write_ledger_entry=write_ledger_entry,
+                                    update_ledger_document_id=update_ledger_document_id,
+                                    acquire_email_message=acquire_email_message,
+                                    policy_version=POLICY_VERSION,
+                                )
                 except Exception:
                     log.exception(
-                        "email stream %s: fetch/ingest failed for uid=%d", stream.id, uid
+                        "email stream %s: fetch/triage/ingest failed for uid=%d", stream.id, uid
                     )
 
-                # Advance cursor per-message regardless of ingest outcome so
-                # a failed message doesn't block subsequent ones on retry.
+                # Advance cursor per-message regardless of outcome so a failed
+                # message doesn't block subsequent ones on retry.
                 cursor = {**cursor, mailbox: {"uidvalidity": new_uidvalidity, "highest_uid": uid}}
                 await update_stream_cursor(stream.id, cursor)
 
         await record_stream_success(stream.id)
 
     finally:
-        try:
+        with contextlib.suppress(Exception):
             await conn.logout()
+
+
+async def _triage_and_ingest(
+    msg,
+    raw_rfc822: bytes,
+    stream: Stream,
+    mailbox: str,
+    uid: int,
+    uidvalidity: int,
+    external_id: str,
+    triage_cfg,
+    triage_email_message,
+    write_ledger_entry,
+    update_ledger_document_id,
+    acquire_email_message,
+    policy_version: str,
+) -> None:
+    """Run triage on one message and ingest if admitted."""
+    from hermione.models.knowledge import TriageDisposition
+
+    result = await triage_email_message(msg, triage_cfg)
+
+    message_id_header = (msg.get("Message-ID") or "").strip()
+    subject = (msg.get("Subject") or "").strip()
+    # Always store subject for display. Also store re-fetch info for quarantined items.
+    message_ref: dict = {"subject": subject} if subject else {}
+    if result.disposition == TriageDisposition.quarantined and message_id_header:
+        message_ref.update(
+            {"message_id": message_id_header, "mailbox": mailbox, "uidvalidity": uidvalidity}
+        )
+    if not message_ref:
+        message_ref = None  # type: ignore[assignment]
+
+    ledger_id = await write_ledger_entry(
+        stream_id=stream.id,
+        external_id=external_id,
+        disposition=result.disposition,
+        decided_by_rule=result.decided_by_rule,
+        policy_version=policy_version,
+        scores=result.scores,
+        labels=result.labels,
+        classifier_version=result.classifier_version,
+        message_ref=message_ref,
+    )
+
+    if result.disposition == TriageDisposition.indexed:
+        acquired = await acquire_email_message(raw_rfc822, stream.id, uid, uidvalidity)
+        try:
+            doc_id = await ingest_stream_item(acquired, "email", stream.id, external_id)
+            await update_ledger_document_id(ledger_id, doc_id)
         except Exception:
-            pass
+            log.exception(
+                "email stream %s: ingest failed for uid=%d (ledger_id=%d)",
+                stream.id, uid, ledger_id,
+            )
+    elif result.disposition == TriageDisposition.quarantined:
+        log.info(
+            "email stream %s: quarantined uid=%d rule=%r labels=%s",
+            stream.id, uid, result.decided_by_rule, result.labels,
+        )
+    elif result.disposition == TriageDisposition.rejected:
+        log.info(
+            "email stream %s: rejected uid=%d rule=%r",
+            stream.id, uid, result.decided_by_rule,
+        )
 
 
 async def poll_rss_stream(stream: Stream) -> None:

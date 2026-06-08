@@ -13,13 +13,23 @@ class ChunkWithMeta:
     meta: dict | None
 
 
+_chunker = None
+
+
+def _get_chunker():
+    global _chunker
+    if _chunker is None:
+        from docling.chunking import HybridChunker
+        _chunker = HybridChunker()
+    return _chunker
+
+
 def chunk_document(doc_dict: dict) -> list[ChunkWithMeta]:
     """Structure-aware chunking via Docling's HybridChunker."""
-    from docling.chunking import HybridChunker
     from docling.datamodel.document import DoclingDocument
 
     doc = DoclingDocument.model_validate(doc_dict)
-    chunker = HybridChunker()
+    chunker = _get_chunker()
     results: list[ChunkWithMeta] = []
 
     for chunk in chunker.chunk(dl_doc=doc):

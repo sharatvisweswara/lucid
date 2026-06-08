@@ -4,6 +4,7 @@ from datetime import datetime
 
 from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
+    BigInteger,
     Boolean,
     DateTime,
     Float,
@@ -17,7 +18,7 @@ from sqlalchemy import (
     func,
     text,
 )
-from sqlalchemy.dialects.postgresql import JSONB, UUID
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB, UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 _ts = DateTime(timezone=True)
@@ -28,6 +29,12 @@ class DocumentStatus(enum.Enum):
     processing = "processing"
     ready = "ready"
     failed = "failed"
+
+
+class TriageDisposition(enum.Enum):
+    indexed = "indexed"
+    quarantined = "quarantined"
+    rejected = "rejected"
 
 
 class StreamKind(enum.Enum):
@@ -222,4 +229,61 @@ class DocumentEntity(Base):
         UniqueConstraint("document_id", "entity_id", name="uq_document_entities"),
         Index("ix_document_entities_document", "document_id"),
         Index("ix_document_entities_entity", "entity_id"),
+    )
+
+
+class EmailTriageConfig(Base):
+    """Per-stream triage configuration for email (IMAP) streams."""
+
+    __tablename__ = "email_triage_config"
+
+    stream_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("streams.id", ondelete="CASCADE"), primary_key=True
+    )
+    allow_senders: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False, default=list)
+    deny_senders: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False, default=list)
+    allow_domains: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False, default=list)
+    deny_domains: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False, default=list)
+    drop_bulk: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    run_classifier: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    promotional_threshold: Mapped[float] = mapped_column(Float, nullable=False, default=0.6)
+    created_at: Mapped[datetime] = mapped_column(_ts, server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        _ts, server_default=func.now(), onupdate=func.now()
+    )
+
+    stream: Mapped["Stream"] = relationship()
+
+
+class StreamTriageLedger(Base):
+    """One row per (stream_id, external_id) ever seen — dedup store and audit log."""
+
+    __tablename__ = "stream_triage_ledger"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    stream_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("streams.id", ondelete="CASCADE"), nullable=False
+    )
+    external_id: Mapped[str] = mapped_column(Text, nullable=False)
+    disposition: Mapped[TriageDisposition] = mapped_column(nullable=False)
+    scores: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    labels: Mapped[list | None] = mapped_column(JSONB, nullable=True)
+    decided_by_rule: Mapped[str] = mapped_column(Text, nullable=False)
+    classifier_version: Mapped[str | None] = mapped_column(Text, nullable=True)
+    policy_version: Mapped[str] = mapped_column(Text, nullable=False)
+    document_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("documents.id", ondelete="SET NULL"), nullable=True
+    )
+    message_ref: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    decided_at: Mapped[datetime] = mapped_column(_ts, server_default=func.now())
+    reviewed_at: Mapped[datetime | None] = mapped_column(_ts, nullable=True)
+    review_decision: Mapped[str | None] = mapped_column(Text, nullable=True)
+    review_reason_code: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    stream: Mapped["Stream"] = relationship()
+    document: Mapped["Document | None"] = relationship()
+
+    __table_args__ = (
+        UniqueConstraint("stream_id", "external_id", name="uq_triage_ledger_stream_external"),
+        Index("ix_triage_ledger_stream_disposition", "stream_id", "disposition"),
     )

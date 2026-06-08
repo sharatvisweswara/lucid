@@ -17,6 +17,7 @@ worker_app = typer.Typer(help="Manage background workers.")
 db_app = typer.Typer(help="Database operations.")
 feed_app = typer.Typer(help="Manage RSS feed subscriptions.")
 mailbox_app = typer.Typer(help="Manage email (IMAP) stream subscriptions.")
+triage_app = typer.Typer(help="Inspect and manage stream triage decisions.")
 
 app.add_typer(ingest_app, name="ingest")
 app.add_typer(docs_app, name="docs")
@@ -26,6 +27,7 @@ app.add_typer(worker_app, name="worker")
 app.add_typer(db_app, name="db")
 app.add_typer(feed_app, name="feed")
 app.add_typer(mailbox_app, name="mailbox")
+app.add_typer(triage_app, name="triage")
 
 
 @ingest_app.command("file")
@@ -704,6 +706,86 @@ def mailbox_reset_cursor(stream_id: str) -> None:
         console.print(f"[green]Cursor reset for {stream_id}.[/green]")
 
     asyncio.run(_reset())
+
+
+@triage_app.command("list")
+def triage_list(
+    disposition: str = typer.Option(
+        "",
+        help="Filter by disposition: indexed, quarantined, rejected.",
+    ),
+    stream_id: str = typer.Option("", help="Filter by stream ID (UUID)."),
+    limit: int = typer.Option(50, help="Maximum number of rows to return."),
+) -> None:
+    """List triage ledger entries."""
+    import uuid as _uuid
+
+    from hermione.models.knowledge import TriageDisposition
+    from hermione.triage.service import get_ledger_entries
+
+    disp_filter = None
+    if disposition:
+        try:
+            disp_filter = TriageDisposition[disposition]
+        except KeyError:
+            console.print(
+                f"[red]Unknown disposition '{disposition}'."
+                " Valid values: indexed, quarantined, rejected.[/red]"
+            )
+            raise typer.Exit(1) from None
+
+    sid = None
+    if stream_id:
+        try:
+            sid = _uuid.UUID(stream_id)
+        except ValueError:
+            console.print("[red]Invalid stream ID format.[/red]")
+            raise typer.Exit(1) from None
+
+    rows = asyncio.run(get_ledger_entries(stream_id=sid, disposition=disp_filter, limit=limit))
+    if not rows:
+        console.print("[yellow]No ledger entries found.[/yellow]")
+        return
+
+    table = Table(show_header=True)
+    table.add_column("ID", style="dim", width=8)
+    table.add_column("Stream", style="dim")
+    table.add_column("Disposition", style="cyan")
+    table.add_column("Rule")
+    table.add_column("Labels")
+    table.add_column("Decided At")
+    table.add_column("Subject")
+
+    _disp_colors = {"indexed": "green", "quarantined": "yellow", "rejected": "red"}
+
+    for row in rows:
+        color = _disp_colors.get(row.disposition, "white")
+        disp_str = f"[{color}]{row.disposition}[/{color}]"
+        labels_str = ", ".join(row.labels) if row.labels else "—"
+        decided_str = str(row.decided_at)[:19]
+        stream_label = (row.stream_title or str(row.stream_id))[:24]
+        subject = (row.message_ref or {}).get("subject") or row.external_id
+        subject = subject[:60]
+        table.add_row(
+            str(row.id), stream_label, disp_str,
+            row.decided_by_rule, labels_str, decided_str, subject,
+        )
+
+    console.print(table)
+
+
+@triage_app.command("admit")
+def triage_admit(ledger_id: int) -> None:
+    """Admit a quarantined item: fetch from IMAP and run full ingestion pipeline."""
+    from hermione.triage.service import admit_quarantined
+
+    console.print(f"Admitting ledger entry [bold]{ledger_id}[/bold] ...")
+    try:
+        doc_id = asyncio.run(admit_quarantined(ledger_id))
+        console.print(f"[green]Admitted → document {doc_id}[/green]")
+    except RuntimeError as exc:
+        console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(1) from None
 
 
 def main():
