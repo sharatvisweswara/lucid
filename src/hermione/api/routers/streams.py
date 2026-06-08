@@ -131,6 +131,10 @@ async def poll(stream_id: str) -> StreamModel:
         from hermione.ingest.streams.github import poll_github_stream
 
         await poll_github_stream(stream)
+    elif stream.kind == StreamKind.jira:
+        from hermione.ingest.streams.jira import poll_jira_stream
+
+        await poll_jira_stream(stream)
     else:
         raise APIError(
             "poll_unsupported", f"polling is not supported for {stream.kind.value} streams", 400
