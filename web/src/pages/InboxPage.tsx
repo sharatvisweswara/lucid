@@ -16,6 +16,7 @@ import {
   useInbox,
   useRejectInboxItem,
   useStreams,
+  useUnarchiveInboxItem,
 } from "@/data/hooks";
 import { useKeyboardNav } from "@/hooks/useKeyboardNav";
 import { useSelectedId, useSetSelectedId } from "@/hooks/useSelection";
@@ -36,15 +37,17 @@ export function InboxPage() {
   const { data, isLoading, isError, error } = useInbox(segment);
   const { data: streams = [] } = useStreams();
   const archive = useArchiveInboxItem();
+  const unarchive = useUnarchiveInboxItem();
   const admit = useAdmitInboxItem();
   const reject = useRejectInboxItem();
 
   const items = data?.items ?? [];
   const isQuarantine = segment === "quarantine";
-  const unreadItems = items.filter((i) => i.handled_state === "unread");
+  const isArchived = segment === "archived";
 
   const title = useMemo(() => {
     if (segment === "quarantine") return "Quarantine review";
+    if (segment === "archived") return "Archived";
     if (segment.startsWith("stream:")) {
       const id = segment.slice("stream:".length);
       const stream = streams.find((s) => s.id === id);
@@ -71,7 +74,8 @@ export function InboxPage() {
     onDown: () => moveSelection(1),
     onUp: () => moveSelection(-1),
     onArchive: () => {
-      if (selectedId && !isQuarantine) archive.mutate(selectedId);
+      if (selectedId && !isQuarantine && !isArchived) archive.mutate(selectedId);
+      if (selectedId && isArchived) unarchive.mutate(selectedId);
     },
     onAdmit: () => {
       if (selectedId && isQuarantine) admit.mutate(selectedId);
@@ -97,9 +101,10 @@ export function InboxPage() {
       <div className="sticky top-0 z-10 flex items-center gap-2 border-b border-outline-variant bg-surface/80 px-4 py-3 backdrop-blur-md">
         <Tabs value={segment} onValueChange={setSegment}>
           <TabsList className="h-auto flex-wrap">
-            <TabsTrigger value="all">All</TabsTrigger>
+            <TabsTrigger value="all">Active</TabsTrigger>
+            <TabsTrigger value="archived">Archived</TabsTrigger>
             {streams
-              .filter((s) => s.enabled)
+              .filter((s) => s.enabled && s.mode === "inbox")
               .map((s) => (
                 <TabsTrigger key={s.id} value={`stream:${s.id}`}>
                   {s.title ?? s.kind}
@@ -139,11 +144,13 @@ export function InboxPage() {
 
       {!isLoading && !isError && items.length === 0 && streams.length > 0 && (
         <div className="flex flex-1 flex-col items-center justify-center gap-2 p-8 text-center">
-          <p className="text-heading font-semibold">Inbox zero</p>
+          <p className="text-heading font-semibold">
+            {isArchived ? "No archived items" : "Inbox zero"}
+          </p>
           <p className="text-body text-muted-foreground">
-            {unreadItems.length === 0
-              ? "All caught up — nothing unread in this view."
-              : "No items in this segment."}
+            {isArchived
+              ? "Nothing has been archived yet."
+              : "All caught up — nothing active in this view."}
           </p>
         </div>
       )}

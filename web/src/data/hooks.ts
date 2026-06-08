@@ -8,6 +8,7 @@ import { dataClient } from "./index";
 import type {
   InboxSegment,
   LibraryFilters,
+  StreamMode,
 } from "./types";
 
 export const queryKeys = {
@@ -128,6 +129,16 @@ export function useArchiveInboxItem() {
   });
 }
 
+export function useUnarchiveInboxItem() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => dataClient.unarchiveInboxItem(id),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["inbox"] });
+    },
+  });
+}
+
 export function useAdmitInboxItem() {
   const qc = useQueryClient();
   return useMutation({
@@ -190,7 +201,7 @@ export function useUpdateStream() {
       data,
     }: {
       id: string;
-      data: { enabled?: boolean; poll_interval_seconds?: number };
+      data: { enabled?: boolean; poll_interval_seconds?: number; mode?: StreamMode };
     }) => dataClient.updateStream(id, data),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: queryKeys.streams });

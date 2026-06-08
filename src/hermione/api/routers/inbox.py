@@ -1,4 +1,4 @@
-"""Inbox endpoints — triage feed plus admit/reject of quarantined items."""
+"""Inbox endpoints — triage feed plus archive/unarchive and admit/reject of quarantined items."""
 
 from fastapi import APIRouter
 
@@ -10,11 +10,12 @@ from hermione.api.schemas import (
     InboxResponseModel,
     RejectRequest,
 )
+from hermione.docs.service import archive_document, unarchive_document
 from hermione.triage.service import FeedItem, admit_quarantined, get_inbox_feed, reject_quarantined
 
 router = APIRouter()
 
-_SEGMENTS = {"all", "quarantine"}
+_SEGMENTS = {"all", "quarantine", "archived"}
 
 # Map triage service disposition values to the frontend's InboxItem.disposition values.
 # "indexed" → None (omit the field); "quarantined" → "pending" (awaiting decision).
@@ -34,6 +35,7 @@ def _to_inbox_item(item: FeedItem) -> InboxItemModel:
     classifier_score = max(item.scores.values()) if item.scores else None
     disposition = _DISP_MAP.get(item.disposition or "")
     ts = item.created_at.isoformat() if item.created_at else ""
+    archived_at = item.archived_at.isoformat() if item.archived_at else None
     return InboxItemModel(
         document=InboxDocumentModel(
             id=doc_id,
@@ -46,6 +48,7 @@ def _to_inbox_item(item: FeedItem) -> InboxItemModel:
             created_at=ts,
             updated_at=ts,
         ),
+        archived_at=archived_at,
         triage_labels=item.labels or [],
         classifier_score=classifier_score,
         disposition=disposition,
@@ -61,16 +64,39 @@ async def get_inbox(
 ) -> InboxResponseModel:
     """Return the inbox feed for a segment.
 
-    ``all`` and per-stream (via ``stream``) list indexed stream documents
-    newest-first; ``quarantine`` lists quarantined ledger rows.
+    ``all`` lists active (non-archived) items from inbox-mode streams newest-first;
+    ``archived`` lists archived items newest-archived-first;
+    ``quarantine`` lists quarantined ledger rows from inbox-mode streams.
     """
     if segment not in _SEGMENTS:
         raise APIError(
-            "invalid_segment", f"unknown segment {segment!r}; valid: all, quarantine", 400
+            "invalid_segment",
+            f"unknown segment {segment!r}; valid: all, quarantine, archived",
+            400,
         )
     stream_id = parse_uuid(stream, "stream") if stream else None
     items = await get_inbox_feed(segment=segment, stream_id=stream_id, limit=limit)
     return InboxResponseModel(items=[_to_inbox_item(i) for i in items], cursor=None)
+
+
+@router.post("/inbox/{document_id}/archive")
+async def archive(document_id: str) -> dict:
+    """Archive a document: sets archived_at to now."""
+    doc_id = parse_uuid(document_id, "document")
+    found = await archive_document(doc_id)
+    if not found:
+        raise APIError("not_found", f"document {document_id} not found", 404)
+    return {"archived": True}
+
+
+@router.post("/inbox/{document_id}/unarchive")
+async def unarchive(document_id: str) -> dict:
+    """Unarchive a document: clears archived_at."""
+    doc_id = parse_uuid(document_id, "document")
+    found = await unarchive_document(doc_id)
+    if not found:
+        raise APIError("not_found", f"document {document_id} not found", 404)
+    return {"unarchived": True}
 
 
 @router.post("/inbox/{ledger_id}/admit")
@@ -91,9 +117,3 @@ async def reject(ledger_id: int, body: RejectRequest) -> dict:
     except RuntimeError as exc:
         raise APIError("reject_failed", str(exc), 409) from None
     return {"rejected": True}
-
-
-# TODO(handled_state): POST /api/inbox/{document_id}/archive — omitted by design.
-# Archiving (and read/unread) needs a `handled_state` column on `documents` plus an
-# Alembic migration, which is a separate pending decision. GET /api/capabilities
-# returns handled_state=false until that lands.

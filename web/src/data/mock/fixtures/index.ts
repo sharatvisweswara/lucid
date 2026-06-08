@@ -43,6 +43,7 @@ export const streams: Stream[] = [
   {
     id: STREAM_IDS.techRss,
     kind: "rss",
+    mode: "inbox",
     url: "https://hnrss.org/frontpage",
     title: "Hacker News",
     enabled: true,
@@ -56,6 +57,7 @@ export const streams: Stream[] = [
   {
     id: STREAM_IDS.workEmail,
     kind: "email",
+    mode: "capture",
     url: "imap://mail.example.com/INBOX",
     title: "Work Inbox",
     enabled: true,
@@ -69,6 +71,7 @@ export const streams: Stream[] = [
   {
     id: STREAM_IDS.calendar,
     kind: "calendar",
+    mode: "capture",
     url: "webcal://calendar.example.com/work.ics",
     title: "Work Calendar",
     enabled: true,
@@ -82,6 +85,7 @@ export const streams: Stream[] = [
   {
     id: STREAM_IDS.failingRss,
     kind: "rss",
+    mode: "inbox",
     url: "https://broken-feed.example.com/rss",
     title: "Broken Feed",
     enabled: true,
@@ -95,6 +99,7 @@ export const streams: Stream[] = [
   {
     id: STREAM_IDS.disabledRss,
     kind: "rss",
+    mode: "inbox",
     url: "https://old-blog.example.com/feed",
     title: "Old Blog (disabled)",
     enabled: false,
@@ -400,32 +405,29 @@ ${"Lorem ipsum dolor sit amet. ".repeat(80)}`,
 export const inboxMeta: Record<
   string,
   {
-    handled_state: InboxItem["handled_state"];
+    archived_at: InboxItem["archived_at"];
     triage_labels: TriageLabel[];
     classifier_score?: number;
     disposition?: InboxItem["disposition"];
   }
 > = {
-  [DOC_IDS.emailUrgent]: {
-    handled_state: "unread",
-    triage_labels: ["urgent", "needs-reply"],
-  },
-  [DOC_IDS.rssArticle]: { handled_state: "unread", triage_labels: ["informational"] },
-  [DOC_IDS.calendarEvent]: { handled_state: "read", triage_labels: [] },
+  // RSS (inbox-mode stream) — active items
+  [DOC_IDS.rssArticle]: { archived_at: null, triage_labels: ["informational"] },
+  // RSS quarantine items (email streams are capture-mode, so quarantine only for inbox-mode streams)
   [DOC_IDS.quarantineSpam]: {
-    handled_state: "unread",
+    archived_at: null,
     triage_labels: ["promotional"],
     classifier_score: 0.12,
     disposition: "pending",
   },
   [DOC_IDS.quarantineMaybe]: {
-    handled_state: "unread",
+    archived_at: null,
     triage_labels: [],
     classifier_score: 0.58,
     disposition: "pending",
   },
-  [DOC_IDS.promoEmail]: { handled_state: "unread", triage_labels: ["promotional"] },
-  [DOC_IDS.archivedEmail]: { handled_state: "archived", triage_labels: [] },
+  // archived RSS article
+  [DOC_IDS.archivedEmail]: { archived_at: daysAgo(0.5), triage_labels: [] },
 };
 
 export const entities: EntityResult[] = [

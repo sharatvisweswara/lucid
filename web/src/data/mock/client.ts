@@ -7,6 +7,7 @@ import type {
   InboxSegment,
   LibraryFilters,
   LibraryResponse,
+  StreamMode,
 } from "../types";
 import { mockDelay } from "./config";
 import {
@@ -39,15 +40,33 @@ const store = new MockStore();
 
 function inboxItemsForSegment(segment: InboxSegment): InboxItem[] {
   const streamIds = streamDocumentIds();
-  let ids = streamIds.filter((id) => store.inboxMeta[id]);
+  // Only inbox-mode stream documents appear in the inbox
+  const inboxStreamIds = new Set(
+    store.streams.filter((s) => s.mode === "inbox").map((s) => s.id),
+  );
+  let ids = streamIds.filter(
+    (id) => store.inboxMeta[id] && inboxStreamIds.has(store.documents[id]?.stream_id ?? ""),
+  );
 
   if (segment === "quarantine") {
     ids = ids.filter((id) => store.inboxMeta[id]?.disposition === "pending");
+  } else if (segment === "archived") {
+    ids = ids.filter((id) => store.inboxMeta[id]?.archived_at !== null);
   } else if (segment.startsWith("stream:")) {
     const streamId = segment.slice("stream:".length);
-    ids = ids.filter((id) => store.documents[id]?.stream_id === streamId);
+    ids = ids.filter(
+      (id) =>
+        store.documents[id]?.stream_id === streamId &&
+        store.inboxMeta[id]?.archived_at === null &&
+        store.inboxMeta[id]?.disposition !== "pending",
+    );
   } else {
-    ids = ids.filter((id) => store.inboxMeta[id]?.disposition !== "pending");
+    // active: non-quarantine, non-archived
+    ids = ids.filter(
+      (id) =>
+        store.inboxMeta[id]?.disposition !== "pending" &&
+        store.inboxMeta[id]?.archived_at === null,
+    );
   }
 
   return ids
@@ -56,7 +75,7 @@ function inboxItemsForSegment(segment: InboxSegment): InboxItem[] {
       const meta = store.inboxMeta[id]!;
       return {
         document: doc,
-        handled_state: meta.handled_state,
+        archived_at: meta.archived_at,
         triage_labels: meta.triage_labels,
         snippet: snippetFor(doc),
         classifier_score: meta.classifier_score,
@@ -205,9 +224,11 @@ export const mockDataClient: DataClient = {
 
   async addStream(data) {
     await mockDelay();
+    const defaultMode: StreamMode = data.kind === "rss" ? "inbox" : "capture";
     const stream = {
       id: crypto.randomUUID(),
       kind: data.kind,
+      mode: data.mode ?? defaultMode,
       url: data.url,
       title: data.title ?? data.url,
       enabled: true,
@@ -317,7 +338,12 @@ export const mockDataClient: DataClient = {
 
   async archiveInboxItem(id) {
     await mockDelay();
-    if (store.inboxMeta[id]) store.inboxMeta[id].handled_state = "archived";
+    if (store.inboxMeta[id]) store.inboxMeta[id].archived_at = new Date().toISOString();
+  },
+
+  async unarchiveInboxItem(id) {
+    await mockDelay();
+    if (store.inboxMeta[id]) store.inboxMeta[id].archived_at = null;
   },
 
   async admitInboxItem(id) {
@@ -332,7 +358,7 @@ export const mockDataClient: DataClient = {
     await mockDelay();
     if (store.inboxMeta[id]) {
       store.inboxMeta[id].disposition = "rejected";
-      store.inboxMeta[id].handled_state = "archived";
+      store.inboxMeta[id].archived_at = new Date().toISOString();
     }
   },
 

@@ -1,6 +1,6 @@
 export type DocumentStatus = "pending" | "processing" | "ready" | "failed";
 
-export type HandledState = "unread" | "read" | "archived";
+export type StreamMode = "inbox" | "capture";
 
 export type TriageLabel =
   | "urgent"
@@ -8,7 +8,7 @@ export type TriageLabel =
   | "promotional"
   | "informational";
 
-export type InboxSegment = "all" | "quarantine" | `stream:${string}`;
+export type InboxSegment = "all" | "quarantine" | "archived" | `stream:${string}`;
 
 export interface Capabilities {
   triage: boolean;
@@ -40,7 +40,7 @@ export interface Document {
 
 export interface InboxItem {
   document: Document;
-  handled_state: HandledState;
+  archived_at: string | null;
   triage_labels: TriageLabel[];
   snippet: string;
   classifier_score?: number;
@@ -131,6 +131,7 @@ export interface AnswerResponse {
 export interface Stream {
   id: string;
   kind: string;
+  mode: StreamMode;
   url: string;
   title: string | null;
   enabled: boolean;

@@ -12,6 +12,7 @@ import type {
   LibraryResponse,
   SearchResult,
   Stream,
+  StreamMode,
 } from "../types";
 
 const BASE_URL = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? "/api";
@@ -81,6 +82,8 @@ export const httpDataClient: DataClient = {
 
     if (segment === "quarantine") {
       segParam = "quarantine";
+    } else if (segment === "archived") {
+      segParam = "archived";
     } else if (segment.startsWith("stream:")) {
       streamParam = segment.slice("stream:".length);
     } else {
@@ -156,6 +159,7 @@ export const httpDataClient: DataClient = {
     url: string;
     title?: string;
     config?: Record<string, unknown>;
+    mode?: StreamMode;
   }): Promise<Stream> {
     return apiFetch<Stream>("/streams", {
       method: "POST",
@@ -165,7 +169,7 @@ export const httpDataClient: DataClient = {
 
   updateStream(
     id: string,
-    data: { enabled?: boolean; poll_interval_seconds?: number },
+    data: { enabled?: boolean; poll_interval_seconds?: number; mode?: StreamMode },
   ): Promise<Stream> {
     return apiFetch<Stream>(`/streams/${id}`, {
       method: "PATCH",
@@ -208,12 +212,12 @@ export const httpDataClient: DataClient = {
     return apiFetch<Document>(`/documents/${r.id}`);
   },
 
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  archiveInboxItem(_id: string): Promise<void> {
-    throw {
-      code: "unsupported",
-      message: "archiveInboxItem is not implemented (handled_state capability is disabled)",
-    } satisfies ApiError;
+  async archiveInboxItem(id: string): Promise<void> {
+    await apiFetch<unknown>(`/inbox/${id}/archive`, { method: "POST" });
+  },
+
+  async unarchiveInboxItem(id: string): Promise<void> {
+    await apiFetch<unknown>(`/inbox/${id}/unarchive`, { method: "POST" });
   },
 
   async admitInboxItem(id: string): Promise<void> {

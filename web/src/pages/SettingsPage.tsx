@@ -85,13 +85,28 @@ export function SettingsPage() {
                             )}
                           </div>
                           <div className="flex shrink-0 items-center gap-2">
-                            <Switch
-                              checked={stream.enabled}
-                              onCheckedChange={(enabled) =>
-                                updateStream.mutate({ id: stream.id, data: { enabled } })
-                              }
-                              aria-label="Enable stream"
-                            />
+                            <div className="flex flex-col items-end gap-1">
+                              <div className="flex items-center gap-1.5">
+                                <span className="text-micro text-muted-foreground">Inbox</span>
+                                <Switch
+                                  checked={stream.mode === "inbox"}
+                                  onCheckedChange={(inbox) =>
+                                    updateStream.mutate({
+                                      id: stream.id,
+                                      data: { mode: inbox ? "inbox" : "capture" },
+                                    })
+                                  }
+                                  aria-label="Inbox mode"
+                                />
+                              </div>
+                              <Switch
+                                checked={stream.enabled}
+                                onCheckedChange={(enabled) =>
+                                  updateStream.mutate({ id: stream.id, data: { enabled } })
+                                }
+                                aria-label="Enable stream"
+                              />
+                            </div>
                             <Button
                               size="sm"
                               variant="outline"

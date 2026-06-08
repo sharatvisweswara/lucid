@@ -43,6 +43,11 @@ class StreamKind(enum.Enum):
     calendar = "calendar"
 
 
+class StreamMode(enum.Enum):
+    inbox = "inbox"
+    capture = "capture"
+
+
 class Base(DeclarativeBase):
     pass
 
@@ -52,6 +57,7 @@ class Stream(Base):
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     kind: Mapped[StreamKind] = mapped_column(nullable=False)
+    mode: Mapped[StreamMode] = mapped_column(nullable=False, default=StreamMode.capture)
     url: Mapped[str] = mapped_column(Text, nullable=False)
     title: Mapped[str | None] = mapped_column(Text, nullable=True)
     enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
@@ -101,6 +107,7 @@ class Document(Base):
         ForeignKey("streams.id", ondelete="SET NULL"), nullable=True
     )
     external_id: Mapped[str | None] = mapped_column(Text, nullable=True)
+    archived_at: Mapped[datetime | None] = mapped_column(_ts, nullable=True, default=None)
     created_at: Mapped[datetime] = mapped_column(_ts, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         _ts, server_default=func.now(), onupdate=func.now()
@@ -126,6 +133,7 @@ class Document(Base):
             unique=True,
             postgresql_where=text("stream_id IS NOT NULL"),
         ),
+        Index("ix_documents_stream_archived", "stream_id", "archived_at"),
     )
 
 

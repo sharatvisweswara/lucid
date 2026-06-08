@@ -12,7 +12,7 @@ from sqlalchemy.exc import IntegrityError
 from hermione.db import async_session
 from hermione.ingest.acquire import AcquiredContent
 from hermione.ingest.service import ingest_and_process
-from hermione.models.knowledge import Document, Stream, StreamKind
+from hermione.models.knowledge import Document, Stream, StreamKind, StreamMode
 
 log = logging.getLogger(__name__)
 
@@ -81,21 +81,29 @@ async def ingest_stream_item(
     return doc_id
 
 
+def _default_mode(kind: StreamKind) -> StreamMode:
+    """Return the default mode for a stream kind: rss → inbox, others → capture."""
+    return StreamMode.inbox if kind == StreamKind.rss else StreamMode.capture
+
+
 async def create_stream(
     kind: StreamKind,
     url: str,
     title: str | None = None,
     config: dict | None = None,
     poll_interval_seconds: int | None = None,
+    mode: StreamMode | None = None,
 ) -> Stream:
     """Create a new stream subscription. Raises IntegrityError if (kind, url) already exists."""
     from hermione.config import settings
 
     interval = poll_interval_seconds or settings.stream_poll_interval_seconds
+    resolved_mode = mode if mode is not None else _default_mode(kind)
 
     async with async_session() as session:
         stream = Stream(
             kind=kind,
+            mode=resolved_mode,
             url=url,
             title=title,
             config=config,
@@ -131,8 +139,9 @@ async def update_stream(
     *,
     enabled: bool | None = None,
     poll_interval_seconds: int | None = None,
+    mode: StreamMode | None = None,
 ) -> Stream | None:
-    """Enable/disable a stream or change its poll interval.
+    """Enable/disable a stream, change its poll interval, or change its mode.
 
     Only the provided fields are changed. Returns the updated Stream, or None if
     no stream exists with the given id.
@@ -145,6 +154,8 @@ async def update_stream(
             stream.enabled = enabled
         if poll_interval_seconds is not None:
             stream.poll_interval_seconds = poll_interval_seconds
+        if mode is not None:
+            stream.mode = mode
         await session.commit()
         await session.refresh(stream)
         return stream

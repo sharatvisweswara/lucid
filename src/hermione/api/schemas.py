@@ -217,7 +217,7 @@ class InboxItemModel(BaseModel):
     """Matches TypeScript ``InboxItem``."""
 
     document: InboxDocumentModel
-    handled_state: str = "unread"
+    archived_at: str | None = None
     triage_labels: list[str] = Field(default_factory=list)
     snippet: str = ""
     classifier_score: float | None = None
@@ -245,6 +245,7 @@ class StreamModel(BaseModel):
 
     id: uuid.UUID
     kind: str
+    mode: str
     url: str
     title: str | None = None
     enabled: bool
@@ -264,6 +265,7 @@ class StreamCreateRequest(BaseModel):
     title: str | None = None
     config: dict | None = None
     poll_interval_seconds: int | None = None
+    mode: str | None = None
 
 
 class StreamUpdateRequest(BaseModel):
@@ -271,6 +273,7 @@ class StreamUpdateRequest(BaseModel):
 
     enabled: bool | None = None
     poll_interval_seconds: int | None = None
+    mode: str | None = None
 
 
 # --- ingest ------------------------------------------------------------------

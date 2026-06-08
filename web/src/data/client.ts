@@ -11,6 +11,7 @@ import type {
   LibraryResponse,
   SearchResult,
   Stream,
+  StreamMode,
 } from "./types";
 
 export interface DataClient {
@@ -40,10 +41,11 @@ export interface DataClient {
     url: string;
     title?: string;
     config?: Record<string, unknown>;
+    mode?: StreamMode;
   }): Promise<Stream>;
   updateStream(
     id: string,
-    data: { enabled?: boolean; poll_interval_seconds?: number },
+    data: { enabled?: boolean; poll_interval_seconds?: number; mode?: StreamMode },
   ): Promise<Stream>;
   deleteStream(id: string): Promise<void>;
   pollStream(id: string): Promise<Stream>;
@@ -51,6 +53,7 @@ export interface DataClient {
   ingestNote(title: string, content: string): Promise<Document>;
   ingestFile(file: File): Promise<Document>;
   archiveInboxItem(id: string): Promise<void>;
+  unarchiveInboxItem(id: string): Promise<void>;
   admitInboxItem(id: string): Promise<void>;
   rejectInboxItem(id: string, reason: string): Promise<void>;
   getProcessingQueue(): Promise<Document[]>;

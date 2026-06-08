@@ -6,7 +6,7 @@ from sqlalchemy.exc import IntegrityError
 from hermione.api.errors import APIError
 from hermione.api.routers._common import parse_stream_kind, parse_uuid
 from hermione.api.schemas import StreamCreateRequest, StreamModel, StreamUpdateRequest
-from hermione.models.knowledge import Stream, StreamKind
+from hermione.models.knowledge import Stream, StreamKind, StreamMode
 from hermione.streams.service import (
     create_stream,
     delete_stream,
@@ -23,10 +23,11 @@ _FORBIDDEN_CONFIG_KEYS = {"password", "secret", "secret_ref"}
 
 
 def _to_model(stream: Stream) -> StreamModel:
-    """Build the API response model from a Stream row, serializing the kind enum."""
+    """Build the API response model from a Stream row, serializing kind/mode enums."""
     return StreamModel(
         id=stream.id,
         kind=stream.kind.value,
+        mode=stream.mode.value,
         url=stream.url,
         title=stream.title,
         enabled=stream.enabled,
@@ -60,12 +61,19 @@ async def create(body: StreamCreateRequest) -> StreamModel:
             400,
         )
     try:
+        mode = StreamMode(body.mode) if body.mode else None
+    except ValueError:
+        raise APIError(
+            "invalid_mode", f"unknown mode {body.mode!r}; valid: inbox, capture", 400
+        ) from None
+    try:
         stream = await create_stream(
             kind=kind,
             url=body.url,
             title=body.title,
             config=body.config,
             poll_interval_seconds=body.poll_interval_seconds,
+            mode=mode,
         )
     except IntegrityError:
         raise APIError(
@@ -78,11 +86,18 @@ async def create(body: StreamCreateRequest) -> StreamModel:
 
 @router.patch("/streams/{stream_id}", response_model=StreamModel)
 async def update(stream_id: str, body: StreamUpdateRequest) -> StreamModel:
-    """Enable/disable a stream or change its poll interval."""
+    """Enable/disable a stream, change its poll interval, or change its mode."""
+    try:
+        mode = StreamMode(body.mode) if body.mode else None
+    except ValueError:
+        raise APIError(
+            "invalid_mode", f"unknown mode {body.mode!r}; valid: inbox, capture", 400
+        ) from None
     stream = await update_stream(
         parse_uuid(stream_id),
         enabled=body.enabled,
         poll_interval_seconds=body.poll_interval_seconds,
+        mode=mode,
     )
     if stream is None:
         raise APIError("not_found", f"stream {stream_id} not found", 404)

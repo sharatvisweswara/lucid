@@ -19,6 +19,7 @@ from hermione.models.knowledge import (
     Document,
     EmailTriageConfig,
     Stream,
+    StreamMode,
     StreamTriageLedger,
     TriageDisposition,
 )
@@ -42,6 +43,7 @@ class FeedItem:
     stream_id: uuid.UUID | None
     stream_title: str | None
     created_at: datetime | None
+    archived_at: datetime | None = None
 
 
 def _origin_from_meta(source_meta: dict | None) -> str | None:
@@ -118,10 +120,9 @@ async def get_inbox_feed(
 ) -> list[FeedItem]:
     """Return inbox feed rows for a segment.
 
-    The ``all`` and per-stream segments list indexed stream documents
-    (``stream_id is not null``) newest-first, joined to their ledger row for
-    triage badges. The ``quarantine`` segment lists ledger rows with
-    ``disposition='quarantined'`` newest-first.
+    - ``all``: inbox-mode streams, non-archived documents, newest-first.
+    - ``archived``: inbox-mode streams, archived documents, newest-archived-first.
+    - ``quarantine``: inbox-mode streams, quarantined ledger rows.
     """
     async with async_session() as session:
         if segment == "quarantine":
@@ -129,6 +130,7 @@ async def get_inbox_feed(
                 select(StreamTriageLedger, Stream.title)
                 .join(Stream, StreamTriageLedger.stream_id == Stream.id)
                 .where(StreamTriageLedger.disposition == TriageDisposition.quarantined)
+                .where(Stream.mode == StreamMode.inbox)
                 .order_by(StreamTriageLedger.decided_at.desc())
                 .limit(limit)
             )
@@ -157,6 +159,17 @@ async def get_inbox_feed(
                 )
             return items
 
+        archived_filter = (
+            Document.archived_at.isnot(None)
+            if segment == "archived"
+            else Document.archived_at.is_(None)
+        )
+        order = (
+            Document.archived_at.desc()
+            if segment == "archived"
+            else Document.created_at.desc()
+        )
+
         stmt = (
             select(Document, StreamTriageLedger, Stream.title)
             .join(Stream, Document.stream_id == Stream.id)
@@ -165,7 +178,9 @@ async def get_inbox_feed(
                 StreamTriageLedger.document_id == Document.id,
             )
             .where(Document.stream_id.isnot(None))
-            .order_by(Document.created_at.desc())
+            .where(Stream.mode == StreamMode.inbox)
+            .where(archived_filter)
+            .order_by(order)
             .limit(limit)
         )
         if stream_id is not None:
@@ -187,6 +202,7 @@ async def get_inbox_feed(
                     stream_id=doc.stream_id,
                     stream_title=stream_title,
                     created_at=doc.created_at,
+                    archived_at=doc.archived_at,
                 )
             )
         return items

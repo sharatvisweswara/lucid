@@ -1,9 +1,9 @@
 import uuid
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime
 
 from sqlalchemy import delete as sa_delete
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import joinedload
 
 from hermione.db import async_session
@@ -234,3 +234,29 @@ async def retitle_documents(
         await session.commit()
 
     return changes
+
+
+async def archive_document(document_id: uuid.UUID) -> bool:
+    """Set archived_at to now. Returns False if the document does not exist."""
+    async with async_session() as session:
+        result = await session.execute(
+            update(Document)
+            .where(Document.id == document_id)
+            .values(archived_at=datetime.now(UTC))
+            .returning(Document.id)
+        )
+        await session.commit()
+        return result.scalar_one_or_none() is not None
+
+
+async def unarchive_document(document_id: uuid.UUID) -> bool:
+    """Clear archived_at. Returns False if the document does not exist."""
+    async with async_session() as session:
+        result = await session.execute(
+            update(Document)
+            .where(Document.id == document_id)
+            .values(archived_at=None)
+            .returning(Document.id)
+        )
+        await session.commit()
+        return result.scalar_one_or_none() is not None

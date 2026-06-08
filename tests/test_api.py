@@ -21,6 +21,7 @@ from hermione.models.knowledge import (
     Source,
     Stream,
     StreamKind,
+    StreamMode,
     StreamTriageLedger,
     TriageDisposition,
 )
@@ -93,7 +94,7 @@ async def test_capabilities(client):
     body = resp.json()
     assert body == {
         "triage": True,
-        "handled_state": False,
+        "handled_state": True,
         "dev_streams": False,
         "graph_viz": False,
     }
@@ -108,7 +109,7 @@ async def test_streams_crud_and_password_rejection(client):
     assert resp.status_code == 200
     assert resp.json() == []
 
-    # create
+    # create — rss defaults to inbox mode
     resp = await client.post(
         "/api/streams",
         json={"kind": "rss", "url": "https://example.com/feed.xml", "title": "Example"},
@@ -116,6 +117,7 @@ async def test_streams_crud_and_password_rejection(client):
     assert resp.status_code == 200, resp.text
     stream = resp.json()
     assert stream["kind"] == "rss"
+    assert stream["mode"] == "inbox"
     assert stream["enabled"] is True
     assert "last_success_at" in stream
     assert "created_at" in stream
@@ -282,9 +284,12 @@ async def test_entities(client):
 # --- inbox / triage ----------------------------------------------------------
 
 
-async def _seed_stream(kind: StreamKind = StreamKind.email) -> uuid.UUID:
+async def _seed_stream(
+    kind: StreamKind = StreamKind.email,
+    mode: StreamMode = StreamMode.inbox,
+) -> uuid.UUID:
     async with async_session() as session:
-        stream = Stream(kind=kind, url=f"imap://{uuid.uuid4()}", title="Mailbox")
+        stream = Stream(kind=kind, mode=mode, url=f"imap://{uuid.uuid4()}", title="Mailbox")
         session.add(stream)
         await session.commit()
         await session.refresh(stream)
@@ -394,3 +399,115 @@ async def test_ingest_note_and_file(client):
     assert resp.status_code == 200, resp.text
     assert resp.json()["status"] == "ready"
     assert "id" in resp.json()
+
+
+# --- inbox modes + archive/unarchive -----------------------------------------
+
+
+async def test_stream_mode_defaults_by_kind(client):
+    # rss → inbox
+    resp = await client.post(
+        "/api/streams", json={"kind": "rss", "url": "https://feeds.example.com/rss"}
+    )
+    assert resp.status_code == 200
+    assert resp.json()["mode"] == "inbox"
+
+    # email → capture
+    resp = await client.post(
+        "/api/streams", json={"kind": "email", "url": "imap://mail.example.com/BOX"}
+    )
+    assert resp.status_code == 200
+    assert resp.json()["mode"] == "capture"
+
+
+async def test_stream_mode_override_on_create(client):
+    resp = await client.post(
+        "/api/streams",
+        json={"kind": "rss", "url": "https://override.example.com/rss", "mode": "capture"},
+    )
+    assert resp.status_code == 200
+    assert resp.json()["mode"] == "capture"
+
+
+async def test_patch_stream_mode(client):
+    stream_id = str(await _seed_stream(kind=StreamKind.rss, mode=StreamMode.inbox))
+    resp = await client.patch(f"/api/streams/{stream_id}", json={"mode": "capture"})
+    assert resp.status_code == 200
+    assert resp.json()["mode"] == "capture"
+
+
+async def test_inbox_excludes_capture_mode_streams(client):
+    capture_stream_id = await _seed_stream(kind=StreamKind.email, mode=StreamMode.capture)
+    inbox_stream_id = await _seed_stream(kind=StreamKind.rss, mode=StreamMode.inbox)
+
+    await _seed_document(
+        title="From capture stream",
+        source_name="email",
+        stream_id=capture_stream_id,
+        external_id="cap-1",
+    )
+    await _seed_document(
+        title="From inbox stream",
+        source_name="rss",
+        stream_id=inbox_stream_id,
+        external_id="inb-1",
+    )
+
+    resp = await client.get("/api/inbox", params={"segment": "all"})
+    assert resp.status_code == 200
+    titles = [r["document"]["title"] for r in resp.json()["items"]]
+    assert "From inbox stream" in titles
+    assert "From capture stream" not in titles
+
+
+async def test_archive_unarchive_round_trip(client):
+    stream_id = await _seed_stream(kind=StreamKind.rss, mode=StreamMode.inbox)
+    doc_id = await _seed_document(
+        title="Archivable doc",
+        source_name="rss",
+        stream_id=stream_id,
+        external_id="arch-1",
+    )
+
+    # Visible in all segment
+    resp = await client.get("/api/inbox", params={"segment": "all"})
+    titles = [r["document"]["title"] for r in resp.json()["items"]]
+    assert "Archivable doc" in titles
+
+    # Archive it
+    resp = await client.post(f"/api/inbox/{doc_id}/archive")
+    assert resp.status_code == 200
+    assert resp.json()["archived"] is True
+
+    # No longer in active segment
+    resp = await client.get("/api/inbox", params={"segment": "all"})
+    titles = [r["document"]["title"] for r in resp.json()["items"]]
+    assert "Archivable doc" not in titles
+
+    # Appears in archived segment, archived_at is set
+    resp = await client.get("/api/inbox", params={"segment": "archived"})
+    assert resp.status_code == 200
+    items = resp.json()["items"]
+    archived_item = next((i for i in items if i["document"]["title"] == "Archivable doc"), None)
+    assert archived_item is not None
+    assert archived_item["archived_at"] is not None
+
+    # Unarchive
+    resp = await client.post(f"/api/inbox/{doc_id}/unarchive")
+    assert resp.status_code == 200
+    assert resp.json()["unarchived"] is True
+
+    # Back in active segment
+    resp = await client.get("/api/inbox", params={"segment": "all"})
+    titles = [r["document"]["title"] for r in resp.json()["items"]]
+    assert "Archivable doc" in titles
+
+    # archived_at is null again
+    resp = await client.get("/api/inbox", params={"segment": "archived"})
+    archived_titles = [r["document"]["title"] for r in resp.json()["items"]]
+    assert "Archivable doc" not in archived_titles
+
+
+async def test_archive_not_found(client):
+    resp = await client.post(f"/api/inbox/{uuid.uuid4()}/archive")
+    assert resp.status_code == 404
