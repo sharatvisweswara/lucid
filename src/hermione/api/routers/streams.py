@@ -1,0 +1,117 @@
+"""Stream endpoints — list, create, update, delete, and force-poll subscriptions."""
+
+from fastapi import APIRouter
+from sqlalchemy.exc import IntegrityError
+
+from hermione.api.errors import APIError
+from hermione.api.routers._common import parse_stream_kind, parse_uuid
+from hermione.api.schemas import StreamCreateRequest, StreamModel, StreamUpdateRequest
+from hermione.models.knowledge import Stream, StreamKind
+from hermione.streams.service import (
+    create_stream,
+    delete_stream,
+    get_streams,
+    poll_email_stream,
+    poll_rss_stream,
+    update_stream,
+)
+
+router = APIRouter()
+
+# Credential keys are CLI-only and must never arrive over HTTP.
+_FORBIDDEN_CONFIG_KEYS = {"password", "secret", "secret_ref"}
+
+
+def _to_model(stream: Stream) -> StreamModel:
+    """Build the API response model from a Stream row, serializing the kind enum."""
+    return StreamModel(
+        id=stream.id,
+        kind=stream.kind.value,
+        url=stream.url,
+        title=stream.title,
+        enabled=stream.enabled,
+        poll_interval_seconds=stream.poll_interval_seconds,
+        last_polled_at=stream.last_polled_at,
+        consecutive_failures=stream.consecutive_failures,
+        last_error=stream.last_error,
+    )
+
+
+@router.get("/streams", response_model=list[StreamModel])
+async def list_streams() -> list[StreamModel]:
+    """List all stream subscriptions with their status fields."""
+    streams = await get_streams()
+    return [_to_model(s) for s in streams]
+
+
+@router.post("/streams", response_model=StreamModel)
+async def create(body: StreamCreateRequest) -> StreamModel:
+    """Create a stream subscription. Passwords/credentials are never accepted here."""
+    kind = parse_stream_kind(body.kind)
+    config = body.config or {}
+    leaked = _FORBIDDEN_CONFIG_KEYS & set(config)
+    if leaked:
+        raise APIError(
+            "credentials_not_allowed",
+            "email credentials are CLI-only; do not send them over the API"
+            f" (offending keys: {', '.join(sorted(leaked))})",
+            400,
+        )
+    try:
+        stream = await create_stream(
+            kind=kind,
+            url=body.url,
+            title=body.title,
+            config=body.config,
+            poll_interval_seconds=body.poll_interval_seconds,
+        )
+    except IntegrityError:
+        raise APIError(
+            "stream_exists",
+            f"a {body.kind} stream for {body.url} already exists",
+            409,
+        ) from None
+    return _to_model(stream)
+
+
+@router.patch("/streams/{stream_id}", response_model=StreamModel)
+async def update(stream_id: str, body: StreamUpdateRequest) -> StreamModel:
+    """Enable/disable a stream or change its poll interval."""
+    stream = await update_stream(
+        parse_uuid(stream_id),
+        enabled=body.enabled,
+        poll_interval_seconds=body.poll_interval_seconds,
+    )
+    if stream is None:
+        raise APIError("not_found", f"stream {stream_id} not found", 404)
+    return _to_model(stream)
+
+
+@router.delete("/streams/{stream_id}")
+async def delete(stream_id: str) -> dict:
+    """Unsubscribe from a stream. Existing documents are retained but unlinked."""
+    sid = parse_uuid(stream_id)
+    streams = await get_streams()
+    if not any(s.id == sid for s in streams):
+        raise APIError("not_found", f"stream {stream_id} not found", 404)
+    await delete_stream(sid)
+    return {"deleted": True}
+
+
+@router.post("/streams/{stream_id}/poll")
+async def poll(stream_id: str) -> dict:
+    """Force a poll of the stream now."""
+    sid = parse_uuid(stream_id)
+    streams = await get_streams()
+    stream = next((s for s in streams if s.id == sid), None)
+    if stream is None:
+        raise APIError("not_found", f"stream {stream_id} not found", 404)
+    if stream.kind == StreamKind.email:
+        await poll_email_stream(stream)
+    elif stream.kind == StreamKind.rss:
+        await poll_rss_stream(stream)
+    else:
+        raise APIError(
+            "poll_unsupported", f"polling is not supported for {stream.kind.value} streams", 400
+        )
+    return {"polled": True}

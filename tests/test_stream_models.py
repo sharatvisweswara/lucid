@@ -106,7 +106,10 @@ async def test_document_dedup_index():
 
 
 async def test_document_dedup_allows_null_stream_id():
-    """Two manually ingested docs (stream_id=None) don't conflict — partial index only applies when stream_id IS NOT NULL."""
+    """Two manually ingested docs (stream_id=None) don't conflict.
+
+    The partial unique index only applies when stream_id IS NOT NULL.
+    """
     async with async_session() as session:
         source_id = await _make_source(session, "file")
         await _make_document(session, source_id, stream_id=None, external_id=None)
@@ -129,7 +132,9 @@ async def test_stream_delete_nullifies_document_stream_id():
         session.add(stream)
         await session.flush()
         source_id = await _make_source(session, "rss")
-        doc = await _make_document(session, source_id, stream_id=stream_id, external_id="entry-del")
+        doc = await _make_document(
+            session, source_id, stream_id=stream_id, external_id="entry-del"
+        )
         doc_id = doc.id
         await session.commit()
 

@@ -4,6 +4,7 @@ import contextlib
 import logging
 import re
 import uuid
+from datetime import UTC
 
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
@@ -125,6 +126,30 @@ async def get_streams(
         return streams
 
 
+async def update_stream(
+    stream_id: uuid.UUID,
+    *,
+    enabled: bool | None = None,
+    poll_interval_seconds: int | None = None,
+) -> Stream | None:
+    """Enable/disable a stream or change its poll interval.
+
+    Only the provided fields are changed. Returns the updated Stream, or None if
+    no stream exists with the given id.
+    """
+    async with async_session() as session:
+        stream = await session.get(Stream, stream_id)
+        if stream is None:
+            return None
+        if enabled is not None:
+            stream.enabled = enabled
+        if poll_interval_seconds is not None:
+            stream.poll_interval_seconds = poll_interval_seconds
+        await session.commit()
+        await session.refresh(stream)
+        return stream
+
+
 async def delete_stream(stream_id: uuid.UUID) -> None:
     """Delete a stream by id. Documents are retained but unlinked (stream_id → NULL)."""
     async with async_session() as session:
@@ -186,7 +211,7 @@ async def record_stream_failure(
 
 async def record_stream_success(stream_id: uuid.UUID) -> None:
     """Reset failure counter and update last_success_at on a successful poll."""
-    from datetime import datetime, timezone
+    from datetime import datetime
 
     async with async_session() as session:
         await session.execute(
@@ -195,8 +220,8 @@ async def record_stream_success(stream_id: uuid.UUID) -> None:
             .values(
                 consecutive_failures=0,
                 last_error=None,
-                last_success_at=datetime.now(timezone.utc),
-                last_polled_at=datetime.now(timezone.utc),
+                last_success_at=datetime.now(UTC),
+                last_polled_at=datetime.now(UTC),
             )
         )
         await session.commit()
@@ -260,7 +285,9 @@ async def poll_email_stream(stream: Stream) -> None:
 
     password = keyring.get_password(secret_ref, config.get("username", ""))
     if not password:
-        log.error("email stream %s: no password found in keyring for ref %r", stream.id, secret_ref)
+        log.error(
+            "email stream %s: no password found in keyring for ref %r", stream.id, secret_ref
+        )
         await disable_stream_immediately(stream.id, "No password found in keyring")
         return
 
@@ -432,7 +459,7 @@ async def poll_rss_stream(stream: Stream) -> None:
     Ingest is synchronous (no separate queue) — the ETag cursor is advanced only after
     all entries have been tagged, preventing re-ingestion on crash/restart.
     """
-    from datetime import datetime, timezone
+    from datetime import datetime
 
     from hermione.ingest.streams.rss import (
         acquire_rss_entry,
@@ -460,7 +487,7 @@ async def poll_rss_stream(stream: Stream) -> None:
             await session.execute(
                 update(Stream)
                 .where(Stream.id == stream.id)
-                .values(last_polled_at=datetime.now(timezone.utc))
+                .values(last_polled_at=datetime.now(UTC))
             )
             await session.commit()
         return

@@ -1,6 +1,5 @@
 """Tests for MCP feed management tools."""
 
-import re
 import uuid
 from unittest.mock import AsyncMock, patch
 
@@ -63,7 +62,9 @@ async def test_add_feed_title_strips_markdown_metacharacters():
 
 @pytest.mark.asyncio
 async def test_list_feeds_returns_feeds():
-    await create_stream(kind=StreamKind.rss, url="https://mcp-list.example.com/feed", title="MCP List")
+    await create_stream(
+        kind=StreamKind.rss, url="https://mcp-list.example.com/feed", title="MCP List"
+    )
     result = await _get_tool("list_feeds")()
     assert "MCP List" in result or "mcp-list" in result
 
@@ -118,7 +119,6 @@ async def test_remove_feed_not_found():
 def _fake_parsed_feed(title: str):
     """Build a minimal feedparser-like result object."""
     from types import SimpleNamespace
-
     from unittest.mock import MagicMock
 
     feed_meta = SimpleNamespace(title=title, link="https://example.com")

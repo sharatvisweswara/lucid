@@ -30,6 +30,102 @@ async def _get_or_create_source(session: AsyncSession, name: str) -> int:
     return source.id
 
 
+async def _run_pipeline(
+    session: AsyncSession,
+    doc: Document,
+    acquired: AcquiredContent,
+    note_text: str | None,
+) -> None:
+    """Run the processing pipeline against an already-persisted document row.
+
+    Normalizes, chunks, embeds, summarizes, and extracts entities, mutating
+    ``doc`` in place (status, title, normalized content). Entity extraction is
+    non-fatal — its failure leaves the document in ``ready`` status. Does not
+    commit; the caller owns the transaction.
+    """
+    doc_id = doc.id
+
+    try:
+        normalized = normalize(acquired.raw_bytes, acquired.content_type, note_text=note_text)
+        if not normalized.markdown.strip():
+            raise ValueError("normalization produced empty content")
+
+        doc.normalized_content = normalized.markdown
+        doc.canonical_json = normalized.canonical_json
+
+        if normalized.canonical_json is not None:
+            chunks = chunk_document(normalized.canonical_json)
+        else:
+            chunks = chunk_text(
+                normalized.markdown, size=settings.chunk_size, overlap=settings.chunk_overlap
+            )
+        log.info("document %s: %d chunks", doc_id, len(chunks))
+
+        texts = [c.text for c in chunks]
+        embeddings = await embed_texts(texts)
+
+        for i, (chunk, emb) in enumerate(zip(chunks, embeddings, strict=True)):
+            session.add(
+                Chunk(
+                    document_id=doc_id,
+                    position=i,
+                    content=chunk.text,
+                    embedding=emb,
+                    section_path=chunk.section_path,
+                    chunk_type=chunk.chunk_type,
+                    page=chunk.page,
+                    meta=chunk.meta,
+                )
+            )
+
+        is_short_note = (
+            acquired.content_type == "text/x-note"
+            and len(normalized.markdown) <= settings.chunk_size
+        )
+        if is_short_note:
+            summary_text = normalized.markdown
+        else:
+            summary_text = await summarize(normalized.markdown, title=acquired.title)
+        session.add(Summary(document_id=doc_id, content=summary_text))
+
+        if acquired.content_type != "text/x-note":
+            if normalized.extracted_title:
+                doc.title = normalized.extracted_title
+            else:
+                doc.title = await derive_title(summary_text, hint=acquired.title)
+            log.debug("document %s title: %r", doc_id, doc.title)
+
+        doc.status = DocumentStatus.ready
+        log.info("document %s processed successfully", doc_id)
+
+    except Exception:
+        doc.status = DocumentStatus.failed
+        import traceback
+
+        doc.error_message = traceback.format_exc()
+        log.exception("failed to process document %s", doc_id)
+
+    # Entity extraction is non-fatal: failures leave the document in ready status.
+    if doc.status == DocumentStatus.ready:
+        try:
+            from hermione.graph.service import compute_document_links, upsert_entities
+
+            entities = await extract_entities(
+                doc.normalized_content or "", title=doc.title
+            )
+            if entities:
+                await upsert_entities(session, doc_id, entities)
+                links_created = await compute_document_links(session, doc_id)
+                log.info(
+                    "document %s: %d entities, %d new links",
+                    doc_id,
+                    len(entities),
+                    links_created,
+                )
+        except Exception:
+            log.exception("entity extraction failed for document %s (non-fatal)", doc_id)
+
+
 async def ingest_and_process(
     acquired: AcquiredContent,
     source_name: str,
@@ -54,86 +150,67 @@ async def ingest_and_process(
         await session.flush()
         doc_id = doc.id
 
-        try:
-            normalized = normalize(acquired.raw_bytes, acquired.content_type, note_text=note_text)
-            if not normalized.markdown.strip():
-                raise ValueError("normalization produced empty content")
-
-            doc.normalized_content = normalized.markdown
-            doc.canonical_json = normalized.canonical_json
-
-            if normalized.canonical_json is not None:
-                chunks = chunk_document(normalized.canonical_json)
-            else:
-                chunks = chunk_text(
-                    normalized.markdown, size=settings.chunk_size, overlap=settings.chunk_overlap
-                )
-            log.info("document %s: %d chunks", doc_id, len(chunks))
-
-            texts = [c.text for c in chunks]
-            embeddings = await embed_texts(texts)
-
-            for i, (chunk, emb) in enumerate(zip(chunks, embeddings, strict=True)):
-                session.add(
-                    Chunk(
-                        document_id=doc_id,
-                        position=i,
-                        content=chunk.text,
-                        embedding=emb,
-                        section_path=chunk.section_path,
-                        chunk_type=chunk.chunk_type,
-                        page=chunk.page,
-                        meta=chunk.meta,
-                    )
-                )
-
-            if acquired.content_type == "text/x-note" and len(normalized.markdown) <= settings.chunk_size:
-                summary_text = normalized.markdown
-            else:
-                summary_text = await summarize(normalized.markdown, title=acquired.title)
-            session.add(Summary(document_id=doc_id, content=summary_text))
-
-            if acquired.content_type != "text/x-note":
-                if normalized.extracted_title:
-                    doc.title = normalized.extracted_title
-                else:
-                    doc.title = await derive_title(summary_text, hint=acquired.title)
-                log.debug("document %s title: %r", doc_id, doc.title)
-
-            doc.status = DocumentStatus.ready
-            log.info("document %s processed successfully", doc_id)
-
-        except Exception:
-            doc.status = DocumentStatus.failed
-            import traceback
-
-            doc.error_message = traceback.format_exc()
-            log.exception("failed to process document %s", doc_id)
-
-        # Entity extraction is non-fatal: failures leave the document in ready status.
-        if doc.status == DocumentStatus.ready:
-            try:
-                from hermione.graph.service import compute_document_links, upsert_entities
-
-                entities = await extract_entities(
-                    doc.normalized_content or "", title=doc.title
-                )
-                if entities:
-                    await upsert_entities(session, doc_id, entities)
-                    links_created = await compute_document_links(session, doc_id)
-                    log.info(
-                        "document %s: %d entities, %d new links",
-                        doc_id,
-                        len(entities),
-                        links_created,
-                    )
-            except Exception:
-                log.exception("entity extraction failed for document %s (non-fatal)", doc_id)
+        await _run_pipeline(session, doc, acquired, note_text)
 
         final_status = doc.status
         await session.commit()
 
     return doc_id, final_status
+
+
+async def reprocess_document(
+    document_id: uuid.UUID,
+) -> tuple[uuid.UUID, DocumentStatus] | None:
+    """Re-run the processing pipeline for an existing document in place.
+
+    Clears the document's derived rows (chunks, summary, entity links, document
+    links) and re-runs the pipeline against its stored raw content. Returns
+    (document_id, final_status), or None if the document does not exist.
+    """
+    from sqlalchemy import delete as sa_delete
+    from sqlalchemy import or_
+
+    from hermione.models.knowledge import DocumentEntity, Link
+
+    async with async_session() as session:
+        doc = await session.get(Document, document_id)
+        if doc is None:
+            return None
+
+        await session.execute(sa_delete(Chunk).where(Chunk.document_id == document_id))
+        await session.execute(sa_delete(Summary).where(Summary.document_id == document_id))
+        await session.execute(
+            sa_delete(DocumentEntity).where(DocumentEntity.document_id == document_id)
+        )
+        await session.execute(
+            sa_delete(Link).where(
+                or_(
+                    Link.from_document_id == document_id,
+                    Link.to_document_id == document_id,
+                )
+            )
+        )
+
+        # Notes store their source text in normalized_content (raw bytes are empty).
+        note_text = (
+            doc.normalized_content if doc.content_type == "text/x-note" else None
+        )
+        acquired = AcquiredContent(
+            raw_bytes=doc.raw_content or b"",
+            content_type=doc.content_type,
+            title=doc.title,
+            meta=doc.source_meta or {},
+        )
+
+        doc.status = DocumentStatus.processing
+        doc.error_message = None
+
+        await _run_pipeline(session, doc, acquired, note_text)
+
+        final_status = doc.status
+        await session.commit()
+
+    return document_id, final_status
 
 
 class IngestResult:

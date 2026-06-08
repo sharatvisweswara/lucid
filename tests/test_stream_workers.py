@@ -1,8 +1,8 @@
 """Tests for stream procrastinate worker tasks."""
 
 import uuid
-from datetime import datetime, timedelta, timezone
-from unittest.mock import AsyncMock, MagicMock, patch
+from datetime import UTC, datetime
+from unittest.mock import AsyncMock, patch
 
 import pytest
 
@@ -43,7 +43,7 @@ async def test_scheduler_tick_enqueues_due_streams():
             deferred.append(kwargs)
 
     with patch.object(poll_stream, "configure", return_value=_FakeConfigured("lock")):
-        await scheduler_tick(timestamp=int(datetime.now(timezone.utc).timestamp()))
+        await scheduler_tick(timestamp=int(datetime.now(UTC).timestamp()))
 
     assert any(kwargs.get("stream_id") == str(stream.id) for kwargs in deferred)
 
@@ -65,12 +65,9 @@ async def test_scheduler_tick_skips_disabled_streams():
             deferred.append(kwargs)
 
     with patch.object(poll_stream, "configure", return_value=_FakeConfigured("lock")):
-        await scheduler_tick(timestamp=int(datetime.now(timezone.utc).timestamp()))
+        await scheduler_tick(timestamp=int(datetime.now(UTC).timestamp()))
 
     # The disabled stream must not appear in deferred
-    streams = await (
-        __import__("hermione.streams.service", fromlist=["get_streams"]).get_streams
-    )()  # won't work — let's just check via get_streams
     from hermione.streams.service import get_streams
 
     disabled = [s for s in await get_streams() if not s.enabled]
@@ -92,7 +89,7 @@ async def test_scheduler_tick_skips_recently_polled():
             update(Stream)
             .where(Stream.id == stream.id)
             .values(
-                last_polled_at=datetime.now(timezone.utc),
+                last_polled_at=datetime.now(UTC),
                 poll_interval_seconds=3600,
             )
         )
@@ -108,7 +105,7 @@ async def test_scheduler_tick_skips_recently_polled():
             deferred.append(kwargs)
 
     with patch.object(poll_stream, "configure", return_value=_FakeConfigured("lock")):
-        await scheduler_tick(timestamp=int(datetime.now(timezone.utc).timestamp()))
+        await scheduler_tick(timestamp=int(datetime.now(UTC).timestamp()))
 
     assert not any(kwargs.get("stream_id") == str(stream.id) for kwargs in deferred)
 

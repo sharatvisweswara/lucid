@@ -23,11 +23,15 @@ dependencies = [
     "aioimaplib>=2.0.1",
     "certifi>=2026.5.20",
     "truststore>=0.10.4",
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.34",
+    "python-multipart>=0.0.18",
 ]
 
 [project.scripts]
 hermione = "hermione.cli.app:main"
 hermione-mcp = "hermione.mcp.server:main"
+hermione-api = "hermione.api.app:main"
 
 [build-system]
 requires = ["hatchling"]

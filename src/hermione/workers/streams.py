@@ -1,8 +1,9 @@
 """Procrastinate worker tasks for stream polling and email ingestion."""
 
+import contextlib
 import logging
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from sqlalchemy import select
 
@@ -17,7 +18,7 @@ log = logging.getLogger(__name__)
 @app.task
 async def scheduler_tick(timestamp: int) -> None:
     """Every minute: find streams that are due and enqueue a poll job for each."""
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
 
     async with async_session() as session:
         result = await session.execute(select(Stream).where(Stream.enabled.is_(True)))
@@ -156,7 +157,5 @@ async def ingest_email_message(
             "ingest_email_message: ingest failed for uid=%d stream=%s", uid, stream_id
         )
     finally:
-        try:
+        with contextlib.suppress(Exception):
             await conn.logout()
-        except Exception:
-            pass

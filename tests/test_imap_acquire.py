@@ -1,11 +1,10 @@
 """Tests for IMAP acquire adapter."""
 
 import email
-import os
 import uuid
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock
 
 import pytest
 
@@ -42,8 +41,8 @@ def _build_email(
     if html_body:
         msg.attach(MIMEText(html_body, "html"))
     if attachments:
-        from email.mime.base import MIMEBase
         from email import encoders
+        from email.mime.base import MIMEBase
 
         for data, filename, mime_type in attachments:
             main, sub = mime_type.split("/", 1)

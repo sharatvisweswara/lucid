@@ -76,6 +76,11 @@ tasks:
     cmds:
       - uv run hermione-mcp
 
+  api:
+    desc: Run the FastAPI HTTP server (serves /api on http://127.0.0.1:8000)
+    cmds:
+      - uv run uvicorn hermione.api.app:app --host 127.0.0.1 --port 8000 {{.CLI_ARGS}}
+
   ui:setup:
     desc: Install web UI dependencies
     dir: web

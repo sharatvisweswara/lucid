@@ -87,7 +87,8 @@ def test_feed_add_ssrf_blocked():
     with patch("hermione.ingest.streams.rss._is_private_ip", return_value=True):
         result = runner.invoke(app, ["feed", "add", "https://192.168.1.1/feed"])
 
-    assert result.exit_code != 0 or "block" in result.output.lower() or "private" in result.output.lower()
+    output = result.output.lower()
+    assert result.exit_code != 0 or "block" in output or "private" in output
 
 
 # ---------------------------------------------------------------------------

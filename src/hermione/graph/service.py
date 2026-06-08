@@ -36,6 +36,25 @@ class EntityDocument:
 
 
 @dataclass
+class ConnectedEntity:
+    """An entity that co-occurs with another in shared documents."""
+
+    entity_id: int
+    name: str
+    entity_type: str
+    co_occurrence_count: int
+
+
+@dataclass
+class EntityDetail:
+    """An entity with its documents and co-occurring entities."""
+
+    entity: EntityResult
+    documents: list[EntityDocument]
+    connected_entities: list[ConnectedEntity]
+
+
+@dataclass
 class DocumentLink:
     """A typed relationship between two documents."""
 
@@ -218,6 +237,90 @@ async def get_entity_documents(entity_id: int) -> list[EntityDocument]:
             )
             for row in rows
         ]
+
+
+async def get_entity_detail(entity_id: int) -> EntityDetail | None:
+    """Return an entity with its documents and co-occurring entities.
+
+    Connected entities are those appearing in the same documents as this entity,
+    ranked by the number of shared documents. Returns None if the entity does
+    not exist.
+    """
+    async with async_session() as session:
+        entity = await session.get(Entity, entity_id)
+        if entity is None:
+            return None
+
+        doc_count = (
+            await session.execute(
+                select(func.count(DocumentEntity.id)).where(
+                    DocumentEntity.entity_id == entity_id
+                )
+            )
+        ).scalar_one()
+
+        # Documents mentioning this entity.
+        doc_stmt = (
+            select(DocumentEntity, Document)
+            .join(Document, Document.id == DocumentEntity.document_id)
+            .where(DocumentEntity.entity_id == entity_id)
+            .order_by(DocumentEntity.mention_count.desc())
+        )
+        doc_rows = (await session.execute(doc_stmt)).all()
+        documents = [
+            EntityDocument(
+                document_id=row.Document.id,
+                title=row.Document.title,
+                mention_count=row.DocumentEntity.mention_count,
+                source_meta=row.Document.source_meta or {},
+            )
+            for row in doc_rows
+        ]
+
+        # Entities co-occurring in those documents.
+        doc_ids = [row.Document.id for row in doc_rows]
+        connected: list[ConnectedEntity] = []
+        if doc_ids:
+            self_de = DocumentEntity.__table__.alias("self_de")
+            other = DocumentEntity.__table__.alias("other_de")
+            cooccur_stmt = (
+                select(
+                    Entity.id,
+                    Entity.name,
+                    Entity.entity_type,
+                    func.count(func.distinct(other.c.document_id)).label("shared"),
+                )
+                .select_from(self_de)
+                .join(other, other.c.document_id == self_de.c.document_id)
+                .join(Entity, Entity.id == other.c.entity_id)
+                .where(
+                    self_de.c.entity_id == entity_id,
+                    other.c.entity_id != entity_id,
+                )
+                .group_by(Entity.id, Entity.name, Entity.entity_type)
+                .order_by(func.count(func.distinct(other.c.document_id)).desc())
+            )
+            connected = [
+                ConnectedEntity(
+                    entity_id=row.id,
+                    name=row.name,
+                    entity_type=row.entity_type,
+                    co_occurrence_count=row.shared,
+                )
+                for row in (await session.execute(cooccur_stmt)).all()
+            ]
+
+        return EntityDetail(
+            entity=EntityResult(
+                entity_id=entity.id,
+                name=entity.name,
+                entity_type=entity.entity_type,
+                description=entity.description,
+                document_count=doc_count,
+            ),
+            documents=documents,
+            connected_entities=connected,
+        )
 
 
 async def get_document_entities(document_id: uuid.UUID) -> list[EntityResult]:

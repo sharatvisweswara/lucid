@@ -156,9 +156,12 @@ async def extract_entities(text: str, title: str = "") -> list[dict]:
 
 _TITLE_PROMPT = (
     "Produce a document title. "
-    "Rules: at least three words, at most ten words, title case, no subtitle, no trailing punctuation. "
-    "The title must explicitly name the primary subject — a condition, person, product, topic, or event — even if that costs extra words. "
-    "If the document has a reference identifier (invoice number, report code, case number, etc.), preserve it in the title. "
+    "Rules: at least three words, at most ten words, title case, no subtitle, "
+    "no trailing punctuation. "
+    "The title must explicitly name the primary subject — a condition, person, "
+    "product, topic, or event — even if that costs extra words. "
+    "If the document has a reference identifier (invoice number, report code, "
+    "case number, etc.), preserve it in the title. "
     "The summary is the authority on content; the hint is supplementary context only. "
     "Return ONLY the title — no explanation, no preamble.\n"
     "Example: a paper about type 2 diabetes risk from sugary drinks → "

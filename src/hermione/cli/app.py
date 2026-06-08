@@ -105,10 +105,15 @@ def docs_list(
         try:
             status_filter = DocumentStatus[status]
         except KeyError:
-            console.print(f"[red]Unknown status '{status}'. Valid values: pending, processing, ready, failed.[/red]")
+            console.print(
+                f"[red]Unknown status '{status}'. "
+                "Valid values: pending, processing, ready, failed.[/red]"
+            )
             raise typer.Exit(1) from None
 
-    rows = asyncio.run(list_documents(limit=limit, status=status_filter, source_type=source or None))
+    rows = asyncio.run(
+        list_documents(limit=limit, status=status_filter, source_type=source or None)
+    )
     if not rows:
         console.print("[yellow]No documents found.[/yellow]")
         return
@@ -466,7 +471,9 @@ def feed_remove(stream_id: str) -> None:
 
 @feed_app.command("poll")
 def feed_poll(
-    stream_id: str = typer.Argument("", help="Stream ID to poll (omit to poll all enabled feeds)."),
+    stream_id: str = typer.Argument(
+        "", help="Stream ID to poll (omit to poll all enabled feeds)."
+    ),
 ) -> None:
     """Synchronously poll one or all RSS feeds."""
     import uuid as _uuid
@@ -492,7 +499,7 @@ def feed_poll(
             console.print(f"Polling [bold]{s.title or s.url}[/bold] ...")
             try:
                 await poll_rss_stream(s)
-                console.print(f"  [green]Done.[/green]")
+                console.print("  [green]Done.[/green]")
             except Exception as exc:
                 console.print(f"  [red]Failed: {exc}[/red]")
 
@@ -655,7 +662,9 @@ def mailbox_remove(stream_id: str) -> None:
 
 @mailbox_app.command("poll")
 def mailbox_poll(
-    stream_id: str = typer.Argument("", help="Stream ID to poll (omit to poll all enabled mailboxes)."),
+    stream_id: str = typer.Argument(
+        "", help="Stream ID to poll (omit to poll all enabled mailboxes)."
+    ),
 ) -> None:
     """Synchronously poll one or all email streams."""
     import uuid as _uuid

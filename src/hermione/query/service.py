@@ -293,7 +293,15 @@ async def _fulltext_search(
     rank = func.ts_rank(tsvector, tsquery).label("rank")
 
     stmt = (
-        select(Chunk.id, Chunk.document_id, Chunk.content, Chunk.section_path, Chunk.chunk_type, Chunk.page, rank)
+        select(
+            Chunk.id,
+            Chunk.document_id,
+            Chunk.content,
+            Chunk.section_path,
+            Chunk.chunk_type,
+            Chunk.page,
+            rank,
+        )
         .where(tsvector.op("@@")(tsquery))
         .order_by(text("rank desc"))
         .limit(limit)

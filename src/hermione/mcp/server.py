@@ -151,7 +151,6 @@ async def entity_documents(entity_id: int) -> str:
 @mcp.tool()
 async def document_entities(document_id: str) -> str:
     """Get all entities extracted from a document (by document ID)."""
-    import uuid
 
     from hermione.graph.service import get_document_entities
 
@@ -176,7 +175,6 @@ async def document_entities(document_id: str) -> str:
 @mcp.tool()
 async def document_links(document_id: str) -> str:
     """Get typed relationships between a document and other documents."""
-    import uuid
 
     from hermione.graph.service import get_document_links
 

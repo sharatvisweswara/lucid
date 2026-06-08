@@ -7,7 +7,6 @@ import socket
 from ipaddress import ip_address
 
 import feedparser
-import httpx
 
 from hermione.ingest.acquire import AcquiredContent, acquire_url
 
@@ -30,7 +29,7 @@ _BLOCKED_NETWORKS = [
 
 def _is_private_ip(host: str) -> bool:
     """Return True if any resolved address for host is non-public."""
-    from ipaddress import IPv4Network, IPv6Network, ip_address, ip_network
+    from ipaddress import IPv4Network, IPv6Network, ip_network
 
     try:
         addrs = socket.getaddrinfo(host, None)
@@ -68,7 +67,6 @@ def _assert_public(url: str) -> None:
 
 async def _parse_feed(url: str, *, etag: str | None, last_modified: str | None, timeout: float):
     """Run feedparser.parse in a thread (it does I/O synchronously)."""
-    headers: dict[str, str] = {"User-Agent": _USER_AGENT}
     request_headers: dict[str, str] = {}
     if etag:
         request_headers["If-None-Match"] = etag

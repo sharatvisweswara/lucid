@@ -1,10 +1,20 @@
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from datetime import datetime
 
+from sqlalchemy import delete as sa_delete
 from sqlalchemy import select
+from sqlalchemy.orm import joinedload
 
 from hermione.db import async_session
-from hermione.models.knowledge import Document, DocumentStatus, Source, Summary
+from hermione.models.knowledge import (
+    Document,
+    DocumentEntity,
+    DocumentStatus,
+    Entity,
+    Source,
+    Summary,
+)
 
 
 @dataclass
@@ -14,6 +24,139 @@ class DocumentSummary:
     document_id: uuid.UUID
     title: str
     status: str
+
+
+@dataclass
+class LibraryRow:
+    """A document row for the library list view."""
+
+    document_id: uuid.UUID
+    title: str
+    status: str
+    content_type: str
+    source_kind: str
+    external_id: str | None
+    created_at: datetime
+    updated_at: datetime
+    source_meta: dict = field(default_factory=dict)
+
+
+@dataclass
+class DocumentDetail:
+    """Full document record for the detail view."""
+
+    document_id: uuid.UUID
+    title: str
+    status: str
+    content_type: str
+    summary: str | None
+    normalized_content: str | None
+    error_message: str | None
+    source_kind: str
+    external_id: str | None
+    created_at: datetime
+    updated_at: datetime
+    source_meta: dict = field(default_factory=dict)
+
+
+async def get_document(document_id: uuid.UUID) -> DocumentDetail | None:
+    """Return a single document with its summary and source kind, or None."""
+    async with async_session() as session:
+        stmt = (
+            select(Document)
+            .options(joinedload(Document.summary), joinedload(Document.source))
+            .where(Document.id == document_id)
+        )
+        doc = (await session.execute(stmt)).scalar_one_or_none()
+        if doc is None:
+            return None
+        return DocumentDetail(
+            document_id=doc.id,
+            title=doc.title,
+            status=doc.status.value,
+            content_type=doc.content_type,
+            summary=doc.summary.content if doc.summary else None,
+            normalized_content=doc.normalized_content,
+            error_message=doc.error_message,
+            source_kind=doc.source.name,
+            external_id=doc.external_id,
+            created_at=doc.created_at,
+            updated_at=doc.updated_at,
+            source_meta=doc.source_meta or {},
+        )
+
+
+async def query_library(
+    source_type: str | None = None,
+    status: DocumentStatus | None = None,
+    entity: str | None = None,
+    created_from: datetime | None = None,
+    created_to: datetime | None = None,
+    limit: int = 50,
+    before: datetime | None = None,
+) -> list[LibraryRow]:
+    """Return documents newest-first, filtered by the given criteria.
+
+    ``entity`` matches an entity name (case-insensitive). ``before`` is a
+    keyset-pagination cursor: only documents created strictly before it are
+    returned.
+    """
+    async with async_session() as session:
+        stmt = (
+            select(Document, Source.name)
+            .join(Source, Source.id == Document.source_id)
+            .order_by(Document.created_at.desc(), Document.id.desc())
+            .limit(limit)
+        )
+        if source_type is not None:
+            stmt = stmt.where(Source.name == source_type)
+        if status is not None:
+            stmt = stmt.where(Document.status == status)
+        if created_from is not None:
+            stmt = stmt.where(Document.created_at >= created_from)
+        if created_to is not None:
+            stmt = stmt.where(Document.created_at <= created_to)
+        if before is not None:
+            stmt = stmt.where(Document.created_at < before)
+        if entity:
+            stmt = stmt.where(
+                Document.id.in_(
+                    select(DocumentEntity.document_id)
+                    .join(Entity, Entity.id == DocumentEntity.entity_id)
+                    .where(Entity.name.ilike(f"%{entity}%"))
+                )
+            )
+        rows = await session.execute(stmt)
+        return [
+            LibraryRow(
+                document_id=doc.id,
+                title=doc.title,
+                status=doc.status.value,
+                content_type=doc.content_type,
+                source_kind=source_name,
+                external_id=doc.external_id,
+                created_at=doc.created_at,
+                updated_at=doc.updated_at,
+                source_meta=doc.source_meta or {},
+            )
+            for doc, source_name in rows
+        ]
+
+
+async def delete_document(document_id: uuid.UUID) -> bool:
+    """Delete a document and its derived rows. Returns False if it did not exist.
+
+    Chunks, summaries, links, and document-entity rows are removed via their
+    ON DELETE CASCADE foreign keys; ledger rows keep their audit trail with
+    ``document_id`` set to NULL.
+    """
+    async with async_session() as session:
+        doc = await session.get(Document, document_id)
+        if doc is None:
+            return False
+        await session.execute(sa_delete(Document).where(Document.id == document_id))
+        await session.commit()
+        return True
 
 
 async def list_documents(
@@ -68,14 +211,15 @@ async def retitle_documents(
         return []
 
     async def _derive(row) -> str:
-        hint = (row.source_meta or {}).get("filename") or (row.source_meta or {}).get("url") or row.title
+        meta = row.source_meta or {}
+        hint = meta.get("filename") or meta.get("url") or row.title
         return await derive_title(row.content, hint=hint)
 
     new_titles = await asyncio.gather(*[_derive(row) for row in eligible])
 
     changes = [
         (row.id, row.title, new)
-        for row, new in zip(eligible, new_titles)
+        for row, new in zip(eligible, new_titles, strict=True)
         if row.title != new
     ]
 

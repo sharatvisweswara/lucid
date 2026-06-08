@@ -1,0 +1,369 @@
+"""Smoke tests for the FastAPI HTTP layer — one per route group.
+
+Uses httpx's ASGITransport (the async-native equivalent of FastAPI's TestClient)
+so requests run on the same event loop as the patched test-DB session factory.
+"""
+
+import uuid
+from unittest.mock import AsyncMock, patch
+
+import pytest
+from httpx import ASGITransport, AsyncClient
+
+from hermione.api.app import app
+from hermione.db import async_session
+from hermione.ingest.service import IngestResult
+from hermione.models.knowledge import (
+    Document,
+    DocumentEntity,
+    DocumentStatus,
+    Entity,
+    Source,
+    Stream,
+    StreamKind,
+    StreamTriageLedger,
+    TriageDisposition,
+)
+
+
+@pytest.fixture
+async def client():
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as c:
+        yield c
+
+
+@pytest.fixture
+def _mock_ai():
+    """Mock the fatal AI calls in the ingest pipeline (embeddings, summaries)."""
+    with (
+        patch("hermione.ingest.service.embed_texts", new_callable=AsyncMock) as embed,
+        patch("hermione.ingest.service.summarize", new_callable=AsyncMock) as summarize,
+    ):
+        embed.side_effect = lambda texts: [[0.1] * 768 for _ in texts]
+        summarize.side_effect = lambda *a, **k: "## Summary\n\nA summary."
+        yield
+
+
+async def _seed_source(name: str) -> int:
+    async with async_session() as session:
+        existing = await session.execute(Source.__table__.select().where(Source.name == name))
+        row = existing.first()
+        if row:
+            return row.id
+        src = Source(name=name)
+        session.add(src)
+        await session.commit()
+        await session.refresh(src)
+        return src.id
+
+
+async def _seed_document(
+    *,
+    title: str = "Doc",
+    source_name: str = "note",
+    status: DocumentStatus = DocumentStatus.ready,
+    stream_id: uuid.UUID | None = None,
+    external_id: str | None = None,
+) -> uuid.UUID:
+    source_id = await _seed_source(source_name)
+    async with async_session() as session:
+        doc = Document(
+            title=title,
+            content_type="text/x-note",
+            normalized_content="hello world",
+            source_id=source_id,
+            status=status,
+            stream_id=stream_id,
+            external_id=external_id,
+            source_meta={"from": "alice@example.com"},
+        )
+        session.add(doc)
+        await session.commit()
+        await session.refresh(doc)
+        return doc.id
+
+
+# --- capabilities ------------------------------------------------------------
+
+
+async def test_capabilities(client):
+    resp = await client.get("/api/capabilities")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body == {
+        "triage": True,
+        "handled_state": False,
+        "dev_streams": False,
+        "graph_viz": False,
+    }
+
+
+# --- streams -----------------------------------------------------------------
+
+
+async def test_streams_crud_and_password_rejection(client):
+    # empty list
+    resp = await client.get("/api/streams")
+    assert resp.status_code == 200
+    assert resp.json() == []
+
+    # create
+    resp = await client.post(
+        "/api/streams",
+        json={"kind": "rss", "url": "https://example.com/feed.xml", "title": "Example"},
+    )
+    assert resp.status_code == 200, resp.text
+    stream = resp.json()
+    assert stream["kind"] == "rss"
+    assert stream["enabled"] is True
+    stream_id = stream["id"]
+
+    # never accept a password
+    resp = await client.post(
+        "/api/streams",
+        json={"kind": "email", "url": "imap://mail", "config": {"password": "hunter2"}},
+    )
+    assert resp.status_code == 400
+    assert resp.json()["error"]["code"] == "credentials_not_allowed"
+
+    # patch: disable + change interval
+    resp = await client.patch(
+        f"/api/streams/{stream_id}", json={"enabled": False, "poll_interval_seconds": 120}
+    )
+    assert resp.status_code == 200
+    assert resp.json()["enabled"] is False
+    assert resp.json()["poll_interval_seconds"] == 120
+
+    # poll (mock the actual network poll)
+    with patch(
+        "hermione.api.routers.streams.poll_rss_stream", new_callable=AsyncMock
+    ) as poll:
+        resp = await client.post(f"/api/streams/{stream_id}/poll")
+        assert resp.status_code == 200
+        poll.assert_awaited_once()
+
+    # delete
+    resp = await client.delete(f"/api/streams/{stream_id}")
+    assert resp.status_code == 200
+    resp = await client.get("/api/streams")
+    assert resp.json() == []
+
+
+async def test_stream_not_found(client):
+    resp = await client.patch(f"/api/streams/{uuid.uuid4()}", json={"enabled": True})
+    assert resp.status_code == 404
+    assert resp.json()["error"]["code"] == "not_found"
+    # an invalid UUID on a real route → 400 JSON error envelope
+    resp = await client.patch("/api/streams/not-a-uuid", json={"enabled": True})
+    assert resp.status_code == 400
+    assert resp.json()["error"]["code"] == "invalid_uuid"
+
+
+# --- library + documents -----------------------------------------------------
+
+
+async def test_library_and_document_detail(client):
+    doc_id = await _seed_document(title="Hello", source_name="note")
+
+    resp = await client.get("/api/library")
+    assert resp.status_code == 200
+    rows = resp.json()
+    assert len(rows) == 1
+    assert rows[0]["title"] == "Hello"
+    assert rows[0]["source_kind"] == "note"
+
+    # filter by source_type that matches nothing
+    resp = await client.get("/api/library", params={"source_type": "url"})
+    assert resp.json() == []
+
+    # detail
+    resp = await client.get(f"/api/documents/{doc_id}")
+    assert resp.status_code == 200
+    detail = resp.json()
+    assert detail["title"] == "Hello"
+    assert detail["status"] == "ready"
+    assert detail["source_kind"] == "note"
+
+    # entities + links (empty)
+    assert (await client.get(f"/api/documents/{doc_id}/entities")).json() == []
+    assert (await client.get(f"/api/documents/{doc_id}/links")).json() == []
+
+    # delete
+    resp = await client.delete(f"/api/documents/{doc_id}")
+    assert resp.status_code == 200
+    assert (await client.get(f"/api/documents/{doc_id}")).status_code == 404
+
+
+async def test_document_detail_not_found(client):
+    resp = await client.get(f"/api/documents/{uuid.uuid4()}")
+    assert resp.status_code == 404
+    assert resp.json()["error"]["code"] == "not_found"
+
+
+@pytest.mark.usefixtures("_mock_ai")
+async def test_reprocess_document(client):
+    doc_id = await _seed_document(title="Reprocess me", source_name="note")
+    resp = await client.post(f"/api/documents/{doc_id}/reprocess")
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["status"] == "ready"
+
+
+# --- search + answer ---------------------------------------------------------
+
+
+async def test_search_and_answer(client):
+    with patch(
+        "hermione.query.service.embed_query", new_callable=AsyncMock
+    ) as embed:
+        embed.return_value = [0.1] * 768
+        resp = await client.post("/api/search", json={"query": "anything"})
+        assert resp.status_code == 200
+        assert resp.json() == []
+
+        resp = await client.post("/api/answer", json={"question": "anything?"})
+        assert resp.status_code == 200
+        body = resp.json()
+        assert "answer" in body
+        assert body["citations"] == []
+
+
+# --- entities ----------------------------------------------------------------
+
+
+async def test_entities(client):
+    # two entities co-occurring in one document
+    doc_id = await _seed_document(title="Entity doc")
+    async with async_session() as session:
+        e1 = Entity(name="Alice", entity_type="person")
+        e2 = Entity(name="Acme", entity_type="organization")
+        session.add_all([e1, e2])
+        await session.flush()
+        session.add_all(
+            [
+                DocumentEntity(document_id=doc_id, entity_id=e1.id, mention_count=3),
+                DocumentEntity(document_id=doc_id, entity_id=e2.id, mention_count=1),
+            ]
+        )
+        await session.commit()
+        e1_id = e1.id
+
+    resp = await client.get("/api/entities")
+    assert resp.status_code == 200
+    assert len(resp.json()) == 2
+
+    resp = await client.get("/api/entities", params={"query": "Ali"})
+    assert [e["name"] for e in resp.json()] == ["Alice"]
+
+    resp = await client.get(f"/api/entities/{e1_id}")
+    assert resp.status_code == 200
+    detail = resp.json()
+    assert detail["entity"]["name"] == "Alice"
+    assert len(detail["documents"]) == 1
+    assert [c["name"] for c in detail["connected_entities"]] == ["Acme"]
+
+    assert (await client.get("/api/entities/999999")).status_code == 404
+
+
+# --- inbox / triage ----------------------------------------------------------
+
+
+async def _seed_stream(kind: StreamKind = StreamKind.email) -> uuid.UUID:
+    async with async_session() as session:
+        stream = Stream(kind=kind, url=f"imap://{uuid.uuid4()}", title="Mailbox")
+        session.add(stream)
+        await session.commit()
+        await session.refresh(stream)
+        return stream.id
+
+
+async def test_inbox_segments_and_reject(client):
+    stream_id = await _seed_stream()
+    # an indexed stream document
+    await _seed_document(
+        title="Indexed mail",
+        source_name="email",
+        stream_id=stream_id,
+        external_id="ext-1",
+    )
+    # a quarantined ledger row
+    async with async_session() as session:
+        led = StreamTriageLedger(
+            stream_id=stream_id,
+            external_id="ext-2",
+            disposition=TriageDisposition.quarantined,
+            decided_by_rule="bulk",
+            policy_version="v1",
+            labels=["promotional"],
+            scores={"promo": 0.9},
+            message_ref={"subject": "Buy now"},
+        )
+        session.add(led)
+        await session.commit()
+        ledger_id = led.id
+
+    # all segment → indexed stream documents
+    resp = await client.get("/api/inbox", params={"segment": "all"})
+    assert resp.status_code == 200
+    titles = [r["title"] for r in resp.json()]
+    assert "Indexed mail" in titles
+
+    # quarantine segment → ledger rows
+    resp = await client.get("/api/inbox", params={"segment": "quarantine"})
+    assert resp.status_code == 200
+    rows = resp.json()
+    assert len(rows) == 1
+    assert rows[0]["title"] == "Buy now"
+    assert rows[0]["ledger_id"] == ledger_id
+    assert rows[0]["disposition"] == "quarantined"
+
+    # invalid segment
+    assert (
+        await client.get("/api/inbox", params={"segment": "bogus"})
+    ).status_code == 400
+
+    # reject the quarantined item
+    resp = await client.post(
+        f"/api/inbox/{ledger_id}/reject", json={"reason": "spam"}
+    )
+    assert resp.status_code == 200
+    async with async_session() as session:
+        row = await session.get(StreamTriageLedger, ledger_id)
+        assert row.review_decision == "rejected"
+        assert row.review_reason_code == "spam"
+        assert row.reviewed_at is not None
+
+
+async def test_admit_nonexistent_ledger(client):
+    resp = await client.post("/api/inbox/999999/admit")
+    assert resp.status_code == 409
+    assert resp.json()["error"]["code"] == "admit_failed"
+
+
+# --- ingest ------------------------------------------------------------------
+
+
+async def test_ingest_url_mocked(client):
+    fake = IngestResult(uuid.uuid4(), DocumentStatus.ready)
+    with patch(
+        "hermione.api.routers.ingest._ingest_url", new_callable=AsyncMock, return_value=fake
+    ):
+        resp = await client.post("/api/ingest/url", json={"url": "https://example.com"})
+    assert resp.status_code == 200
+    assert resp.json()["status"] == "ready"
+
+
+@pytest.mark.usefixtures("_mock_ai")
+async def test_ingest_note_and_file(client):
+    resp = await client.post(
+        "/api/ingest/note", json={"text": "a short note", "title": "note"}
+    )
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["status"] == "ready"
+
+    resp = await client.post(
+        "/api/ingest/file",
+        files={"file": ("hello.txt", b"file body content", "text/plain")},
+    )
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["status"] == "ready"

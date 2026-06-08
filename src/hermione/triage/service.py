@@ -27,6 +27,34 @@ log = logging.getLogger(__name__)
 
 
 @dataclass
+class FeedItem:
+    """A unified inbox feed row spanning indexed documents and quarantined ledger rows."""
+
+    ledger_id: int | None
+    document_id: uuid.UUID | None
+    title: str
+    status: str | None
+    disposition: str | None
+    scores: dict | None
+    labels: list[str]
+    external_id: str | None
+    origin: str | None
+    stream_id: uuid.UUID | None
+    stream_title: str | None
+    created_at: datetime | None
+
+
+def _origin_from_meta(source_meta: dict | None) -> str | None:
+    """Pick a human-facing origin label out of a document's source_meta."""
+    meta = source_meta or {}
+    for key in ("from", "original_link", "url", "feed_title"):
+        value = meta.get(key)
+        if value:
+            return str(value)
+    return None
+
+
+@dataclass
 class LedgerRow:
     id: int
     stream_id: uuid.UUID
@@ -81,6 +109,117 @@ async def get_ledger_entries(
                 )
             )
         return rows
+
+
+async def get_inbox_feed(
+    segment: str = "all",
+    stream_id: uuid.UUID | None = None,
+    limit: int = 50,
+) -> list[FeedItem]:
+    """Return inbox feed rows for a segment.
+
+    The ``all`` and per-stream segments list indexed stream documents
+    (``stream_id is not null``) newest-first, joined to their ledger row for
+    triage badges. The ``quarantine`` segment lists ledger rows with
+    ``disposition='quarantined'`` newest-first.
+    """
+    async with async_session() as session:
+        if segment == "quarantine":
+            stmt = (
+                select(StreamTriageLedger, Stream.title)
+                .join(Stream, StreamTriageLedger.stream_id == Stream.id)
+                .where(StreamTriageLedger.disposition == TriageDisposition.quarantined)
+                .order_by(StreamTriageLedger.decided_at.desc())
+                .limit(limit)
+            )
+            if stream_id is not None:
+                stmt = stmt.where(StreamTriageLedger.stream_id == stream_id)
+            rows = await session.execute(stmt)
+            items: list[FeedItem] = []
+            for ledger, stream_title in rows:
+                message_ref = ledger.message_ref or {}
+                title = message_ref.get("subject") or ledger.external_id
+                items.append(
+                    FeedItem(
+                        ledger_id=ledger.id,
+                        document_id=ledger.document_id,
+                        title=title,
+                        status=None,
+                        disposition=ledger.disposition.value,
+                        scores=ledger.scores,
+                        labels=ledger.labels or [],
+                        external_id=ledger.external_id,
+                        origin=message_ref.get("from"),
+                        stream_id=ledger.stream_id,
+                        stream_title=stream_title,
+                        created_at=ledger.decided_at,
+                    )
+                )
+            return items
+
+        stmt = (
+            select(Document, StreamTriageLedger, Stream.title)
+            .join(Stream, Document.stream_id == Stream.id)
+            .outerjoin(
+                StreamTriageLedger,
+                StreamTriageLedger.document_id == Document.id,
+            )
+            .where(Document.stream_id.isnot(None))
+            .order_by(Document.created_at.desc())
+            .limit(limit)
+        )
+        if stream_id is not None:
+            stmt = stmt.where(Document.stream_id == stream_id)
+        rows = await session.execute(stmt)
+        items = []
+        for doc, ledger, stream_title in rows:
+            items.append(
+                FeedItem(
+                    ledger_id=ledger.id if ledger else None,
+                    document_id=doc.id,
+                    title=doc.title,
+                    status=doc.status.value,
+                    disposition=ledger.disposition.value if ledger else None,
+                    scores=ledger.scores if ledger else None,
+                    labels=(ledger.labels or []) if ledger else [],
+                    external_id=doc.external_id,
+                    origin=_origin_from_meta(doc.source_meta),
+                    stream_id=doc.stream_id,
+                    stream_title=stream_title,
+                    created_at=doc.created_at,
+                )
+            )
+        return items
+
+
+async def reject_quarantined(ledger_id: int, reason_code: str) -> None:
+    """Reject a quarantined item under human review.
+
+    Mirrors :func:`admit_quarantined` for the negative case: records the review
+    decision without re-fetching or ingesting the message. Raises RuntimeError
+    if the ledger row is not found or is not quarantined.
+    """
+    async with async_session() as session:
+        row = await session.get(StreamTriageLedger, ledger_id)
+        if row is None:
+            raise RuntimeError(f"Ledger entry {ledger_id} not found")
+        if row.disposition != TriageDisposition.quarantined:
+            raise RuntimeError(
+                f"Ledger entry {ledger_id} has disposition"
+                f" {row.disposition.value!r}, not quarantined"
+            )
+        await session.execute(
+            update(StreamTriageLedger)
+            .where(StreamTriageLedger.id == ledger_id)
+            .values(
+                review_decision="rejected",
+                review_reason_code=reason_code,
+                reviewed_at=datetime.now(UTC),
+            )
+        )
+        await session.commit()
+
+    log.info("rejected ledger entry %d (reason=%r)", ledger_id, reason_code)
 
 
 async def get_email_triage_config(stream_id: uuid.UUID) -> EmailTriageConfig | None:
