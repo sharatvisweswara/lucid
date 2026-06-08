@@ -48,6 +48,7 @@ Expand the corpus beyond documents into ongoing activity.
 - Source-specific metadata preservation (threads, senders, attendees, dates)
 - Cross-source relationship discovery (e.g., email references a document discussed in a meeting; GitHub PR ↔ Jira ticket reference links)
 - Stream item triage: admission control and stream-specific labeling (see `plans/stream-triage.md`)
+- Selective email capture by user signal (label/star/folder): for capture-mode email streams, ingest only messages the user marks important in their own mail client rather than the whole mailbox. Requires re-evaluating items already seen and discarded — if a message was polled, judged unimportant, and skipped, later starring it must trigger ingestion this time. That breaks the current insert-or-skip dedup assumption (a seen `external_id` is permanently skipped), so the ledger must distinguish "skipped, may return" from "done," and a changed importance signal must re-open admission. Related to the mutable-item model in `plans/dev-streams.md`, but the trigger is a metadata/importance change, not a content change. Independent of the inbox-mode/archive work.
 - Aspirational: Slack ingestion, gated on triage being proven on lower-noise sources
 
 ## Milestone 4: Exploration UX

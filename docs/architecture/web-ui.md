@@ -25,6 +25,36 @@ page: a left nav rail, a context-dependent center list, and a right detail pane,
 a Cmd-K command palette over the top. The interface is information-dense,
 reading-first, and keyboard-driven.
 
+## Stream modes: what reaches the inbox
+
+The inbox is deliberately selective — it is not a catch-all for every ingested item.
+Each stream has a `mode` (a column on `streams`, not a config blob):
+
+- **`inbox`** — items are surfaced in the inbox for processing to empty. RSS defaults
+  here: the action is read it, archive it.
+- **`capture`** — items are ingested into the corpus (searchable, linkable, in Library
+  and Ask) but never appear in the inbox. Email defaults here: you already triage mail
+  in a real mail client, so Hermione just preserves it, it doesn't ask you to monitor a
+  second inbox.
+
+Mode is set per stream (kind-based default at creation, editable in Settings →
+Subscriptions). The inbox feed query filters to `inbox`-mode streams; capture-mode
+items are reachable only through Library, Ask, and entity/link traversal.
+
+## Inbox state: active vs archived
+
+Handled-state is a single two-value axis, separate from the triage disposition:
+
+- **active** — in the inbox, needs attention.
+- **archived** — handled, cleared from the inbox, still in the corpus and queryable.
+
+Stored as a nullable `archived_at` timestamp on `documents` (null = active). There is
+no third "read/seen" state and no unread styling or count — an item is either in the
+inbox or it isn't. This keeps the inbox from accruing the unread-badge pressure of a
+real mail client. Archiving never removes an item from the corpus; it only clears the
+triage view. Triage disposition (`indexed`/`quarantined`/`rejected`) is the orthogonal
+"does this belong in the corpus" axis and is unaffected.
+
 ## The HTTP API layer
 
 `src/hermione/api/` is a thin adapter, not a second implementation. Each route wraps
@@ -65,14 +95,9 @@ changes.
 
 `GET /api/capabilities` returns feature flags (`triage`, `handled_state`,
 `dev_streams`, `graph_viz`). The UI reads them to hide features whose backend isn't
-present, rather than showing dead controls. Current state: `triage=true`, the rest
-`false`.
-
-The one method with no backend is `archiveInboxItem` — it throws `unsupported` and the
-UI gates it behind `handled_state`. Read/unread/archived state needs a `documents`
-column and migration; until that lands, the inbox can mark items admitted/rejected
-(triage) but cannot archive to reach an empty state. See the `handled_state` gap in
-`docs/guides/api.md`.
+present, rather than showing dead controls. `handled_state` flips to true once the
+`archived_at` column and the archive/unarchive endpoints exist (active/archived state
+above); `dev_streams` and `graph_viz` remain false until those features are built.
 
 ## Source-type and link-type registries
 
@@ -91,7 +116,9 @@ so views are linkable and back/forward works.
 
 ## Scope deferred
 
-- Handled-state (archive / read / unread) — pending a schema decision.
+- Selective email capture by user signal (label/star) — see `docs/roadmap.md`.
+  Capture-mode email currently ingests by mailbox/folder; signal-driven selection is
+  separate from the inbox-mode work.
 - Visual force-directed graph rendering — entity pages come first.
 - Timeline views, collections (modeled as saved filters, not a schema concept).
 - App-level settings in the UI: env/config-file values (poll interval, backfill,
