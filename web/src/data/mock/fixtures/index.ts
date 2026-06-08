@@ -615,16 +615,6 @@ export const answerFixtures: Record<string, { answer: string; citations: import(
   },
 };
 
-export const appSettings: import("../../types").AppSettings = {
-  stream_poll_interval_seconds: 3600,
-  stream_backfill_count: 20,
-  stream_failure_threshold: 5,
-  embedding_model: "nomic-embed-text",
-  llm_model: "gemma3:4b",
-  embedding_base_url: "http://localhost:11434/v1",
-  llm_base_url: "http://localhost:11434/v1",
-};
-
 export function snippetFor(doc: Document): string {
   if (doc.summary?.content) {
     return doc.summary.content.replace(/[*#]/g, "").slice(0, 120);

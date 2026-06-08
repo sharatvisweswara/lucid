@@ -11,7 +11,6 @@ import type {
 import { mockDelay } from "./config";
 import {
   answerFixtures,
-  appSettings,
   documentEntities,
   documentLinks,
   documents,
@@ -34,7 +33,6 @@ class MockStore {
   inboxMeta = clone(inboxMeta);
   streams = clone(streams);
   entities = clone(entities);
-  settings = clone(appSettings);
 }
 
 const store = new MockStore();
@@ -336,17 +334,6 @@ export const mockDataClient: DataClient = {
       store.inboxMeta[id].disposition = "rejected";
       store.inboxMeta[id].handled_state = "archived";
     }
-  },
-
-  async getSettings() {
-    await mockDelay();
-    return clone(store.settings);
-  },
-
-  async updateSettings(data) {
-    await mockDelay();
-    Object.assign(store.settings, data);
-    return clone(store.settings);
   },
 
   async getProcessingQueue() {

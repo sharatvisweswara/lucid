@@ -1,6 +1,5 @@
 import type {
   AnswerResponse,
-  AppSettings,
   Capabilities,
   Document,
   DocumentLink,
@@ -54,7 +53,5 @@ export interface DataClient {
   archiveInboxItem(id: string): Promise<void>;
   admitInboxItem(id: string): Promise<void>;
   rejectInboxItem(id: string, reason: string): Promise<void>;
-  getSettings(): Promise<AppSettings>;
-  updateSettings(data: Partial<AppSettings>): Promise<AppSettings>;
   getProcessingQueue(): Promise<Document[]>;
 }

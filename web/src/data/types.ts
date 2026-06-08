@@ -142,16 +142,6 @@ export interface Stream {
   created_at: string;
 }
 
-export interface AppSettings {
-  stream_poll_interval_seconds: number;
-  stream_backfill_count: number;
-  stream_failure_threshold: number;
-  embedding_model: string;
-  llm_model: string;
-  embedding_base_url: string;
-  llm_base_url: string;
-}
-
 export interface DataClientError {
   code: string;
   message: string;

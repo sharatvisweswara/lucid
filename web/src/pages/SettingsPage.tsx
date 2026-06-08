@@ -11,9 +11,7 @@ import {
   usePollStream,
   useProcessingQueue,
   useReprocessDocument,
-  useSettings,
   useStreams,
-  useUpdateSettings,
   useUpdateStream,
 } from "@/data/hooks";
 import { formatRelativeTime } from "@/lib/utils";
@@ -22,12 +20,10 @@ import { getMockErrorInjection, setMockErrorInjection } from "@/data/mock/config
 export function SettingsPage() {
   const [tab, setTab] = useState("sources");
   const { data: streams = [], isLoading: streamsLoading } = useStreams();
-  const { data: settings, isLoading: settingsLoading } = useSettings();
   const { data: queue = [] } = useProcessingQueue();
   const pollStream = usePollStream();
   const updateStream = useUpdateStream();
   const addStream = useAddStream();
-  const updateSettings = useUpdateSettings();
   const reprocess = useReprocessDocument();
 
   const [feedUrl, setFeedUrl] = useState("");
@@ -43,7 +39,6 @@ export function SettingsPage() {
           <TabsList>
             <TabsTrigger value="sources">Sources</TabsTrigger>
             <TabsTrigger value="processing">Processing</TabsTrigger>
-            <TabsTrigger value="models">Models</TabsTrigger>
             <TabsTrigger value="dev">Dev</TabsTrigger>
           </TabsList>
         </div>
@@ -195,41 +190,6 @@ export function SettingsPage() {
                   ))}
                 </ul>
               )}
-            </div>
-          )}
-
-          {tab === "models" && settings && !settingsLoading && (
-            <div className="mx-auto max-w-2xl space-y-4">
-              <h2 className="text-title font-semibold">Model & retrieval config</h2>
-              {(
-                [
-                  ["stream_poll_interval_seconds", "Poll interval (seconds)"],
-                  ["stream_backfill_count", "Backfill count"],
-                  ["stream_failure_threshold", "Failure threshold"],
-                  ["embedding_model", "Embedding model"],
-                  ["llm_model", "LLM model"],
-                  ["embedding_base_url", "Embedding endpoint"],
-                  ["llm_base_url", "LLM endpoint"],
-                ] as const
-              ).map(([key, label]) => (
-                <div key={key} className="flex items-center justify-between gap-4">
-                  <label className="text-body" htmlFor={key}>
-                    {label}
-                  </label>
-                  <Input
-                    id={key}
-                    className="max-w-xs font-mono text-small"
-                    defaultValue={String(settings[key])}
-                    onBlur={(e) => {
-                      const val = e.target.value;
-                      const num = Number(val);
-                      updateSettings.mutate({
-                        [key]: Number.isFinite(num) && key.includes("_") ? num : val,
-                      } as never);
-                    }}
-                  />
-                </div>
-              ))}
             </div>
           )}
 

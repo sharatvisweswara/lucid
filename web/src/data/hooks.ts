@@ -20,7 +20,6 @@ export const queryKeys = {
   entities: (query?: string, type?: string) => ["entities", query, type] as const,
   entity: (id: number) => ["entity", id] as const,
   streams: ["streams"] as const,
-  settings: ["settings"] as const,
   processingQueue: ["processingQueue"] as const,
   search: (q: string, sourceType?: string) => ["search", q, sourceType] as const,
   answer: (q: string, sourceType?: string) => ["answer", q, sourceType] as const,
@@ -93,13 +92,6 @@ export function useStreams() {
   return useQuery({
     queryKey: queryKeys.streams,
     queryFn: () => dataClient.getStreams(),
-  });
-}
-
-export function useSettings() {
-  return useQuery({
-    queryKey: queryKeys.settings,
-    queryFn: () => dataClient.getSettings(),
   });
 }
 
@@ -220,13 +212,3 @@ export function useAddStream() {
   });
 }
 
-export function useUpdateSettings() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (data: Parameters<typeof dataClient.updateSettings>[0]) =>
-      dataClient.updateSettings(data),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: queryKeys.settings });
-    },
-  });
-}

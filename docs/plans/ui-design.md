@@ -127,7 +127,7 @@ On-demand exploration of connections.
 - Add content (file, URL, note).
 - Manage subscriptions and their keyring credentials, poll status, and failures.
 - Processing status and the failed-item queue.
-- Model and retrieval configuration.
+- App config (model names, base URLs, poll intervals) is env-only; not editable in the UI.
 
 ## Inbox specifics
 

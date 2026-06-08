@@ -1,7 +1,6 @@
 import type { DataClient } from "../client";
 import type {
   AnswerResponse,
-  AppSettings,
   Capabilities,
   Document,
   DocumentLink,
@@ -226,21 +225,6 @@ export const httpDataClient: DataClient = {
       method: "POST",
       body: JSON.stringify({ reason }),
     });
-  },
-
-  getSettings(): Promise<AppSettings> {
-    throw {
-      code: "unsupported",
-      message: "getSettings: no settings endpoint exists in the current API",
-    } satisfies ApiError;
-  },
-
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  updateSettings(_data: Partial<AppSettings>): Promise<AppSettings> {
-    throw {
-      code: "unsupported",
-      message: "updateSettings: no settings endpoint exists in the current API",
-    } satisfies ApiError;
   },
 
   async getProcessingQueue(): Promise<Document[]> {
