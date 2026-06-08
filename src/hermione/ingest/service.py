@@ -1,10 +1,11 @@
 """Ingest service — accepts content, creates documents, and runs the processing pipeline."""
 
+import hashlib
 import logging
 import uuid
 from datetime import UTC, datetime
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from hermione.config import settings
@@ -17,6 +18,38 @@ from hermione.llm import derive_title, extract_entities, summarize
 from hermione.models.knowledge import Chunk, Document, DocumentStatus, Source, Summary
 
 log = logging.getLogger(__name__)
+
+
+def compute_content_hash(*, title: str, body: str, state: str) -> str:
+    """Return a deterministic SHA-256 hex digest over meaningful content fields.
+
+    The hash covers stripped title, body, and state so that cosmetic metadata
+    (labels, assignees) do not trigger reprocessing.
+    """
+    payload = f"{title.strip()}\n{body.strip()}\n{state.strip()}"
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+async def update_document_source_meta(
+    document_id: uuid.UUID,
+    source_meta: dict,
+) -> None:
+    """Perform a metadata-only update on a document.
+
+    Updates ``source_meta`` and bumps ``updated_at`` without touching
+    chunks, embeddings, summary, or running the LLM pipeline.
+    """
+    async with async_session() as session:
+        await session.execute(
+            update(Document)
+            .where(Document.id == document_id)
+            .values(
+                source_meta=source_meta,
+                updated_at=datetime.now(UTC),
+            )
+        )
+        await session.commit()
+    log.info("document %s: metadata-only update", document_id)
 
 
 async def _get_or_create_source(session: AsyncSession, name: str) -> int:
