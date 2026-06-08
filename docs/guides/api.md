@@ -69,6 +69,33 @@ All paths are prefixed with `/api`.
   `GET /capabilities` returns `handled_state: false`. See the
   `TODO(handled_state)` marker in `src/hermione/api/routers/inbox.py`.
 
+## Running the web UI in HTTP mode
+
+By default the dev server uses mock data. To point it at the live backend:
+
+```bash
+# 1. Start the database and apply any pending migrations
+task db:up
+task migrate
+
+# 2. Start the API server (serves /api on port 8000)
+task api
+
+# 3. In a second terminal, start the Vite dev server with HTTP mode enabled.
+#    The proxy in vite.config.ts forwards /api/* → http://127.0.0.1:8000.
+cd web
+VITE_DATA_CLIENT=http npm run dev
+```
+
+Open `http://localhost:5173` — all data requests go to the live backend.
+
+**Env vars**
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `VITE_DATA_CLIENT` | (mock) | Set to `http` to enable the real HTTP client |
+| `VITE_API_BASE_URL` | `/api` | Override if the API is not at the default proxy path |
+
 ## Tests
 
 Smoke tests for every route group live in `tests/test_api.py` and run as part of
