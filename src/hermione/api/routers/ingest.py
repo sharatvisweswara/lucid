@@ -24,14 +24,14 @@ async def ingest_url(body: IngestUrlRequest) -> IngestResultModel:
         raise APIError(
             "fetch_failed", f"failed to fetch URL: HTTP {exc.response.status_code}", 502
         ) from None
-    return IngestResultModel(document_id=result.doc_id, status=result.status.value)
+    return IngestResultModel(id=result.doc_id, status=result.status.value)
 
 
 @router.post("/ingest/note", response_model=IngestResultModel)
 async def ingest_note(body: IngestNoteRequest) -> IngestResultModel:
     """Ingest a short note into the knowledge base."""
     result = await _ingest_note(body.text, title=body.title)
-    return IngestResultModel(document_id=result.doc_id, status=result.status.value)
+    return IngestResultModel(id=result.doc_id, status=result.status.value)
 
 
 @router.post("/ingest/file", response_model=IngestResultModel)
@@ -46,4 +46,4 @@ async def ingest_file(file: UploadFile) -> IngestResultModel:
         result = await _ingest_file(tmp_path)
     finally:
         Path(tmp_path).unlink(missing_ok=True)
-    return IngestResultModel(document_id=result.doc_id, status=result.status.value)
+    return IngestResultModel(id=result.doc_id, status=result.status.value)

@@ -117,6 +117,8 @@ async def test_streams_crud_and_password_rejection(client):
     stream = resp.json()
     assert stream["kind"] == "rss"
     assert stream["enabled"] is True
+    assert "last_success_at" in stream
+    assert "created_at" in stream
     stream_id = stream["id"]
 
     # never accept a password
@@ -135,13 +137,15 @@ async def test_streams_crud_and_password_rejection(client):
     assert resp.json()["enabled"] is False
     assert resp.json()["poll_interval_seconds"] == 120
 
-    # poll (mock the actual network poll)
+    # poll (mock the actual network poll) — response is now a StreamModel
     with patch(
         "hermione.api.routers.streams.poll_rss_stream", new_callable=AsyncMock
     ) as poll:
         resp = await client.post(f"/api/streams/{stream_id}/poll")
         assert resp.status_code == 200
         poll.assert_awaited_once()
+        polled_stream = resp.json()
+        assert polled_stream["id"] == stream_id
 
     # delete
     resp = await client.delete(f"/api/streams/{stream_id}")
@@ -168,22 +172,29 @@ async def test_library_and_document_detail(client):
 
     resp = await client.get("/api/library")
     assert resp.status_code == 200
-    rows = resp.json()
+    body = resp.json()
+    # Library now returns { items: [...], cursor: null }
+    assert body["cursor"] is None
+    rows = body["items"]
     assert len(rows) == 1
     assert rows[0]["title"] == "Hello"
-    assert rows[0]["source_kind"] == "note"
+    assert rows[0]["source_name"] == "note"
+    assert rows[0]["id"] == str(doc_id)
 
     # filter by source_type that matches nothing
     resp = await client.get("/api/library", params={"source_type": "url"})
-    assert resp.json() == []
+    assert resp.json()["items"] == []
 
-    # detail
+    # detail — Document shape with id, source_name, summary as object or null
     resp = await client.get(f"/api/documents/{doc_id}")
     assert resp.status_code == 200
     detail = resp.json()
     assert detail["title"] == "Hello"
     assert detail["status"] == "ready"
-    assert detail["source_kind"] == "note"
+    assert detail["source_name"] == "note"
+    assert detail["id"] == str(doc_id)
+    # summary is null when no summary row exists
+    assert detail["summary"] is None
 
     # entities + links (empty)
     assert (await client.get(f"/api/documents/{doc_id}/entities")).json() == []
@@ -207,6 +218,7 @@ async def test_reprocess_document(client):
     resp = await client.post(f"/api/documents/{doc_id}/reprocess")
     assert resp.status_code == 200, resp.text
     assert resp.json()["status"] == "ready"
+    assert resp.json()["source_name"] == "note"
 
 
 # --- search + answer ---------------------------------------------------------
@@ -261,6 +273,8 @@ async def test_entities(client):
     assert detail["entity"]["name"] == "Alice"
     assert len(detail["documents"]) == 1
     assert [c["name"] for c in detail["connected_entities"]] == ["Acme"]
+    # ConnectedEntity now uses shared_document_count (was co_occurrence_count)
+    assert detail["connected_entities"][0]["shared_document_count"] == 1
 
     assert (await client.get("/api/entities/999999")).status_code == 404
 
@@ -302,20 +316,27 @@ async def test_inbox_segments_and_reject(client):
         await session.commit()
         ledger_id = led.id
 
-    # all segment → indexed stream documents
+    # all segment → InboxResponse { items: [...], cursor: null }
     resp = await client.get("/api/inbox", params={"segment": "all"})
     assert resp.status_code == 200
-    titles = [r["title"] for r in resp.json()]
+    body = resp.json()
+    assert body["cursor"] is None
+    titles = [r["document"]["title"] for r in body["items"]]
     assert "Indexed mail" in titles
 
-    # quarantine segment → ledger rows
+    # quarantine segment → ledger rows as InboxItems
     resp = await client.get("/api/inbox", params={"segment": "quarantine"})
     assert resp.status_code == 200
-    rows = resp.json()
-    assert len(rows) == 1
-    assert rows[0]["title"] == "Buy now"
-    assert rows[0]["ledger_id"] == ledger_id
-    assert rows[0]["disposition"] == "quarantined"
+    body = resp.json()
+    assert body["cursor"] is None
+    items = body["items"]
+    assert len(items) == 1
+    # title comes from message_ref.subject
+    assert items[0]["document"]["title"] == "Buy now"
+    # For quarantine items, document.id holds the ledger_id string (used for admit/reject)
+    assert items[0]["document"]["id"] == str(ledger_id)
+    # disposition maps: quarantined → pending
+    assert items[0]["disposition"] == "pending"
 
     # invalid segment
     assert (
@@ -350,7 +371,11 @@ async def test_ingest_url_mocked(client):
     ):
         resp = await client.post("/api/ingest/url", json={"url": "https://example.com"})
     assert resp.status_code == 200
-    assert resp.json()["status"] == "ready"
+    body = resp.json()
+    assert body["status"] == "ready"
+    # IngestResultModel now emits "id" not "document_id"
+    assert "id" in body
+    assert "document_id" not in body
 
 
 @pytest.mark.usefixtures("_mock_ai")
@@ -360,6 +385,7 @@ async def test_ingest_note_and_file(client):
     )
     assert resp.status_code == 200, resp.text
     assert resp.json()["status"] == "ready"
+    assert "id" in resp.json()
 
     resp = await client.post(
         "/api/ingest/file",
@@ -367,3 +393,4 @@ async def test_ingest_note_and_file(client):
     )
     assert resp.status_code == 200, resp.text
     assert resp.json()["status"] == "ready"
+    assert "id" in resp.json()

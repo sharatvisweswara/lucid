@@ -4,23 +4,61 @@ from fastapi import APIRouter
 
 from hermione.api.errors import APIError
 from hermione.api.routers._common import parse_uuid
-from hermione.api.schemas import FeedItemModel, IngestResultModel, RejectRequest
-from hermione.docs.service import get_document
-from hermione.models.knowledge import DocumentStatus
-from hermione.triage.service import admit_quarantined, get_inbox_feed, reject_quarantined
+from hermione.api.schemas import (
+    InboxDocumentModel,
+    InboxItemModel,
+    InboxResponseModel,
+    RejectRequest,
+)
+from hermione.triage.service import FeedItem, admit_quarantined, get_inbox_feed, reject_quarantined
 
 router = APIRouter()
 
 _SEGMENTS = {"all", "quarantine"}
 
+# Map triage service disposition values to the frontend's InboxItem.disposition values.
+# "indexed" → None (omit the field); "quarantined" → "pending" (awaiting decision).
+_DISP_MAP: dict[str, str | None] = {
+    "quarantined": "pending",
+    "indexed": None,
+    "admitted": "admitted",
+    "rejected": "rejected",
+}
 
-@router.get("/inbox", response_model=list[FeedItemModel])
+
+def _to_inbox_item(item: FeedItem) -> InboxItemModel:
+    """Convert a FeedItem service dataclass to the InboxItemModel response shape."""
+    # Quarantined items have no document yet; use ledger_id string as document.id so
+    # the frontend can pass it back to the admit/reject endpoints.
+    doc_id = str(item.document_id) if item.document_id else str(item.ledger_id or "")
+    classifier_score = max(item.scores.values()) if item.scores else None
+    disposition = _DISP_MAP.get(item.disposition or "")
+    ts = item.created_at.isoformat() if item.created_at else ""
+    return InboxItemModel(
+        document=InboxDocumentModel(
+            id=doc_id,
+            title=item.title,
+            status=item.status or "pending",
+            content_type="",
+            source_name=item.origin or "",
+            stream_id=str(item.stream_id) if item.stream_id else None,
+            external_id=item.external_id,
+            created_at=ts,
+            updated_at=ts,
+        ),
+        triage_labels=item.labels or [],
+        classifier_score=classifier_score,
+        disposition=disposition,
+    )
+
+
+@router.get("/inbox", response_model=InboxResponseModel)
 async def get_inbox(
     segment: str = "all",
     stream: str | None = None,
     cursor: str | None = None,  # noqa: ARG001 — reserved for future keyset pagination
     limit: int = 50,
-) -> list[FeedItemModel]:
+) -> InboxResponseModel:
     """Return the inbox feed for a segment.
 
     ``all`` and per-stream (via ``stream``) list indexed stream documents
@@ -32,19 +70,17 @@ async def get_inbox(
         )
     stream_id = parse_uuid(stream, "stream") if stream else None
     items = await get_inbox_feed(segment=segment, stream_id=stream_id, limit=limit)
-    return [FeedItemModel.model_validate(i) for i in items]
+    return InboxResponseModel(items=[_to_inbox_item(i) for i in items], cursor=None)
 
 
-@router.post("/inbox/{ledger_id}/admit", response_model=IngestResultModel)
-async def admit(ledger_id: int) -> IngestResultModel:
+@router.post("/inbox/{ledger_id}/admit")
+async def admit(ledger_id: int) -> dict:
     """Admit a quarantined item: re-fetch, ingest, and return the new document."""
     try:
-        doc_id = await admit_quarantined(ledger_id)
+        await admit_quarantined(ledger_id)
     except RuntimeError as exc:
         raise APIError("admit_failed", str(exc), 409) from None
-    doc = await get_document(doc_id)
-    status = doc.status if doc else DocumentStatus.pending.value
-    return IngestResultModel(document_id=doc_id, status=status)
+    return {"admitted": True}
 
 
 @router.post("/inbox/{ledger_id}/reject")

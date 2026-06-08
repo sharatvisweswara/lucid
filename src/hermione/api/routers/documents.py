@@ -7,6 +7,7 @@ from hermione.api.routers._common import parse_uuid
 from hermione.api.schemas import (
     DocumentDetailModel,
     DocumentLinkModel,
+    DocumentSummary,
     EntityModel,
 )
 from hermione.docs.service import delete_document, get_document
@@ -16,13 +17,31 @@ from hermione.ingest.service import reprocess_document
 router = APIRouter()
 
 
+def _doc_model(doc) -> DocumentDetailModel:
+    """Build a DocumentDetailModel from a DocumentDetail service dataclass."""
+    return DocumentDetailModel(
+        id=doc.document_id,
+        title=doc.title,
+        status=doc.status,
+        content_type=doc.content_type,
+        summary=DocumentSummary(content=doc.summary) if doc.summary else None,
+        normalized_content=doc.normalized_content,
+        error_message=doc.error_message,
+        source_name=doc.source_kind,
+        source_meta=doc.source_meta or {},
+        external_id=doc.external_id,
+        created_at=doc.created_at,
+        updated_at=doc.updated_at,
+    )
+
+
 @router.get("/documents/{document_id}", response_model=DocumentDetailModel)
 async def get_document_detail(document_id: str) -> DocumentDetailModel:
     """Return a single document with its summary, source kind, and metadata."""
     doc = await get_document(parse_uuid(document_id))
     if doc is None:
         raise APIError("not_found", f"document {document_id} not found", 404)
-    return DocumentDetailModel.model_validate(doc)
+    return _doc_model(doc)
 
 
 @router.get("/documents/{document_id}/entities", response_model=list[EntityModel])
@@ -49,7 +68,7 @@ async def reprocess(document_id: str) -> DocumentDetailModel:
     updated = await get_document(doc_uuid)
     if updated is None:  # pragma: no cover - deleted concurrently
         raise APIError("not_found", f"document {document_id} not found", 404)
-    return DocumentDetailModel.model_validate(updated)
+    return _doc_model(updated)
 
 
 @router.delete("/documents/{document_id}")

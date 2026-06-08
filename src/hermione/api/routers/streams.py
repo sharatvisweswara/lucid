@@ -32,8 +32,10 @@ def _to_model(stream: Stream) -> StreamModel:
         enabled=stream.enabled,
         poll_interval_seconds=stream.poll_interval_seconds,
         last_polled_at=stream.last_polled_at,
+        last_success_at=stream.last_success_at,
         consecutive_failures=stream.consecutive_failures,
         last_error=stream.last_error,
+        created_at=stream.created_at,
     )
 
 
@@ -98,9 +100,9 @@ async def delete(stream_id: str) -> dict:
     return {"deleted": True}
 
 
-@router.post("/streams/{stream_id}/poll")
-async def poll(stream_id: str) -> dict:
-    """Force a poll of the stream now."""
+@router.post("/streams/{stream_id}/poll", response_model=StreamModel)
+async def poll(stream_id: str) -> StreamModel:
+    """Force a poll of the stream now and return the updated stream record."""
     sid = parse_uuid(stream_id)
     streams = await get_streams()
     stream = next((s for s in streams if s.id == sid), None)
@@ -114,4 +116,7 @@ async def poll(stream_id: str) -> dict:
         raise APIError(
             "poll_unsupported", f"polling is not supported for {stream.kind.value} streams", 400
         )
-    return {"polled": True}
+    # Re-fetch after poll so last_polled_at and other timestamps are current.
+    streams = await get_streams()
+    updated = next((s for s in streams if s.id == sid), stream)
+    return _to_model(updated)

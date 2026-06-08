@@ -1,8 +1,8 @@
 """Pydantic request and response models for the HTTP API.
 
-Every response model mirrors the fields of the service dataclass it wraps.
-UUIDs serialize as strings and enums as their ``.value`` (the service layer
-already converts enums to strings, so model fields are plain ``str``).
+Field names and shapes here are canonical — they match the TypeScript types in
+``web/src/data/types.ts`` exactly so the frontend can deserialize API responses
+without any transformation layer.
 """
 
 import uuid
@@ -35,7 +35,7 @@ class SearchRequest(BaseModel):
 
 
 class SearchResultModel(BaseModel):
-    """A document-level search result."""
+    """A document-level search result (matches TypeScript ``SearchResult``)."""
 
     model_config = _from_attrs
 
@@ -44,6 +44,7 @@ class SearchResultModel(BaseModel):
     score: float
     best_chunk: str
     summary: str = ""
+    source_name: str = ""
     source_meta: dict = Field(default_factory=dict)
 
 
@@ -56,7 +57,7 @@ class AnswerRequest(BaseModel):
 
 
 class Citation(BaseModel):
-    """A source chunk backing a generated answer."""
+    """A source chunk backing a generated answer (matches TypeScript ``CitedChunk``)."""
 
     chunk_id: int
     document_id: uuid.UUID
@@ -77,7 +78,7 @@ class AnswerResponse(BaseModel):
 
 
 class EntityModel(BaseModel):
-    """An entity with its document count."""
+    """An entity with its document count (matches TypeScript ``EntityResult``)."""
 
     model_config = _from_attrs
 
@@ -89,7 +90,7 @@ class EntityModel(BaseModel):
 
 
 class EntityDocumentModel(BaseModel):
-    """A document associated with an entity."""
+    """A document associated with an entity (matches TypeScript ``EntityDocument``)."""
 
     model_config = _from_attrs
 
@@ -100,14 +101,15 @@ class EntityDocumentModel(BaseModel):
 
 
 class ConnectedEntityModel(BaseModel):
-    """An entity co-occurring with another in shared documents."""
+    """An entity co-occurring with another (matches TypeScript ``ConnectedEntity``)."""
 
-    model_config = _from_attrs
+    model_config = ConfigDict(from_attributes=True, populate_by_name=True)
 
     entity_id: int
     name: str
     entity_type: str
-    co_occurrence_count: int
+    # Service layer uses co_occurrence_count; frontend uses shared_document_count.
+    shared_document_count: int = Field(validation_alias="co_occurrence_count")
 
 
 class EntityDetailResponse(BaseModel):
@@ -119,7 +121,7 @@ class EntityDetailResponse(BaseModel):
 
 
 class DocumentLinkModel(BaseModel):
-    """A typed relationship between two documents."""
+    """A typed relationship between two documents (matches TypeScript ``DocumentLink``)."""
 
     model_config = _from_attrs
 
@@ -135,61 +137,98 @@ class DocumentLinkModel(BaseModel):
 # --- documents ---------------------------------------------------------------
 
 
-class LibraryRowModel(BaseModel):
-    """A document row in the library list."""
+class DocumentSummary(BaseModel):
+    """Matches TypeScript ``DocumentSummary``."""
 
-    model_config = _from_attrs
+    content: str
 
-    document_id: uuid.UUID
+
+class LibraryDocumentModel(BaseModel):
+    """A document row in the library list (matches TypeScript ``Document``)."""
+
+    id: uuid.UUID
     title: str
     status: str
     content_type: str
-    source_kind: str
+    source_name: str
+    source_meta: dict = Field(default_factory=dict)
     external_id: str | None = None
     created_at: datetime
     updated_at: datetime
-    source_meta: dict = Field(default_factory=dict)
+    # Fields not available in the list view — always null.
+    normalized_content: None = None
+    summary: None = None
+    stream_id: None = None
+    stream_kind: None = None
+    error_message: None = None
+
+
+class LibraryResponseModel(BaseModel):
+    """Matches TypeScript ``LibraryResponse``."""
+
+    items: list[LibraryDocumentModel]
+    cursor: None = None
 
 
 class DocumentDetailModel(BaseModel):
-    """Full document record for the detail view."""
+    """Full document record (matches TypeScript ``Document``)."""
 
-    model_config = _from_attrs
-
-    document_id: uuid.UUID
+    id: uuid.UUID
     title: str
     status: str
     content_type: str
-    summary: str | None = None
+    summary: DocumentSummary | None = None
     normalized_content: str | None = None
     error_message: str | None = None
-    source_kind: str
+    source_name: str
+    source_meta: dict = Field(default_factory=dict)
     external_id: str | None = None
     created_at: datetime
     updated_at: datetime
-    source_meta: dict = Field(default_factory=dict)
+    # stream_kind requires a join the service layer doesn't do — always null for now.
+    stream_id: uuid.UUID | None = None
+    stream_kind: None = None
 
 
 # --- inbox / triage ----------------------------------------------------------
 
 
-class FeedItemModel(BaseModel):
-    """A unified inbox feed row (indexed document or quarantined ledger entry)."""
+class InboxDocumentModel(BaseModel):
+    """The ``document`` field inside an InboxItem (matches TypeScript ``Document``)."""
 
-    model_config = _from_attrs
-
-    ledger_id: int | None = None
-    document_id: uuid.UUID | None = None
+    id: str
     title: str
-    status: str | None = None
-    disposition: str | None = None
-    scores: dict | None = None
-    labels: list[str] = Field(default_factory=list)
+    status: str
+    content_type: str
+    source_name: str
+    source_meta: dict = Field(default_factory=dict)
     external_id: str | None = None
-    origin: str | None = None
-    stream_id: uuid.UUID | None = None
-    stream_title: str | None = None
-    created_at: datetime | None = None
+    stream_id: str | None = None
+    # Fields not surfaced by the feed query — always null.
+    normalized_content: None = None
+    summary: None = None
+    stream_kind: None = None
+    error_message: None = None
+    created_at: str
+    updated_at: str
+
+
+class InboxItemModel(BaseModel):
+    """Matches TypeScript ``InboxItem``."""
+
+    document: InboxDocumentModel
+    handled_state: str = "unread"
+    triage_labels: list[str] = Field(default_factory=list)
+    snippet: str = ""
+    classifier_score: float | None = None
+    disposition: str | None = None
+
+
+class InboxResponseModel(BaseModel):
+    """Matches TypeScript ``InboxResponse``."""
+
+    items: list[InboxItemModel]
+    cursor: None = None
 
 
 class RejectRequest(BaseModel):
@@ -202,7 +241,7 @@ class RejectRequest(BaseModel):
 
 
 class StreamModel(BaseModel):
-    """A stream subscription with its status fields."""
+    """A stream subscription (matches TypeScript ``Stream``)."""
 
     id: uuid.UUID
     kind: str
@@ -211,8 +250,10 @@ class StreamModel(BaseModel):
     enabled: bool
     poll_interval_seconds: int
     last_polled_at: datetime | None = None
+    last_success_at: datetime | None = None
     consecutive_failures: int
     last_error: str | None = None
+    created_at: datetime
 
 
 class StreamCreateRequest(BaseModel):
@@ -249,7 +290,7 @@ class IngestNoteRequest(BaseModel):
 
 
 class IngestResultModel(BaseModel):
-    """Result of a manual ingestion."""
+    """Result of a manual ingestion. Emits ``{ id, status }`` matching the frontend type."""
 
-    document_id: uuid.UUID
+    id: uuid.UUID
     status: str

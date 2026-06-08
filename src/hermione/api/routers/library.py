@@ -7,7 +7,7 @@ from fastapi import APIRouter, Query
 
 from hermione.api.errors import APIError
 from hermione.api.routers._common import parse_status
-from hermione.api.schemas import LibraryRowModel
+from hermione.api.schemas import LibraryDocumentModel, LibraryResponseModel
 from hermione.docs.service import query_library
 
 router = APIRouter()
@@ -25,7 +25,7 @@ def _parse_dt(value: str | None, field: str) -> datetime | None:
         ) from None
 
 
-@router.get("/library", response_model=list[LibraryRowModel])
+@router.get("/library", response_model=LibraryResponseModel)
 async def get_library(
     source_type: str | None = None,
     status: str | None = None,
@@ -34,7 +34,7 @@ async def get_library(
     to: str | None = None,
     cursor: str | None = None,
     limit: int = 50,
-) -> list[LibraryRowModel]:
+) -> LibraryResponseModel:
     """Return documents newest-first, filtered by source, status, entity, and date range.
 
     ``cursor`` is the ISO-8601 ``created_at`` of the last row from the previous
@@ -49,4 +49,20 @@ async def get_library(
         before=_parse_dt(cursor, "cursor"),
         limit=limit,
     )
-    return [LibraryRowModel.model_validate(r) for r in rows]
+    return LibraryResponseModel(
+        items=[
+            LibraryDocumentModel(
+                id=r.document_id,
+                title=r.title,
+                status=r.status,
+                content_type=r.content_type,
+                source_name=r.source_kind,
+                source_meta=r.source_meta,
+                external_id=r.external_id,
+                created_at=r.created_at,
+                updated_at=r.updated_at,
+            )
+            for r in rows
+        ],
+        cursor=None,
+    )
