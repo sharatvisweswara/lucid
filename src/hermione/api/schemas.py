@@ -232,9 +232,35 @@ class InboxResponseModel(BaseModel):
 
 
 class RejectRequest(BaseModel):
-    """Request body for ``POST /api/inbox/:id/reject``."""
+    """Request body for ``POST /api/quarantine/:id/reject`` (and legacy inbox endpoint)."""
 
     reason: str
+
+
+# --- quarantine ---------------------------------------------------------------
+
+
+class QuarantineItemModel(BaseModel):
+    """A single row in the quarantine queue (matches TypeScript ``QuarantineItem``)."""
+
+    ledger_id: int
+    stream_id: str
+    stream_title: str | None = None
+    external_id: str
+    subject: str | None = None
+    sender: str | None = None
+    scores: dict = Field(default_factory=dict)
+    labels: list[str] = Field(default_factory=list)
+    decided_by_rule: str
+    decided_at: datetime
+    message_preview: str | None = None
+
+
+class QuarantineResponse(BaseModel):
+    """Matches TypeScript ``QuarantineResponse``."""
+
+    items: list[QuarantineItemModel]
+    cursor: None = None
 
 
 # --- streams -----------------------------------------------------------------

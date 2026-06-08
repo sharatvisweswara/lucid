@@ -4,6 +4,7 @@ import type {
   EntityDetail,
   EntityResult,
   InboxItem,
+  QuarantineItem,
   SearchResult,
   Stream,
   TriageLabel,
@@ -616,6 +617,57 @@ export const answerFixtures: Record<string, { answer: string; citations: import(
     ],
   },
 };
+
+export const QUARANTINE_IDS = {
+  emailPromo: 1001,
+  emailMaybe: 1002,
+  rssBulk: 1003,
+} as const;
+
+// Capture-mode email stream item (id 1001, 1002) + inbox-mode RSS item (1003).
+// This proves the quarantine page is NOT mode-scoped.
+export const quarantineItems: QuarantineItem[] = [
+  {
+    ledger_id: QUARANTINE_IDS.emailPromo,
+    stream_id: STREAM_IDS.workEmail,
+    stream_title: "Work Inbox",
+    external_id: "<spam-001@spam.example>",
+    subject: "You've won a prize!!! Click here now",
+    sender: "prizes@spam.example",
+    scores: { promotional: 0.97, spam: 0.88 },
+    labels: ["promotional"],
+    decided_by_rule: "classifier",
+    decided_at: hoursAgo(1),
+    message_preview:
+      "Congratulations! You have been selected for an exclusive offer. Click the link below to claim your prize.",
+  },
+  {
+    ledger_id: QUARANTINE_IDS.emailMaybe,
+    stream_id: STREAM_IDS.workEmail,
+    stream_title: "Work Inbox",
+    external_id: "<inv-48291@vendor.io>",
+    subject: "Invoice #48291 — payment reminder",
+    sender: "billing@vendor.io",
+    scores: { promotional: 0.62, spam: 0.21 },
+    labels: [],
+    decided_by_rule: "classifier",
+    decided_at: hoursAgo(3),
+    message_preview: "This is a reminder that invoice #48291 is due in 3 days. Please process payment at your earliest convenience.",
+  },
+  {
+    ledger_id: QUARANTINE_IDS.rssBulk,
+    stream_id: STREAM_IDS.techRss,
+    stream_title: "Hacker News",
+    external_id: "hn-bulk-42",
+    subject: "Ask HN: What newsletters are you subscribed to?",
+    sender: null,
+    scores: { bulk: 0.75, spam: 0.12 },
+    labels: ["informational"],
+    decided_by_rule: "bulk",
+    decided_at: hoursAgo(5),
+    message_preview: "Ask HN: Looking for newsletter recommendations across tech, science, and design.",
+  },
+];
 
 export function snippetFor(doc: Document): string {
   if (doc.summary?.content) {

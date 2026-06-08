@@ -8,7 +8,37 @@ export type TriageLabel =
   | "promotional"
   | "informational";
 
-export type InboxSegment = "all" | "quarantine" | "archived" | `stream:${string}`;
+export type InboxSegment = "all" | "archived" | `stream:${string}`;
+
+// Provisional reject-reason vocabulary — easy to revise; defined in one place.
+export type RejectReason = "promotional" | "not_relevant" | "spam" | "duplicate" | "other";
+
+export const REJECT_REASONS: { value: RejectReason; label: string }[] = [
+  { value: "promotional", label: "Promotional" },
+  { value: "not_relevant", label: "Not relevant" },
+  { value: "spam", label: "Spam" },
+  { value: "duplicate", label: "Duplicate" },
+  { value: "other", label: "Other" },
+];
+
+export interface QuarantineItem {
+  ledger_id: number;
+  stream_id: string;
+  stream_title: string | null;
+  external_id: string;
+  subject: string | null;
+  sender: string | null;
+  scores: Record<string, number>;
+  labels: string[];
+  decided_by_rule: string;
+  decided_at: string;
+  message_preview: string | null;
+}
+
+export interface QuarantineResponse {
+  items: QuarantineItem[];
+  cursor: string | null;
+}
 
 export interface Capabilities {
   triage: boolean;

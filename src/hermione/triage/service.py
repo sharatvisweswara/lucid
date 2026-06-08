@@ -73,6 +73,39 @@ class LedgerRow:
     stream_title: str | None
 
 
+@dataclass
+class QuarantineQueueRow:
+    """A single row in the quarantine queue (list view)."""
+
+    ledger_id: int
+    stream_id: uuid.UUID
+    stream_title: str | None
+    external_id: str
+    subject: str | None
+    sender: str | None
+    scores: dict | None
+    labels: list[str]
+    decided_by_rule: str
+    decided_at: datetime
+
+
+@dataclass
+class QuarantineDetailRow:
+    """Full quarantine item detail for the review pane."""
+
+    ledger_id: int
+    stream_id: uuid.UUID
+    stream_title: str | None
+    external_id: str
+    subject: str | None
+    sender: str | None
+    scores: dict | None
+    labels: list[str]
+    decided_by_rule: str
+    decided_at: datetime
+    message_preview: str | None
+
+
 async def get_ledger_entries(
     stream_id: uuid.UUID | None = None,
     disposition: TriageDisposition | None = None,
@@ -113,6 +146,73 @@ async def get_ledger_entries(
         return rows
 
 
+async def get_quarantine_queue(
+    stream_id: uuid.UUID | None = None,
+    limit: int = 50,
+) -> list[QuarantineQueueRow]:
+    """Return quarantined ledger rows from ALL streams (no mode filter), newest-first."""
+    async with async_session() as session:
+        stmt = (
+            select(StreamTriageLedger, Stream.title)
+            .join(Stream, StreamTriageLedger.stream_id == Stream.id)
+            .where(StreamTriageLedger.disposition == TriageDisposition.quarantined)
+            .order_by(StreamTriageLedger.decided_at.desc())
+            .limit(limit)
+        )
+        if stream_id is not None:
+            stmt = stmt.where(StreamTriageLedger.stream_id == stream_id)
+        result = await session.execute(stmt)
+        rows = []
+        for ledger, stream_title in result:
+            ref = ledger.message_ref or {}
+            rows.append(
+                QuarantineQueueRow(
+                    ledger_id=ledger.id,
+                    stream_id=ledger.stream_id,
+                    stream_title=stream_title,
+                    external_id=ledger.external_id,
+                    subject=ref.get("subject"),
+                    sender=ref.get("from"),
+                    scores=ledger.scores,
+                    labels=ledger.labels or [],
+                    decided_by_rule=ledger.decided_by_rule,
+                    decided_at=ledger.decided_at,
+                )
+            )
+        return rows
+
+
+async def get_quarantine_item(ledger_id: int) -> QuarantineDetailRow | None:
+    """Return full detail for a single quarantined ledger row, including message preview."""
+    async with async_session() as session:
+        stmt = (
+            select(StreamTriageLedger, Stream.title)
+            .join(Stream, StreamTriageLedger.stream_id == Stream.id)
+            .where(StreamTriageLedger.id == ledger_id)
+        )
+        result = await session.execute(stmt)
+        row = result.first()
+        if row is None:
+            return None
+        ledger, stream_title = row
+        ref = ledger.message_ref or {}
+        # Use retained body preview or fall back to subject/external_id as the preview.
+        preview: str | None = ref.get("body") or ref.get("text_body") or ref.get("subject")
+        return QuarantineDetailRow(
+            ledger_id=ledger.id,
+            stream_id=ledger.stream_id,
+            stream_title=stream_title,
+            external_id=ledger.external_id,
+            subject=ref.get("subject"),
+            sender=ref.get("from"),
+            scores=ledger.scores,
+            labels=ledger.labels or [],
+            decided_by_rule=ledger.decided_by_rule,
+            decided_at=ledger.decided_at,
+            message_preview=preview,
+        )
+
+
 async def get_inbox_feed(
     segment: str = "all",
     stream_id: uuid.UUID | None = None,
@@ -122,43 +222,8 @@ async def get_inbox_feed(
 
     - ``all``: inbox-mode streams, non-archived documents, newest-first.
     - ``archived``: inbox-mode streams, archived documents, newest-archived-first.
-    - ``quarantine``: inbox-mode streams, quarantined ledger rows.
     """
     async with async_session() as session:
-        if segment == "quarantine":
-            stmt = (
-                select(StreamTriageLedger, Stream.title)
-                .join(Stream, StreamTriageLedger.stream_id == Stream.id)
-                .where(StreamTriageLedger.disposition == TriageDisposition.quarantined)
-                .where(Stream.mode == StreamMode.inbox)
-                .order_by(StreamTriageLedger.decided_at.desc())
-                .limit(limit)
-            )
-            if stream_id is not None:
-                stmt = stmt.where(StreamTriageLedger.stream_id == stream_id)
-            rows = await session.execute(stmt)
-            items: list[FeedItem] = []
-            for ledger, stream_title in rows:
-                message_ref = ledger.message_ref or {}
-                title = message_ref.get("subject") or ledger.external_id
-                items.append(
-                    FeedItem(
-                        ledger_id=ledger.id,
-                        document_id=ledger.document_id,
-                        title=title,
-                        status=None,
-                        disposition=ledger.disposition.value,
-                        scores=ledger.scores,
-                        labels=ledger.labels or [],
-                        external_id=ledger.external_id,
-                        origin=message_ref.get("from"),
-                        stream_id=ledger.stream_id,
-                        stream_title=stream_title,
-                        created_at=ledger.decided_at,
-                    )
-                )
-            return items
-
         archived_filter = (
             Document.archived_at.isnot(None)
             if segment == "archived"

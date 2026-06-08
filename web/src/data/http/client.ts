@@ -10,6 +10,8 @@ import type {
   InboxSegment,
   LibraryFilters,
   LibraryResponse,
+  QuarantineItem,
+  QuarantineResponse,
   SearchResult,
   Stream,
   StreamMode,
@@ -80,9 +82,7 @@ export const httpDataClient: DataClient = {
     let segParam: string | undefined;
     let streamParam: string | undefined;
 
-    if (segment === "quarantine") {
-      segParam = "quarantine";
-    } else if (segment === "archived") {
+    if (segment === "archived") {
       segParam = "archived";
     } else if (segment.startsWith("stream:")) {
       streamParam = segment.slice("stream:".length);
@@ -220,12 +220,20 @@ export const httpDataClient: DataClient = {
     await apiFetch<unknown>(`/inbox/${id}/unarchive`, { method: "POST" });
   },
 
-  async admitInboxItem(id: string): Promise<void> {
-    await apiFetch<unknown>(`/inbox/${id}/admit`, { method: "POST" });
+  listQuarantine(stream?: string, cursor?: string): Promise<QuarantineResponse> {
+    return apiFetch<QuarantineResponse>(`/quarantine${qs({ stream, cursor })}`);
   },
 
-  async rejectInboxItem(id: string, reason: string): Promise<void> {
-    await apiFetch<unknown>(`/inbox/${id}/reject`, {
+  getQuarantineItem(ledgerId: number): Promise<QuarantineItem> {
+    return apiFetch<QuarantineItem>(`/quarantine/${ledgerId}`);
+  },
+
+  async admitQuarantined(ledgerId: number): Promise<void> {
+    await apiFetch<unknown>(`/quarantine/${ledgerId}/admit`, { method: "POST" });
+  },
+
+  async rejectQuarantined(ledgerId: number, reason: string): Promise<void> {
+    await apiFetch<unknown>(`/quarantine/${ledgerId}/reject`, {
       method: "POST",
       body: JSON.stringify({ reason }),
     });

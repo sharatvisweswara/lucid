@@ -7,12 +7,13 @@ import {
   MessageCircleQuestion,
   Network,
   Settings,
+  ShieldAlert,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { useStreams } from "@/data/hooks";
+import { useCapabilities, useStreams } from "@/data/hooks";
 import { cn } from "@/lib/utils";
 
-const NAV = [
+const BASE_NAV = [
   { to: "/", label: "Inbox", icon: Inbox },
   { to: "/ask", label: "Ask", icon: MessageCircleQuestion },
   { to: "/library", label: "Library", icon: BookOpen },
@@ -28,8 +29,16 @@ interface LeftRailProps {
 export function LeftRail({ collapsed, onToggleCollapse }: LeftRailProps) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const { data: streams = [] } = useStreams();
+  const { data: capabilities } = useCapabilities({ staleTime: Infinity });
   const search = useSearch({ strict: false }) as Record<string, string | undefined>;
   const activeStreams = streams.filter((s) => s.enabled);
+
+  const nav = [
+    ...BASE_NAV,
+    ...(capabilities?.triage
+      ? [{ to: "/quarantine" as const, label: "Quarantine", icon: ShieldAlert }]
+      : []),
+  ];
 
   return (
     <aside
@@ -55,7 +64,7 @@ export function LeftRail({ collapsed, onToggleCollapse }: LeftRailProps) {
 
       <nav className="flex-1 overflow-auto px-4">
         <ul className="space-y-1">
-          {NAV.map((item) => {
+          {nav.map((item) => {
             const active =
               item.to === "/"
                 ? pathname === "/"

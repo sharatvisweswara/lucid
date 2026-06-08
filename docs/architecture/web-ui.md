@@ -55,6 +55,25 @@ real mail client. Archiving never removes an item from the corpus; it only clear
 triage view. Triage disposition (`indexed`/`quarantined`/`rejected`) is the orthogonal
 "does this belong in the corpus" axis and is unaffected.
 
+## Quarantine page (separate from inbox)
+
+`/quarantine` is a separate page for adjudicating items the triage classifier held
+back. It is not the inbox.
+
+- **Inbox** (`/`) — indexed items from inbox-mode streams: read, archive. Active and
+  Archived segments only.
+- **Quarantine** (`/quarantine`) — ledger rows the classifier quarantined. These have
+  no document yet (no summary, chunks, entities, or links). The reviewer reads the
+  subject, sender, classifier scores (full breakdown), the rule that fired, and a
+  retained raw-message preview, then admits (re-ingests the email via IMAP) or rejects
+  (with a reason from a provisional vocabulary: promotional, not_relevant, spam,
+  duplicate, other).
+
+The quarantine page is NOT mode-scoped: it lists held-back items from all streams,
+including capture-mode email streams. The inbox feed never includes quarantine items.
+The quarantine detail pane is its own component that reads from ledger data and never
+calls `useDocument` — there is no document to fetch.
+
 ## The HTTP API layer
 
 `src/hermione/api/` is a thin adapter, not a second implementation. Each route wraps
@@ -64,8 +83,10 @@ one service function and returns JSON. The structure:
 - `schemas.py` — Pydantic response models.
 - `errors.py` — uniform error envelope: `{ "error": { "code", "message" } }` with the
   right HTTP status. No route returns an unstructured 500.
-- `routers/` — one module per resource group (capabilities, inbox, library,
-  documents, query, entities, streams, ingest).
+- `routers/` — one module per resource group (capabilities, inbox, quarantine, library,
+  documents, query, entities, streams, ingest). `inbox` handles active/archived feeds
+  and archive/unarchive; `quarantine` handles the held-back ledger rows (list, detail,
+  admit, reject).
 
 Serialization rules the frontend depends on: UUIDs are strings, enums are their string
 values (`status: "ready"`, `disposition: "quarantined"`), and **response models emit

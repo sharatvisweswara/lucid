@@ -11,7 +11,6 @@ interface AppShellProps {
   title: string;
   children: ReactNode;
   detailMode: DetailMode;
-  isQuarantine?: boolean;
   scrollToChunkId?: number | null;
   showDetail?: boolean;
 }
@@ -23,7 +22,6 @@ export function AppShell({
   title,
   children,
   detailMode,
-  isQuarantine,
   scrollToChunkId,
   showDetail = true,
 }: AppShellProps) {
@@ -115,7 +113,6 @@ export function AppShell({
               <ItemDetailPane
                 documentId={selectedId}
                 mode={detailMode}
-                isQuarantine={isQuarantine}
                 scrollToChunkId={scrollToChunkId}
               />
             )}

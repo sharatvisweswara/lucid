@@ -10,6 +10,7 @@ import { EntityDetailPage } from "@/pages/EntityDetailPage";
 import { GraphPage } from "@/pages/GraphPage";
 import { InboxPage } from "@/pages/InboxPage";
 import { LibraryPage } from "@/pages/LibraryPage";
+import { QuarantinePage } from "@/pages/QuarantinePage";
 import { SettingsPage } from "@/pages/SettingsPage";
 
 const rootRoute = createRootRoute({
@@ -58,6 +59,12 @@ const settingsRoute = createRoute({
   component: SettingsPage,
 });
 
+const quarantineRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/quarantine",
+  component: QuarantinePage,
+});
+
 const routeTree = rootRoute.addChildren([
   indexRoute,
   askRoute,
@@ -66,6 +73,7 @@ const routeTree = rootRoute.addChildren([
   entityDetailRoute,
   graphRoute,
   settingsRoute,
+  quarantineRoute,
 ]);
 
 export const router = createRouter({

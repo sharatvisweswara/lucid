@@ -7,6 +7,7 @@ from hermione.api.routers import (
     inbox,
     ingest,
     library,
+    quarantine,
     query,
     streams,
 )
@@ -18,6 +19,7 @@ __all__ = [
     "inbox",
     "ingest",
     "library",
+    "quarantine",
     "query",
     "streams",
 ]

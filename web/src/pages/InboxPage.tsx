@@ -11,10 +11,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { InboxSegment } from "@/data/types";
 import {
-  useAdmitInboxItem,
   useArchiveInboxItem,
   useInbox,
-  useRejectInboxItem,
   useStreams,
   useUnarchiveInboxItem,
 } from "@/data/hooks";
@@ -38,15 +36,11 @@ export function InboxPage() {
   const { data: streams = [] } = useStreams();
   const archive = useArchiveInboxItem();
   const unarchive = useUnarchiveInboxItem();
-  const admit = useAdmitInboxItem();
-  const reject = useRejectInboxItem();
 
   const items = data?.items ?? [];
-  const isQuarantine = segment === "quarantine";
   const isArchived = segment === "archived";
 
   const title = useMemo(() => {
-    if (segment === "quarantine") return "Quarantine review";
     if (segment === "archived") return "Archived";
     if (segment.startsWith("stream:")) {
       const id = segment.slice("stream:".length);
@@ -74,14 +68,8 @@ export function InboxPage() {
     onDown: () => moveSelection(1),
     onUp: () => moveSelection(-1),
     onArchive: () => {
-      if (selectedId && !isQuarantine && !isArchived) archive.mutate(selectedId);
+      if (selectedId && !isArchived) archive.mutate(selectedId);
       if (selectedId && isArchived) unarchive.mutate(selectedId);
-    },
-    onAdmit: () => {
-      if (selectedId && isQuarantine) admit.mutate(selectedId);
-    },
-    onReject: () => {
-      if (selectedId && isQuarantine) reject.mutate({ id: selectedId, reason: "spam" });
     },
     onGoTo: (key) => {
       const routes: Record<string, string> = {
@@ -97,7 +85,7 @@ export function InboxPage() {
   });
 
   return (
-    <AppShell title={title} detailMode="inbox" isQuarantine={isQuarantine}>
+    <AppShell title={title} detailMode="inbox">
       <div className="sticky top-0 z-10 flex items-center gap-2 border-b border-outline-variant bg-surface/80 px-4 py-3 backdrop-blur-md">
         <Tabs value={segment} onValueChange={setSegment}>
           <TabsList className="h-auto flex-wrap">
@@ -110,7 +98,6 @@ export function InboxPage() {
                   {s.title ?? s.kind}
                 </TabsTrigger>
               ))}
-            <TabsTrigger value="quarantine">Quarantine</TabsTrigger>
           </TabsList>
         </Tabs>
       </div>
@@ -148,9 +135,7 @@ export function InboxPage() {
             {isArchived ? "No archived items" : "Inbox zero"}
           </p>
           <p className="text-body text-muted-foreground">
-            {isArchived
-              ? "Nothing has been archived yet."
-              : "All caught up — nothing active in this view."}
+            {isArchived ? "Nothing has been archived yet." : "All caught up — nothing active in this view."}
           </p>
         </div>
       )}
@@ -166,7 +151,6 @@ export function InboxPage() {
                 item={item}
                 selected={item.document.id === selectedId}
                 onClick={() => setSelected(item.document.id)}
-                showClassifier={isQuarantine}
               />
             )}
           />

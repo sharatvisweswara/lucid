@@ -9,13 +9,11 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import {
-  useAdmitInboxItem,
   useArchiveInboxItem,
   useDeleteDocument,
   useDocument,
   useDocumentEntities,
   useDocumentLinks,
-  useRejectInboxItem,
   useReprocessDocument,
 } from "@/data/hooks";
 import { resolveLinkType } from "@/lib/registries/linkType";
@@ -28,7 +26,6 @@ export type DetailMode = "inbox" | "library" | "ask";
 interface ItemDetailPaneProps {
   documentId: string | null;
   mode: DetailMode;
-  isQuarantine?: boolean;
   scrollToChunkId?: number | null;
 }
 
@@ -37,7 +34,6 @@ const ENTITY_CHIP_LIMIT = 8;
 export function ItemDetailPane({
   documentId,
   mode,
-  isQuarantine = false,
   scrollToChunkId,
 }: ItemDetailPaneProps) {
   const setSelected = useSetSelectedId();
@@ -45,8 +41,6 @@ export function ItemDetailPane({
   const { data: entities = [] } = useDocumentEntities(documentId);
   const { data: links = [] } = useDocumentLinks(documentId);
   const archive = useArchiveInboxItem();
-  const admit = useAdmitInboxItem();
-  const reject = useRejectInboxItem();
   const reprocess = useReprocessDocument();
   const deleteDoc = useDeleteDocument();
   const [showAllEntities, setShowAllEntities] = useState(false);
@@ -273,7 +267,7 @@ export function ItemDetailPane({
         </ScrollArea>
 
         <div className="sticky bottom-0 flex flex-wrap gap-2 border-t border-outline-variant bg-surface/95 p-4 backdrop-blur-md">
-          {mode === "inbox" && !isQuarantine && (
+          {mode === "inbox" && (
             <>
               <Button size="sm" onClick={() => archive.mutate(doc.id)}>
                 Archive
@@ -286,20 +280,6 @@ export function ItemDetailPane({
                   </a>
                 </Button>
               )}
-            </>
-          )}
-          {mode === "inbox" && isQuarantine && (
-            <>
-              <Button size="sm" onClick={() => admit.mutate(doc.id)}>
-                Admit
-              </Button>
-              <Button
-                size="sm"
-                variant="destructive"
-                onClick={() => reject.mutate({ id: doc.id, reason: "spam" })}
-              >
-                Reject
-              </Button>
             </>
           )}
           {mode === "library" && (

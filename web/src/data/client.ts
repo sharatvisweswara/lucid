@@ -9,6 +9,8 @@ import type {
   InboxSegment,
   LibraryFilters,
   LibraryResponse,
+  QuarantineItem,
+  QuarantineResponse,
   SearchResult,
   Stream,
   StreamMode,
@@ -54,7 +56,9 @@ export interface DataClient {
   ingestFile(file: File): Promise<Document>;
   archiveInboxItem(id: string): Promise<void>;
   unarchiveInboxItem(id: string): Promise<void>;
-  admitInboxItem(id: string): Promise<void>;
-  rejectInboxItem(id: string, reason: string): Promise<void>;
+  listQuarantine(stream?: string, cursor?: string): Promise<QuarantineResponse>;
+  getQuarantineItem(ledgerId: number): Promise<QuarantineItem>;
+  admitQuarantined(ledgerId: number): Promise<void>;
+  rejectQuarantined(ledgerId: number, reason: string): Promise<void>;
   getProcessingQueue(): Promise<Document[]>;
 }

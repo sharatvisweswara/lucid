@@ -139,23 +139,38 @@ export function useUnarchiveInboxItem() {
   });
 }
 
-export function useAdmitInboxItem() {
+export function useQuarantine(stream?: string) {
+  return useQuery({
+    queryKey: ["quarantine", stream],
+    queryFn: () => dataClient.listQuarantine(stream),
+  });
+}
+
+export function useQuarantineItem(ledgerId: number | null) {
+  return useQuery({
+    queryKey: ["quarantine", ledgerId],
+    queryFn: () => dataClient.getQuarantineItem(ledgerId!),
+    enabled: ledgerId !== null,
+  });
+}
+
+export function useAdmitQuarantined() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (id: string) => dataClient.admitInboxItem(id),
+    mutationFn: (ledgerId: number) => dataClient.admitQuarantined(ledgerId),
     onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ["inbox"] });
+      void qc.invalidateQueries({ queryKey: ["quarantine"] });
     },
   });
 }
 
-export function useRejectInboxItem() {
+export function useRejectQuarantined() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, reason }: { id: string; reason: string }) =>
-      dataClient.rejectInboxItem(id, reason),
+    mutationFn: ({ ledgerId, reason }: { ledgerId: number; reason: string }) =>
+      dataClient.rejectQuarantined(ledgerId, reason),
     onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ["inbox"] });
+      void qc.invalidateQueries({ queryKey: ["quarantine"] });
     },
   });
 }

@@ -1,4 +1,4 @@
-"""Inbox endpoints — triage feed plus archive/unarchive and admit/reject of quarantined items."""
+"""Inbox endpoints — triage feed plus archive/unarchive."""
 
 from fastapi import APIRouter
 
@@ -8,17 +8,16 @@ from hermione.api.schemas import (
     InboxDocumentModel,
     InboxItemModel,
     InboxResponseModel,
-    RejectRequest,
 )
 from hermione.docs.service import archive_document, unarchive_document
-from hermione.triage.service import FeedItem, admit_quarantined, get_inbox_feed, reject_quarantined
+from hermione.triage.service import FeedItem, get_inbox_feed
 
 router = APIRouter()
 
-_SEGMENTS = {"all", "quarantine", "archived"}
+_SEGMENTS = {"all", "archived"}
 
 # Map triage service disposition values to the frontend's InboxItem.disposition values.
-# "indexed" → None (omit the field); "quarantined" → "pending" (awaiting decision).
+# "indexed" → None (omit the field).
 _DISP_MAP: dict[str, str | None] = {
     "quarantined": "pending",
     "indexed": None,
@@ -65,13 +64,12 @@ async def get_inbox(
     """Return the inbox feed for a segment.
 
     ``all`` lists active (non-archived) items from inbox-mode streams newest-first;
-    ``archived`` lists archived items newest-archived-first;
-    ``quarantine`` lists quarantined ledger rows from inbox-mode streams.
+    ``archived`` lists archived items newest-archived-first.
     """
     if segment not in _SEGMENTS:
         raise APIError(
             "invalid_segment",
-            f"unknown segment {segment!r}; valid: all, quarantine, archived",
+            f"unknown segment {segment!r}; valid: all, archived",
             400,
         )
     stream_id = parse_uuid(stream, "stream") if stream else None
@@ -99,21 +97,3 @@ async def unarchive(document_id: str) -> dict:
     return {"unarchived": True}
 
 
-@router.post("/inbox/{ledger_id}/admit")
-async def admit(ledger_id: int) -> dict:
-    """Admit a quarantined item: re-fetch, ingest, and return the new document."""
-    try:
-        await admit_quarantined(ledger_id)
-    except RuntimeError as exc:
-        raise APIError("admit_failed", str(exc), 409) from None
-    return {"admitted": True}
-
-
-@router.post("/inbox/{ledger_id}/reject")
-async def reject(ledger_id: int, body: RejectRequest) -> dict:
-    """Reject a quarantined item under review, recording the reason."""
-    try:
-        await reject_quarantined(ledger_id, body.reason)
-    except RuntimeError as exc:
-        raise APIError("reject_failed", str(exc), 409) from None
-    return {"rejected": True}

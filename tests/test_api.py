@@ -296,30 +296,14 @@ async def _seed_stream(
         return stream.id
 
 
-async def test_inbox_segments_and_reject(client):
+async def test_inbox_segments(client):
     stream_id = await _seed_stream()
-    # an indexed stream document
     await _seed_document(
         title="Indexed mail",
         source_name="email",
         stream_id=stream_id,
         external_id="ext-1",
     )
-    # a quarantined ledger row
-    async with async_session() as session:
-        led = StreamTriageLedger(
-            stream_id=stream_id,
-            external_id="ext-2",
-            disposition=TriageDisposition.quarantined,
-            decided_by_rule="bulk",
-            policy_version="v1",
-            labels=["promotional"],
-            scores={"promo": 0.9},
-            message_ref={"subject": "Buy now"},
-        )
-        session.add(led)
-        await session.commit()
-        ledger_id = led.id
 
     # all segment → InboxResponse { items: [...], cursor: null }
     resp = await client.get("/api/inbox", params={"segment": "all"})
@@ -329,39 +313,90 @@ async def test_inbox_segments_and_reject(client):
     titles = [r["document"]["title"] for r in body["items"]]
     assert "Indexed mail" in titles
 
-    # quarantine segment → ledger rows as InboxItems
-    resp = await client.get("/api/inbox", params={"segment": "quarantine"})
-    assert resp.status_code == 200
-    body = resp.json()
-    assert body["cursor"] is None
-    items = body["items"]
-    assert len(items) == 1
-    # title comes from message_ref.subject
-    assert items[0]["document"]["title"] == "Buy now"
-    # For quarantine items, document.id holds the ledger_id string (used for admit/reject)
-    assert items[0]["document"]["id"] == str(ledger_id)
-    # disposition maps: quarantined → pending
-    assert items[0]["disposition"] == "pending"
+    # quarantine segment is no longer valid on /inbox
+    assert (
+        await client.get("/api/inbox", params={"segment": "quarantine"})
+    ).status_code == 400
 
     # invalid segment
     assert (
         await client.get("/api/inbox", params={"segment": "bogus"})
     ).status_code == 400
 
-    # reject the quarantined item
+
+async def test_quarantine_queue_and_reject(client):
+    # capture-mode email stream — quarantine must list it (proves mode filter is gone)
+    capture_stream_id = await _seed_stream(kind=StreamKind.email, mode=StreamMode.capture)
+    inbox_stream_id = await _seed_stream(kind=StreamKind.rss, mode=StreamMode.inbox)
+
+    async with async_session() as session:
+        led_capture = StreamTriageLedger(
+            stream_id=capture_stream_id,
+            external_id="cap-1",
+            disposition=TriageDisposition.quarantined,
+            decided_by_rule="bulk",
+            policy_version="v1",
+            labels=["promotional"],
+            scores={"promo": 0.9},
+            message_ref={"subject": "Buy now", "from": "promo@example.com"},
+        )
+        led_inbox = StreamTriageLedger(
+            stream_id=inbox_stream_id,
+            external_id="inb-1",
+            disposition=TriageDisposition.quarantined,
+            decided_by_rule="classifier",
+            policy_version="v1",
+            labels=[],
+            scores={"spam": 0.7},
+            message_ref={"subject": "RSS spam"},
+        )
+        session.add_all([led_capture, led_inbox])
+        await session.commit()
+        cap_id = led_capture.id
+        inb_id = led_inbox.id
+
+    # quarantine queue lists items from BOTH stream modes
+    resp = await client.get("/api/quarantine")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["cursor"] is None
+    ledger_ids = {item["ledger_id"] for item in body["items"]}
+    assert cap_id in ledger_ids
+    assert inb_id in ledger_ids
+
+    # capture-mode item appears with correct subject/sender
+    cap_item = next(i for i in body["items"] if i["ledger_id"] == cap_id)
+    assert cap_item["subject"] == "Buy now"
+    assert cap_item["sender"] == "promo@example.com"
+
+    # detail endpoint
+    resp = await client.get(f"/api/quarantine/{cap_id}")
+    assert resp.status_code == 200
+    detail = resp.json()
+    assert detail["ledger_id"] == cap_id
+    assert detail["decided_by_rule"] == "bulk"
+
+    # reject via the quarantine router
     resp = await client.post(
-        f"/api/inbox/{ledger_id}/reject", json={"reason": "spam"}
+        f"/api/quarantine/{cap_id}/reject", json={"reason": "promotional"}
     )
     assert resp.status_code == 200
+    assert resp.json()["rejected"] is True
     async with async_session() as session:
-        row = await session.get(StreamTriageLedger, ledger_id)
+        row = await session.get(StreamTriageLedger, cap_id)
         assert row.review_decision == "rejected"
-        assert row.review_reason_code == "spam"
+        assert row.review_reason_code == "promotional"
         assert row.reviewed_at is not None
+
+    # inbox feed no longer exposes quarantine items
+    resp = await client.get("/api/inbox", params={"segment": "all"})
+    assert resp.status_code == 200
+    for item in resp.json()["items"]:
+        assert item.get("disposition") != "pending"
 
 
 async def test_admit_nonexistent_ledger(client):
-    resp = await client.post("/api/inbox/999999/admit")
+    resp = await client.post("/api/quarantine/999999/admit")
     assert resp.status_code == 409
     assert resp.json()["error"]["code"] == "admit_failed"
 

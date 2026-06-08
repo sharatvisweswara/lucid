@@ -7,6 +7,8 @@ import type {
   InboxSegment,
   LibraryFilters,
   LibraryResponse,
+  QuarantineItem,
+  QuarantineResponse,
   StreamMode,
 } from "../types";
 import { mockDelay } from "./config";
@@ -19,6 +21,7 @@ import {
   entities,
   inboxMeta,
   libraryDocumentIds,
+  quarantineItems,
   searchResults,
   snippetFor,
   streamDocumentIds,
@@ -34,6 +37,7 @@ class MockStore {
   inboxMeta = clone(inboxMeta);
   streams = clone(streams);
   entities = clone(entities);
+  quarantine = clone(quarantineItems);
 }
 
 const store = new MockStore();
@@ -48,9 +52,7 @@ function inboxItemsForSegment(segment: InboxSegment): InboxItem[] {
     (id) => store.inboxMeta[id] && inboxStreamIds.has(store.documents[id]?.stream_id ?? ""),
   );
 
-  if (segment === "quarantine") {
-    ids = ids.filter((id) => store.inboxMeta[id]?.disposition === "pending");
-  } else if (segment === "archived") {
+  if (segment === "archived") {
     ids = ids.filter((id) => store.inboxMeta[id]?.archived_at !== null);
   } else if (segment.startsWith("stream:")) {
     const streamId = segment.slice("stream:".length);
@@ -346,20 +348,26 @@ export const mockDataClient: DataClient = {
     if (store.inboxMeta[id]) store.inboxMeta[id].archived_at = null;
   },
 
-  async admitInboxItem(id) {
+  async listQuarantine(_stream, _cursor): Promise<QuarantineResponse> {
     await mockDelay();
-    if (store.inboxMeta[id]) {
-      store.inboxMeta[id].disposition = "admitted";
-      delete store.inboxMeta[id].classifier_score;
-    }
+    return { items: clone(store.quarantine), cursor: null };
   },
 
-  async rejectInboxItem(id, _reason) {
+  async getQuarantineItem(ledgerId): Promise<QuarantineItem> {
     await mockDelay();
-    if (store.inboxMeta[id]) {
-      store.inboxMeta[id].disposition = "rejected";
-      store.inboxMeta[id].archived_at = new Date().toISOString();
-    }
+    const item = store.quarantine.find((q) => q.ledger_id === ledgerId);
+    if (!item) throw { code: "NOT_FOUND", message: `Quarantine item ${ledgerId} not found` };
+    return clone(item);
+  },
+
+  async admitQuarantined(ledgerId) {
+    await mockDelay();
+    store.quarantine = store.quarantine.filter((q) => q.ledger_id !== ledgerId);
+  },
+
+  async rejectQuarantined(ledgerId, _reason) {
+    await mockDelay();
+    store.quarantine = store.quarantine.filter((q) => q.ledger_id !== ledgerId);
   },
 
   async getProcessingQueue() {
