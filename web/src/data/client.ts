@@ -1,0 +1,60 @@
+import type {
+  AnswerResponse,
+  AppSettings,
+  Capabilities,
+  Document,
+  DocumentLink,
+  EntityDetail,
+  EntityResult,
+  InboxResponse,
+  InboxSegment,
+  LibraryFilters,
+  LibraryResponse,
+  SearchResult,
+  Stream,
+} from "./types";
+
+export interface DataClient {
+  capabilities(): Promise<Capabilities>;
+  inbox(
+    segment: InboxSegment,
+    stream?: string,
+    cursor?: string,
+  ): Promise<InboxResponse>;
+  library(filters: LibraryFilters, cursor?: string): Promise<LibraryResponse>;
+  getDocument(id: string): Promise<Document>;
+  getDocumentEntities(id: string): Promise<EntityResult[]>;
+  getDocumentLinks(id: string): Promise<DocumentLink[]>;
+  reprocessDocument(id: string): Promise<Document>;
+  deleteDocument(id: string): Promise<void>;
+  search(
+    query: string,
+    limit?: number,
+    sourceType?: string,
+  ): Promise<SearchResult[]>;
+  answer(question: string, sourceType?: string): Promise<AnswerResponse>;
+  getEntities(query?: string, type?: string, limit?: number): Promise<EntityResult[]>;
+  getEntity(id: number): Promise<EntityDetail>;
+  getStreams(): Promise<Stream[]>;
+  addStream(data: {
+    kind: string;
+    url: string;
+    title?: string;
+    config?: Record<string, unknown>;
+  }): Promise<Stream>;
+  updateStream(
+    id: string,
+    data: { enabled?: boolean; poll_interval_seconds?: number },
+  ): Promise<Stream>;
+  deleteStream(id: string): Promise<void>;
+  pollStream(id: string): Promise<Stream>;
+  ingestUrl(url: string, title?: string): Promise<Document>;
+  ingestNote(title: string, content: string): Promise<Document>;
+  ingestFile(file: File): Promise<Document>;
+  archiveInboxItem(id: string): Promise<void>;
+  admitInboxItem(id: string): Promise<void>;
+  rejectInboxItem(id: string, reason: string): Promise<void>;
+  getSettings(): Promise<AppSettings>;
+  updateSettings(data: Partial<AppSettings>): Promise<AppSettings>;
+  getProcessingQueue(): Promise<Document[]>;
+}

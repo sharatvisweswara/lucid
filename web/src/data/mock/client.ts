@@ -1,0 +1,358 @@
+import type { DataClient } from "../client";
+import type {
+  Capabilities,
+  Document,
+  InboxItem,
+  InboxResponse,
+  InboxSegment,
+  LibraryFilters,
+  LibraryResponse,
+} from "../types";
+import { mockDelay } from "./config";
+import {
+  answerFixtures,
+  appSettings,
+  documentEntities,
+  documentLinks,
+  documents,
+  entityDetails,
+  entities,
+  inboxMeta,
+  libraryDocumentIds,
+  searchResults,
+  snippetFor,
+  streamDocumentIds,
+  streams,
+} from "./fixtures";
+
+function clone<T>(value: T): T {
+  return structuredClone(value);
+}
+
+class MockStore {
+  documents = clone(documents);
+  inboxMeta = clone(inboxMeta);
+  streams = clone(streams);
+  entities = clone(entities);
+  settings = clone(appSettings);
+}
+
+const store = new MockStore();
+
+function inboxItemsForSegment(segment: InboxSegment): InboxItem[] {
+  const streamIds = streamDocumentIds();
+  let ids = streamIds.filter((id) => store.inboxMeta[id]);
+
+  if (segment === "quarantine") {
+    ids = ids.filter((id) => store.inboxMeta[id]?.disposition === "pending");
+  } else if (segment.startsWith("stream:")) {
+    const streamId = segment.slice("stream:".length);
+    ids = ids.filter((id) => store.documents[id]?.stream_id === streamId);
+  } else {
+    ids = ids.filter((id) => store.inboxMeta[id]?.disposition !== "pending");
+  }
+
+  return ids
+    .map((id) => {
+      const doc = store.documents[id]!;
+      const meta = store.inboxMeta[id]!;
+      return {
+        document: doc,
+        handled_state: meta.handled_state,
+        triage_labels: meta.triage_labels,
+        snippet: snippetFor(doc),
+        classifier_score: meta.classifier_score,
+        disposition: meta.disposition,
+      } satisfies InboxItem;
+    })
+    .sort(
+      (a, b) =>
+        new Date(b.document.created_at).getTime() - new Date(a.document.created_at).getTime(),
+    );
+}
+
+function filterLibrary(filters: LibraryFilters): Document[] {
+  let ids = libraryDocumentIds().filter((id) => store.documents[id]);
+
+  if (filters.source_type) {
+    ids = ids.filter((id) => store.documents[id]!.source_name === filters.source_type);
+  }
+  if (filters.status) {
+    ids = ids.filter((id) => store.documents[id]!.status === filters.status);
+  }
+  if (filters.entity) {
+    const entityId = Number(filters.entity);
+    ids = ids.filter((id) =>
+      (documentEntities[id] ?? []).some((e) => e.entity_id === entityId),
+    );
+  }
+  if (filters.from) {
+    const from = new Date(filters.from).getTime();
+    ids = ids.filter((id) => new Date(store.documents[id]!.created_at).getTime() >= from);
+  }
+  if (filters.to) {
+    const to = new Date(filters.to).getTime();
+    ids = ids.filter((id) => new Date(store.documents[id]!.created_at).getTime() <= to);
+  }
+
+  return ids
+    .map((id) => store.documents[id]!)
+    .sort(
+      (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
+    );
+}
+
+export const mockDataClient: DataClient = {
+  async capabilities(): Promise<Capabilities> {
+    await mockDelay();
+    return {
+      triage: true,
+      handled_state: true,
+      dev_streams: true,
+      graph_viz: true,
+    };
+  },
+
+  async inbox(segment, _stream, _cursor): Promise<InboxResponse> {
+    await mockDelay();
+    return { items: inboxItemsForSegment(segment), cursor: null };
+  },
+
+  async library(filters, _cursor): Promise<LibraryResponse> {
+    await mockDelay();
+    return { items: filterLibrary(filters), cursor: null };
+  },
+
+  async getDocument(id) {
+    await mockDelay();
+    const doc = store.documents[id];
+    if (!doc) throw { code: "NOT_FOUND", message: `Document ${id} not found` };
+    return doc;
+  },
+
+  async getDocumentEntities(id) {
+    await mockDelay();
+    return clone(documentEntities[id] ?? []);
+  },
+
+  async getDocumentLinks(id) {
+    await mockDelay();
+    return clone(documentLinks[id] ?? []);
+  },
+
+  async reprocessDocument(id) {
+    await mockDelay();
+    const doc = store.documents[id];
+    if (!doc) throw { code: "NOT_FOUND", message: `Document ${id} not found` };
+    doc.status = "processing";
+    doc.error_message = null;
+    return doc;
+  },
+
+  async deleteDocument(id) {
+    await mockDelay();
+    delete store.documents[id];
+    delete store.inboxMeta[id];
+  },
+
+  async search(query, limit = 10, sourceType) {
+    await mockDelay();
+    const q = query.toLowerCase();
+    let results = searchResults.filter(
+      (r) =>
+        r.title.toLowerCase().includes(q) ||
+        r.best_chunk.toLowerCase().includes(q) ||
+        q.length < 3,
+    );
+    if (sourceType) {
+      results = results.filter((r) => r.source_name === sourceType);
+    }
+    return clone(results.slice(0, limit));
+  },
+
+  async answer(question, _sourceType) {
+    await mockDelay();
+    const fixture = answerFixtures.default!;
+    return {
+      answer: fixture.answer.replace("hybrid retrieval", question.split(" ")[0] ?? "hybrid retrieval"),
+      citations: clone(fixture.citations),
+    };
+  },
+
+  async getEntities(query, type, limit = 50) {
+    await mockDelay();
+    let list = store.entities;
+    if (query) {
+      const q = query.toLowerCase();
+      list = list.filter(
+        (e) =>
+          e.name.toLowerCase().includes(q) || e.entity_type.toLowerCase().includes(q),
+      );
+    }
+    if (type) list = list.filter((e) => e.entity_type === type);
+    return clone(list.slice(0, limit));
+  },
+
+  async getEntity(id) {
+    await mockDelay();
+    const detail = entityDetails[id];
+    if (!detail) throw { code: "NOT_FOUND", message: `Entity ${id} not found` };
+    return clone(detail);
+  },
+
+  async getStreams() {
+    await mockDelay();
+    return clone(store.streams);
+  },
+
+  async addStream(data) {
+    await mockDelay();
+    const stream = {
+      id: crypto.randomUUID(),
+      kind: data.kind,
+      url: data.url,
+      title: data.title ?? data.url,
+      enabled: true,
+      poll_interval_seconds: 3600,
+      last_polled_at: null,
+      last_success_at: null,
+      consecutive_failures: 0,
+      last_error: null,
+      created_at: new Date().toISOString(),
+    };
+    store.streams.push(stream);
+    return stream;
+  },
+
+  async updateStream(id, data) {
+    await mockDelay();
+    const stream = store.streams.find((s) => s.id === id);
+    if (!stream) throw { code: "NOT_FOUND", message: `Stream ${id} not found` };
+    Object.assign(stream, data);
+    return stream;
+  },
+
+  async deleteStream(id) {
+    await mockDelay();
+    store.streams = store.streams.filter((s) => s.id !== id);
+  },
+
+  async pollStream(id) {
+    await mockDelay();
+    const stream = store.streams.find((s) => s.id === id);
+    if (!stream) throw { code: "NOT_FOUND", message: `Stream ${id} not found` };
+    stream.last_polled_at = new Date().toISOString();
+    stream.last_success_at = new Date().toISOString();
+    stream.consecutive_failures = 0;
+    stream.last_error = null;
+    return stream;
+  },
+
+  async ingestUrl(url, title) {
+    await mockDelay();
+    const id = crypto.randomUUID();
+    const doc: Document = {
+      id,
+      title: title ?? url,
+      status: "pending",
+      content_type: "text/html",
+      normalized_content: null,
+      summary: null,
+      source_name: "url",
+      source_meta: { url },
+      stream_id: null,
+      stream_kind: null,
+      external_id: null,
+      error_message: null,
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    };
+    store.documents[id] = doc;
+    return doc;
+  },
+
+  async ingestNote(title, content) {
+    await mockDelay();
+    const id = crypto.randomUUID();
+    const doc: Document = {
+      id,
+      title,
+      status: "pending",
+      content_type: "text/markdown",
+      normalized_content: content,
+      summary: null,
+      source_name: "note",
+      source_meta: {},
+      stream_id: null,
+      stream_kind: null,
+      external_id: null,
+      error_message: null,
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    };
+    store.documents[id] = doc;
+    return doc;
+  },
+
+  async ingestFile(file) {
+    await mockDelay();
+    const id = crypto.randomUUID();
+    const doc: Document = {
+      id,
+      title: file.name,
+      status: "pending",
+      content_type: file.type || "application/octet-stream",
+      normalized_content: null,
+      summary: null,
+      source_name: "document",
+      source_meta: { filename: file.name, size: file.size },
+      stream_id: null,
+      stream_kind: null,
+      external_id: null,
+      error_message: null,
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    };
+    store.documents[id] = doc;
+    return doc;
+  },
+
+  async archiveInboxItem(id) {
+    await mockDelay();
+    if (store.inboxMeta[id]) store.inboxMeta[id].handled_state = "archived";
+  },
+
+  async admitInboxItem(id) {
+    await mockDelay();
+    if (store.inboxMeta[id]) {
+      store.inboxMeta[id].disposition = "admitted";
+      delete store.inboxMeta[id].classifier_score;
+    }
+  },
+
+  async rejectInboxItem(id, _reason) {
+    await mockDelay();
+    if (store.inboxMeta[id]) {
+      store.inboxMeta[id].disposition = "rejected";
+      store.inboxMeta[id].handled_state = "archived";
+    }
+  },
+
+  async getSettings() {
+    await mockDelay();
+    return clone(store.settings);
+  },
+
+  async updateSettings(data) {
+    await mockDelay();
+    Object.assign(store.settings, data);
+    return clone(store.settings);
+  },
+
+  async getProcessingQueue() {
+    await mockDelay();
+    return Object.values(store.documents).filter(
+      (d) => d.status === "processing" || d.status === "failed",
+    );
+  },
+};

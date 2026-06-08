@@ -1,0 +1,251 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:is(.dark *));
+
+/* Light theme — Paper Foundation */
+:root {
+  --background: #fff8f3;
+  --surface: #fff8f3;
+  --surface-dim: #e1d9cf;
+  --surface-container-lowest: #ffffff;
+  --surface-container-low: #fbf2e8;
+  --surface-container: #f6ece3;
+  --surface-container-high: #f0e7dd;
+  --surface-container-highest: #eae1d7;
+  --surface-variant: #eae1d7;
+  --on-background: #1f1b15;
+  --on-surface: #1f1b15;
+  --on-surface-variant: #46464c;
+  --outline: #76767d;
+  --outline-variant: #c7c6cd;
+  --brand: #181d2e;
+  --primary: #9b4241;
+  --on-primary: #ffffff;
+  --primary-container: #2d3244;
+  --on-primary-container: #959ab0;
+  --secondary: #9b4241;
+  --on-secondary: #ffffff;
+  --secondary-container: #ff928e;
+  --on-secondary-container: #782828;
+  --tertiary: #1e1e1a;
+  --error: #ba1a1a;
+  --on-error: #ffffff;
+  --error-container: #ffdad6;
+  --on-error-container: #93000a;
+  --source-github: #181d2e;
+  --source-email: #9b4241;
+  --source-rss: #7c2c2b;
+  --status-processing: #7c5743;
+  --status-ready: #414659;
+  --status-failed: #ba1a1a;
+  --triage-urgent: #ba1a1a;
+  --triage-needs-reply: #9b4241;
+  --triage-informational: #414659;
+  --triage-promotional: #76767d;
+  --link-supports: #414659;
+  --scrollbar-thumb: #eae1d7;
+  --scrollbar-thumb-hover: #c7c6cd;
+  --font-label-stack: "DM Sans", system-ui, sans-serif;
+  --shadow-raised: 0 8px 32px rgba(31, 27, 21, 0.12);
+}
+
+.dark {
+  --background: #141312;
+  --surface: #141312;
+  --surface-dim: #141312;
+  --surface-container-lowest: #0f0e0d;
+  --surface-container-low: #1c1b1a;
+  --surface-container: #201f1e;
+  --surface-container-high: #2b2a29;
+  --surface-container-highest: #363433;
+  --surface-variant: #363433;
+  --on-background: #e6e2df;
+  --on-surface: #e6e2df;
+  --on-surface-variant: #d0c5af;
+  --outline: #99907c;
+  --outline-variant: #4d4635;
+  --brand: #f2ca50;
+  --primary: #f2ca50;
+  --on-primary: #3c2f00;
+  --primary-container: #d4af37;
+  --on-primary-container: #554300;
+  --secondary: #dfc29f;
+  --on-secondary: #3f2d15;
+  --secondary-container: #5a452b;
+  --on-secondary-container: #d0b492;
+  --tertiary: #d2cdca;
+  --error: #ffb4ab;
+  --on-error: #690005;
+  --error-container: #93000a;
+  --on-error-container: #ffdad6;
+  --source-github: #f2ca50;
+  --source-email: #dfc29f;
+  --source-rss: #dfc29f;
+  --status-processing: #e9c349;
+  --status-ready: #d0c5af;
+  --status-failed: #ffb4ab;
+  --triage-urgent: #ffb4ab;
+  --triage-needs-reply: #f2ca50;
+  --triage-informational: #d0c5af;
+  --triage-promotional: #99907c;
+  --link-supports: #f2ca50;
+  --scrollbar-thumb: #4d4635;
+  --scrollbar-thumb-hover: #f2ca50;
+  --font-label-stack: "Hanken Grotesk", system-ui, sans-serif;
+  --shadow-raised: 0 8px 32px rgba(0, 0, 0, 0.45);
+}
+
+@theme inline {
+  --spacing-gutter: 24px;
+  --spacing-rail: 260px;
+  --spacing-list: 400px;
+
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
+
+  --font-display: "Source Serif 4", Georgia, serif;
+  --font-body: "Source Serif 4", Georgia, serif;
+  --font-label: var(--font-label-stack);
+  --font-mono: "DM Sans", ui-monospace, monospace;
+
+  --text-caption: 12px;
+  --text-caption--line-height: 16px;
+  --text-label-md: 13px;
+  --text-label-md--line-height: 18px;
+  --text-label-lg: 15px;
+  --text-label-lg--line-height: 20px;
+  --text-body-sm: 15px;
+  --text-body-sm--line-height: 24px;
+  --text-body-md: 17px;
+  --text-body-md--line-height: 28px;
+  --text-body-lg: 20px;
+  --text-body-lg--line-height: 32px;
+  --text-headline-md: 24px;
+  --text-headline-md--line-height: 32px;
+  --text-display: 32px;
+  --text-display--line-height: 40px;
+
+  /* legacy aliases used by components */
+  --text-micro: 11px;
+  --text-micro--line-height: 16px;
+  --text-small: 12px;
+  --text-small--line-height: 16px;
+  --text-body-dense: 13px;
+  --text-body-dense--line-height: 18px;
+  --text-body: 14px;
+  --text-body--line-height: 22px;
+  --text-reading: 17px;
+  --text-reading--line-height: 28px;
+  --text-title: 16px;
+  --text-title--line-height: 22px;
+  --text-heading: 20px;
+  --text-heading--line-height: 28px;
+
+  --color-background: var(--background);
+  --color-foreground: var(--on-surface);
+  --color-card: var(--surface-container-low);
+  --color-card-foreground: var(--on-surface);
+  --color-muted: var(--surface-container);
+  --color-muted-foreground: var(--on-surface-variant);
+  --color-border: var(--outline-variant);
+  --color-ring: var(--primary);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--on-primary);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--on-secondary);
+  --color-destructive: var(--error);
+  --color-destructive-foreground: var(--on-error);
+  --color-accent: var(--primary);
+  --color-accent-foreground: var(--on-primary);
+  --color-brand: var(--brand);
+  --color-on-background: var(--on-background);
+  --color-on-surface: var(--on-surface);
+  --color-on-surface-variant: var(--on-surface-variant);
+  --color-surface: var(--surface);
+  --color-surface-dim: var(--surface-dim);
+  --color-surface-container-lowest: var(--surface-container-lowest);
+  --color-surface-container-low: var(--surface-container-low);
+  --color-surface-container: var(--surface-container);
+  --color-surface-container-high: var(--surface-container-high);
+  --color-outline: var(--outline);
+  --color-outline-variant: var(--outline-variant);
+  --color-error-container: var(--error-container);
+  --color-status-processing: var(--status-processing);
+  --color-status-failed: var(--status-failed);
+  --color-status-ready: var(--status-ready);
+  --color-triage-urgent: var(--triage-urgent);
+  --color-triage-needs-reply: var(--triage-needs-reply);
+  --color-triage-informational: var(--triage-informational);
+  --color-triage-promotional: var(--triage-promotional);
+  --color-source-github: var(--source-github);
+  --color-source-email: var(--source-email);
+  --color-source-rss: var(--source-rss);
+
+  --shadow-raised: var(--shadow-raised);
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply bg-background text-foreground font-body text-body-md antialiased;
+    margin: 0;
+    min-height: 100vh;
+    font-family: var(--font-body);
+  }
+
+  ::-webkit-scrollbar {
+    width: 6px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: var(--scrollbar-thumb);
+    border-radius: 10px;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--scrollbar-thumb-hover);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+@layer utilities {
+  .font-label {
+    font-family: var(--font-label);
+  }
+
+  .font-display {
+    font-family: var(--font-display);
+  }
+
+  .active-left-border {
+    box-shadow: inset 4px 0 0 0 var(--primary);
+  }
+
+  .dark .active-left-border {
+    box-shadow: inset 4px 0 0 0 var(--primary);
+  }
+
+  .paper-texture {
+    background-image: url("https://www.transparenttextures.com/patterns/carbon-fibre.png");
+    opacity: 0.03;
+    pointer-events: none;
+  }
+}

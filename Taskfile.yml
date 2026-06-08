@@ -75,3 +75,21 @@ tasks:
     desc: Run the MCP server
     cmds:
       - uv run hermione-mcp
+
+  ui:setup:
+    desc: Install web UI dependencies
+    dir: web
+    cmds:
+      - npm install
+
+  ui:dev:
+    desc: Start the web UI dev server (phase 1 mock)
+    dir: web
+    cmds:
+      - npm run dev
+
+  ui:build:
+    desc: Build the web UI for production
+    dir: web
+    cmds:
+      - npm run build
