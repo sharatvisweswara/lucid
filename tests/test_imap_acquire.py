@@ -57,6 +57,7 @@ def _build_email(
 
 def _make_imap_response(result: str, lines: list):
     import aioimaplib
+
     return aioimaplib.Response(result=result, lines=lines)
 
 
@@ -193,9 +194,7 @@ async def test_poll_imap_mailbox_uidvalidity_unchanged():
     """Incremental poll uses UID FETCH from highest_uid+1."""
     conn = AsyncMock()
     conn.select = AsyncMock(
-        return_value=_make_imap_response(
-            "OK", [b"[UIDVALIDITY 1000] UIDs valid", b"10 EXISTS"]
-        )
+        return_value=_make_imap_response("OK", [b"[UIDVALIDITY 1000] UIDs valid", b"10 EXISTS"])
     )
     conn.uid = AsyncMock(
         return_value=_make_imap_response(
@@ -209,9 +208,7 @@ async def test_poll_imap_mailbox_uidvalidity_unchanged():
     )
 
     cursor = {"uidvalidity": 1000, "highest_uid": 100}
-    messages, new_uidvalidity, new_highest_uid = await poll_imap_mailbox(
-        conn, "INBOX", cursor
-    )
+    messages, new_uidvalidity, new_highest_uid = await poll_imap_mailbox(conn, "INBOX", cursor)
 
     conn.uid.assert_called()
     assert new_uidvalidity == 1000
@@ -224,9 +221,7 @@ async def test_poll_imap_mailbox_uidvalidity_changed_resets_cursor():
     """UIDVALIDITY change resets cursor; initial fetch uses seq-number FETCH."""
     conn = AsyncMock()
     conn.select = AsyncMock(
-        return_value=_make_imap_response(
-            "OK", [b"[UIDVALIDITY 9999] UIDs valid", b"5 EXISTS"]
-        )
+        return_value=_make_imap_response("OK", [b"[UIDVALIDITY 9999] UIDs valid", b"5 EXISTS"])
     )
     # Initial fetch goes through conn.fetch (sequence numbers), not conn.uid
     conn.fetch = AsyncMock(
@@ -259,18 +254,12 @@ async def test_poll_imap_mailbox_no_new_messages():
     """When incremental FETCH returns no UID lines, returns empty list."""
     conn = AsyncMock()
     conn.select = AsyncMock(
-        return_value=_make_imap_response(
-            "OK", [b"[UIDVALIDITY 1000] UIDs valid", b"5 EXISTS"]
-        )
+        return_value=_make_imap_response("OK", [b"[UIDVALIDITY 1000] UIDs valid", b"5 EXISTS"])
     )
-    conn.uid = AsyncMock(
-        return_value=_make_imap_response("OK", [b"OK UID FETCH completed"])
-    )
+    conn.uid = AsyncMock(return_value=_make_imap_response("OK", [b"OK UID FETCH completed"]))
 
     cursor = {"uidvalidity": 1000, "highest_uid": 100}
-    messages, new_uidvalidity, new_highest_uid = await poll_imap_mailbox(
-        conn, "INBOX", cursor
-    )
+    messages, new_uidvalidity, new_highest_uid = await poll_imap_mailbox(conn, "INBOX", cursor)
 
     assert messages == []
     assert new_highest_uid == 100
@@ -281,9 +270,7 @@ async def test_poll_imap_mailbox_initial_uses_seq_fetch():
     """Initial poll (empty cursor) uses sequence-number FETCH, not UID FETCH."""
     conn = AsyncMock()
     conn.select = AsyncMock(
-        return_value=_make_imap_response(
-            "OK", [b"[UIDVALIDITY 1000] UIDs valid", b"100 EXISTS"]
-        )
+        return_value=_make_imap_response("OK", [b"[UIDVALIDITY 1000] UIDs valid", b"100 EXISTS"])
     )
     conn.fetch = AsyncMock(
         return_value=_make_imap_response(

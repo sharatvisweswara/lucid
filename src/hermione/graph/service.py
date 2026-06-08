@@ -123,9 +123,7 @@ async def compute_document_links(
     fraction of this document's entities that are shared. Returns the
     number of new links created.
     """
-    stmt = select(DocumentEntity.entity_id).where(
-        DocumentEntity.document_id == document_id
-    )
+    stmt = select(DocumentEntity.entity_id).where(DocumentEntity.document_id == document_id)
     entity_ids = list((await session.execute(stmt)).scalars().all())
     if not entity_ids:
         return 0
@@ -253,9 +251,7 @@ async def get_entity_detail(entity_id: int) -> EntityDetail | None:
 
         doc_count = (
             await session.execute(
-                select(func.count(DocumentEntity.id)).where(
-                    DocumentEntity.entity_id == entity_id
-                )
+                select(func.count(DocumentEntity.id)).where(DocumentEntity.entity_id == entity_id)
             )
         ).scalar_one()
 

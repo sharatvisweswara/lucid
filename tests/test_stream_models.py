@@ -45,7 +45,9 @@ async def test_stream_create():
         await session.commit()
 
     async with async_session() as session:
-        result = await session.execute(select(Stream).where(Stream.url == "https://example.com/feed.xml"))
+        result = await session.execute(
+            select(Stream).where(Stream.url == "https://example.com/feed.xml")
+        )
         fetched = result.scalar_one()
         assert fetched.kind == StreamKind.rss
         assert fetched.title == "Example Feed"
@@ -72,7 +74,9 @@ async def test_stream_same_url_different_kind_allowed():
 
     async with async_session() as session:
         count = await session.scalar(
-            select(func.count()).select_from(Stream).where(Stream.url == "https://multi.example.com/")
+            select(func.count())
+            .select_from(Stream)
+            .where(Stream.url == "https://multi.example.com/")
         )
         assert count == 2
 

@@ -25,10 +25,14 @@ def _get_tool(name: str):
 
 @pytest.mark.asyncio
 async def test_add_feed_creates_stream():
-    with patch("hermione.ingest.streams.rss._is_private_ip", return_value=False), patch(
-        "hermione.ingest.streams.rss._parse_feed",
-        new=AsyncMock(return_value=_fake_parsed_feed("My Feed")),
-    ), patch("feedparser.parse", return_value=_fake_parsed_feed("My Feed")):
+    with (
+        patch("hermione.ingest.streams.rss._is_private_ip", return_value=False),
+        patch(
+            "hermione.ingest.streams.rss._parse_feed",
+            new=AsyncMock(return_value=_fake_parsed_feed("My Feed")),
+        ),
+        patch("feedparser.parse", return_value=_fake_parsed_feed("My Feed")),
+    ):
         result = await _get_tool("add_feed")(url="https://mcp-add.example.com/feed")
 
     assert "mcp-add" in result or "My Feed" in result
@@ -45,10 +49,14 @@ async def test_add_feed_ssrf_blocked():
 @pytest.mark.asyncio
 async def test_add_feed_title_strips_markdown_metacharacters():
     """Feed titles must be sanitized before appearing in MCP responses (prompt injection guard)."""
-    with patch("hermione.ingest.streams.rss._is_private_ip", return_value=False), patch(
-        "hermione.ingest.streams.rss._parse_feed",
-        new=AsyncMock(return_value=_fake_parsed_feed("[Injected](evil://x)")),
-    ), patch("feedparser.parse", return_value=_fake_parsed_feed("[Injected](evil://x)")):
+    with (
+        patch("hermione.ingest.streams.rss._is_private_ip", return_value=False),
+        patch(
+            "hermione.ingest.streams.rss._parse_feed",
+            new=AsyncMock(return_value=_fake_parsed_feed("[Injected](evil://x)")),
+        ),
+        patch("feedparser.parse", return_value=_fake_parsed_feed("[Injected](evil://x)")),
+    ):
         result = await _get_tool("add_feed")(url="https://mcp-safe.example.com/feed")
 
     assert "evil://" not in result

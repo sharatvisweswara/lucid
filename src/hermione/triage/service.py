@@ -370,9 +370,39 @@ async def write_ledger_entry(
     classifier_version: str | None = None,
     document_id: uuid.UUID | None = None,
     message_ref: dict | None = None,
+    source_version: str | None = None,
+    content_hash: str | None = None,
 ) -> int:
-    """Insert a new ledger row and return its id."""
+    """Insert or update a ledger row and return its id.
+
+    For mutable-item streams an existing row is updated in place so the
+    (stream_id, external_id) pair stays unique.
+    """
+    from datetime import datetime
+
     async with async_session() as session:
+        result = await session.execute(
+            select(StreamTriageLedger).where(
+                StreamTriageLedger.stream_id == stream_id,
+                StreamTriageLedger.external_id == external_id,
+            )
+        )
+        row = result.scalar_one_or_none()
+
+        if row is not None:
+            row.disposition = disposition
+            row.decided_by_rule = decided_by_rule
+            row.scores = scores.to_dict() if scores else (row.scores if row.scores else None)
+            row.labels = labels if labels is not None else row.labels
+            row.classifier_version = classifier_version or row.classifier_version
+            row.document_id = document_id or row.document_id
+            row.message_ref = message_ref if message_ref is not None else row.message_ref
+            row.source_version = source_version or row.source_version
+            row.content_hash = content_hash or row.content_hash
+            row.last_ingested_at = datetime.now(UTC)
+            await session.commit()
+            return row.id
+
         row = StreamTriageLedger(
             stream_id=stream_id,
             external_id=external_id,
@@ -384,6 +414,9 @@ async def write_ledger_entry(
             policy_version=policy_version,
             document_id=document_id,
             message_ref=message_ref,
+            source_version=source_version,
+            content_hash=content_hash,
+            last_ingested_at=datetime.now(UTC),
         )
         session.add(row)
         await session.commit()
@@ -413,9 +446,7 @@ async def ledger_entry_exists(stream_id: uuid.UUID, external_id: str) -> bool:
         return result.scalar_one_or_none() is not None
 
 
-async def document_id_for_stream_item(
-    stream_id: uuid.UUID, external_id: str
-) -> uuid.UUID | None:
+async def document_id_for_stream_item(stream_id: uuid.UUID, external_id: str) -> uuid.UUID | None:
     """Return document_id for an already-ingested stream item, or None."""
     async with async_session() as session:
         result = await session.execute(

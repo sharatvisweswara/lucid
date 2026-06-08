@@ -227,9 +227,7 @@ async def test_reprocess_document(client):
 
 
 async def test_search_and_answer(client):
-    with patch(
-        "hermione.query.service.embed_query", new_callable=AsyncMock
-    ) as embed:
+    with patch("hermione.query.service.embed_query", new_callable=AsyncMock) as embed:
         embed.return_value = [0.1] * 768
         resp = await client.post("/api/search", json={"query": "anything"})
         assert resp.status_code == 200
@@ -319,9 +317,7 @@ async def test_inbox_segments(client):
     ).status_code == 400
 
     # invalid segment
-    assert (
-        await client.get("/api/inbox", params={"segment": "bogus"})
-    ).status_code == 400
+    assert (await client.get("/api/inbox", params={"segment": "bogus"})).status_code == 400
 
 
 async def test_quarantine_queue_and_reject(client):
@@ -420,9 +416,7 @@ async def test_ingest_url_mocked(client):
 
 @pytest.mark.usefixtures("_mock_ai")
 async def test_ingest_note_and_file(client):
-    resp = await client.post(
-        "/api/ingest/note", json={"text": "a short note", "title": "note"}
-    )
+    resp = await client.post("/api/ingest/note", json={"text": "a short note", "title": "note"})
     assert resp.status_code == 200, resp.text
     assert resp.json()["status"] == "ready"
     assert "id" in resp.json()

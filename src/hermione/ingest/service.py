@@ -2,6 +2,7 @@
 
 import logging
 import uuid
+from datetime import UTC, datetime
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -110,9 +111,7 @@ async def _run_pipeline(
         try:
             from hermione.graph.service import compute_document_links, upsert_entities
 
-            entities = await extract_entities(
-                doc.normalized_content or "", title=doc.title
-            )
+            entities = await extract_entities(doc.normalized_content or "", title=doc.title)
             if entities:
                 await upsert_entities(session, doc_id, entities)
                 links_created = await compute_document_links(session, doc_id)
@@ -158,6 +157,65 @@ async def ingest_and_process(
     return doc_id, final_status
 
 
+async def reprocess_document_from_stream(
+    document_id: uuid.UUID,
+    acquired: AcquiredContent,
+) -> tuple[uuid.UUID, DocumentStatus] | None:
+    """Re-run the processing pipeline for an existing stream document in place.
+
+    Clears the document's derived rows (chunks, summary, entity links, document
+    links) and re-runs the pipeline against the provided *new* ``AcquiredContent``.
+    This is the upsert path for mutable stream items: the same document id is
+    kept, but its content is replaced.
+
+    Returns (document_id, final_status), or None if the document does not exist.
+    """
+    from sqlalchemy import delete as sa_delete
+    from sqlalchemy import or_
+
+    from hermione.models.knowledge import DocumentEntity, Link
+
+    async with async_session() as session:
+        doc = await session.get(Document, document_id)
+        if doc is None:
+            return None
+
+        await session.execute(sa_delete(Chunk).where(Chunk.document_id == document_id))
+        await session.execute(sa_delete(Summary).where(Summary.document_id == document_id))
+        await session.execute(
+            sa_delete(DocumentEntity).where(DocumentEntity.document_id == document_id)
+        )
+        await session.execute(
+            sa_delete(Link).where(
+                or_(
+                    Link.from_document_id == document_id,
+                    Link.to_document_id == document_id,
+                )
+            )
+        )
+
+        note_text = (
+            acquired.raw_bytes.decode("utf-8", errors="replace")
+            if acquired.content_type == "text/x-note"
+            else None
+        )
+
+        doc.status = DocumentStatus.processing
+        doc.error_message = None
+        doc.raw_content = acquired.raw_bytes or None
+        doc.source_meta = acquired.meta
+        doc.content_type = acquired.content_type
+        doc.title = acquired.title
+        doc.updated_at = datetime.now(UTC)  # type: ignore[misc]
+
+        await _run_pipeline(session, doc, acquired, note_text)
+
+        final_status = doc.status
+        await session.commit()
+
+    return document_id, final_status
+
+
 async def reprocess_document(
     document_id: uuid.UUID,
 ) -> tuple[uuid.UUID, DocumentStatus] | None:
@@ -192,9 +250,7 @@ async def reprocess_document(
         )
 
         # Notes store their source text in normalized_content (raw bytes are empty).
-        note_text = (
-            doc.normalized_content if doc.content_type == "text/x-note" else None
-        )
+        note_text = doc.normalized_content if doc.content_type == "text/x-note" else None
         acquired = AcquiredContent(
             raw_bytes=doc.raw_content or b"",
             content_type=doc.content_type,

@@ -32,9 +32,7 @@ _USER_AGENT = "Hermione/0.1 (personal knowledge engine)"
 async def acquire_url(url: str) -> AcquiredContent:
     """Fetch content from a URL."""
     headers = {"User-Agent": _USER_AGENT}
-    async with httpx.AsyncClient(
-        follow_redirects=True, timeout=30.0, headers=headers
-    ) as client:
+    async with httpx.AsyncClient(follow_redirects=True, timeout=30.0, headers=headers) as client:
         resp = await client.get(url)
         resp.raise_for_status()
 

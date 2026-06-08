@@ -596,8 +596,7 @@ def mailbox_add(
             console.print(f"  Stream ID: {stream.id}")
             console.print(f"  Mailboxes: {', '.join(mailbox_list)}")
             console.print(
-                "[dim]Password stored in OS keyring. "
-                "Not written to database or logs.[/dim]"
+                "[dim]Password stored in OS keyring. Not written to database or logs.[/dim]"
             )
         except IntegrityError:
             console.print(
@@ -776,8 +775,13 @@ def triage_list(
         subject = (row.message_ref or {}).get("subject") or row.external_id
         subject = subject[:60]
         table.add_row(
-            str(row.id), stream_label, disp_str,
-            row.decided_by_rule, labels_str, decided_str, subject,
+            str(row.id),
+            stream_label,
+            disp_str,
+            row.decided_by_rule,
+            labels_str,
+            decided_str,
+            subject,
         )
 
     console.print(table)

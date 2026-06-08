@@ -41,6 +41,8 @@ class StreamKind(enum.Enum):
     rss = "rss"
     email = "email"
     calendar = "calendar"
+    github = "github"
+    jira = "jira"
 
 
 class StreamMode(enum.Enum):
@@ -284,6 +286,9 @@ class StreamTriageLedger(Base):
     )
     message_ref: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
     decided_at: Mapped[datetime] = mapped_column(_ts, server_default=func.now())
+    source_version: Mapped[str | None] = mapped_column(Text, nullable=True)
+    content_hash: Mapped[str | None] = mapped_column(Text, nullable=True)
+    last_ingested_at: Mapped[datetime | None] = mapped_column(_ts, nullable=True)
     reviewed_at: Mapped[datetime | None] = mapped_column(_ts, nullable=True)
     review_decision: Mapped[str | None] = mapped_column(Text, nullable=True)
     review_reason_code: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -294,4 +299,5 @@ class StreamTriageLedger(Base):
     __table_args__ = (
         UniqueConstraint("stream_id", "external_id", name="uq_triage_ledger_stream_external"),
         Index("ix_triage_ledger_stream_disposition", "stream_id", "disposition"),
+        Index("ix_triage_ledger_content_hash", "content_hash"),
     )

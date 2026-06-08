@@ -44,8 +44,10 @@ async def test_ingest_note_pipeline():
         assert doc.error_message is None
 
         chunks = (
-            await session.execute(select(Chunk).where(Chunk.document_id == doc_id))
-        ).scalars().all()
+            (await session.execute(select(Chunk).where(Chunk.document_id == doc_id)))
+            .scalars()
+            .all()
+        )
         assert len(chunks) >= 1
         assert chunks[0].embedding is not None
         # metadata columns exist (None for notes which use chunk_text fallback)
@@ -79,9 +81,7 @@ async def test_ingest_with_broken_embedding():
         patch("hermione.ingest.service.summarize", new_callable=AsyncMock),
     ):
         acquired = acquire_note("test note")
-        doc_id, _ = await ingest_and_process(
-            acquired, source_name="note", note_text="test note"
-        )
+        doc_id, _ = await ingest_and_process(acquired, source_name="note", note_text="test note")
 
     async with async_session() as session:
         doc = await session.get(Document, doc_id)

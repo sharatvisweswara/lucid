@@ -3,7 +3,7 @@ services:
     build:
       context: docker/postgres
     ports:
-      - "19432:5432"
+      - "19433:5432"
     environment:
       POSTGRES_USER: hermione
       POSTGRES_PASSWORD: hermione

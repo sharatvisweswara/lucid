@@ -310,13 +310,9 @@ async def test_get_document_links():
     links2 = await get_document_links(doc2)
 
     # doc1 should have an outgoing link to doc2
-    assert any(
-        lk.direction == "outgoing" and lk.other_document_id == doc2 for lk in links1
-    )
+    assert any(lk.direction == "outgoing" and lk.other_document_id == doc2 for lk in links1)
     # doc2 should see it as incoming
-    assert any(
-        lk.direction == "incoming" and lk.other_document_id == doc1 for lk in links2
-    )
+    assert any(lk.direction == "incoming" and lk.other_document_id == doc1 for lk in links2)
 
 
 # --- Pipeline integration ---

@@ -31,9 +31,9 @@ async def scheduler_tick(timestamp: int) -> None:
                 continue
 
         try:
-            await poll_stream.configure(
-                queueing_lock=f"poll:{stream.id}"
-            ).defer_async(stream_id=str(stream.id))
+            await poll_stream.configure(queueing_lock=f"poll:{stream.id}").defer_async(
+                stream_id=str(stream.id)
+            )
         except Exception:
             log.exception("failed to enqueue poll job for stream %s", stream.id)
 
@@ -153,9 +153,7 @@ async def ingest_email_message(
         await ingest_stream_item(acquired, "email", sid, external_id)
 
     except Exception:
-        log.exception(
-            "ingest_email_message: ingest failed for uid=%d stream=%s", uid, stream_id
-        )
+        log.exception("ingest_email_message: ingest failed for uid=%d stream=%s", uid, stream_id)
     finally:
         with contextlib.suppress(Exception):
             await conn.logout()

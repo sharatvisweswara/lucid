@@ -20,6 +20,7 @@ def _get_chunker():
     global _chunker
     if _chunker is None:
         from docling.chunking import HybridChunker
+
         _chunker = HybridChunker()
     return _chunker
 

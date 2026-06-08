@@ -39,10 +39,12 @@ def test_mailbox_add_stores_credential_in_keyring():
         result = runner.invoke(
             app,
             [
-                "mailbox", "add",
+                "mailbox",
+                "add",
                 "user@example.com",
                 "imap.example.com",
-                "--password", "s3cr3t",
+                "--password",
+                "s3cr3t",
             ],
         )
         assert result.exit_code == 0, result.output
@@ -98,9 +100,7 @@ def test_mailbox_add_duplicate_is_handled():
 
 
 def test_mailbox_list_shows_entries():
-    with patch(
-        "hermione.streams.service.get_streams", new_callable=AsyncMock
-    ) as mock_get:
+    with patch("hermione.streams.service.get_streams", new_callable=AsyncMock) as mock_get:
         mock_get.return_value = [_EMAIL_STREAM]
         result = runner.invoke(app, ["mailbox", "list"])
 
@@ -110,9 +110,7 @@ def test_mailbox_list_shows_entries():
 
 
 def test_mailbox_list_empty():
-    with patch(
-        "hermione.streams.service.get_streams", new_callable=AsyncMock
-    ) as mock_get:
+    with patch("hermione.streams.service.get_streams", new_callable=AsyncMock) as mock_get:
         mock_get.return_value = []
         result = runner.invoke(app, ["mailbox", "list"])
 

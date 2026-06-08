@@ -122,9 +122,7 @@ async def test_poll_stream_calls_poll_rss_stream():
 
     stream = await _make_stream("https://poll-task.example.com/feed")
 
-    with patch(
-        "hermione.streams.service.poll_rss_stream", new=AsyncMock()
-    ) as mock_rss:
+    with patch("hermione.streams.service.poll_rss_stream", new=AsyncMock()) as mock_rss:
         await poll_stream(stream_id=str(stream.id))
 
     mock_rss.assert_called_once()

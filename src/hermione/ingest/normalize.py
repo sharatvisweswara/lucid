@@ -50,6 +50,7 @@ def _extract_h1(md: str) -> str | None:
 def _extract_html_title(raw: bytes) -> str | None:
     try:
         from lxml import etree
+
         tree = etree.fromstring(raw, parser=etree.HTMLParser())
         titles = tree.xpath("//title/text()")
         if titles and titles[0].strip():
@@ -126,8 +127,8 @@ def _normalize_document(raw: bytes, content_type: str) -> NormalizedDocument:
 
 _CITATION_NOISE = re.compile(
     r"\[{1,2}\d+\]{1,2}\([^)]*\)"  # [[1]](#cite_note-1), [2](link)
-    r"|\[{1,2}\d+\]{1,2}"          # [1], [[2]], [22]
-    r"|\[edit\]"                    # [edit] links from Wikipedia
+    r"|\[{1,2}\d+\]{1,2}"  # [1], [[2]], [22]
+    r"|\[edit\]"  # [edit] links from Wikipedia
 )
 _EXCESS_WHITESPACE = re.compile(r"[ \t]+")
 _EXCESS_NEWLINES = re.compile(r"\n{3,}")

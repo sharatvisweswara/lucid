@@ -69,9 +69,7 @@ async def search(
     async with async_session() as session:
         for doc_id, (_, score, best_chunk) in doc_scores:
             doc = await session.execute(
-                select(Document)
-                .options(joinedload(Document.summary))
-                .where(Document.id == doc_id)
+                select(Document).options(joinedload(Document.summary)).where(Document.id == doc_id)
             )
             doc = doc.scalar_one()
             results.append(
@@ -110,9 +108,7 @@ async def _expand_with_related(
     async with async_session() as session:
         for doc_id, link_score in to_add:
             row = await session.execute(
-                select(Document)
-                .options(joinedload(Document.summary))
-                .where(Document.id == doc_id)
+                select(Document).options(joinedload(Document.summary)).where(Document.id == doc_id)
             )
             doc = row.scalar_one_or_none()
             if doc is None:
@@ -146,9 +142,7 @@ async def search_chunks(
     results: list[ChunkResult] = []
     async with async_session() as session:
         for chunk_id, doc_id, content, score, section_path, chunk_type, page in ranked:
-            doc = await session.execute(
-                select(Document).where(Document.id == doc_id)
-            )
+            doc = await session.execute(select(Document).where(Document.id == doc_id))
             doc = doc.scalar_one()
             results.append(
                 ChunkResult(

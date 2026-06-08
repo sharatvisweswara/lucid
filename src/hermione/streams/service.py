@@ -86,6 +86,64 @@ def _default_mode(kind: StreamKind) -> StreamMode:
     return StreamMode.inbox if kind == StreamKind.rss else StreamMode.capture
 
 
+async def upsert_stream_item(
+    acquired: AcquiredContent,
+    source_name: str,
+    stream_id: uuid.UUID,
+    external_id: str,
+) -> uuid.UUID:
+    """Ingest or reprocess a mutable stream item, keeping the same document id.
+
+    For insert-only streams (RSS, email) use :func:`ingest_stream_item` instead.
+
+    - If (stream_id, external_id) does not exist → create a new document.
+    - If it exists → clear derived rows and re-run the pipeline with the new
+      ``AcquiredContent``.
+
+    Returns the (stable) document id.
+    """
+    from hermione.ingest.service import reprocess_document_from_stream
+
+    async with async_session() as session:
+        result = await session.execute(
+            select(Document.id).where(
+                Document.stream_id == stream_id,
+                Document.external_id == external_id,
+            )
+        )
+        existing_id = result.scalar_one_or_none()
+
+    if existing_id is not None:
+        result = await reprocess_document_from_stream(existing_id, acquired)
+        if result is not None:
+            return result[0]
+        # Fall through to create if reprocess somehow failed (doc deleted mid-flight)
+
+    doc_id, _status = await ingest_and_process(acquired, source_name)
+
+    try:
+        async with async_session() as session:
+            await session.execute(
+                update(Document)
+                .where(Document.id == doc_id)
+                .values(stream_id=stream_id, external_id=external_id)
+            )
+            await session.commit()
+    except IntegrityError:
+        async with async_session() as session:
+            result = await session.execute(
+                select(Document.id).where(
+                    Document.stream_id == stream_id,
+                    Document.external_id == external_id,
+                )
+            )
+            existing_id = result.scalar_one_or_none()
+            if existing_id is not None:
+                return existing_id
+
+    return doc_id
+
+
 async def create_stream(
     kind: StreamKind,
     url: str,
@@ -173,18 +231,14 @@ async def delete_stream(stream_id: uuid.UUID) -> None:
 async def reset_stream_cursor(stream_id: uuid.UUID) -> None:
     """Clear the ETag/Last-Modified/UID cursor for a stream."""
     async with async_session() as session:
-        await session.execute(
-            update(Stream).where(Stream.id == stream_id).values(cursor=None)
-        )
+        await session.execute(update(Stream).where(Stream.id == stream_id).values(cursor=None))
         await session.commit()
 
 
 async def update_stream_cursor(stream_id: uuid.UUID, cursor: dict) -> None:
     """Persist a new cursor dict for a stream."""
     async with async_session() as session:
-        await session.execute(
-            update(Stream).where(Stream.id == stream_id).values(cursor=cursor)
-        )
+        await session.execute(update(Stream).where(Stream.id == stream_id).values(cursor=cursor))
         await session.commit()
 
 
@@ -338,9 +392,7 @@ async def poll_email_stream(stream: Stream) -> None:
                     await conn.select(mailbox)
                     fetch_resp = await conn.uid("FETCH", str(uid), "(RFC822)")
                     if fetch_resp.result != "OK" or len(fetch_resp.lines) < 2:
-                        log.warning(
-                            "email stream %s: UID FETCH failed for uid=%d", stream.id, uid
-                        )
+                        log.warning("email stream %s: UID FETCH failed for uid=%d", stream.id, uid)
                     else:
                         raw_rfc822 = bytes(fetch_resp.lines[1])
                         msg = _email.message_from_bytes(raw_rfc822)
@@ -350,7 +402,8 @@ async def poll_email_stream(stream: Stream) -> None:
                         if await ledger_entry_exists(stream.id, external_id):
                             log.debug(
                                 "email stream %s: uid=%d already in ledger, skipping",
-                                stream.id, uid,
+                                stream.id,
+                                uid,
                             )
                         else:
                             # Back-compat: message ingested before triage existed; record and skip
@@ -450,17 +503,24 @@ async def _triage_and_ingest(
         except Exception:
             log.exception(
                 "email stream %s: ingest failed for uid=%d (ledger_id=%d)",
-                stream.id, uid, ledger_id,
+                stream.id,
+                uid,
+                ledger_id,
             )
     elif result.disposition == TriageDisposition.quarantined:
         log.info(
             "email stream %s: quarantined uid=%d rule=%r labels=%s",
-            stream.id, uid, result.decided_by_rule, result.labels,
+            stream.id,
+            uid,
+            result.decided_by_rule,
+            result.labels,
         )
     elif result.disposition == TriageDisposition.rejected:
         log.info(
             "email stream %s: rejected uid=%d rule=%r",
-            stream.id, uid, result.decided_by_rule,
+            stream.id,
+            uid,
+            result.decided_by_rule,
         )
 
 

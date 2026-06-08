@@ -131,14 +131,14 @@ async def test_fetch_feed_returns_etag_and_last_modified():
     fake_feed.feed = _feed_meta()
     fake_feed.status = 200
     fake_feed.headers = {
-        "etag": "W/\"newetag\"",
+        "etag": 'W/"newetag"',
         "last-modified": "Mon, 01 Jan 2024 00:00:00 GMT",
     }
 
     with patch("hermione.ingest.streams.rss._parse_feed", new=AsyncMock(return_value=fake_feed)):
         _, etag, last_modified, _ = await fetch_feed("https://example.com/feed.xml")
 
-    assert etag == "W/\"newetag\""
+    assert etag == 'W/"newetag"'
     assert last_modified == "Mon, 01 Jan 2024 00:00:00 GMT"
 
 

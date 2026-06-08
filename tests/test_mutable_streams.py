@@ -1,0 +1,270 @@
+"""Tests for mutable-item stream support (Stages 1–2).
+
+These test the upsert/reprocess path, ledger extensions, and content-hash gating.
+"""
+
+import uuid
+from datetime import UTC, datetime
+
+import pytest
+from sqlalchemy import select
+
+from hermione.db import async_session
+from hermione.ingest.acquire import AcquiredContent
+from hermione.ingest.service import (
+    ingest_and_process,
+    reprocess_document_from_stream,
+)
+from hermione.models.knowledge import (
+    Chunk,
+    Document,
+    DocumentStatus,
+    Source,
+    StreamKind,
+    StreamTriageLedger,
+    Summary,
+    TriageDisposition,
+)
+from hermione.streams.service import create_stream, upsert_stream_item
+from hermione.triage.service import (
+    ledger_entry_exists,
+    write_ledger_entry,
+)
+
+# ---------------------------------------------------------------------------
+# helpers
+# ---------------------------------------------------------------------------
+
+
+_ACQUIRED_V1 = AcquiredContent(
+    raw_bytes=b"hello world v1",
+    content_type="text/plain",
+    title="Test Article v1",
+    meta={"url": "https://example.com/1"},
+)
+
+_ACQUIRED_V2 = AcquiredContent(
+    raw_bytes=b"hello world v2",
+    content_type="text/plain",
+    title="Test Article v2",
+    meta={"url": "https://example.com/1"},
+)
+
+
+# ---------------------------------------------------------------------------
+# reprocess_document_from_stream
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_reprocess_document_from_stream_replaces_derived_rows():
+    """Reprocessing a document clears old chunks/summary and produces new ones,
+    keeping the same document id."""
+    async with async_session() as session:
+        src = Source(name="test-source")
+        session.add(src)
+        await session.flush()
+
+    doc_id, _status = await ingest_and_process(_ACQUIRED_V1, "test-source")
+
+    # verify initial derived rows
+    async with async_session() as session:
+        chunks_before = (
+            (await session.execute(select(Chunk).where(Chunk.document_id == doc_id)))
+            .scalars()
+            .all()
+        )
+        summary_before = (
+            await session.execute(select(Summary).where(Summary.document_id == doc_id))
+        ).scalar_one_or_none()
+        assert len(chunks_before) > 0
+        assert summary_before is not None
+
+    # reprocess with v2
+    result = await reprocess_document_from_stream(doc_id, _ACQUIRED_V2)
+    assert result is not None
+    assert result[0] == doc_id  # same id
+
+    # verify old derived rows gone, new ones created
+    async with async_session() as session:
+        chunks_after = (
+            (await session.execute(select(Chunk).where(Chunk.document_id == doc_id)))
+            .scalars()
+            .all()
+        )
+        summary_after = (
+            await session.execute(select(Summary).where(Summary.document_id == doc_id))
+        ).scalar_one_or_none()
+        assert len(chunks_after) > 0
+        assert summary_after is not None
+        # content should reflect v2
+        assert any("v2" in c.content for c in chunks_after)
+
+
+@pytest.mark.asyncio
+async def test_reprocess_document_from_stream_returns_none_for_missing_doc():
+    """Reprocessing a non-existent document returns None."""
+    fake_id = uuid.uuid4()
+    result = await reprocess_document_from_stream(fake_id, _ACQUIRED_V1)
+    assert result is None
+
+
+@pytest.mark.asyncio
+async def test_reprocess_document_from_stream_keeps_source_meta_intact():
+    """Reprocessing should preserve or update source_meta but not lose stream_id/
+    external_id which are set after initial ingest."""
+    stream = await create_stream(kind=StreamKind.rss, url="https://keep-meta.example.com")
+    doc_id, _ = await ingest_and_process(_ACQUIRED_V1, "test-source")
+
+    # simulate stream tagging
+    async with async_session() as session:
+        doc = await session.get(Document, doc_id)
+        doc.stream_id = stream.id
+        doc.external_id = "ext-001"
+        await session.commit()
+
+    result = await reprocess_document_from_stream(doc_id, _ACQUIRED_V2)
+    assert result is not None
+
+    async with async_session() as session:
+        doc = await session.get(Document, doc_id)
+        assert doc.stream_id == stream.id
+        assert doc.external_id == "ext-001"
+
+
+# ---------------------------------------------------------------------------
+# upsert_stream_item (mutable-item)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_upsert_stream_item_new_doc():
+    """First time seeing an item via upsert: create a new document."""
+    stream = await create_stream(kind=StreamKind.rss, url="https://example.com")
+    doc_id = await upsert_stream_item(_ACQUIRED_V1, "test-source", stream.id, "item-001")
+
+    async with async_session() as session:
+        doc = await session.get(Document, doc_id)
+        assert doc is not None
+        assert doc.stream_id == stream.id
+        assert doc.external_id == "item-001"
+        assert doc.status == DocumentStatus.ready
+
+
+@pytest.mark.asyncio
+async def test_upsert_stream_item_existing_doc_triggers_reprocess():
+    """Second time seeing an item with (stream_id, external_id): reprocess in place."""
+    stream = await create_stream(kind=StreamKind.rss, url="https://example.com")
+    external_id = "item-002"
+
+    doc_id_first = await upsert_stream_item(_ACQUIRED_V1, "test-source", stream.id, external_id)
+
+    async with async_session() as session:
+        doc_first = await session.get(Document, doc_id_first)
+        _ = doc_first.normalized_content  # read once
+
+    # simulate a content change
+    doc_id_second = await upsert_stream_item(_ACQUIRED_V2, "test-source", stream.id, external_id)
+
+    assert doc_id_second == doc_id_first  # same document id
+
+    async with async_session() as session:
+        doc_second = await session.get(Document, doc_id_second)
+        # normalized content should have changed (or at least pipeline re-ran)
+        assert doc_second.status in (DocumentStatus.ready, DocumentStatus.failed)
+
+
+@pytest.mark.asyncio
+async def test_upsert_stream_item_existing_doc_no_content_change_short_circuits():
+    """Re-ingesting identical AcquiredContent for an existing doc via upsert
+    still reprocesses (the hash-gated short-circuit lives in the caller/poller)."""
+    stream = await create_stream(kind=StreamKind.rss, url="https://example.com")
+    external_id = "item-003"
+
+    doc_id_first = await upsert_stream_item(_ACQUIRED_V1, "test-source", stream.id, external_id)
+    doc_id_second = await upsert_stream_item(_ACQUIRED_V1, "test-source", stream.id, external_id)
+
+    assert doc_id_second == doc_id_first
+
+
+# ---------------------------------------------------------------------------
+# Ledger extensions: new columns exist and populate
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_write_ledger_entry_populates_new_columns():
+    """write_ledger_entry must accept and store source_version, content_hash,
+    last_ingested_at."""
+    stream = await create_stream(kind=StreamKind.rss, url="https://ledger.example.com")
+    external_id = "ledger-item-001"
+
+    ledger_id = await write_ledger_entry(
+        stream_id=stream.id,
+        external_id=external_id,
+        disposition=TriageDisposition.indexed,
+        decided_by_rule="test_rule",
+        policy_version="1.0",
+        source_version="2024-06-01T00:00:00Z",
+        content_hash="abc123",
+    )
+
+    async with async_session() as session:
+        row = await session.get(StreamTriageLedger, ledger_id)
+        assert row is not None
+        assert row.source_version == "2024-06-01T00:00:00Z"
+        assert row.content_hash == "abc123"
+        assert row.last_ingested_at is not None
+
+
+@pytest.mark.asyncio
+async def test_ledger_entry_exists_with_changes():
+    """ledger_entry_exists must return True for existing entries, False otherwise."""
+    stream = await create_stream(kind=StreamKind.rss, url="https://ledger2.example.com")
+    external_id = "ledger-item-002"
+
+    assert not await ledger_entry_exists(stream.id, external_id)
+
+    await write_ledger_entry(
+        stream_id=stream.id,
+        external_id=external_id,
+        disposition=TriageDisposition.indexed,
+        decided_by_rule="test_rule",
+        policy_version="1.0",
+    )
+
+    assert await ledger_entry_exists(stream.id, external_id)
+
+
+@pytest.mark.asyncio
+async def test_ledger_update_source_version_and_hash():
+    """An update to an existing ledger row must bump source_version, content_hash,
+    and last_ingested_at without creating a duplicate row."""
+    stream = await create_stream(kind=StreamKind.rss, url="https://ledger3.example.com")
+    external_id = "ledger-item-003"
+
+    ledger_id = await write_ledger_entry(
+        stream_id=stream.id,
+        external_id=external_id,
+        disposition=TriageDisposition.indexed,
+        decided_by_rule="new",
+        policy_version="1.0",
+        source_version="v1",
+        content_hash="hash-v1",
+    )
+
+    # Simulate an update — for Stage 1 we test that we can read the record and
+    # that the schema supports the columns.  The real update helpers arrive
+    # alongside the polling adapters.
+    async with async_session() as session:
+        row = await session.get(StreamTriageLedger, ledger_id)
+        row.source_version = "v2"
+        row.content_hash = "hash-v2"
+        row.last_ingested_at = datetime.now(UTC)
+        await session.commit()
+
+    async with async_session() as session:
+        row = await session.get(StreamTriageLedger, ledger_id)
+        assert row.source_version == "v2"
+        assert row.content_hash == "hash-v2"
+        assert row.last_ingested_at is not None

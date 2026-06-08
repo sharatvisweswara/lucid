@@ -57,13 +57,15 @@ async def test_ingest_stream_item_sets_stream_fields():
 
     async with async_session() as session:
         src = (await session.execute(select(Source).where(Source.name == "rss"))).scalar_one()
-        session.add(Document(
-            id=doc_uuid,
-            title="pre-created",
-            content_type="text/plain",
-            source_id=src.id,
-            status=DocumentStatus.ready,
-        ))
+        session.add(
+            Document(
+                id=doc_uuid,
+                title="pre-created",
+                content_type="text/plain",
+                source_id=src.id,
+                status=DocumentStatus.ready,
+            )
+        )
         await session.commit()
 
     with patch(
@@ -127,15 +129,17 @@ async def test_ingest_stream_item_dedup_skips_pipeline():
 
     async with async_session() as session:
         src = (await session.execute(select(Source).where(Source.name == "rss"))).scalar_one()
-        session.add(Document(
-            id=doc_uuid,
-            title="dedup-doc",
-            content_type="text/plain",
-            source_id=src.id,
-            status=DocumentStatus.ready,
-            stream_id=stream.id,
-            external_id=external_id,
-        ))
+        session.add(
+            Document(
+                id=doc_uuid,
+                title="dedup-doc",
+                content_type="text/plain",
+                source_id=src.id,
+                status=DocumentStatus.ready,
+                stream_id=stream.id,
+                external_id=external_id,
+            )
+        )
         await session.commit()
 
     # With the (stream_id, external_id) already present, ingest_stream_item must

@@ -40,9 +40,7 @@ async def answer(question: str, context_chunks: list[tuple[str, str]]) -> str:
     client = _get_client()
 
     prefix = "/no_think\n" if _has_thinking_mode(settings.llm_model) else ""
-    context = "\n\n---\n\n".join(
-        f"[{title}]\n{content}" for title, content in context_chunks
-    )
+    context = "\n\n---\n\n".join(f"[{title}]\n{content}" for title, content in context_chunks)
 
     resp = await client.chat.completions.create(
         model=settings.llm_model,
@@ -165,7 +163,7 @@ _TITLE_PROMPT = (
     "The summary is the authority on content; the hint is supplementary context only. "
     "Return ONLY the title — no explanation, no preamble.\n"
     "Example: a paper about type 2 diabetes risk from sugary drinks → "
-    "\"Diabetes and Cardiovascular Risk from Sugar-Sweetened Beverages\"\n\n"
+    '"Diabetes and Cardiovascular Risk from Sugar-Sweetened Beverages"\n\n'
 )
 
 
@@ -202,8 +200,7 @@ async def derive_titles(items: list[tuple[str, str]]) -> list[str]:
     prefix = "/no_think\n" if _has_thinking_mode(settings.llm_model) else ""
 
     numbered = "\n\n".join(
-        f"[{i}]\nHint: {hint}\nSummary: {summary[:800]}"
-        for i, (summary, hint) in enumerate(items)
+        f"[{i}]\nHint: {hint}\nSummary: {summary[:800]}" for i, (summary, hint) in enumerate(items)
     )
     prompt = (
         f"{prefix}{_TITLE_PROMPT}"

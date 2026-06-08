@@ -131,9 +131,9 @@ def rss_entry_external_id(entry) -> str | None:
     content_items = getattr(entry, "content", []) or []
     raw_content = ""
     if content_items:
-        raw_content = (getattr(content_items[0], "value", "") or "")
+        raw_content = getattr(content_items[0], "value", "") or ""
     if not raw_content:
-        raw_content = (getattr(entry, "summary", "") or "")
+        raw_content = getattr(entry, "summary", "") or ""
 
     if not title and not published and not raw_content:
         return None

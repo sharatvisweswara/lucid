@@ -53,13 +53,13 @@ def test_feed_list_empty():
 
 
 def test_feed_add_creates_stream():
-    with patch(
-        "hermione.ingest.streams.rss._parse_feed",
-        new=AsyncMock(return_value=_fake_feed(title="New Feed")),
-    ), patch(
-        "hermione.ingest.streams.rss._is_private_ip", return_value=False
-    ), patch(
-        "feedparser.parse", return_value=_fake_feed(title="New Feed")
+    with (
+        patch(
+            "hermione.ingest.streams.rss._parse_feed",
+            new=AsyncMock(return_value=_fake_feed(title="New Feed")),
+        ),
+        patch("hermione.ingest.streams.rss._is_private_ip", return_value=False),
+        patch("feedparser.parse", return_value=_fake_feed(title="New Feed")),
     ):
         result = runner.invoke(app, ["feed", "add", "https://new.example.com/feed"])
 
@@ -69,13 +69,13 @@ def test_feed_add_creates_stream():
 
 def test_feed_add_duplicate_informs_user():
     _make_stream_sync("https://dup-cli.example.com/feed", "Dup")
-    with patch(
-        "hermione.ingest.streams.rss._parse_feed",
-        new=AsyncMock(return_value=_fake_feed(title="Dup")),
-    ), patch(
-        "hermione.ingest.streams.rss._is_private_ip", return_value=False
-    ), patch(
-        "feedparser.parse", return_value=_fake_feed(title="Dup")
+    with (
+        patch(
+            "hermione.ingest.streams.rss._parse_feed",
+            new=AsyncMock(return_value=_fake_feed(title="Dup")),
+        ),
+        patch("hermione.ingest.streams.rss._is_private_ip", return_value=False),
+        patch("feedparser.parse", return_value=_fake_feed(title="Dup")),
     ):
         result = runner.invoke(app, ["feed", "add", "https://dup-cli.example.com/feed"])
 
@@ -130,11 +130,12 @@ def test_feed_reset_cursor():
 
 def test_feed_poll_by_id():
     stream_id = _make_stream_sync("https://poll-cli.example.com/feed")
-    with patch(
-        "hermione.ingest.streams.rss._parse_feed",
-        new=AsyncMock(return_value=_fake_feed()),
-    ), patch(
-        "hermione.ingest.streams.rss._is_private_ip", return_value=False
+    with (
+        patch(
+            "hermione.ingest.streams.rss._parse_feed",
+            new=AsyncMock(return_value=_fake_feed()),
+        ),
+        patch("hermione.ingest.streams.rss._is_private_ip", return_value=False),
     ):
         result = runner.invoke(app, ["feed", "poll", stream_id])
 

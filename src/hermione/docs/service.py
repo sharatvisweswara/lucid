@@ -168,9 +168,7 @@ async def list_documents(
     async with async_session() as session:
         q = select(Document.id, Document.title, Document.status)
         if source_type is not None:
-            q = q.join(Source, Source.id == Document.source_id).where(
-                Source.name == source_type
-            )
+            q = q.join(Source, Source.id == Document.source_id).where(Source.name == source_type)
         if status is not None:
             q = q.where(Document.status == status)
         q = q.order_by(Document.id).limit(limit)

@@ -145,11 +145,7 @@ async def _classify(msg: Message) -> TriageScores:
     from_header = (msg.get("From") or "").strip()
     body = _get_body_text(msg)
 
-    content = (
-        f"From: {from_header}\n"
-        f"Subject: {subject}\n\n"
-        f"{body}"
-    )
+    content = f"From: {from_header}\nSubject: {subject}\n\n{body}"
 
     from openai import AsyncOpenAI  # noqa: PLC0415
 
