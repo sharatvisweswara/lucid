@@ -58,6 +58,10 @@ async def poll_stream(stream_id: str) -> None:
         from hermione.streams.service import poll_email_stream
 
         await poll_email_stream(stream)
+    elif stream.kind == StreamKind.github:
+        from hermione.ingest.streams.github import poll_github_stream
+
+        await poll_github_stream(stream)
     else:
         log.warning("poll_stream: unknown kind %s for stream %s", stream.kind, stream_id)
 

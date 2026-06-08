@@ -5,7 +5,7 @@ import logging
 import uuid
 from datetime import UTC, datetime
 
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from hermione.config import settings
@@ -45,7 +45,7 @@ async def update_document_source_meta(
             .where(Document.id == document_id)
             .values(
                 source_meta=source_meta,
-                updated_at=datetime.now(UTC),
+                updated_at=func.now(),
             )
         )
         await session.commit()
