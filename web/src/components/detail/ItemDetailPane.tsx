@@ -91,7 +91,7 @@ export function ItemDetailPane({
           <div className="mx-auto w-full max-w-[800px] space-y-8 p-8 pb-24 md:p-12">
             <header className="space-y-4">
               <div className="flex flex-wrap items-center gap-3">
-                <span className="rounded-full border border-outline-variant bg-surface-container px-3 py-1 font-label text-micro font-bold uppercase tracking-widest text-brand">
+                <span className="rounded-full border border-outline-variant bg-surface-container px-3 py-1 font-label text-micro font-bold uppercase tracking-widest text-primary">
                   {kindLabel}
                 </span>
                 <span className="font-label text-micro font-bold uppercase tracking-widest text-outline">
@@ -142,7 +142,7 @@ export function ItemDetailPane({
             )}
 
             <section className="relative overflow-hidden rounded-2xl border border-outline-variant bg-surface-container p-8">
-              <h3 className="mb-4 flex items-center gap-2 font-label text-micro font-bold uppercase tracking-[0.2em] text-primary">
+              <h3 className="mb-4 flex items-center gap-2 font-label text-micro font-bold uppercase tracking-[0.2em] text-secondary">
                 Automated Intelligence
               </h3>
               {doc.summary?.content ? (
@@ -167,7 +167,7 @@ export function ItemDetailPane({
                   <p className="mt-4 text-body-md text-on-surface-variant">No content yet</p>
                 )}
                 {scrollToChunkId && (
-                  <p className="mt-2 font-label text-micro text-primary">
+                  <p className="mt-2 font-label text-micro text-secondary">
                     Citation anchor: chunk #{scrollToChunkId}
                   </p>
                 )}
@@ -186,7 +186,7 @@ export function ItemDetailPane({
                         <Link
                           to="/entities/$entityId"
                           params={{ entityId: String(entity.entity_id) }}
-                          className="rounded-full border border-transparent bg-surface-container-high px-4 py-1.5 font-label text-caption font-bold text-on-surface transition-all hover:border-primary"
+                          className="rounded-full border border-transparent bg-surface-container-high px-4 py-1.5 font-label text-caption font-bold text-on-surface transition-all hover:border-secondary"
                         >
                           {entity.name}
                         </Link>
@@ -197,7 +197,7 @@ export function ItemDetailPane({
                   {entities.length > ENTITY_CHIP_LIMIT && !showAllEntities && (
                     <button
                       type="button"
-                      className="font-label text-caption text-primary hover:underline"
+                      className="font-label text-caption text-secondary hover:underline"
                       onClick={() => setShowAllEntities(true)}
                     >
                       Show all ({entities.length})
@@ -220,7 +220,7 @@ export function ItemDetailPane({
                       <li key={link.link_id}>
                         <button
                           type="button"
-                          className="flex w-full items-start gap-4 rounded-xl border border-outline-variant bg-surface-container-low p-4 text-left transition-all hover:border-primary"
+                          className="flex w-full items-start gap-4 rounded-xl border border-outline-variant bg-surface-container-low p-4 text-left transition-all hover:border-secondary"
                           onClick={() => setSelected(link.other_document_id)}
                         >
                           <Icon className={cn("mt-0.5 h-4 w-4 shrink-0", lt.colorClass)} />

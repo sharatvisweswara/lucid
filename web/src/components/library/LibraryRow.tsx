@@ -40,7 +40,7 @@ export function LibraryRow({ document: doc, selected, onClick }: LibraryRowProps
           {formatRelativeTime(doc.created_at)}
         </span>
       </div>
-      <h3 className="mb-2 line-clamp-2 font-label text-label-lg font-medium leading-snug text-on-surface group-hover:text-primary">
+      <h3 className="mb-2 line-clamp-2 font-label text-label-lg font-medium leading-snug text-on-surface group-hover:text-secondary">
         {doc.title}
       </h3>
       {snippet && (

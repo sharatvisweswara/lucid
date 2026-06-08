@@ -18,8 +18,7 @@
   --on-surface-variant: #46464c;
   --outline: #76767d;
   --outline-variant: #c7c6cd;
-  --brand: #181d2e;
-  --primary: #9b4241;
+  --primary: #181d2e;
   --on-primary: #ffffff;
   --primary-container: #2d3244;
   --on-primary-container: #959ab0;
@@ -64,7 +63,6 @@
   --on-surface-variant: #d0c5af;
   --outline: #99907c;
   --outline-variant: #4d4635;
-  --brand: #f2ca50;
   --primary: #f2ca50;
   --on-primary: #3c2f00;
   --primary-container: #d4af37;
@@ -114,18 +112,25 @@
   --text-caption--line-height: 16px;
   --text-label-md: 13px;
   --text-label-md--line-height: 18px;
+  --text-label-md--letter-spacing: 0.01em;
+  --text-label-md--font-weight: 500;
   --text-label-lg: 15px;
   --text-label-lg--line-height: 20px;
+  --text-label-lg--letter-spacing: 0.02em;
+  --text-label-lg--font-weight: 600;
   --text-body-sm: 15px;
   --text-body-sm--line-height: 24px;
   --text-body-md: 17px;
   --text-body-md--line-height: 28px;
   --text-body-lg: 20px;
   --text-body-lg--line-height: 32px;
-  --text-headline-md: 24px;
-  --text-headline-md--line-height: 32px;
-  --text-display: 32px;
-  --text-display--line-height: 40px;
+  --text-headline-md: 32px;
+  --text-headline-md--line-height: 40px;
+  --text-headline-md--font-weight: 600;
+  --text-display: 48px;
+  --text-display--line-height: 56px;
+  --text-display--letter-spacing: -0.02em;
+  --text-display--font-weight: 700;
 
   /* legacy aliases used by components */
   --text-micro: 11px;
@@ -159,7 +164,6 @@
   --color-destructive-foreground: var(--on-error);
   --color-accent: var(--primary);
   --color-accent-foreground: var(--on-primary);
-  --color-brand: var(--brand);
   --color-on-background: var(--on-background);
   --color-on-surface: var(--on-surface);
   --color-on-surface-variant: var(--on-surface-variant);
@@ -236,7 +240,7 @@
   }
 
   .active-left-border {
-    box-shadow: inset 4px 0 0 0 var(--primary);
+    box-shadow: inset 4px 0 0 0 var(--secondary);
   }
 
   .dark .active-left-border {

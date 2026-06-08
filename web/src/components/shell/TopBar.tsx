@@ -15,7 +15,7 @@ export function TopBar({ title, onOpenCommand }: TopBarProps) {
 
   return (
     <header className="sticky top-0 z-50 flex h-14 shrink-0 items-center justify-between border-b border-outline-variant bg-surface px-gutter">
-      <h1 className="truncate font-display text-xl font-bold tracking-tight text-brand">
+      <h1 className="truncate font-display text-xl font-bold tracking-tight text-primary">
         {title}
       </h1>
       <div className="flex items-center gap-2">

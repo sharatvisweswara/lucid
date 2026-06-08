@@ -9,8 +9,8 @@ const badgeVariants = cva(
       variant: {
         default: "border-outline-variant bg-surface-container text-on-surface-variant",
         urgent: "border-error/20 bg-error-container text-triage-urgent",
-        "needs-reply": "border-primary/20 bg-surface-container-highest text-primary",
-        informational: "border-outline-variant bg-surface-container-highest text-brand",
+        "needs-reply": "border-secondary/20 bg-surface-container-highest text-secondary",
+        informational: "border-outline-variant bg-surface-container-highest text-primary",
         promotional: "border-outline-variant bg-surface-container text-triage-promotional",
         processing: "border-outline-variant bg-surface-container text-status-processing",
         failed: "border-error/20 bg-error-container text-status-failed",

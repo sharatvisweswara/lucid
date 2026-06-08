@@ -37,7 +37,7 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
       <DialogContent className="max-w-2xl p-0">
         <Command className="[&_[cmdk-group-heading]]:px-4 [&_[cmdk-group-heading]]:font-label [&_[cmdk-group-heading]]:text-micro [&_[cmdk-group-heading]]:font-bold [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-[0.2em] [&_[cmdk-group-heading]]:text-outline">
           <div className="flex items-center gap-4 border-b border-outline-variant p-6">
-            <Search className="h-5 w-5 shrink-0 text-primary" />
+            <Search className="h-5 w-5 shrink-0 text-secondary" />
             <Command.Input
               placeholder="Search knowledge or ask…"
               className="flex-1 bg-transparent font-display text-xl text-on-surface outline-none placeholder:text-outline"
@@ -58,7 +58,7 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
                   onSelect={() => run(() => void navigate({ to: item.to }))}
                   className="flex cursor-pointer items-center gap-4 rounded-xl p-4 font-label font-bold text-on-surface aria-selected:bg-surface-container"
                 >
-                  <item.icon className="h-4 w-4 text-primary" />
+                  <item.icon className="h-4 w-4 text-secondary" />
                   {item.label}
                 </Command.Item>
               ))}
@@ -76,7 +76,7 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
                 }
                 className="flex cursor-pointer items-center gap-4 rounded-xl p-4 font-label font-bold text-on-surface aria-selected:bg-surface-container"
               >
-                <Search className="h-4 w-4 text-primary" />
+                <Search className="h-4 w-4 text-secondary" />
                 Search corpus…
               </Command.Item>
               <Command.Item
@@ -91,7 +91,7 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
                 }
                 className="flex cursor-pointer items-center gap-4 rounded-xl p-4 font-label font-bold text-on-surface aria-selected:bg-surface-container"
               >
-                <MessageCircleQuestion className="h-4 w-4 text-primary" />
+                <MessageCircleQuestion className="h-4 w-4 text-secondary" />
                 Ask a question…
               </Command.Item>
             </Command.Group>

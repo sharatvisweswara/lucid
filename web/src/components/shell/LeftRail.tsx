@@ -41,14 +41,14 @@ export function LeftRail({ collapsed, onToggleCollapse }: LeftRailProps) {
       <div className="mb-4 border-b border-outline-variant p-gutter">
         {!collapsed ? (
           <div>
-            <div className="font-display text-2xl font-bold text-brand">Hermione</div>
+            <div className="font-display text-2xl font-bold text-primary">Hermione</div>
             <div className="font-label text-caption uppercase tracking-widest text-on-surface-variant opacity-70">
               Paper Foundation
             </div>
           </div>
         ) : (
           <div className="flex justify-center">
-            <span className="font-display text-lg font-bold text-brand">H</span>
+            <span className="font-display text-lg font-bold text-primary">H</span>
           </div>
         )}
       </div>
@@ -67,7 +67,7 @@ export function LeftRail({ collapsed, onToggleCollapse }: LeftRailProps) {
                   className={cn(
                     "flex items-center gap-3 rounded-lg px-4 py-2.5 font-label text-label-lg transition-all duration-200",
                     active
-                      ? "active-left-border bg-surface-container font-bold text-primary"
+                      ? "active-left-border bg-surface-container font-bold text-secondary"
                       : "font-medium text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface",
                     collapsed && "justify-center px-2",
                   )}
@@ -98,8 +98,8 @@ export function LeftRail({ collapsed, onToggleCollapse }: LeftRailProps) {
                       <span
                         className={cn(
                           "h-2 w-2 shrink-0 rounded-full",
-                          i % 3 === 0 && "bg-brand",
-                          i % 3 === 1 && "bg-primary",
+                          i % 3 === 0 && "bg-primary",
+                          i % 3 === 1 && "bg-secondary",
                           i % 3 === 2 && "bg-on-surface-variant",
                         )}
                       />

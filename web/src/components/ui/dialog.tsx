@@ -23,7 +23,7 @@ export function DialogContent({
         {...props}
       >
         {children}
-        <DialogPrimitive.Close className="absolute right-4 top-4 rounded-sm text-outline hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30">
+        <DialogPrimitive.Close className="absolute right-4 top-4 rounded-sm text-outline hover:text-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30">
           <X className="h-4 w-4" />
           <span className="sr-only">Close</span>
         </DialogPrimitive.Close>

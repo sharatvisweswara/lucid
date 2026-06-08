@@ -52,13 +52,13 @@ export const SOURCE_KIND_REGISTRY: Record<SourceKind, SourceKindConfig> = {
 
 const COLOR_ROLE_CLASSES: Record<ColorRole, string> = {
   "neutral-strong": "text-on-surface-variant bg-surface-container-high",
-  accent: "text-primary bg-surface-container",
+  accent: "text-secondary bg-surface-container",
   green: "text-status-ready bg-surface-container-high",
   blue: "text-triage-informational bg-surface-container",
-  orange: "text-primary bg-secondary-container/20",
+  orange: "text-secondary bg-secondary-container/20",
   purple: "text-on-surface-variant bg-surface-container-highest",
   neutral: "text-on-surface-variant bg-surface-container",
-  "blue-deep": "text-brand bg-surface-container-high",
+  "blue-deep": "text-primary bg-surface-container-high",
   github: "text-source-github bg-surface-container",
   email: "text-source-email bg-surface-container",
   rss: "text-source-rss bg-surface-container",

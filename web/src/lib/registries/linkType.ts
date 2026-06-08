@@ -33,7 +33,7 @@ export const LINK_TYPE_REGISTRY: Record<LinkType, LinkTypeConfig> = {
   },
   supports: {
     icon: ThumbsUp,
-    colorClass: "text-primary",
+    colorClass: "text-secondary",
     label: "Supports",
     available: false,
   },

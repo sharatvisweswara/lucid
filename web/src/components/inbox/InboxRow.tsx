@@ -38,7 +38,7 @@ export function InboxRow({ item, selected, onClick, showClassifier }: InboxRowPr
         </div>
         <span className="flex shrink-0 items-center gap-1.5">
           {unread && (
-            <span className="h-2 w-2 rounded-full bg-primary" aria-label="Unread" />
+            <span className="h-2 w-2 rounded-full bg-secondary" aria-label="Unread" />
           )}
           <span className="font-label text-micro text-outline">
             {formatRelativeTime(doc.created_at)}
@@ -47,7 +47,7 @@ export function InboxRow({ item, selected, onClick, showClassifier }: InboxRowPr
       </div>
       <h3
         className={cn(
-          "mb-1 line-clamp-2 font-label text-body leading-snug text-on-surface transition-colors group-hover:text-primary",
+          "mb-1 line-clamp-2 font-label text-body leading-snug text-on-surface transition-colors group-hover:text-secondary",
           unread ? "font-semibold" : "font-medium",
         )}
       >
