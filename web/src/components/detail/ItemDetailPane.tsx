@@ -136,7 +136,7 @@ export function ItemDetailPane({
                   {[origin, formatRelativeTime(doc.created_at)].filter(Boolean).join(" · ")}
                 </span>
               </div>
-              <h2 className="font-display text-5xl font-bold leading-[1.08] text-on-surface">
+              <h2 className="font-display text-4xl font-bold leading-[1.1] text-on-surface">
                 {doc.title}
               </h2>
               {doc.status !== "ready" && (

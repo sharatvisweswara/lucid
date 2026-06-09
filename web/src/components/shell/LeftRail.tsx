@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useCapabilities, useInbox, useStreams } from "@/data/hooks";
+import { useTheme } from "@/hooks/useTheme";
 import { cn } from "@/lib/utils";
 
 const BASE_NAV = [
@@ -39,6 +40,8 @@ export function LeftRail({
   resizing,
 }: LeftRailProps) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const { theme } = useTheme();
+  const isDark = theme === "dark";
   const search = useSearch({ strict: false }) as Record<string, string | undefined>;
   const { data: streams = [] } = useStreams();
   const { data: capabilities } = useCapabilities({ staleTime: Infinity });
@@ -76,9 +79,9 @@ export function LeftRail({
       <div className="mb-4 border-b border-outline-variant p-gutter">
         {!collapsed ? (
           <div>
-            <div className="font-display text-2xl font-bold text-primary">System</div>
+            <div className="font-display text-2xl font-bold text-primary">{isDark ? "Workbench" : "System"}</div>
             <div className="font-label text-caption uppercase tracking-widest text-on-surface-variant opacity-70">
-              Paper Foundation
+              {isDark ? "Knowledge Management" : "Paper Foundation"}
             </div>
           </div>
         ) : (
@@ -102,7 +105,10 @@ export function LeftRail({
                   className={cn(
                     "flex items-center gap-3 rounded-lg px-4 py-2.5 font-label text-label-lg transition-all duration-200",
                     active
-                      ? "active-left-border bg-surface-container font-bold text-secondary"
+                      ? cn(
+                          "active-left-border bg-surface-container font-bold text-secondary",
+                          isDark && "border-r-4 border-primary bg-secondary-container/10 text-primary",
+                        )
                       : "font-medium text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface",
                     collapsed && "justify-center px-2",
                   )}
@@ -155,6 +161,14 @@ export function LeftRail({
       <div className="space-y-1 border-t border-outline-variant p-4">
         {!collapsed ? (
           <>
+            {isDark && (
+              <button
+                type="button"
+                className="mb-3 flex w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2 font-label text-label-md font-semibold text-on-primary transition hover:brightness-110"
+              >
+                + New Entry
+              </button>
+            )}
             <button
               type="button"
               className="flex w-full items-center gap-3 rounded-lg px-4 py-2 text-left font-label text-body-sm text-on-surface-variant transition-colors hover:bg-surface-container-high hover:text-on-surface"

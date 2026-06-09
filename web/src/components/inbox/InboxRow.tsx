@@ -44,12 +44,12 @@ export function InboxRow({ item, selected, onClick, showClassifier }: InboxRowPr
         <span className="font-label text-micro text-outline">{formatRelativeTime(doc.created_at)}</span>
       </div>
 
-      <h3 className="line-clamp-2 font-display text-[30px] font-bold leading-[1.05] text-on-surface transition-colors group-hover:text-secondary">
+      <h3 className="line-clamp-2 font-display text-lg font-bold leading-snug text-on-surface transition-colors group-hover:text-secondary">
         {doc.title}
       </h3>
 
       {snippetText && (
-        <p className="mt-2 line-clamp-2 font-body text-body-sm leading-relaxed text-on-surface-variant">
+        <p className="mt-2 line-clamp-2 font-body text-sm leading-relaxed text-on-surface-variant">
           {snippetText}
         </p>
       )}

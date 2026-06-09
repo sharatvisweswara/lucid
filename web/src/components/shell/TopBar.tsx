@@ -31,6 +31,7 @@ export function TopBar({ title, onOpenCommand }: TopBarProps) {
   const segment = search.segment === "archived" ? "archived" : "all";
 
   const titleText = inboxMode ? "Knowledge Workbench" : title;
+  const isDark = theme === "dark";
   const subtitleText = inboxMode
     ? activeStream?.title ?? activeStream?.url ?? ""
     : failing.length > 0
@@ -78,7 +79,10 @@ export function TopBar({ title, onOpenCommand }: TopBarProps) {
           <div className="hidden items-center gap-3 xl:flex">
             <button
               type="button"
-              className="inline-flex h-8 items-center rounded-full border border-outline-variant bg-surface-container px-3 font-label text-body-sm text-on-surface-variant hover:border-secondary"
+              className={cn(
+                "inline-flex h-8 items-center rounded-full border border-outline-variant bg-surface-container px-3 font-label text-body-sm text-on-surface-variant hover:border-secondary",
+                isDark && "bg-surface-container-low border-outline-variant/70",
+              )}
               onClick={onOpenCommand}
             >
               <SearchIcon className="mr-2 h-4 w-4 text-outline" />
@@ -86,7 +90,10 @@ export function TopBar({ title, onOpenCommand }: TopBarProps) {
             </button>
             <button
               type="button"
-              className="inline-flex h-8 items-center rounded-full bg-secondary px-6 font-label text-body-sm font-bold text-on-secondary transition-transform hover:scale-[1.02]"
+              className={cn(
+                "inline-flex h-8 items-center rounded-full bg-secondary px-6 font-label text-body-sm font-bold text-on-secondary transition-transform hover:scale-[1.02]",
+                isDark && "bg-primary text-on-primary",
+              )}
             >
               Execute
             </button>

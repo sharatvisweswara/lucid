@@ -44,7 +44,7 @@
   --link-supports: #414659;
   --scrollbar-thumb: #eae1d7;
   --scrollbar-thumb-hover: #c7c6cd;
-  --font-label-stack: "DM Sans", system-ui, sans-serif;
+  --font-label-stack: "Ubuntu Sans", system-ui, sans-serif;
   --shadow-raised: 0 8px 32px rgba(31, 27, 21, 0.12);
 }
 
@@ -89,7 +89,7 @@
   --link-supports: #f2ca50;
   --scrollbar-thumb: #4d4635;
   --scrollbar-thumb-hover: #f2ca50;
-  --font-label-stack: "Hanken Grotesk", system-ui, sans-serif;
+  --font-label-stack: "Ubuntu Sans", system-ui, sans-serif;
   --shadow-raised: 0 8px 32px rgba(0, 0, 0, 0.45);
 }
 
@@ -103,10 +103,10 @@
   --radius-lg: 8px;
   --radius-xl: 12px;
 
-  --font-display: "Source Serif 4", Georgia, serif;
-  --font-body: "Source Serif 4", Georgia, serif;
+  --font-display: "Ubuntu Sans", system-ui, sans-serif;
+  --font-body: "Ubuntu Sans", system-ui, sans-serif;
   --font-label: var(--font-label-stack);
-  --font-mono: "DM Sans", ui-monospace, monospace;
+  --font-mono: "Ubuntu Sans", system-ui, sans-serif;
 
   --text-caption: 12px;
   --text-caption--line-height: 16px;
