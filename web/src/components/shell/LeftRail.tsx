@@ -24,9 +24,11 @@ const BASE_NAV = [
 interface LeftRailProps {
   collapsed: boolean;
   onToggleCollapse: () => void;
+  width?: number;
+  resizing?: boolean;
 }
 
-export function LeftRail({ collapsed, onToggleCollapse }: LeftRailProps) {
+export function LeftRail({ collapsed, onToggleCollapse, width, resizing }: LeftRailProps) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const { data: streams = [] } = useStreams();
   const { data: capabilities } = useCapabilities({ staleTime: Infinity });
@@ -42,9 +44,11 @@ export function LeftRail({ collapsed, onToggleCollapse }: LeftRailProps) {
 
   return (
     <aside
+      style={!collapsed && width != null ? { width } : undefined}
       className={cn(
-        "flex h-full shrink-0 flex-col border-r border-outline-variant bg-surface-container-low transition-[width]",
-        collapsed ? "w-14" : "w-rail",
+        "flex h-full shrink-0 flex-col border-r border-outline-variant bg-surface-container-low",
+        !resizing && "transition-[width]",
+        collapsed ? "w-14" : width == null && "w-rail",
       )}
     >
       <div className="mb-4 border-b border-outline-variant p-gutter">

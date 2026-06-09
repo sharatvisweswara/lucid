@@ -2,10 +2,14 @@ import { useEffect, useState, type ReactNode } from "react";
 import { CommandPalette } from "./CommandPalette";
 import { KeyboardHelp } from "./KeyboardHelp";
 import { LeftRail } from "./LeftRail";
+import { ResizeHandle } from "./ResizeHandle";
 import { TopBar } from "./TopBar";
 import { ItemDetailPane, type DetailMode } from "@/components/detail/ItemDetailPane";
 import { useSelectedId, useSetSelectedId } from "@/hooks/useSelection";
 import { cn } from "@/lib/utils";
+
+const clamp = (value: number, min: number, max: number) =>
+  Math.min(max, Math.max(min, value));
 
 interface AppShellProps {
   title: string;
@@ -17,6 +21,19 @@ interface AppShellProps {
 
 const RAIL_KEY = "hermione-rail-collapsed";
 const DETAIL_KEY = "hermione-detail-collapsed";
+const RAIL_WIDTH_KEY = "hermione-rail-width";
+const DETAIL_WIDTH_KEY = "hermione-detail-width";
+const RAIL_MIN = 200;
+const RAIL_MAX = 420;
+const RAIL_DEFAULT = 260;
+const DETAIL_MIN = 320;
+const DETAIL_MAX = 720;
+const DETAIL_DEFAULT = 480;
+
+const readStoredWidth = (key: string, min: number, max: number, fallback: number) => {
+  const stored = Number(localStorage.getItem(key));
+  return stored >= min && stored <= max ? stored : fallback;
+};
 
 export function AppShell({
   title,
@@ -37,6 +54,13 @@ export function AppShell({
   const [helpOpen, setHelpOpen] = useState(false);
   const [narrow, setNarrow] = useState(window.innerWidth < 1100);
   const [veryNarrow, setVeryNarrow] = useState(window.innerWidth < 820);
+  const [railWidth, setRailWidth] = useState(() =>
+    readStoredWidth(RAIL_WIDTH_KEY, RAIL_MIN, RAIL_MAX, RAIL_DEFAULT),
+  );
+  const [detailWidth, setDetailWidth] = useState(() =>
+    readStoredWidth(DETAIL_WIDTH_KEY, DETAIL_MIN, DETAIL_MAX, DETAIL_DEFAULT),
+  );
+  const [resizing, setResizing] = useState(false);
 
   useEffect(() => {
     localStorage.setItem(RAIL_KEY, String(railCollapsed));
@@ -45,6 +69,14 @@ export function AppShell({
   useEffect(() => {
     localStorage.setItem(DETAIL_KEY, String(detailCollapsed));
   }, [detailCollapsed]);
+
+  useEffect(() => {
+    localStorage.setItem(RAIL_WIDTH_KEY, String(railWidth));
+  }, [railWidth]);
+
+  useEffect(() => {
+    localStorage.setItem(DETAIL_WIDTH_KEY, String(detailWidth));
+  }, [detailWidth]);
 
   useEffect(() => {
     const onResize = () => {
@@ -83,19 +115,41 @@ export function AppShell({
   const detailVisible = showDetail && !detailCollapsed && selectedId;
 
   return (
-    <div className="relative flex h-screen flex-col overflow-hidden">
+    <div
+      className={cn(
+        "relative flex h-screen flex-col overflow-hidden",
+        resizing && "cursor-col-resize select-none",
+      )}
+    >
       <div className="paper-texture pointer-events-none fixed inset-0 dark:block hidden" aria-hidden />
       <TopBar title={title} onOpenCommand={() => setCommandOpen(true)} />
       <div className="flex min-h-0 flex-1">
         <LeftRail
           collapsed={effectiveRailCollapsed}
           onToggleCollapse={() => setRailCollapsed((c) => !c)}
+          width={railWidth}
+          resizing={resizing}
         />
+        {!effectiveRailCollapsed && (
+          <ResizeHandle
+            ariaLabel="Resize navigation"
+            onResizingChange={setResizing}
+            onResize={(dx) => setRailWidth((w) => clamp(w + dx, RAIL_MIN, RAIL_MAX))}
+          />
+        )}
         <main className="flex min-w-[360px] flex-1 flex-col border-r border-outline-variant bg-background">
           {children}
         </main>
+        {showDetail && !narrow && !detailCollapsed && (
+          <ResizeHandle
+            ariaLabel="Resize detail panel"
+            onResizingChange={setResizing}
+            onResize={(dx) => setDetailWidth((w) => clamp(w - dx, DETAIL_MIN, DETAIL_MAX))}
+          />
+        )}
         {showDetail && (
           <aside
+            style={!narrow && !detailCollapsed ? { width: detailWidth } : undefined}
             className={cn(
               "shrink-0 bg-surface",
               narrow
@@ -104,8 +158,9 @@ export function AppShell({
                     detailVisible ? "translate-x-0" : "translate-x-full",
                   )
                 : cn(
-                    "border-l border-outline-variant transition-[width]",
-                    detailCollapsed ? "w-0 overflow-hidden" : "w-[min(480px,40vw)]",
+                    "border-l border-outline-variant",
+                    !resizing && "transition-[width]",
+                    detailCollapsed && "w-0 overflow-hidden",
                   ),
             )}
           >
