@@ -14,7 +14,7 @@ import { useSelectedId, useSetSelectedId } from "@/hooks/useSelection";
 
 type LibrarySearch = LibraryFilters & { selected?: string };
 
-const SOURCE_TYPES = ["", "document", "url", "note", "email", "rss", "calendar"];
+const SOURCE_TYPES = ["", "document", "url", "note", "email", "rss", "calendar", "github", "jira"];
 const STATUSES: (DocumentStatus | "")[] = ["", "pending", "processing", "ready", "failed"];
 
 export function LibraryPage() {

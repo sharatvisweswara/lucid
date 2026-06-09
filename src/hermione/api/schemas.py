@@ -281,6 +281,7 @@ class StreamModel(BaseModel):
     consecutive_failures: int
     last_error: str | None = None
     created_at: datetime
+    config: dict | None = None
 
 
 class StreamCreateRequest(BaseModel):

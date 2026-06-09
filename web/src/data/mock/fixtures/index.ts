@@ -20,6 +20,8 @@ export const STREAM_IDS = {
   calendar: "a1000001-0000-4000-8000-000000000003",
   failingRss: "a1000001-0000-4000-8000-000000000004",
   disabledRss: "a1000001-0000-4000-8000-000000000005",
+  githubHermione: "a1000001-0000-4000-8000-000000000006",
+  jiraEng: "a1000001-0000-4000-8000-000000000007",
 } as const;
 
 export const DOC_IDS = {
@@ -38,6 +40,8 @@ export const DOC_IDS = {
   noSummary: "b2000001-0000-4000-8000-000000000013",
   promoEmail: "b2000001-0000-4000-8000-000000000014",
   archivedEmail: "b2000001-0000-4000-8000-000000000015",
+  githubPR: "b2000001-0000-4000-8000-000000000016",
+  jiraIssue: "b2000001-0000-4000-8000-000000000017",
 } as const;
 
 export const streams: Stream[] = [
@@ -54,6 +58,7 @@ export const streams: Stream[] = [
     consecutive_failures: 0,
     last_error: null,
     created_at: daysAgo(30),
+    config: null,
   },
   {
     id: STREAM_IDS.workEmail,
@@ -68,6 +73,7 @@ export const streams: Stream[] = [
     consecutive_failures: 0,
     last_error: null,
     created_at: daysAgo(60),
+    config: { host: "mail.example.com", username: "user@example.com", mailboxes: ["INBOX"] },
   },
   {
     id: STREAM_IDS.calendar,
@@ -82,6 +88,7 @@ export const streams: Stream[] = [
     consecutive_failures: 0,
     last_error: null,
     created_at: daysAgo(45),
+    config: null,
   },
   {
     id: STREAM_IDS.failingRss,
@@ -96,6 +103,7 @@ export const streams: Stream[] = [
     consecutive_failures: 3,
     last_error: "HTTP 503: Service Unavailable",
     created_at: daysAgo(10),
+    config: null,
   },
   {
     id: STREAM_IDS.disabledRss,
@@ -110,6 +118,37 @@ export const streams: Stream[] = [
     consecutive_failures: 0,
     last_error: null,
     created_at: daysAgo(90),
+    config: null,
+  },
+  {
+    id: STREAM_IDS.githubHermione,
+    kind: "github",
+    mode: "capture",
+    url: "https://github.com/hermione-project/hermione",
+    title: "hermione-project/hermione",
+    enabled: true,
+    poll_interval_seconds: 3600,
+    last_polled_at: hoursAgo(0.5),
+    last_success_at: hoursAgo(0.5),
+    consecutive_failures: 0,
+    last_error: null,
+    created_at: daysAgo(7),
+    config: { repos: ["hermione-project/hermione"] },
+  },
+  {
+    id: STREAM_IDS.jiraEng,
+    kind: "jira",
+    mode: "capture",
+    url: "https://myteam.atlassian.net/ENG",
+    title: "ENG (myteam.atlassian.net)",
+    enabled: true,
+    poll_interval_seconds: 1800,
+    last_polled_at: hoursAgo(1),
+    last_success_at: hoursAgo(1),
+    consecutive_failures: 0,
+    last_error: null,
+    created_at: daysAgo(14),
+    config: { site_url: "https://myteam.atlassian.net", project: "ENG", email: "dev@myteam.com" },
   },
 ];
 
@@ -401,6 +440,70 @@ ${"Lorem ipsum dolor sit amet. ".repeat(80)}`,
     created_at: daysAgo(1),
     updated_at: daysAgo(1),
   }),
+  [DOC_IDS.githubPR]: doc({
+    id: DOC_IDS.githubPR,
+    title: "feat(retrieval): implement hybrid search endpoint with RRF reranking",
+    status: "ready",
+    content_type: "text/markdown",
+    normalized_content:
+      "# feat(retrieval): implement hybrid search endpoint with RRF reranking\n\nAuthor: octocat\nState: open\nURL: https://github.com/hermione-project/hermione/pull/42\n\nImplements the `/api/search` endpoint combining pgvector ANN search with full-text tsvector, reranked via RRF. Closes ENG-123.\n\n## Changes\n- Add `HybridRetriever` class\n- Wire up RRF scoring in `query/service.py`\n- Add integration tests for combined recall",
+    summary: {
+      content:
+        "PR #42 implements hybrid search combining pgvector and full-text search with RRF reranking. Adds `HybridRetriever`, updates `query/service.py`, and includes integration tests. Closes ENG-123.",
+    },
+    source_name: "github",
+    source_meta: {
+      repo: "hermione-project/hermione",
+      number: 42,
+      author: "octocat",
+      state: "open",
+      labels: ["enhancement", "retrieval"],
+      assignees: ["octocat"],
+      milestone: "v1.0",
+      created_at: daysAgo(3),
+      updated_at: daysAgo(0.5),
+      url: "https://github.com/hermione-project/hermione/pull/42",
+    },
+    stream_id: STREAM_IDS.githubHermione,
+    stream_kind: null,
+    external_id: "hermione-project/hermione#42",
+    error_message: null,
+    created_at: daysAgo(3),
+    updated_at: daysAgo(0.5),
+  }),
+  [DOC_IDS.jiraIssue]: doc({
+    id: DOC_IDS.jiraIssue,
+    title: "ENG-123: Implement hybrid retrieval endpoint",
+    status: "ready",
+    content_type: "text/markdown",
+    normalized_content:
+      "# ENG-123: Implement hybrid retrieval endpoint\n\nType: Story\nStatus: In Progress\nURL: https://myteam.atlassian.net/browse/ENG-123\n\n## Description\n\nBuild the `/api/search` endpoint that combines dense vector search with sparse full-text retrieval, reranked using Reciprocal Rank Fusion (RRF).\n\n## Acceptance criteria\n- Returns top-k results combining pgvector and tsvector\n- RRF reranking applied\n- Metadata filters supported\n- Integration tests pass",
+    summary: {
+      content:
+        "Story ENG-123 tracks implementation of the hybrid retrieval endpoint combining vector and full-text search with RRF. Acceptance criteria include metadata filters and integration test coverage.",
+    },
+    source_name: "jira",
+    source_meta: {
+      project: "ENG",
+      key: "ENG-123",
+      issue_type: "Story",
+      status: "In Progress",
+      priority: "High",
+      assignee: "Alice Engineer",
+      reporter: "Bob PM",
+      labels: ["retrieval", "backend"],
+      components: ["Search", "API"],
+      created_at: daysAgo(10),
+      updated_at: daysAgo(1),
+      url: "https://myteam.atlassian.net/browse/ENG-123",
+    },
+    stream_id: STREAM_IDS.jiraEng,
+    stream_kind: null,
+    external_id: "ENG-123",
+    error_message: null,
+    created_at: daysAgo(10),
+    updated_at: daysAgo(1),
+  }),
 };
 
 export const inboxMeta: Record<
@@ -510,6 +613,28 @@ export const documentLinks: Record<string, DocumentLink[]> = {
     },
   ],
   [DOC_IDS.manualNote]: [],
+  [DOC_IDS.githubPR]: [
+    {
+      link_id: 10,
+      other_document_id: DOC_IDS.jiraIssue,
+      other_title: "ENG-123: Implement hybrid retrieval endpoint",
+      link_type: "github-jira",
+      direction: "outgoing",
+      score: 0.97,
+      evidence: "PR description references ENG-123 via 'Closes ENG-123'",
+    },
+  ],
+  [DOC_IDS.jiraIssue]: [
+    {
+      link_id: 11,
+      other_document_id: DOC_IDS.githubPR,
+      other_title: "feat(retrieval): implement hybrid search endpoint with RRF reranking",
+      link_type: "github-jira",
+      direction: "incoming",
+      score: 0.97,
+      evidence: "PR #42 implements this story",
+    },
+  ],
 };
 
 export const entityDetails: Record<number, EntityDetail> = {

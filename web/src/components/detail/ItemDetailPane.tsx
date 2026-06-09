@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronRight, ExternalLink, Loader2 } from "lucide-react";
+import { ChevronDown, ChevronRight, ExternalLink, Loader2, Tag } from "lucide-react";
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { MarkdownContent } from "@/components/shared/MarkdownContent";
@@ -30,6 +30,157 @@ interface ItemDetailPaneProps {
 }
 
 const ENTITY_CHIP_LIMIT = 8;
+
+interface DevStreamMetaBlockProps {
+  sourceName: string;
+  sourceMeta: Record<string, unknown>;
+}
+
+function DevStreamMetaBlock({ sourceName, sourceMeta }: DevStreamMetaBlockProps) {
+  const url = typeof sourceMeta.url === "string" ? sourceMeta.url : undefined;
+
+  if (sourceName === "github") {
+    const repo = typeof sourceMeta.repo === "string" ? sourceMeta.repo : null;
+    const number = sourceMeta.number != null ? String(sourceMeta.number) : null;
+    const state = typeof sourceMeta.state === "string" ? sourceMeta.state : null;
+    const author = typeof sourceMeta.author === "string" ? sourceMeta.author : null;
+    const labels = Array.isArray(sourceMeta.labels)
+      ? (sourceMeta.labels as string[])
+      : [];
+    const stateColor =
+      state === "open"
+        ? "text-status-ready"
+        : state === "closed"
+          ? "text-status-failed"
+          : "text-outline";
+
+    return (
+      <section className="rounded-xl border border-outline-variant bg-surface-container-low p-4">
+        <h3 className="mb-3 font-label text-micro font-bold uppercase tracking-[0.2em] text-secondary">
+          GitHub Pull Request
+        </h3>
+        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 font-label text-caption">
+          {repo && number && (
+            <>
+              <dt className="text-outline">Repo</dt>
+              <dd>
+                {repo} <span className="text-muted-foreground">#{number}</span>
+              </dd>
+            </>
+          )}
+          {state && (
+            <>
+              <dt className="text-outline">State</dt>
+              <dd className={stateColor}>{state}</dd>
+            </>
+          )}
+          {author && (
+            <>
+              <dt className="text-outline">Author</dt>
+              <dd>{author}</dd>
+            </>
+          )}
+          {labels.length > 0 && (
+            <>
+              <dt className="flex items-center gap-1 text-outline">
+                <Tag className="h-3 w-3" />
+                Labels
+              </dt>
+              <dd className="flex flex-wrap gap-1">
+                {labels.map((label) => (
+                  <span
+                    key={label}
+                    className="rounded-full bg-surface-container px-2 py-0.5 font-mono text-micro text-on-surface-variant"
+                  >
+                    {label}
+                  </span>
+                ))}
+              </dd>
+            </>
+          )}
+          {url && (
+            <>
+              <dt className="text-outline">Link</dt>
+              <dd>
+                <a
+                  href={url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 text-primary hover:underline"
+                >
+                  View on GitHub
+                  <ExternalLink className="h-3 w-3" />
+                </a>
+              </dd>
+            </>
+          )}
+        </dl>
+      </section>
+    );
+  }
+
+  if (sourceName === "jira") {
+    const project = typeof sourceMeta.project === "string" ? sourceMeta.project : null;
+    const key = typeof sourceMeta.key === "string" ? sourceMeta.key : null;
+    const status = typeof sourceMeta.status === "string" ? sourceMeta.status : null;
+    const issueType = typeof sourceMeta.issue_type === "string" ? sourceMeta.issue_type : null;
+    const assignee = typeof sourceMeta.assignee === "string" ? sourceMeta.assignee : null;
+
+    return (
+      <section className="rounded-xl border border-outline-variant bg-surface-container-low p-4">
+        <h3 className="mb-3 font-label text-micro font-bold uppercase tracking-[0.2em] text-secondary">
+          Jira Issue
+        </h3>
+        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 font-label text-caption">
+          {project && key && (
+            <>
+              <dt className="text-outline">Key</dt>
+              <dd>
+                {project} / <span className="font-mono font-bold">{key}</span>
+              </dd>
+            </>
+          )}
+          {status && (
+            <>
+              <dt className="text-outline">Status</dt>
+              <dd>{status}</dd>
+            </>
+          )}
+          {issueType && (
+            <>
+              <dt className="text-outline">Type</dt>
+              <dd>{issueType}</dd>
+            </>
+          )}
+          {assignee && (
+            <>
+              <dt className="text-outline">Assignee</dt>
+              <dd>{assignee}</dd>
+            </>
+          )}
+          {url && (
+            <>
+              <dt className="text-outline">Link</dt>
+              <dd>
+                <a
+                  href={url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 text-primary hover:underline"
+                >
+                  View in Jira
+                  <ExternalLink className="h-3 w-3" />
+                </a>
+              </dd>
+            </>
+          )}
+        </dl>
+      </section>
+    );
+  }
+
+  return null;
+}
 
 export function ItemDetailPane({
   documentId,
@@ -133,6 +284,10 @@ export function ItemDetailPane({
                   <p className="text-body-md text-on-surface-variant">Queued for processing</p>
                 )}
               </section>
+            )}
+
+            {(doc.source_name === "github" || doc.source_name === "jira") && (
+              <DevStreamMetaBlock sourceName={doc.source_name} sourceMeta={doc.source_meta} />
             )}
 
             <section className="relative overflow-hidden rounded-2xl border border-outline-variant bg-surface-container p-8">

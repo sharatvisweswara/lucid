@@ -59,7 +59,7 @@ export const LINK_TYPE_REGISTRY: Record<LinkType, LinkTypeConfig> = {
     icon: Link2,
     colorClass: "text-source-github",
     label: "GitHub ↔ Jira",
-    available: false,
+    available: true,
   },
 };
 

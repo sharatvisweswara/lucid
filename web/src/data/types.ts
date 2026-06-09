@@ -171,6 +171,7 @@ export interface Stream {
   consecutive_failures: number;
   last_error: string | null;
   created_at: string;
+  config: Record<string, unknown> | null;
 }
 
 export interface DataClientError {

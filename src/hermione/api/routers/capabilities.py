@@ -13,6 +13,6 @@ async def get_capabilities() -> Capabilities:
     return Capabilities(
         triage=True,
         handled_state=True,
-        dev_streams=False,
+        dev_streams=True,
         graph_viz=False,
     )

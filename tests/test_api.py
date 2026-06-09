@@ -95,7 +95,7 @@ async def test_capabilities(client):
     assert body == {
         "triage": True,
         "handled_state": True,
-        "dev_streams": False,
+        "dev_streams": True,
         "graph_viz": False,
     }
 

@@ -238,3 +238,13 @@ export function useAddStream() {
   });
 }
 
+export function useDeleteStream() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => dataClient.deleteStream(id),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: queryKeys.streams });
+    },
+  });
+}
+

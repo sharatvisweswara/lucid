@@ -240,6 +240,7 @@ export const mockDataClient: DataClient = {
       consecutive_failures: 0,
       last_error: null,
       created_at: new Date().toISOString(),
+      config: data.config ?? null,
     };
     store.streams.push(stream);
     return stream;

@@ -24,6 +24,9 @@ _FORBIDDEN_CONFIG_KEYS = {"password", "secret", "secret_ref"}
 
 def _to_model(stream: Stream) -> StreamModel:
     """Build the API response model from a Stream row, serializing kind/mode enums."""
+    safe_config = None
+    if stream.config:
+        safe_config = {k: v for k, v in stream.config.items() if k not in _FORBIDDEN_CONFIG_KEYS}
     return StreamModel(
         id=stream.id,
         kind=stream.kind.value,
@@ -37,6 +40,7 @@ def _to_model(stream: Stream) -> StreamModel:
         consecutive_failures=stream.consecutive_failures,
         last_error=stream.last_error,
         created_at=stream.created_at,
+        config=safe_config,
     )
 
 

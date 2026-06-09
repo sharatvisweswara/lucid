@@ -17,6 +17,8 @@ worker_app = typer.Typer(help="Manage background workers.")
 db_app = typer.Typer(help="Database operations.")
 feed_app = typer.Typer(help="Manage RSS feed subscriptions.")
 mailbox_app = typer.Typer(help="Manage email (IMAP) stream subscriptions.")
+github_app = typer.Typer(help="Manage GitHub repository/org stream subscriptions.")
+jira_app = typer.Typer(help="Manage Jira project stream subscriptions.")
 triage_app = typer.Typer(help="Inspect and manage stream triage decisions.")
 
 app.add_typer(ingest_app, name="ingest")
@@ -27,6 +29,8 @@ app.add_typer(worker_app, name="worker")
 app.add_typer(db_app, name="db")
 app.add_typer(feed_app, name="feed")
 app.add_typer(mailbox_app, name="mailbox")
+app.add_typer(github_app, name="github")
+app.add_typer(jira_app, name="jira")
 app.add_typer(triage_app, name="triage")
 
 
@@ -721,6 +725,342 @@ def mailbox_reset_cursor(stream_id: str) -> None:
         console.print(f"[green]Cursor reset for {stream_id}.[/green]")
 
     asyncio.run(_reset())
+
+
+@github_app.command("add")
+def github_add(
+    owner_repo: str = typer.Argument(
+        help="Repository in 'owner/repo' format (e.g. acme/backend).",
+    ),
+    token: str = typer.Option(
+        None,
+        help=(
+            "GitHub personal access token. If omitted and a credential already exists in the "
+            "OS keyring for this repo, that credential is reused. Otherwise you will be prompted."
+        ),
+    ),
+) -> None:
+    """Subscribe to a GitHub repository.
+
+    Keyring key: service=hermione:github:<owner>:<repo>, username='token'.
+    The PAT is never written to the database or logs.
+    """
+    import keyring
+    from sqlalchemy.exc import IntegrityError
+
+    from hermione.models.knowledge import StreamKind
+    from hermione.streams.service import create_stream
+
+    safe_key = owner_repo.replace("/", ":")
+    secret_ref = f"hermione:github:{safe_key}"
+    url = f"https://github.com/{owner_repo}"
+
+    if token is None:
+        token = keyring.get_password(secret_ref, "token")
+        if token is None:
+            token = typer.prompt("GitHub personal access token", hide_input=True)
+            keyring.set_password(secret_ref, "token", token)
+            console.print("[dim]Token stored in OS keyring.[/dim]")
+        else:
+            console.print("[dim]Using existing credential from OS keyring.[/dim]")
+    else:
+        keyring.set_password(secret_ref, "token", token)
+        console.print("[dim]Token stored in OS keyring.[/dim]")
+
+    config = {
+        "repos": [owner_repo],
+        "secret_ref": secret_ref,
+    }
+
+    async def _add():
+        try:
+            stream = await create_stream(
+                kind=StreamKind.github,
+                url=url,
+                title=owner_repo,
+                config=config,
+            )
+            console.print(f"[green]Subscribed to GitHub repo:[/green] {owner_repo}")
+            console.print(f"  Stream ID: {stream.id}")
+            console.print("[dim]Token stored in OS keyring. Not in database or logs.[/dim]")
+        except IntegrityError:
+            console.print(f"[yellow]GitHub stream already exists for {owner_repo}.[/yellow]")
+
+    asyncio.run(_add())
+
+
+@github_app.command("list")
+def github_list() -> None:
+    """List all GitHub stream subscriptions."""
+    from hermione.models.knowledge import StreamKind
+    from hermione.streams.service import get_streams
+
+    streams = asyncio.run(get_streams(kind=StreamKind.github))
+
+    if not streams:
+        console.print("[yellow]No GitHub streams subscribed.[/yellow]")
+        return
+
+    for s in streams:
+        cfg = s.config or {}
+        last_polled = str(s.last_polled_at)[:19] if s.last_polled_at else "—"
+        repos_str = ", ".join(cfg.get("repos", []))
+        enabled = "enabled" if s.enabled else "disabled"
+        console.print(f"[bold]{s.title or s.url}[/bold]")
+        console.print(f"  id:          {s.id}")
+        console.print(f"  repos:       {repos_str or '—'}")
+        console.print(f"  status:      {enabled}, {s.consecutive_failures} failure(s)")
+        console.print(f"  last polled: {last_polled}")
+        console.print()
+
+
+@github_app.command("remove")
+def github_remove(stream_id: str) -> None:
+    """Remove a GitHub stream subscription (existing documents are retained)."""
+    import uuid as _uuid
+
+    from hermione.streams.service import delete_stream, get_streams
+
+    async def _remove():
+        try:
+            sid = _uuid.UUID(stream_id)
+        except ValueError:
+            console.print("[red]Invalid stream ID format.[/red]")
+            raise typer.Exit(1) from None
+
+        streams = await get_streams()
+        if not any(s.id == sid for s in streams):
+            console.print(f"[yellow]No stream found with ID {stream_id}.[/yellow]")
+            return
+
+        await delete_stream(sid)
+        console.print(f"[green]Removed GitHub stream {stream_id}.[/green]")
+        console.print("[dim]Existing documents are retained but unlinked.[/dim]")
+
+    asyncio.run(_remove())
+
+
+@github_app.command("poll")
+def github_poll(
+    stream_id: str = typer.Argument(
+        "", help="Stream ID to poll (omit to poll all enabled GitHub streams)."
+    ),
+) -> None:
+    """Synchronously poll one or all GitHub streams."""
+    import uuid as _uuid
+
+    from hermione.ingest.streams.github import poll_github_stream
+    from hermione.models.knowledge import StreamKind
+    from hermione.streams.service import get_streams
+
+    async def _poll():
+        if stream_id:
+            try:
+                sid = _uuid.UUID(stream_id)
+            except ValueError:
+                console.print("[red]Invalid stream ID format.[/red]")
+                raise typer.Exit(1) from None
+            streams = await get_streams(kind=StreamKind.github)
+            to_poll = [s for s in streams if s.id == sid]
+            if not to_poll:
+                console.print(f"[yellow]No GitHub stream found with ID {stream_id}.[/yellow]")
+                return
+        else:
+            to_poll = await get_streams(kind=StreamKind.github, enabled_only=True)
+
+        for s in to_poll:
+            console.print(f"Polling [bold]{s.title or s.url}[/bold] ...")
+            try:
+                await poll_github_stream(s)
+                console.print("  [green]Done.[/green]")
+            except Exception as exc:
+                console.print(f"  [red]Failed: {exc}[/red]")
+
+    asyncio.run(_poll())
+
+
+@jira_app.command("add")
+def jira_add(
+    site_url: str = typer.Argument(
+        help="Jira site URL (e.g. https://myteam.atlassian.net).",
+    ),
+    project: str = typer.Argument(
+        help="Jira project key (e.g. ENG).",
+    ),
+    jql: str = typer.Option(
+        "",
+        help="Optional JQL filter. Overrides the default 'project = PROJECT' query.",
+    ),
+    email: str = typer.Option(
+        "",
+        help="Jira account email address. Required for API token authentication.",
+    ),
+    token: str = typer.Option(
+        None,
+        help=(
+            "Jira API token. If omitted and a credential already exists in the OS keyring "
+            "for this site, that credential is reused. Otherwise you will be prompted."
+        ),
+    ),
+) -> None:
+    """Subscribe to a Jira project.
+
+    Keyring key: service=hermione:jira:<site_host>, username='token'.
+    The API token is never written to the database or logs.
+    """
+    from urllib.parse import urlparse
+
+    import keyring
+    from sqlalchemy.exc import IntegrityError
+
+    from hermione.models.knowledge import StreamKind
+    from hermione.streams.service import create_stream
+
+    try:
+        site_host = urlparse(site_url).hostname or site_url
+    except Exception:
+        site_host = site_url
+
+    secret_ref = f"hermione:jira:{site_host}"
+
+    if not email:
+        email = typer.prompt("Jira account email")
+
+    if token is None:
+        token = keyring.get_password(secret_ref, "token")
+        if token is None:
+            token = typer.prompt("Jira API token", hide_input=True)
+            keyring.set_password(secret_ref, "token", token)
+            console.print("[dim]Token stored in OS keyring.[/dim]")
+        else:
+            console.print("[dim]Using existing credential from OS keyring.[/dim]")
+    else:
+        keyring.set_password(secret_ref, "token", token)
+        console.print("[dim]Token stored in OS keyring.[/dim]")
+
+    config: dict = {
+        "site_url": site_url,
+        "email": email,
+        "project": project,
+        "secret_ref": secret_ref,
+    }
+    if jql:
+        config["jql"] = jql
+
+    url = f"{site_url.rstrip('/')}/{project}"
+    title = f"{project} ({site_host})"
+
+    async def _add():
+        try:
+            stream = await create_stream(
+                kind=StreamKind.jira,
+                url=url,
+                title=title,
+                config=config,
+            )
+            console.print(f"[green]Subscribed to Jira project:[/green] {project} on {site_url}")
+            console.print(f"  Stream ID: {stream.id}")
+            if jql:
+                console.print(f"  JQL:       {jql}")
+            console.print("[dim]Token stored in OS keyring. Not in database or logs.[/dim]")
+        except IntegrityError:
+            console.print(
+                f"[yellow]Jira stream already exists for {project} on {site_url}.[/yellow]"
+            )
+
+    asyncio.run(_add())
+
+
+@jira_app.command("list")
+def jira_list() -> None:
+    """List all Jira stream subscriptions."""
+    from hermione.models.knowledge import StreamKind
+    from hermione.streams.service import get_streams
+
+    streams = asyncio.run(get_streams(kind=StreamKind.jira))
+
+    if not streams:
+        console.print("[yellow]No Jira streams subscribed.[/yellow]")
+        return
+
+    for s in streams:
+        cfg = s.config or {}
+        last_polled = str(s.last_polled_at)[:19] if s.last_polled_at else "—"
+        enabled = "enabled" if s.enabled else "disabled"
+        console.print(f"[bold]{s.title or s.url}[/bold]")
+        console.print(f"  id:          {s.id}")
+        console.print(f"  site:        {cfg.get('site_url', s.url)}")
+        console.print(f"  project:     {cfg.get('project', '—')}")
+        if cfg.get("jql"):
+            console.print(f"  jql:         {cfg['jql']}")
+        console.print(f"  status:      {enabled}, {s.consecutive_failures} failure(s)")
+        console.print(f"  last polled: {last_polled}")
+        console.print()
+
+
+@jira_app.command("remove")
+def jira_remove(stream_id: str) -> None:
+    """Remove a Jira stream subscription (existing documents are retained)."""
+    import uuid as _uuid
+
+    from hermione.streams.service import delete_stream, get_streams
+
+    async def _remove():
+        try:
+            sid = _uuid.UUID(stream_id)
+        except ValueError:
+            console.print("[red]Invalid stream ID format.[/red]")
+            raise typer.Exit(1) from None
+
+        streams = await get_streams()
+        if not any(s.id == sid for s in streams):
+            console.print(f"[yellow]No stream found with ID {stream_id}.[/yellow]")
+            return
+
+        await delete_stream(sid)
+        console.print(f"[green]Removed Jira stream {stream_id}.[/green]")
+        console.print("[dim]Existing documents are retained but unlinked.[/dim]")
+
+    asyncio.run(_remove())
+
+
+@jira_app.command("poll")
+def jira_poll(
+    stream_id: str = typer.Argument(
+        "", help="Stream ID to poll (omit to poll all enabled Jira streams)."
+    ),
+) -> None:
+    """Synchronously poll one or all Jira streams."""
+    import uuid as _uuid
+
+    from hermione.ingest.streams.jira import poll_jira_stream
+    from hermione.models.knowledge import StreamKind
+    from hermione.streams.service import get_streams
+
+    async def _poll():
+        if stream_id:
+            try:
+                sid = _uuid.UUID(stream_id)
+            except ValueError:
+                console.print("[red]Invalid stream ID format.[/red]")
+                raise typer.Exit(1) from None
+            streams = await get_streams(kind=StreamKind.jira)
+            to_poll = [s for s in streams if s.id == sid]
+            if not to_poll:
+                console.print(f"[yellow]No Jira stream found with ID {stream_id}.[/yellow]")
+                return
+        else:
+            to_poll = await get_streams(kind=StreamKind.jira, enabled_only=True)
+
+        for s in to_poll:
+            console.print(f"Polling [bold]{s.title or s.url}[/bold] ...")
+            try:
+                await poll_jira_stream(s)
+                console.print("  [green]Done.[/green]")
+            except Exception as exc:
+                console.print(f"  [red]Failed: {exc}[/red]")
+
+    asyncio.run(_poll())
 
 
 @triage_app.command("list")

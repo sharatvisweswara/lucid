@@ -1,6 +1,7 @@
-import { AlertTriangle, Loader2, RefreshCw } from "lucide-react";
+import { AlertTriangle, Loader2, RefreshCw, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { AppShell } from "@/components/shell/AppShell";
+import { SourceIcon } from "@/components/shared/SourceIcon";
 import { StatusMarker } from "@/components/shared/StatusMarker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -8,21 +9,49 @@ import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   useAddStream,
+  useCapabilities,
+  useDeleteStream,
   usePollStream,
   useProcessingQueue,
   useReprocessDocument,
   useStreams,
   useUpdateStream,
 } from "@/data/hooks";
+import type { Stream } from "@/data/types";
 import { formatRelativeTime } from "@/lib/utils";
 import { getMockErrorInjection, setMockErrorInjection } from "@/data/mock/config";
+
+function streamConfigSummary(stream: Stream): string {
+  const cfg = stream.config ?? {};
+  switch (stream.kind) {
+    case "github": {
+      const repos = cfg.repos as string[] | undefined;
+      return repos?.join(", ") ?? stream.url;
+    }
+    case "jira": {
+      const project = cfg.project as string | undefined;
+      const jql = cfg.jql as string | undefined;
+      return jql ? `${project ?? "?"} — JQL: ${jql}` : (project ?? stream.url);
+    }
+    case "email": {
+      const username = cfg.username as string | undefined;
+      const mailboxes = cfg.mailboxes as string[] | undefined;
+      const mboxStr = mailboxes?.join(", ");
+      return [username, mboxStr].filter(Boolean).join(" · ") || stream.url;
+    }
+    default:
+      return stream.url;
+  }
+}
 
 export function SettingsPage() {
   const [tab, setTab] = useState("sources");
   const { data: streams = [], isLoading: streamsLoading } = useStreams();
+  const { data: capabilities } = useCapabilities();
   const { data: queue = [] } = useProcessingQueue();
   const pollStream = usePollStream();
   const updateStream = useUpdateStream();
+  const deleteStream = useDeleteStream();
   const addStream = useAddStream();
   const reprocess = useReprocessDocument();
 
@@ -31,6 +60,8 @@ export function SettingsPage() {
   const [noteContent, setNoteContent] = useState("");
   const [urlInput, setUrlInput] = useState("");
   const [mockErrors, setMockErrors] = useState(getMockErrorInjection());
+
+  const devStreams = capabilities?.dev_streams ?? false;
 
   return (
     <AppShell title="Settings" detailMode="library" showDetail={false}>
@@ -52,52 +83,85 @@ export function SettingsPage() {
                   <Loader2 className="h-5 w-5 animate-spin motion-reduce:animate-none" />
                 ) : (
                   <ul className="space-y-3">
-                    {streams.map((stream) => (
-                      <li
-                        key={stream.id}
-                        className="rounded-lg border border-border p-3"
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="min-w-0">
-                            <p className="text-body-dense font-medium">
-                              {stream.title ?? stream.url}
-                            </p>
-                            <p className="text-small text-muted-foreground">
-                              {stream.kind} · {stream.url}
-                            </p>
-                            {stream.last_polled_at && (
-                              <p className="text-micro text-muted-foreground">
-                                Last polled {formatRelativeTime(stream.last_polled_at)}
-                              </p>
-                            )}
-                            {stream.consecutive_failures > 0 && (
-                              <p className="mt-1 flex items-center gap-1 text-micro text-status-failed">
-                                <AlertTriangle className="h-3 w-3" />
-                                {stream.consecutive_failures} failures — {stream.last_error}
-                              </p>
-                            )}
-                            {stream.kind === "email" && (
-                              <p className="mt-2 text-micro text-muted-foreground">
-                                Email credentials are configured via CLI only (
-                                <code className="font-mono">task cli mailbox add</code>
-                                ).
-                              </p>
-                            )}
-                          </div>
-                          <div className="flex shrink-0 items-center gap-2">
-                            <div className="flex flex-col items-end gap-1">
-                              <div className="flex items-center gap-1.5">
-                                <span className="text-micro text-muted-foreground">Inbox</span>
-                                <Switch
-                                  checked={stream.mode === "inbox"}
-                                  onCheckedChange={(inbox) =>
-                                    updateStream.mutate({
-                                      id: stream.id,
-                                      data: { mode: inbox ? "inbox" : "capture" },
-                                    })
-                                  }
-                                  aria-label="Inbox mode"
-                                />
+                    {streams
+                      .filter((s) => devStreams || (s.kind !== "github" && s.kind !== "jira"))
+                      .map((stream) => (
+                        <li
+                          key={stream.id}
+                          className="rounded-lg border border-border p-3"
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="flex min-w-0 gap-2.5">
+                              <SourceIcon
+                                sourceName={stream.kind}
+                                streamKind={stream.kind}
+                                size="sm"
+                                className="mt-0.5 shrink-0"
+                              />
+                              <div className="min-w-0">
+                                <p className="text-body-dense font-medium">
+                                  {stream.title ?? stream.url}
+                                </p>
+                                <p className="text-small text-muted-foreground">
+                                  {streamConfigSummary(stream)}
+                                </p>
+                                {stream.last_polled_at && (
+                                  <p className="text-micro text-muted-foreground">
+                                    Last polled {formatRelativeTime(stream.last_polled_at)}
+                                  </p>
+                                )}
+                                {stream.consecutive_failures > 0 && (
+                                  <p className="mt-1 flex items-center gap-1 text-micro text-status-failed">
+                                    <AlertTriangle className="h-3 w-3" />
+                                    {stream.consecutive_failures} failure
+                                    {stream.consecutive_failures !== 1 ? "s" : ""} —{" "}
+                                    {stream.last_error}
+                                    {!stream.enabled &&
+                                      (stream.kind === "github" || stream.kind === "jira") &&
+                                      stream.last_error?.toLowerCase().includes("auth") && (
+                                        <span className="ml-1">
+                                          Re-authenticate via CLI (
+                                          <code className="font-mono">
+                                            task cli {stream.kind} add
+                                          </code>
+                                          ).
+                                        </span>
+                                      )}
+                                  </p>
+                                )}
+                                {stream.kind === "email" && (
+                                  <p className="mt-2 text-micro text-muted-foreground">
+                                    Email credentials are configured via CLI only (
+                                    <code className="font-mono">task cli mailbox add</code>
+                                    ).
+                                  </p>
+                                )}
+                                {(stream.kind === "github" || stream.kind === "jira") && (
+                                  <p className="mt-2 text-micro text-muted-foreground">
+                                    Credentials are configured via CLI only (
+                                    <code className="font-mono">
+                                      task cli {stream.kind} add
+                                    </code>
+                                    ).
+                                  </p>
+                                )}
+                              </div>
+                            </div>
+                            <div className="flex shrink-0 items-center gap-2">
+                              <div className="flex flex-col items-end gap-1">
+                                <div className="flex items-center gap-1.5">
+                                  <span className="text-micro text-muted-foreground">Inbox</span>
+                                  <Switch
+                                    checked={stream.mode === "inbox"}
+                                    onCheckedChange={(inbox) =>
+                                      updateStream.mutate({
+                                        id: stream.id,
+                                        data: { mode: inbox ? "inbox" : "capture" },
+                                      })
+                                    }
+                                    aria-label="Inbox mode"
+                                  />
+                                </div>
                               </div>
                               <div className="flex items-center gap-1.5">
                                 <span className="text-micro text-muted-foreground">Enabled</span>
@@ -109,20 +173,28 @@ export function SettingsPage() {
                                   aria-label="Enable stream"
                                 />
                               </div>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => pollStream.mutate(stream.id)}
+                                disabled={pollStream.isPending}
+                              >
+                                <RefreshCw className="h-3.5 w-3.5" />
+                                Poll
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                onClick={() => deleteStream.mutate(stream.id)}
+                                disabled={deleteStream.isPending}
+                                aria-label="Remove stream"
+                              >
+                                <Trash2 className="h-3.5 w-3.5 text-muted-foreground" />
+                              </Button>
                             </div>
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() => pollStream.mutate(stream.id)}
-                              disabled={pollStream.isPending}
-                            >
-                              <RefreshCw className="h-3.5 w-3.5" />
-                              Poll
-                            </Button>
                           </div>
-                        </div>
-                      </li>
-                    ))}
+                        </li>
+                      ))}
                   </ul>
                 )}
               </section>
