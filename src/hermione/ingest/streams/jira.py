@@ -83,11 +83,7 @@ def compute_issue_content_hash(issue: dict) -> str:
     fields = issue.get("fields", {})
     return compute_content_hash(
         title=fields.get("summary", ""),
-        body=(
-            _extract_description(fields.get("description"))
-            + "\n"
-            + _extract_comments(issue)
-        ),
+        body=(_extract_description(fields.get("description")) + "\n" + _extract_comments(issue)),
         state=(fields.get("status") or {}).get("name", ""),
     )
 

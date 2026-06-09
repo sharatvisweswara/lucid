@@ -230,9 +230,7 @@ async def get_inbox_feed(
             else Document.archived_at.is_(None)
         )
         order = (
-            Document.archived_at.desc()
-            if segment == "archived"
-            else Document.created_at.desc()
+            Document.archived_at.desc() if segment == "archived" else Document.created_at.desc()
         )
 
         stmt = (

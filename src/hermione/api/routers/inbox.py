@@ -95,5 +95,3 @@ async def unarchive(document_id: str) -> dict:
     if not found:
         raise APIError("not_found", f"document {document_id} not found", 404)
     return {"unarchived": True}
-
-

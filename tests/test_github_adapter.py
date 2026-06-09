@@ -172,15 +172,20 @@ async def test_poll_github_stream_ingests_new_prs():
 
     fake_prs = [_make_pr(number=5)]
 
-    with patch("hermione.ingest.streams.github._get_token", return_value="fake-token"), patch(
-        "hermione.ingest.streams.github.fetch_prs",
-        new=AsyncMock(return_value=fake_prs),
-    ), patch(
-        "hermione.ingest.streams.github.upsert_stream_item",
-        new=AsyncMock(return_value=uuid.uuid4()),
-    ) as mock_upsert, patch(
-        "hermione.ingest.streams.github.write_ledger_entry",
-        new=AsyncMock(return_value=1),
+    with (
+        patch("hermione.ingest.streams.github._get_token", return_value="fake-token"),
+        patch(
+            "hermione.ingest.streams.github.fetch_prs",
+            new=AsyncMock(return_value=fake_prs),
+        ),
+        patch(
+            "hermione.ingest.streams.github.upsert_stream_item",
+            new=AsyncMock(return_value=uuid.uuid4()),
+        ) as mock_upsert,
+        patch(
+            "hermione.ingest.streams.github.write_ledger_entry",
+            new=AsyncMock(return_value=1),
+        ),
     ):
         await poll_github_stream(stream)
 
@@ -200,10 +205,13 @@ async def test_poll_github_stream_no_token_disables():
         config={"repos": ["owner/repo"]},
     )
 
-    with patch("hermione.ingest.streams.github._get_token", return_value=None), patch(
-        "hermione.ingest.streams.github.disable_stream_immediately",
-        new=AsyncMock(),
-    ) as mock_disable:
+    with (
+        patch("hermione.ingest.streams.github._get_token", return_value=None),
+        patch(
+            "hermione.ingest.streams.github.disable_stream_immediately",
+            new=AsyncMock(),
+        ) as mock_disable,
+    ):
         await poll_github_stream(stream)
 
     mock_disable.assert_called_once_with(stream.id, "No GitHub token found in keyring")
@@ -218,13 +226,17 @@ async def test_poll_github_stream_rate_limit_warning():
         config={"repos": ["owner/repo"]},
     )
 
-    with patch("hermione.ingest.streams.github._get_token", return_value="fake"), patch(
-        "hermione.ingest.streams.github.fetch_prs",
-        new=AsyncMock(side_effect=Exception("rate limited")),
-    ), patch(
-        "hermione.ingest.streams.github.record_stream_failure",
-        new=AsyncMock(),
-    ) as mock_fail:
+    with (
+        patch("hermione.ingest.streams.github._get_token", return_value="fake"),
+        patch(
+            "hermione.ingest.streams.github.fetch_prs",
+            new=AsyncMock(side_effect=Exception("rate limited")),
+        ),
+        patch(
+            "hermione.ingest.streams.github.record_stream_failure",
+            new=AsyncMock(),
+        ) as mock_fail,
+    ):
         await poll_github_stream(stream)
 
     mock_fail.assert_called_once()

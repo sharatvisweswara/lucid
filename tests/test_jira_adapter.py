@@ -132,18 +132,23 @@ async def test_poll_jira_stream_ingests_new_issues():
         },
     )
 
-    with patch(
-        "hermione.ingest.streams.jira._resolve_auth",
-        return_value=("user@example.com", "fake-token"),
-    ), patch(
-        "hermione.ingest.streams.jira.fetch_issues",
-        new=AsyncMock(return_value=[_make_issue("ABC-5")]),
-    ), patch(
-        "hermione.ingest.streams.jira.upsert_stream_item",
-        new=AsyncMock(return_value=uuid.uuid4()),
-    ) as mock_upsert, patch(
-        "hermione.ingest.streams.jira.write_ledger_entry",
-        new=AsyncMock(return_value=1),
+    with (
+        patch(
+            "hermione.ingest.streams.jira._resolve_auth",
+            return_value=("user@example.com", "fake-token"),
+        ),
+        patch(
+            "hermione.ingest.streams.jira.fetch_issues",
+            new=AsyncMock(return_value=[_make_issue("ABC-5")]),
+        ),
+        patch(
+            "hermione.ingest.streams.jira.upsert_stream_item",
+            new=AsyncMock(return_value=uuid.uuid4()),
+        ) as mock_upsert,
+        patch(
+            "hermione.ingest.streams.jira.write_ledger_entry",
+            new=AsyncMock(return_value=1),
+        ),
     ):
         await poll_jira_stream(stream)
 
@@ -160,10 +165,13 @@ async def test_poll_jira_stream_missing_auth_disables():
         config={"site_url": "https://example.atlassian.net", "project": "ABC"},
     )
 
-    with patch("hermione.ingest.streams.jira._resolve_auth", return_value=(None, None)), patch(
-        "hermione.ingest.streams.jira.disable_stream_immediately",
-        new=AsyncMock(),
-    ) as mock_disable:
+    with (
+        patch("hermione.ingest.streams.jira._resolve_auth", return_value=(None, None)),
+        patch(
+            "hermione.ingest.streams.jira.disable_stream_immediately",
+            new=AsyncMock(),
+        ) as mock_disable,
+    ):
         await poll_jira_stream(stream)
 
     mock_disable.assert_called_once()

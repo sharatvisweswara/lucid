@@ -140,9 +140,7 @@ async def test_streams_crud_and_password_rejection(client):
     assert resp.json()["poll_interval_seconds"] == 120
 
     # poll (mock the actual network poll) — response is now a StreamModel
-    with patch(
-        "hermione.api.routers.streams.poll_rss_stream", new_callable=AsyncMock
-    ) as poll:
+    with patch("hermione.api.routers.streams.poll_rss_stream", new_callable=AsyncMock) as poll:
         resp = await client.post(f"/api/streams/{stream_id}/poll")
         assert resp.status_code == 200
         poll.assert_awaited_once()
@@ -312,9 +310,7 @@ async def test_inbox_segments(client):
     assert "Indexed mail" in titles
 
     # quarantine segment is no longer valid on /inbox
-    assert (
-        await client.get("/api/inbox", params={"segment": "quarantine"})
-    ).status_code == 400
+    assert (await client.get("/api/inbox", params={"segment": "quarantine"})).status_code == 400
 
     # invalid segment
     assert (await client.get("/api/inbox", params={"segment": "bogus"})).status_code == 400
@@ -373,9 +369,7 @@ async def test_quarantine_queue_and_reject(client):
     assert detail["decided_by_rule"] == "bulk"
 
     # reject via the quarantine router
-    resp = await client.post(
-        f"/api/quarantine/{cap_id}/reject", json={"reason": "promotional"}
-    )
+    resp = await client.post(f"/api/quarantine/{cap_id}/reject", json={"reason": "promotional"})
     assert resp.status_code == 200
     assert resp.json()["rejected"] is True
     async with async_session() as session:
