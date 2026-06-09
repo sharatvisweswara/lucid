@@ -183,7 +183,16 @@ async def answer(
 
     context = [(c.title, c.content) for c in chunks]
     response = await llm_answer(question, context)
-    return AnswerResult(text=response, sources=chunks)
+
+    # One citation per document — keep first (best-scored) chunk per document_id.
+    seen: set[uuid.UUID] = set()
+    sources = []
+    for c in chunks:
+        if c.document_id not in seen:
+            seen.add(c.document_id)
+            sources.append(c)
+
+    return AnswerResult(text=response, sources=sources)
 
 
 async def _ranked_chunks(

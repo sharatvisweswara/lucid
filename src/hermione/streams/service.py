@@ -35,14 +35,20 @@ async def ingest_stream_item(
     stream_id: uuid.UUID,
     external_id: str,
 ) -> uuid.UUID:
-    """Ingest a stream item, deduplicating by (stream_id, external_id).
+    """Ingest a stream item, deduplicating by (stream_id, external_id) then by URL.
 
-    Pre-flight check: if the document already exists for this (stream_id, external_id) pair,
-    return its id immediately without calling ingest_and_process.
+    Pre-flight checks (in order):
+    1. (stream_id, external_id) match — already tagged for this stream.
+    2. source_meta['url'] match — same URL ingested via another stream or manually.
+
+    In case 2 the existing document is tagged with this stream's (stream_id, external_id)
+    so subsequent polls skip it via check 1.
 
     After ingest, patches stream_id/external_id unconditionally (even on failed status)
     so the item is not re-ingested on the next poll.
     """
+    url = acquired.meta.get("url") or acquired.meta.get("original_link")
+
     async with async_session() as session:
         result = await session.execute(
             select(Document.id).where(
@@ -53,6 +59,16 @@ async def ingest_stream_item(
         existing_id = result.scalar_one_or_none()
         if existing_id is not None:
             return existing_id
+
+        if url:
+            url_result = await session.execute(
+                select(Document.id).where(
+                    Document.source_meta["url"].as_string() == url,
+                )
+            )
+            existing_id = url_result.scalar_one_or_none()
+            if existing_id is not None:
+                return existing_id
 
     doc_id, _status = await ingest_and_process(acquired, source_name)
 
