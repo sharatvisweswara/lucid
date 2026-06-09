@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { AppShell } from "@/components/shell/AppShell";
+import { EntityTypeIcon } from "@/components/shared/EntityTypeIcon";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useEntities } from "@/data/hooks";
@@ -33,7 +34,7 @@ export function EntitiesPage() {
       {isLoading && (
         <div className="space-y-2 p-3">
           {Array.from({ length: 6 }).map((_, i) => (
-            <Skeleton key={i} className="h-12 w-full" />
+            <Skeleton key={i} className="h-10 w-full" />
           ))}
         </div>
       )}
@@ -49,25 +50,32 @@ export function EntitiesPage() {
       )}
 
       {!isLoading && !isError && entities.length > 0 && (
-        <ul className="overflow-auto">
-          {entities.map((entity) => (
-            <li key={entity.entity_id}>
-              <Link
-                to="/entities/$entityId"
-                params={{ entityId: String(entity.entity_id) }}
-                className="flex items-center justify-between border-b border-border px-3 py-3 hover:bg-muted/40"
-              >
-                <div>
-                  <p className="text-body-dense font-medium">{entity.name}</p>
-                  <p className="text-small text-muted-foreground">{entity.entity_type}</p>
-                </div>
-                <span className="text-micro text-muted-foreground">
-                  {entity.document_count} docs
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
+        <div className="overflow-auto">
+          <div className="grid grid-cols-[minmax(0,170px)_minmax(0,1fr)_auto] items-center gap-3 border-b border-border px-3 py-1.5 font-label text-micro font-bold uppercase tracking-wider text-muted-foreground">
+            <span>Type</span>
+            <span>Name</span>
+            <span className="text-right">Docs</span>
+          </div>
+          <ul>
+            {entities.map((entity) => (
+              <li key={entity.entity_id}>
+                <Link
+                  to="/entities/$entityId"
+                  params={{ entityId: String(entity.entity_id) }}
+                  className="grid grid-cols-[minmax(0,170px)_minmax(0,1fr)_auto] items-center gap-3 border-b border-border px-3 py-2 hover:bg-muted/40"
+                >
+                  <EntityTypeIcon entityType={entity.entity_type} />
+                  <span className="truncate font-label text-body-sm font-medium text-on-surface">
+                    {entity.name}
+                  </span>
+                  <span className="font-label text-caption text-muted-foreground tabular-nums">
+                    {entity.document_count}
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
     </AppShell>
   );
