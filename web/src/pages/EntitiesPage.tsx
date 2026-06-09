@@ -15,7 +15,7 @@ export function EntitiesPage() {
   );
 
   return (
-    <AppShell title="Entities" detailMode="library" showDetail={false}>
+    <AppShell title="Entities" detailMode="library" showDetail={false} layout="standard">
       <div className="flex gap-2 border-b border-border px-3 py-2">
         <Input
           placeholder="Search entities…"

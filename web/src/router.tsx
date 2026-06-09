@@ -41,6 +41,12 @@ const entitiesRoute = createRoute({
   component: EntitiesPage,
 });
 
+const graphAliasRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/graph",
+  component: EntitiesPage,
+});
+
 const entityDetailRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/entities/$entityId",
@@ -49,7 +55,7 @@ const entityDetailRoute = createRoute({
 
 const graphRoute = createRoute({
   getParentRoute: () => rootRoute,
-  path: "/graph",
+  path: "/graph-viz",
   component: GraphPage,
 });
 
@@ -70,6 +76,7 @@ const routeTree = rootRoute.addChildren([
   askRoute,
   libraryRoute,
   entitiesRoute,
+  graphAliasRoute,
   entityDetailRoute,
   graphRoute,
   settingsRoute,

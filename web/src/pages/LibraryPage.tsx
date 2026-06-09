@@ -63,7 +63,7 @@ export function LibraryPage() {
         i: "/",
         a: "/ask",
         l: "/library",
-        g: "/entities",
+        g: "/graph",
         s: "/settings",
       };
       const to = routes[key];
@@ -79,7 +79,11 @@ export function LibraryPage() {
     .join(" · ");
 
   return (
-    <AppShell title={filterSummary ? `Library — ${filterSummary}` : "Library"} detailMode="library">
+    <AppShell
+      title={filterSummary ? `Library — ${filterSummary}` : "Library"}
+      detailMode="library"
+      layout="standard"
+    >
       <div className="flex flex-wrap items-center gap-2 border-b border-outline-variant bg-surface-container-low px-4 py-3">
         <select
           className="h-8 rounded-md border border-border bg-background px-2 text-small"

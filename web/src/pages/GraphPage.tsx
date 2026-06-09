@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 
 export function GraphPage() {
   return (
-    <AppShell title="Graph" detailMode="library" showDetail={false}>
+    <AppShell title="Graph" detailMode="library" showDetail={false} layout="standard">
       <div className="flex flex-1 flex-col items-center justify-center gap-4 p-8 text-center">
         <Network className="h-12 w-12 text-muted-foreground" />
         <div>

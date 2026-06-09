@@ -1,11 +1,10 @@
-import { ChevronDown, ChevronRight, ExternalLink, Loader2, Tag } from "lucide-react";
+import { ExternalLink, Loader2 } from "lucide-react";
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { MarkdownContent } from "@/components/shared/MarkdownContent";
 import { formatRelativeTime, originLabel } from "@/components/shared/SourceIcon";
 import { StatusMarker } from "@/components/shared/StatusMarker";
 import { Button } from "@/components/ui/button";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import {
@@ -31,157 +30,6 @@ interface ItemDetailPaneProps {
 
 const ENTITY_CHIP_LIMIT = 8;
 
-interface DevStreamMetaBlockProps {
-  sourceName: string;
-  sourceMeta: Record<string, unknown>;
-}
-
-function DevStreamMetaBlock({ sourceName, sourceMeta }: DevStreamMetaBlockProps) {
-  const url = typeof sourceMeta.url === "string" ? sourceMeta.url : undefined;
-
-  if (sourceName === "github") {
-    const repo = typeof sourceMeta.repo === "string" ? sourceMeta.repo : null;
-    const number = sourceMeta.number != null ? String(sourceMeta.number) : null;
-    const state = typeof sourceMeta.state === "string" ? sourceMeta.state : null;
-    const author = typeof sourceMeta.author === "string" ? sourceMeta.author : null;
-    const labels = Array.isArray(sourceMeta.labels)
-      ? (sourceMeta.labels as string[])
-      : [];
-    const stateColor =
-      state === "open"
-        ? "text-status-ready"
-        : state === "closed"
-          ? "text-status-failed"
-          : "text-outline";
-
-    return (
-      <section className="rounded-xl border border-outline-variant bg-surface-container-low p-4">
-        <h3 className="mb-3 font-label text-micro font-bold uppercase tracking-[0.2em] text-secondary">
-          GitHub Pull Request
-        </h3>
-        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 font-label text-caption">
-          {repo && number && (
-            <>
-              <dt className="text-outline">Repo</dt>
-              <dd>
-                {repo} <span className="text-muted-foreground">#{number}</span>
-              </dd>
-            </>
-          )}
-          {state && (
-            <>
-              <dt className="text-outline">State</dt>
-              <dd className={stateColor}>{state}</dd>
-            </>
-          )}
-          {author && (
-            <>
-              <dt className="text-outline">Author</dt>
-              <dd>{author}</dd>
-            </>
-          )}
-          {labels.length > 0 && (
-            <>
-              <dt className="flex items-center gap-1 text-outline">
-                <Tag className="h-3 w-3" />
-                Labels
-              </dt>
-              <dd className="flex flex-wrap gap-1">
-                {labels.map((label) => (
-                  <span
-                    key={label}
-                    className="rounded-full bg-surface-container px-2 py-0.5 font-mono text-micro text-on-surface-variant"
-                  >
-                    {label}
-                  </span>
-                ))}
-              </dd>
-            </>
-          )}
-          {url && (
-            <>
-              <dt className="text-outline">Link</dt>
-              <dd>
-                <a
-                  href={url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1 text-primary hover:underline"
-                >
-                  View on GitHub
-                  <ExternalLink className="h-3 w-3" />
-                </a>
-              </dd>
-            </>
-          )}
-        </dl>
-      </section>
-    );
-  }
-
-  if (sourceName === "jira") {
-    const project = typeof sourceMeta.project === "string" ? sourceMeta.project : null;
-    const key = typeof sourceMeta.key === "string" ? sourceMeta.key : null;
-    const status = typeof sourceMeta.status === "string" ? sourceMeta.status : null;
-    const issueType = typeof sourceMeta.issue_type === "string" ? sourceMeta.issue_type : null;
-    const assignee = typeof sourceMeta.assignee === "string" ? sourceMeta.assignee : null;
-
-    return (
-      <section className="rounded-xl border border-outline-variant bg-surface-container-low p-4">
-        <h3 className="mb-3 font-label text-micro font-bold uppercase tracking-[0.2em] text-secondary">
-          Jira Issue
-        </h3>
-        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 font-label text-caption">
-          {project && key && (
-            <>
-              <dt className="text-outline">Key</dt>
-              <dd>
-                {project} / <span className="font-mono font-bold">{key}</span>
-              </dd>
-            </>
-          )}
-          {status && (
-            <>
-              <dt className="text-outline">Status</dt>
-              <dd>{status}</dd>
-            </>
-          )}
-          {issueType && (
-            <>
-              <dt className="text-outline">Type</dt>
-              <dd>{issueType}</dd>
-            </>
-          )}
-          {assignee && (
-            <>
-              <dt className="text-outline">Assignee</dt>
-              <dd>{assignee}</dd>
-            </>
-          )}
-          {url && (
-            <>
-              <dt className="text-outline">Link</dt>
-              <dd>
-                <a
-                  href={url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1 text-primary hover:underline"
-                >
-                  View in Jira
-                  <ExternalLink className="h-3 w-3" />
-                </a>
-              </dd>
-            </>
-          )}
-        </dl>
-      </section>
-    );
-  }
-
-  return null;
-}
-
 export function ItemDetailPane({
   documentId,
   mode,
@@ -195,8 +43,6 @@ export function ItemDetailPane({
   const reprocess = useReprocessDocument();
   const deleteDoc = useDeleteDocument();
   const [showAllEntities, setShowAllEntities] = useState(false);
-  const [readerOpen, setReaderOpen] = useState(true);
-  const [metaOpen, setMetaOpen] = useState(false);
 
   if (!documentId) {
     return (
@@ -216,7 +62,7 @@ export function ItemDetailPane({
 
   if (isError || !doc) {
     return (
-      <div className="p-4 text-status-failed text-body">
+      <div className="p-4 text-body text-status-failed">
         {(error as { message?: string })?.message ?? "Failed to load document"}
       </div>
     );
@@ -232,9 +78,56 @@ export function ItemDetailPane({
   return (
     <TooltipProvider>
       <div className="flex h-full flex-col">
+        <div className="sticky top-0 z-10 flex h-14 items-center justify-between border-b border-outline-variant bg-surface/90 px-gutter backdrop-blur-lg">
+          <div className="flex gap-6">
+            {mode === "inbox" && (
+              <button
+                type="button"
+                className="font-label text-micro font-bold tracking-widest text-on-surface-variant transition-colors hover:text-secondary"
+                onClick={() => archive.mutate(doc.id)}
+              >
+                ARCHIVE
+              </button>
+            )}
+            {mode === "library" && (
+              <button
+                type="button"
+                className="font-label text-micro font-bold tracking-widest text-on-surface-variant transition-colors hover:text-secondary"
+                onClick={() => reprocess.mutate(doc.id)}
+                disabled={reprocess.isPending}
+              >
+                REPROCESS
+              </button>
+            )}
+            {mode === "library" && (
+              <button
+                type="button"
+                className="font-label text-micro font-bold tracking-widest text-secondary transition-colors hover:text-primary"
+                onClick={() => {
+                  deleteDoc.mutate(doc.id);
+                  setSelected(null);
+                }}
+              >
+                DELETE
+              </button>
+            )}
+          </div>
+          {sourceUrl && (
+            <a
+              href={sourceUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 font-label text-caption text-on-surface-variant hover:text-secondary"
+            >
+              <ExternalLink className="h-3.5 w-3.5" />
+              Open source
+            </a>
+          )}
+        </div>
+
         <ScrollArea className="flex-1">
-          <div className="mx-auto w-full min-w-0 max-w-[800px] space-y-8 break-words p-8 pb-24 md:p-12">
-            <header className="space-y-4">
+          <article className="mx-auto w-full max-w-200 space-y-10 p-8 pb-24 md:p-12">
+            <header className="space-y-6">
               <div className="flex flex-wrap items-center gap-3">
                 <span className="rounded-full border border-outline-variant bg-surface-container px-3 py-1 font-label text-micro font-bold uppercase tracking-widest text-primary">
                   {kindLabel}
@@ -243,63 +136,47 @@ export function ItemDetailPane({
                   {[origin, formatRelativeTime(doc.created_at)].filter(Boolean).join(" · ")}
                 </span>
               </div>
-              <h2 className="font-display text-3xl font-bold leading-[1.15] text-on-surface">
+              <h2 className="font-display text-5xl font-bold leading-[1.08] text-on-surface">
                 {doc.title}
               </h2>
-              {sourceUrl && (
-                <a
-                  href={sourceUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1.5 font-label text-body-sm text-primary hover:underline"
-                >
-                  <ExternalLink className="h-3.5 w-3.5 shrink-0" />
-                  Open source
-                </a>
+              {doc.status !== "ready" && (
+                <section className="rounded-xl border border-outline-variant bg-surface-container-low p-4">
+                  {doc.status === "processing" && (
+                    <div className="flex items-center gap-2 text-body">
+                      <Loader2 className="h-4 w-4 animate-spin text-status-processing motion-reduce:animate-none" />
+                      <span>
+                        Processing
+                        {typeof doc.source_meta.stage === "string"
+                          ? ` — ${doc.source_meta.stage}`
+                          : ""}
+                      </span>
+                    </div>
+                  )}
+                  {doc.status === "failed" && (
+                    <div className="space-y-2">
+                      <StatusMarker status="failed" />
+                      <p className="text-body text-status-failed">{doc.error_message}</p>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => reprocess.mutate(doc.id)}
+                        disabled={reprocess.isPending}
+                      >
+                        Retry
+                      </Button>
+                    </div>
+                  )}
+                  {doc.status === "pending" && (
+                    <p className="text-body-md text-on-surface-variant">Queued for processing</p>
+                  )}
+                </section>
               )}
             </header>
 
-            {doc.status !== "ready" && (
-              <section className="rounded-xl border border-outline-variant bg-surface-container-low p-4">
-                {doc.status === "processing" && (
-                  <div className="flex items-center gap-2 text-body">
-                    <Loader2 className="h-4 w-4 animate-spin text-status-processing motion-reduce:animate-none" />
-                    <span>
-                      Processing
-                      {typeof doc.source_meta.stage === "string"
-                        ? ` — ${doc.source_meta.stage}`
-                        : ""}
-                    </span>
-                  </div>
-                )}
-                {doc.status === "failed" && (
-                  <div className="space-y-2">
-                    <StatusMarker status="failed" />
-                    <p className="text-body text-status-failed">{doc.error_message}</p>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => reprocess.mutate(doc.id)}
-                      disabled={reprocess.isPending}
-                    >
-                      Retry
-                    </Button>
-                  </div>
-                )}
-                {doc.status === "pending" && (
-                  <p className="text-body-md text-on-surface-variant">Queued for processing</p>
-                )}
-              </section>
-            )}
-
-            {(doc.source_name === "github" || doc.source_name === "jira") && (
-              <DevStreamMetaBlock sourceName={doc.source_name} sourceMeta={doc.source_meta} />
-            )}
-
             <section className="relative overflow-hidden rounded-2xl border border-outline-variant bg-surface-container p-8">
-              <h3 className="mb-4 flex items-center gap-2 font-label text-micro font-bold uppercase tracking-[0.2em] text-secondary">
+              <div className="mb-4 flex items-center gap-2 font-label text-micro font-bold uppercase tracking-[0.2em] text-secondary">
                 Automated Intelligence
-              </h3>
+              </div>
               {doc.summary?.content ? (
                 <MarkdownContent content={doc.summary.content} className="text-body-md" />
               ) : doc.status === "ready" ? (
@@ -307,30 +184,27 @@ export function ItemDetailPane({
               ) : null}
             </section>
 
-            <Collapsible open={readerOpen} onOpenChange={setReaderOpen}>
-              <CollapsibleTrigger className="flex w-full items-center gap-1 font-label text-label-md font-medium text-outline hover:text-on-surface">
-                {readerOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
-                Reader
-              </CollapsibleTrigger>
-              <CollapsibleContent>
-                {doc.normalized_content ? (
-                  <MarkdownContent
-                    content={doc.normalized_content}
-                    className="mt-4 max-w-[70ch] text-body-lg text-on-surface/80"
-                  />
-                ) : (
-                  <p className="mt-4 text-body-md text-on-surface-variant">No content yet</p>
-                )}
+            {doc.normalized_content ? (
+              <section>
+                <h3 className="mb-6 border-b border-outline-variant pb-3 font-display text-3xl text-on-surface">
+                  Implementation Details
+                </h3>
+                <MarkdownContent
+                  content={doc.normalized_content}
+                  className="max-w-[70ch] text-body-lg text-on-surface/85"
+                />
                 {scrollToChunkId && (
                   <p className="mt-2 font-label text-micro text-secondary">
                     Citation anchor: chunk #{scrollToChunkId}
                   </p>
                 )}
-              </CollapsibleContent>
-            </Collapsible>
+              </section>
+            ) : (
+              <p className="text-body-md text-on-surface-variant">No content yet</p>
+            )}
 
             {entities.length > 0 && (
-              <section>
+              <section className="border-t border-outline-variant pt-8">
                 <h3 className="mb-4 font-label text-micro font-bold uppercase tracking-widest text-outline">
                   Entities detected
                 </h3>
@@ -363,7 +237,7 @@ export function ItemDetailPane({
             )}
 
             {links.length > 0 && (
-              <section>
+              <section className="border-t border-outline-variant pt-8">
                 <h3 className="mb-4 font-label text-micro font-bold uppercase tracking-widest text-outline">
                   Related intelligence
                 </h3>
@@ -395,78 +269,8 @@ export function ItemDetailPane({
                 </ul>
               </section>
             )}
-
-            <Collapsible open={metaOpen} onOpenChange={setMetaOpen}>
-              <CollapsibleTrigger className="flex w-full items-center gap-1 font-label text-label-md text-outline hover:text-on-surface">
-                {metaOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
-                Metadata
-              </CollapsibleTrigger>
-              <CollapsibleContent>
-                <dl className="mt-2 space-y-1 font-label text-caption">
-                  <div className="flex gap-2">
-                    <dt className="text-outline">content_type</dt>
-                    <dd className="font-mono">{doc.content_type}</dd>
-                  </div>
-                  <div className="flex gap-2">
-                    <dt className="text-muted-foreground">source</dt>
-                    <dd>{kindLabel}</dd>
-                  </div>
-                  <div className="flex gap-2">
-                    <dt className="text-muted-foreground">id</dt>
-                    <dd className="font-mono text-micro">{doc.id}</dd>
-                  </div>
-                  {Object.entries(doc.source_meta).map(([key, value]) => (
-                    <div key={key} className="flex gap-2">
-                      <dt className="shrink-0 text-muted-foreground">{key}</dt>
-                      <dd className="break-all font-mono text-micro">{String(value)}</dd>
-                    </div>
-                  ))}
-                </dl>
-              </CollapsibleContent>
-            </Collapsible>
-          </div>
+          </article>
         </ScrollArea>
-
-        {mode !== "ask" && (
-        <div className="sticky bottom-0 flex flex-wrap gap-2 border-t border-outline-variant bg-surface/95 p-4 backdrop-blur-md">
-          {mode === "inbox" && (
-            <Button size="sm" onClick={() => archive.mutate(doc.id)}>
-              Archive
-            </Button>
-          )}
-          {mode === "library" && (
-            <>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => {
-                  void navigator.clipboard.writeText(window.location.href);
-                }}
-              >
-                Copy link
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => reprocess.mutate(doc.id)}
-                disabled={reprocess.isPending}
-              >
-                Re-process
-              </Button>
-              <Button
-                size="sm"
-                variant="destructive"
-                onClick={() => {
-                  deleteDoc.mutate(doc.id);
-                  setSelected(null);
-                }}
-              >
-                Delete
-              </Button>
-            </>
-          )}
-        </div>
-        )}
       </div>
     </TooltipProvider>
   );

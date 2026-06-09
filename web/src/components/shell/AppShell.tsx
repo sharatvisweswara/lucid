@@ -17,6 +17,7 @@ interface AppShellProps {
   detailMode: DetailMode;
   scrollToChunkId?: number | null;
   showDetail?: boolean;
+  layout?: "standard" | "inbox";
 }
 
 const RAIL_KEY = "hermione-rail-collapsed";
@@ -41,6 +42,7 @@ export function AppShell({
   detailMode,
   scrollToChunkId,
   showDetail = true,
+  layout = "standard",
 }: AppShellProps) {
   const selectedId = useSelectedId();
   const setSelected = useSetSelectedId();
@@ -113,67 +115,80 @@ export function AppShell({
 
   const effectiveRailCollapsed = veryNarrow || railCollapsed;
   const detailVisible = showDetail && !detailCollapsed && selectedId;
+  const inboxLayout = layout === "inbox";
 
   return (
     <div
       className={cn(
-        "relative flex h-screen flex-col overflow-hidden",
+        "relative flex h-screen overflow-hidden",
         resizing && "cursor-col-resize select-none",
       )}
     >
-      <div className="paper-texture pointer-events-none fixed inset-0 dark:block hidden" aria-hidden />
-      <TopBar title={title} onOpenCommand={() => setCommandOpen(true)} />
-      <div className="flex min-h-0 flex-1">
-        <LeftRail
-          collapsed={effectiveRailCollapsed}
-          onToggleCollapse={() => setRailCollapsed((c) => !c)}
-          width={railWidth}
-          resizing={resizing}
+      <div className="paper-texture pointer-events-none fixed inset-0 hidden dark:block" aria-hidden />
+      <LeftRail
+        collapsed={effectiveRailCollapsed}
+        onToggleCollapse={() => setRailCollapsed((c) => !c)}
+        width={railWidth}
+        resizing={resizing}
+        onOpenCommand={() => setCommandOpen(true)}
+      />
+      {!effectiveRailCollapsed && (
+        <ResizeHandle
+          ariaLabel="Resize navigation"
+          onResizingChange={setResizing}
+          onResize={(dx) => setRailWidth((w) => clamp(w + dx, RAIL_MIN, RAIL_MAX))}
         />
-        {!effectiveRailCollapsed && (
-          <ResizeHandle
-            ariaLabel="Resize navigation"
-            onResizingChange={setResizing}
-            onResize={(dx) => setRailWidth((w) => clamp(w + dx, RAIL_MIN, RAIL_MAX))}
-          />
-        )}
-        <main className="flex min-w-[360px] flex-1 flex-col border-r border-outline-variant bg-background">
-          {children}
-        </main>
-        {showDetail && !narrow && !detailCollapsed && (
-          <ResizeHandle
-            ariaLabel="Resize detail panel"
-            onResizingChange={setResizing}
-            onResize={(dx) => setDetailWidth((w) => clamp(w - dx, DETAIL_MIN, DETAIL_MAX))}
-          />
-        )}
-        {showDetail && (
-          <aside
-            style={!narrow && !detailCollapsed ? { width: detailWidth } : undefined}
+      )}
+      <section className="flex min-w-0 flex-1 flex-col bg-background">
+        <TopBar title={title} onOpenCommand={() => setCommandOpen(true)} />
+        <div className="flex min-h-0 flex-1">
+          <main
             className={cn(
-              "shrink-0 bg-surface",
-              narrow
-                ? cn(
-                    "fixed inset-y-14 right-0 z-40 w-[min(480px,90vw)] border-l border-outline-variant shadow-raised transition-transform",
-                    detailVisible ? "translate-x-0" : "translate-x-full",
-                  )
-                : cn(
-                    "border-l border-outline-variant",
-                    !resizing && "transition-[width]",
-                    detailCollapsed && "w-0 overflow-hidden",
-                  ),
+              "min-w-0 border-r border-outline-variant bg-surface-container-lowest",
+              inboxLayout ? "w-list shrink-0" : "flex-1",
             )}
           >
-            {!detailCollapsed && (
-              <ItemDetailPane
-                documentId={selectedId}
-                mode={detailMode}
-                scrollToChunkId={scrollToChunkId}
-              />
-            )}
-          </aside>
-        )}
-      </div>
+            {children}
+          </main>
+          {showDetail && !narrow && !detailCollapsed && !inboxLayout && (
+            <ResizeHandle
+              ariaLabel="Resize detail panel"
+              onResizingChange={setResizing}
+              onResize={(dx) => setDetailWidth((w) => clamp(w - dx, DETAIL_MIN, DETAIL_MAX))}
+            />
+          )}
+          {showDetail && (
+            <aside
+              style={
+                !narrow && !detailCollapsed && !inboxLayout ? { width: detailWidth } : undefined
+              }
+              className={cn(
+                "shrink-0 bg-surface",
+                narrow
+                  ? cn(
+                      "fixed inset-y-14 right-0 z-40 w-[min(480px,90vw)] border-l border-outline-variant shadow-raised transition-transform",
+                      detailVisible ? "translate-x-0" : "translate-x-full",
+                    )
+                  : inboxLayout
+                    ? "min-w-0 flex-1 border-l border-outline-variant"
+                    : cn(
+                        "border-l border-outline-variant",
+                        !resizing && "transition-[width]",
+                        detailCollapsed && "w-0 overflow-hidden",
+                      ),
+              )}
+            >
+              {!detailCollapsed && (
+                <ItemDetailPane
+                  documentId={selectedId}
+                  mode={detailMode}
+                  scrollToChunkId={scrollToChunkId}
+                />
+              )}
+            </aside>
+          )}
+        </div>
+      </section>
       <CommandPalette open={commandOpen} onOpenChange={setCommandOpen} />
       <KeyboardHelp open={helpOpen} onOpenChange={setHelpOpen} />
     </div>

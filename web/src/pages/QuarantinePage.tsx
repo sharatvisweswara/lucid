@@ -281,7 +281,7 @@ export function QuarantinePage() {
         i: "/",
         a: "/ask",
         l: "/library",
-        g: "/entities",
+        g: "/graph",
         s: "/settings",
       };
       const to = routes[key];
@@ -290,7 +290,7 @@ export function QuarantinePage() {
   });
 
   return (
-    <AppShell title="Quarantine" detailMode="library" showDetail={false}>
+    <AppShell title="Quarantine" detailMode="library" showDetail={false} layout="standard">
       <div className="sticky top-0 z-10 flex items-center gap-2 border-b border-outline-variant bg-surface/80 px-4 py-3 backdrop-blur-md">
         <ShieldAlert className="h-4 w-4 text-outline" />
         <span className="font-label text-body font-medium">

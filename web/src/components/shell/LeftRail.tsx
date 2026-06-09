@@ -3,6 +3,8 @@ import {
   BookOpen,
   ChevronLeft,
   ChevronRight,
+  Command,
+  HelpCircle,
   Inbox,
   MessageCircleQuestion,
   Network,
@@ -10,30 +12,50 @@ import {
   ShieldAlert,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { useCapabilities, useStreams } from "@/data/hooks";
+import { useCapabilities, useInbox, useStreams } from "@/data/hooks";
 import { cn } from "@/lib/utils";
 
 const BASE_NAV = [
   { to: "/", label: "Inbox", icon: Inbox },
   { to: "/ask", label: "Ask", icon: MessageCircleQuestion },
   { to: "/library", label: "Library", icon: BookOpen },
-  { to: "/entities", label: "Graph", icon: Network },
+  { to: "/graph", label: "Graph", icon: Network },
   { to: "/settings", label: "Settings", icon: Settings },
 ] as const;
 
 interface LeftRailProps {
   collapsed: boolean;
   onToggleCollapse: () => void;
+  onOpenCommand: () => void;
   width?: number;
   resizing?: boolean;
 }
 
-export function LeftRail({ collapsed, onToggleCollapse, width, resizing }: LeftRailProps) {
+export function LeftRail({
+  collapsed,
+  onToggleCollapse,
+  onOpenCommand,
+  width,
+  resizing,
+}: LeftRailProps) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const search = useSearch({ strict: false }) as Record<string, string | undefined>;
   const { data: streams = [] } = useStreams();
   const { data: capabilities } = useCapabilities({ staleTime: Infinity });
-  const search = useSearch({ strict: false }) as Record<string, string | undefined>;
-  const activeStreams = streams.filter((s) => s.enabled);
+  const { data: inbox } = useInbox("all");
+  const activeStreams = streams.filter((s) => s.enabled && s.mode === "inbox");
+
+  const streamCounts = activeStreams.reduce<Record<string, number>>((acc, stream) => {
+    acc[stream.id] = 0;
+    return acc;
+  }, {});
+
+  for (const item of inbox?.items ?? []) {
+    const streamId = item.document.stream_id;
+    if (streamId && streamCounts[streamId] !== undefined) {
+      streamCounts[streamId] += 1;
+    }
+  }
 
   const nav = [
     ...BASE_NAV,
@@ -54,14 +76,14 @@ export function LeftRail({ collapsed, onToggleCollapse, width, resizing }: LeftR
       <div className="mb-4 border-b border-outline-variant p-gutter">
         {!collapsed ? (
           <div>
-            <div className="font-display text-2xl font-bold text-primary">Hermione</div>
+            <div className="font-display text-2xl font-bold text-primary">System</div>
             <div className="font-label text-caption uppercase tracking-widest text-on-surface-variant opacity-70">
               Paper Foundation
             </div>
           </div>
         ) : (
           <div className="flex justify-center">
-            <span className="font-display text-lg font-bold text-primary">H</span>
+            <span className="font-display text-lg font-bold text-primary">S</span>
           </div>
         )}
       </div>
@@ -100,43 +122,88 @@ export function LeftRail({ collapsed, onToggleCollapse, width, resizing }: LeftR
               Streams
             </p>
             <ul className="space-y-1">
-              {activeStreams.map((stream, i) => (
-                <li key={stream.id}>
-                  <Link
-                    to="/"
-                    search={{ ...search, segment: `stream:${stream.id}` }}
-                    className="flex items-center justify-between py-1.5 font-label text-body-sm text-on-surface-variant transition-colors hover:text-on-surface"
-                  >
-                    <span className="flex min-w-0 items-center gap-2">
-                      <span
-                        className={cn(
-                          "h-2 w-2 shrink-0 rounded-full",
-                          i % 3 === 0 && "bg-primary",
-                          i % 3 === 1 && "bg-secondary",
-                          i % 3 === 2 && "bg-on-surface-variant",
-                        )}
-                      />
-                      <span className="truncate">{stream.title ?? stream.url}</span>
-                    </span>
-                  </Link>
-                </li>
-              ))}
+              {activeStreams.map((stream, i) => {
+                const selected = search.stream === stream.id;
+                return (
+                  <li key={stream.id}>
+                    <Link
+                      to="/"
+                      search={{ ...search, segment: "all", stream: selected ? undefined : stream.id }}
+                      className="flex items-center justify-between py-1.5 font-label text-body-sm text-on-surface-variant transition-colors hover:text-on-surface"
+                    >
+                      <span className="flex min-w-0 items-center gap-2">
+                        <span
+                          className={cn(
+                            "h-2 w-2 shrink-0 rounded-full",
+                            i % 3 === 0 && "bg-primary",
+                            i % 3 === 1 && "bg-secondary",
+                            i % 3 === 2 && "bg-on-surface-variant",
+                          )}
+                        />
+                        <span className="truncate">{stream.title ?? stream.url}</span>
+                      </span>
+                      <span className="font-label text-caption text-outline">{streamCounts[stream.id] ?? 0}</span>
+                    </Link>
+                  </li>
+                );
+              })}
             </ul>
           </div>
         )}
       </nav>
 
-      <div className="border-t border-outline-variant p-4">
-        <Button
-          variant="ghost"
-          size={collapsed ? "icon" : "sm"}
-          onClick={onToggleCollapse}
-          aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-          className={cn(!collapsed && "w-full justify-start")}
-        >
-          {collapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
-          {!collapsed && "Collapse"}
-        </Button>
+      <div className="space-y-1 border-t border-outline-variant p-4">
+        {!collapsed ? (
+          <>
+            <button
+              type="button"
+              className="flex w-full items-center gap-3 rounded-lg px-4 py-2 text-left font-label text-body-sm text-on-surface-variant transition-colors hover:bg-surface-container-high hover:text-on-surface"
+            >
+              <HelpCircle className="h-4 w-4" />
+              Help
+            </button>
+            <button
+              type="button"
+              onClick={onOpenCommand}
+              className="flex w-full items-center justify-between rounded-full border border-outline-variant bg-surface-container px-3 py-1 font-label text-micro font-bold text-outline transition-colors hover:border-secondary"
+            >
+              <span className="inline-flex items-center gap-2 text-on-surface-variant">
+                <Command className="h-3.5 w-3.5" />
+                Open command
+              </span>
+              <span>CMD + K</span>
+            </button>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={onToggleCollapse}
+              aria-label="Collapse sidebar"
+              className="w-full justify-start"
+            >
+              <ChevronLeft className="h-4 w-4" />
+              Collapse
+            </Button>
+          </>
+        ) : (
+          <div className="space-y-1">
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={onOpenCommand}
+              aria-label="Open command palette"
+            >
+              <Command className="h-4 w-4" />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={onToggleCollapse}
+              aria-label="Expand sidebar"
+            >
+              <ChevronRight className="h-4 w-4" />
+            </Button>
+          </div>
+        )}
       </div>
     </aside>
   );

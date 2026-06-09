@@ -34,8 +34,8 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl p-0">
-        <Command className="[&_[cmdk-group-heading]]:px-4 [&_[cmdk-group-heading]]:font-label [&_[cmdk-group-heading]]:text-micro [&_[cmdk-group-heading]]:font-bold [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-[0.2em] [&_[cmdk-group-heading]]:text-outline">
+      <DialogContent className="top-[100px] max-w-2xl -translate-y-0 p-0 [&>button]:hidden">
+        <Command className="[&_div[cmdk-group-heading]]:px-4 [&_div[cmdk-group-heading]]:font-label [&_div[cmdk-group-heading]]:text-micro [&_div[cmdk-group-heading]]:font-bold [&_div[cmdk-group-heading]]:uppercase [&_div[cmdk-group-heading]]:tracking-[0.2em] [&_div[cmdk-group-heading]]:text-outline">
           <div className="flex items-center gap-4 border-b border-outline-variant p-6">
             <Search className="h-5 w-5 shrink-0 text-secondary" />
             <Command.Input
@@ -46,7 +46,7 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
               ESC
             </span>
           </div>
-          <Command.List className="max-h-80 overflow-auto p-4">
+          <Command.List className="max-h-list overflow-auto p-4">
             <Command.Empty className="py-6 text-center font-label text-body-sm text-on-surface-variant">
               No results
             </Command.Empty>

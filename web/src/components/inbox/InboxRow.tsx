@@ -20,44 +20,42 @@ export function InboxRow({ item, selected, onClick, showClassifier }: InboxRowPr
     doc.status !== "ready" ||
     triage_labels.length > 0 ||
     (showClassifier && classifier_score !== undefined);
+  const sourceLabel = origin || doc.source_name;
 
   return (
     <button
       type="button"
       onClick={onClick}
       className={cn(
-        "group flex w-full flex-col border-b border-outline-variant px-5 py-3 text-left transition-colors",
+        "group flex w-full flex-col border-b border-outline-variant px-5 py-4 text-left transition-colors",
         selected
           ? "active-left-border cursor-pointer bg-surface-container-low"
           : "cursor-pointer hover:bg-surface-container",
         isArchived && "opacity-60",
       )}
     >
-      <div className="mb-0 flex items-start justify-between gap-3">
-        <div className="flex min-w-0 items-start gap-1.5">
+      <div className="mb-2 flex items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-2">
           <SourceIcon sourceName={doc.source_name} streamKind={doc.stream_kind} />
-          <h3 className="line-clamp-2 font-label text-label-lg font-medium leading-snug text-on-surface transition-colors group-hover:text-secondary">
-            {doc.title}
-          </h3>
-        </div>
-        <span className="flex shrink-0 items-center gap-1.5">
-          <span className="font-label text-micro text-outline">
-            {formatRelativeTime(doc.created_at)}
+          <span className="truncate font-label text-micro font-bold uppercase tracking-wider text-outline">
+            {sourceLabel}
           </span>
-        </span>
+        </div>
+        <span className="font-label text-micro text-outline">{formatRelativeTime(doc.created_at)}</span>
       </div>
+
+      <h3 className="line-clamp-2 font-display text-[30px] font-bold leading-[1.05] text-on-surface transition-colors group-hover:text-secondary">
+        {doc.title}
+      </h3>
+
       {snippetText && (
-        <p className="mt-0.5 line-clamp-2 font-label text-small leading-relaxed text-on-surface-variant">
-          {origin && (
-            <span className="mr-1 align-middle font-label text-micro font-bold uppercase tracking-wider text-outline">
-              {origin}
-            </span>
-          )}
+        <p className="mt-2 line-clamp-2 font-body text-body-sm leading-relaxed text-on-surface-variant">
           {snippetText}
         </p>
       )}
+
       {showMetaRow && (
-        <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+        <div className="mt-3 flex flex-wrap items-center gap-1.5">
           <StatusMarker status={doc.status} />
           <TriageBadges labels={triage_labels} />
           {showClassifier && classifier_score !== undefined && (

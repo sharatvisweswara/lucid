@@ -8,7 +8,6 @@ import { AppShell } from "@/components/shell/AppShell";
 import { VirtualList } from "@/components/shared/VirtualList";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   useArchiveInboxItem,
   useInbox,
@@ -17,12 +16,12 @@ import {
 } from "@/data/hooks";
 import { useKeyboardNav } from "@/hooks/useKeyboardNav";
 import { useSelectedId, useSetSelectedId } from "@/hooks/useSelection";
+import { cn } from "@/lib/utils";
 
 type InboxSearch = {
   selected?: string;
   segment?: string;
   stream?: string;
-  grouped?: string;
 };
 
 export function InboxPage() {
@@ -31,7 +30,6 @@ export function InboxPage() {
   const patchSearch = usePatchSearch();
   const rawSegment = search.segment ?? "all";
   const stateSegment: "all" | "archived" = rawSegment === "archived" ? "archived" : "all";
-  const legacyStreamId = rawSegment.startsWith("stream:") ? rawSegment.slice("stream:".length) : undefined;
   const selectedId = useSelectedId();
   const setSelected = useSetSelectedId();
   const { data, isLoading, isError, error } = useInbox(stateSegment);
@@ -45,10 +43,10 @@ export function InboxPage() {
     [streams],
   );
   const selectedStreamId = useMemo(() => {
-    const raw = search.stream ?? legacyStreamId;
+    const raw = search.stream;
     if (!raw) return undefined;
     return inboxStreams.some((stream) => stream.id === raw) ? raw : undefined;
-  }, [search.stream, legacyStreamId, inboxStreams]);
+  }, [search.stream, inboxStreams]);
   const visibleItems = useMemo(() => {
     if (!selectedStreamId) return items;
     return items.filter((item) => item.document.stream_id === selectedStreamId);
@@ -56,13 +54,12 @@ export function InboxPage() {
   const isArchived = stateSegment === "archived";
 
   const title = useMemo(() => {
-    if (stateSegment === "archived") return "Archived";
+    if (stateSegment === "archived") return "Archive";
     return "Inbox";
   }, [stateSegment]);
 
-  const setStateSegment = (value: string) => {
-    if (value !== "all" && value !== "archived") return;
-    patchSearch({ segment: value, selected: undefined });
+  const toggleStateFilter = (value: "all" | "streams") => {
+    patchSearch({ selected: undefined, stream: value === "all" ? undefined : selectedStreamId });
   };
 
   const toggleStream = (streamId: string) => {
@@ -95,7 +92,7 @@ export function InboxPage() {
         i: "/",
         a: "/ask",
         l: "/library",
-        g: "/entities",
+        g: "/graph",
         s: "/settings",
       };
       const to = routes[key];
@@ -103,17 +100,41 @@ export function InboxPage() {
     },
   });
 
-  return (
-    <AppShell title={title} detailMode="inbox">
-      <div className="sticky top-0 z-10 flex flex-col gap-2 border-b border-outline-variant bg-surface/80 px-4 py-3 backdrop-blur-md">
-        <Tabs value={stateSegment} onValueChange={setStateSegment}>
-          <TabsList className="h-auto flex-wrap">
-            <TabsTrigger value="all">Active</TabsTrigger>
-            <TabsTrigger value="archived">Archived</TabsTrigger>
-          </TabsList>
-        </Tabs>
+  const streamMode = selectedStreamId ? "streams" : "all";
 
-        <div className="flex flex-wrap items-center gap-2">
+  return (
+    <AppShell title={title} detailMode="inbox" layout="inbox">
+      <div className="sticky top-0 z-10 flex items-center justify-between border-b border-outline-variant bg-surface/80 px-4 py-3 backdrop-blur-md">
+        <div className="inline-flex items-center gap-1 rounded-lg bg-surface-container p-1">
+          <button
+            type="button"
+            className={cn(
+              "rounded-md px-4 py-1 font-label text-caption font-bold transition-colors",
+              streamMode === "all"
+                ? "bg-surface-container-lowest text-primary shadow-sm"
+                : "text-on-surface-variant hover:bg-surface-container-high",
+            )}
+            onClick={() => toggleStateFilter("all")}
+          >
+            All
+          </button>
+          <button
+            type="button"
+            className={cn(
+              "rounded-md px-4 py-1 font-label text-caption font-bold transition-colors",
+              streamMode === "streams"
+                ? "bg-surface-container-lowest text-primary shadow-sm"
+                : "text-on-surface-variant hover:bg-surface-container-high",
+            )}
+            onClick={() => toggleStateFilter("streams")}
+          >
+            Streams
+          </button>
+        </div>
+      </div>
+
+      {streamMode === "streams" && inboxStreams.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 border-b border-outline-variant bg-surface-container-low px-4 py-2">
           {inboxStreams.map((stream) => {
             const isActive = selectedStreamId === stream.id;
             const label = stream.title ?? stream.kind.toUpperCase();
@@ -132,12 +153,8 @@ export function InboxPage() {
               </Button>
             );
           })}
-
-          <div className="ml-auto" aria-hidden>
-            {/* Placeholder for future filter controls (date range, entities, etc.). */}
-          </div>
         </div>
-      </div>
+      )}
 
       {isLoading && (
         <div className="space-y-2 p-3">
@@ -148,7 +165,7 @@ export function InboxPage() {
       )}
 
       {isError && (
-        <div className="p-4 text-status-failed text-body">
+        <div className="p-4 text-body text-status-failed">
           {(error as { message?: string })?.message ?? "Failed to load inbox"}
         </div>
       )}
@@ -168,9 +185,7 @@ export function InboxPage() {
 
       {!isLoading && !isError && visibleItems.length === 0 && streams.length > 0 && (
         <div className="flex flex-1 flex-col items-center justify-center gap-2 p-8 text-center">
-          <p className="text-heading font-semibold">
-            {isArchived ? "No archived items" : "Inbox zero"}
-          </p>
+          <p className="text-heading font-semibold">{isArchived ? "No archived items" : "Inbox zero"}</p>
           <p className="text-body text-muted-foreground">
             {isArchived ? "Nothing has been archived yet." : "All caught up — nothing active in this view."}
           </p>
