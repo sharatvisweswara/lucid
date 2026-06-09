@@ -107,11 +107,11 @@ tasks:
       - uv run hermione up --instance {{.INSTANCE}}
 
   up:dev:
-    desc: Start an instance with the web UI (Vite) attached and opened in a browser
+    desc: Start an instance with the web UI attached and API + worker hot-reload
     vars:
       INSTANCE: '{{.INSTANCE | default "default"}}'
     cmds:
-      - uv run hermione up --instance {{.INSTANCE}} --ui
+      - uv run hermione up --instance {{.INSTANCE}} --ui --reload
 
   reset:
     desc: Destroy the Postgres volume for a named instance. INSTANCE=<name> (required)

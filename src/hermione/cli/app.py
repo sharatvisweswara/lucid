@@ -1159,13 +1159,18 @@ def instance_up(
     ui: bool = typer.Option(
         False, "--ui", help="Also start the web UI (Vite) and open it in a browser."
     ),
+    reload: bool = typer.Option(
+        False, "--reload", help="Restart the API and worker on source changes (dev)."
+    ),
 ) -> None:
     """Start a named Hermione instance (Postgres, API server, and worker).
 
     Each instance gets its own data root, Docker Compose project, and
     dynamically allocated ports so multiple instances can run side-by-side
     without port conflicts. With ``--ui`` the Vite dev server is started too,
-    on its own allocated port and pointed at this instance's API.
+    on its own allocated port and pointed at this instance's API. With
+    ``--reload`` the API and worker restart when sources under ``src/hermione``
+    change (the Vite UI hot-reloads regardless).
 
     Steps: resolve data root, allocate ports, start Postgres, wait and run
     migrations, run Ollama preflight, start API + worker (+ UI), and on Ctrl-C
@@ -1181,7 +1186,9 @@ def instance_up(
 
     from hermione.launcher import (
         allocate_free_port,
+        build_api_command,
         build_instance_env,
+        build_worker_command,
         check_ollama,
         ensure_procrastinate_schema,
         ensure_web_deps,
@@ -1271,26 +1278,18 @@ def instance_up(
                 with contextlib.suppress(Exception):
                     os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
 
-    console.print(f"Starting API on http://127.0.0.1:{api_port} ...")
+    reload_note = " (reload on)" if reload else ""
+    console.print(f"Starting API on http://127.0.0.1:{api_port}{reload_note} ...")
     api_proc = subprocess.Popen(
-        [
-            "uv",
-            "run",
-            "uvicorn",
-            "hermione.api.app:app",
-            "--host",
-            "127.0.0.1",
-            "--port",
-            str(api_port),
-        ],
+        build_api_command(api_port, reload=reload),
         env=child_env,
         start_new_session=True,
     )
     procs.append(api_proc)
 
-    console.print("Starting worker ...")
+    console.print(f"Starting worker{reload_note} ...")
     worker_proc = subprocess.Popen(
-        ["uv", "run", "hermione", "worker", "run"],
+        build_worker_command(reload=reload),
         env=child_env,
         start_new_session=True,
     )

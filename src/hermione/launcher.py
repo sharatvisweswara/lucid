@@ -365,6 +365,57 @@ def ensure_procrastinate_schema(db_url: str) -> bool:
     return True
 
 
+def build_api_command(api_port: int, *, reload: bool = False) -> list[str]:
+    """Build the uvicorn command for serving the instance API.
+
+    Args:
+        api_port: The port uvicorn should bind on the loopback interface.
+        reload: When True, watch ``src/hermione`` and restart on source changes.
+
+    Returns:
+        The argv list to pass to :class:`subprocess.Popen`.
+    """
+    cmd = [
+        "uv",
+        "run",
+        "uvicorn",
+        "hermione.api.app:app",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        str(api_port),
+    ]
+    if reload:
+        cmd += ["--reload", "--reload-dir", "src/hermione"]
+    return cmd
+
+
+def build_worker_command(*, reload: bool = False) -> list[str]:
+    """Build the command for running the background worker.
+
+    Args:
+        reload: When True, wrap the worker in ``watchfiles`` so it restarts when
+            Python sources under ``src/hermione`` change. ``watchfiles`` ships
+            with ``uvicorn[standard]``.
+
+    Returns:
+        The argv list to pass to :class:`subprocess.Popen`.
+    """
+    if reload:
+        return [
+            "uv",
+            "run",
+            "watchfiles",
+            "--filter",
+            "python",
+            "--target-type",
+            "command",
+            "hermione worker run",
+            "src/hermione",
+        ]
+    return ["uv", "run", "hermione", "worker", "run"]
+
+
 def run_migrations(db_url: str, env_file: Path, cwd: Path | None = None) -> None:
     """Run ``uv run alembic upgrade head`` with the given DATABASE_URL.
 

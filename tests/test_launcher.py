@@ -16,7 +16,9 @@ import pytest
 
 from hermione.launcher import (
     allocate_free_port,
+    build_api_command,
     build_instance_env,
+    build_worker_command,
     check_ollama,
     compose_env,
     compose_project_name,
@@ -258,6 +260,30 @@ def test_write_instance_env_creates_file(tmp_path):
 def test_write_instance_env_ends_with_newline(tmp_path):
     env_path = write_instance_env(tmp_path, {"FOO": "bar"})
     assert env_path.read_text().endswith("\n")
+
+
+def test_build_api_command_default_has_no_reload():
+    cmd = build_api_command(9000)
+    assert cmd[:3] == ["uv", "run", "uvicorn"]
+    assert "--port" in cmd and "9000" in cmd
+    assert "--reload" not in cmd
+
+
+def test_build_api_command_reload_watches_src():
+    cmd = build_api_command(9000, reload=True)
+    assert "--reload" in cmd
+    assert cmd[cmd.index("--reload-dir") + 1] == "src/hermione"
+
+
+def test_build_worker_command_default_runs_worker():
+    assert build_worker_command() == ["uv", "run", "hermione", "worker", "run"]
+
+
+def test_build_worker_command_reload_uses_watchfiles():
+    cmd = build_worker_command(reload=True)
+    assert cmd[:3] == ["uv", "run", "watchfiles"]
+    assert "hermione worker run" in cmd
+    assert cmd[-1] == "src/hermione"
 
 
 def test_wait_for_port_returns_when_listening():

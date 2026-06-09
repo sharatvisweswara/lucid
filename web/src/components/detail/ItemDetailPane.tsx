@@ -246,10 +246,16 @@ export function ItemDetailPane({
               <h2 className="font-display text-3xl font-bold leading-[1.15] text-on-surface">
                 {doc.title}
               </h2>
-              {doc.external_id && (
-                <p className="font-label text-micro text-outline">
-                  <span className="break-all font-mono">{doc.external_id}</span>
-                </p>
+              {sourceUrl && (
+                <a
+                  href={sourceUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1.5 font-label text-body-sm text-primary hover:underline"
+                >
+                  <ExternalLink className="h-3.5 w-3.5 shrink-0" />
+                  Open source
+                </a>
               )}
             </header>
 
@@ -421,32 +427,15 @@ export function ItemDetailPane({
           </div>
         </ScrollArea>
 
+        {mode !== "ask" && (
         <div className="sticky bottom-0 flex flex-wrap gap-2 border-t border-outline-variant bg-surface/95 p-4 backdrop-blur-md">
           {mode === "inbox" && (
-            <>
-              <Button size="sm" onClick={() => archive.mutate(doc.id)}>
-                Archive
-              </Button>
-              {sourceUrl && (
-                <Button size="sm" variant="outline" asChild>
-                  <a href={sourceUrl} target="_blank" rel="noreferrer">
-                    <ExternalLink className="h-3.5 w-3.5" />
-                    Open source
-                  </a>
-                </Button>
-              )}
-            </>
+            <Button size="sm" onClick={() => archive.mutate(doc.id)}>
+              Archive
+            </Button>
           )}
           {mode === "library" && (
             <>
-              {sourceUrl && (
-                <Button size="sm" variant="outline" asChild>
-                  <a href={sourceUrl} target="_blank" rel="noreferrer">
-                    <ExternalLink className="h-3.5 w-3.5" />
-                    Open source
-                  </a>
-                </Button>
-              )}
               <Button
                 size="sm"
                 variant="outline"
@@ -476,15 +465,8 @@ export function ItemDetailPane({
               </Button>
             </>
           )}
-          {mode === "ask" && sourceUrl && (
-            <Button size="sm" variant="outline" asChild>
-              <a href={sourceUrl} target="_blank" rel="noreferrer">
-                <ExternalLink className="h-3.5 w-3.5" />
-                Open source
-              </a>
-            </Button>
-          )}
         </div>
+        )}
       </div>
     </TooltipProvider>
   );

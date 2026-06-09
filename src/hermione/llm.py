@@ -49,10 +49,9 @@ async def answer(question: str, context_chunks: list[tuple[str, str]]) -> str:
                 "role": "system",
                 "content": (
                     f"{prefix}"
-                    "Answer the user's question based on the provided context. "
-                    "Cite which source(s) you drew from. "
+                    "Answer the user's question based only on the provided context. "
                     "If the context doesn't contain enough information, say so. "
-                    "Be concise."
+                    "Be concise. Start directly with the answer — no preamble."
                 ),
             },
             {
