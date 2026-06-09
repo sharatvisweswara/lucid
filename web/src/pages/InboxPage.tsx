@@ -9,7 +9,6 @@ import { VirtualList } from "@/components/shared/VirtualList";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import type { InboxSegment } from "@/data/types";
 import {
   useArchiveInboxItem,
   useInbox,
@@ -22,6 +21,7 @@ import { useSelectedId, useSetSelectedId } from "@/hooks/useSelection";
 type InboxSearch = {
   selected?: string;
   segment?: string;
+  stream?: string;
   grouped?: string;
 };
 
@@ -29,39 +29,58 @@ export function InboxPage() {
   const search = useSearch({ strict: false }) as InboxSearch;
   const navigate = useNavigate();
   const patchSearch = usePatchSearch();
-  const segment = (search.segment ?? "all") as InboxSegment;
+  const rawSegment = search.segment ?? "all";
+  const stateSegment: "all" | "archived" = rawSegment === "archived" ? "archived" : "all";
+  const legacyStreamId = rawSegment.startsWith("stream:") ? rawSegment.slice("stream:".length) : undefined;
   const selectedId = useSelectedId();
   const setSelected = useSetSelectedId();
-  const { data, isLoading, isError, error } = useInbox(segment);
+  const { data, isLoading, isError, error } = useInbox(stateSegment);
   const { data: streams = [] } = useStreams();
   const archive = useArchiveInboxItem();
   const unarchive = useUnarchiveInboxItem();
 
   const items = data?.items ?? [];
-  const isArchived = segment === "archived";
+  const inboxStreams = useMemo(
+    () => streams.filter((stream) => stream.enabled && stream.mode === "inbox"),
+    [streams],
+  );
+  const selectedStreamId = useMemo(() => {
+    const raw = search.stream ?? legacyStreamId;
+    if (!raw) return undefined;
+    return inboxStreams.some((stream) => stream.id === raw) ? raw : undefined;
+  }, [search.stream, legacyStreamId, inboxStreams]);
+  const visibleItems = useMemo(() => {
+    if (!selectedStreamId) return items;
+    return items.filter((item) => item.document.stream_id === selectedStreamId);
+  }, [items, selectedStreamId]);
+  const isArchived = stateSegment === "archived";
 
   const title = useMemo(() => {
-    if (segment === "archived") return "Archived";
-    if (segment.startsWith("stream:")) {
-      const id = segment.slice("stream:".length);
-      const stream = streams.find((s) => s.id === id);
-      return stream?.title ?? "Stream";
-    }
+    if (stateSegment === "archived") return "Archived";
     return "Inbox";
-  }, [segment, streams]);
+  }, [stateSegment]);
 
-  const setSegment = (value: string) => {
+  const setStateSegment = (value: string) => {
+    if (value !== "all" && value !== "archived") return;
     patchSearch({ segment: value, selected: undefined });
+  };
+
+  const toggleStream = (streamId: string) => {
+    patchSearch({
+      segment: stateSegment,
+      stream: selectedStreamId === streamId ? undefined : streamId,
+      selected: undefined,
+    });
   };
 
   const moveSelection = useCallback(
     (delta: number) => {
-      if (items.length === 0) return;
-      const idx = items.findIndex((i) => i.document.id === selectedId);
-      const next = Math.max(0, Math.min(items.length - 1, idx + delta));
-      setSelected(items[next]!.document.id);
+      if (visibleItems.length === 0) return;
+      const idx = visibleItems.findIndex((i) => i.document.id === selectedId);
+      const next = Math.max(0, Math.min(visibleItems.length - 1, idx + delta));
+      setSelected(visibleItems[next]!.document.id);
     },
-    [items, selectedId, setSelected],
+    [visibleItems, selectedId, setSelected],
   );
 
   useKeyboardNav({
@@ -86,20 +105,38 @@ export function InboxPage() {
 
   return (
     <AppShell title={title} detailMode="inbox">
-      <div className="sticky top-0 z-10 flex items-center gap-2 border-b border-outline-variant bg-surface/80 px-4 py-3 backdrop-blur-md">
-        <Tabs value={segment} onValueChange={setSegment}>
+      <div className="sticky top-0 z-10 flex flex-col gap-2 border-b border-outline-variant bg-surface/80 px-4 py-3 backdrop-blur-md">
+        <Tabs value={stateSegment} onValueChange={setStateSegment}>
           <TabsList className="h-auto flex-wrap">
             <TabsTrigger value="all">Active</TabsTrigger>
             <TabsTrigger value="archived">Archived</TabsTrigger>
-            {streams
-              .filter((s) => s.enabled && s.mode === "inbox")
-              .map((s) => (
-                <TabsTrigger key={s.id} value={`stream:${s.id}`}>
-                  {s.title ?? s.kind}
-                </TabsTrigger>
-              ))}
           </TabsList>
         </Tabs>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {inboxStreams.map((stream) => {
+            const isActive = selectedStreamId === stream.id;
+            const label = stream.title ?? stream.kind.toUpperCase();
+
+            return (
+              <Button
+                key={stream.id}
+                type="button"
+                variant={isActive ? "secondary" : "outline"}
+                size="sm"
+                className="rounded-full"
+                onClick={() => toggleStream(stream.id)}
+                aria-pressed={isActive}
+              >
+                {label}
+              </Button>
+            );
+          })}
+
+          <div className="ml-auto" aria-hidden>
+            {/* Placeholder for future filter controls (date range, entities, etc.). */}
+          </div>
+        </div>
       </div>
 
       {isLoading && (
@@ -116,7 +153,7 @@ export function InboxPage() {
         </div>
       )}
 
-      {!isLoading && !isError && items.length === 0 && streams.length === 0 && (
+      {!isLoading && !isError && visibleItems.length === 0 && streams.length === 0 && (
         <div className="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center">
           <Inbox className="h-10 w-10 text-muted-foreground" />
           <p className="text-body text-muted-foreground">No streams configured yet</p>
@@ -129,7 +166,7 @@ export function InboxPage() {
         </div>
       )}
 
-      {!isLoading && !isError && items.length === 0 && streams.length > 0 && (
+      {!isLoading && !isError && visibleItems.length === 0 && streams.length > 0 && (
         <div className="flex flex-1 flex-col items-center justify-center gap-2 p-8 text-center">
           <p className="text-heading font-semibold">
             {isArchived ? "No archived items" : "Inbox zero"}
@@ -140,10 +177,10 @@ export function InboxPage() {
         </div>
       )}
 
-      {!isLoading && !isError && items.length > 0 && (
+      {!isLoading && !isError && visibleItems.length > 0 && (
         <div className="min-h-0 flex-1 bg-surface-container-lowest">
           <VirtualList
-            items={items}
+            items={visibleItems}
             estimateSize={140}
             getKey={(item) => item.document.id}
             renderItem={(item) => (
