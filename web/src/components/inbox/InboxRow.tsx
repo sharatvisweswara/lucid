@@ -28,14 +28,12 @@ export function InboxRow({ item, selected, onClick, showClassifier }: InboxRowPr
         isArchived && "opacity-60",
       )}
     >
-      <div className="mb-2 flex items-start justify-between">
-        <div className="flex items-center gap-2">
+      <div className="mb-1 flex items-start justify-between gap-3">
+        <div className="flex min-w-0 items-start gap-2">
           <SourceIcon sourceName={doc.source_name} streamKind={doc.stream_kind} />
-          {origin && (
-            <span className="font-label text-micro font-bold uppercase tracking-wider text-outline">
-              {origin}
-            </span>
-          )}
+          <h3 className="line-clamp-2 font-label text-label-lg font-medium leading-snug text-on-surface transition-colors group-hover:text-secondary">
+            {doc.title}
+          </h3>
         </div>
         <span className="flex shrink-0 items-center gap-1.5">
           <span className="font-label text-micro text-outline">
@@ -43,11 +41,11 @@ export function InboxRow({ item, selected, onClick, showClassifier }: InboxRowPr
           </span>
         </span>
       </div>
-      <h3
-        className="mb-1 line-clamp-2 font-label text-body font-medium leading-snug text-on-surface transition-colors group-hover:text-secondary"
-      >
-        {doc.title}
-      </h3>
+      {origin && (
+        <p className="mb-1 pl-7 font-label text-micro font-bold uppercase tracking-wider text-outline">
+          {origin}
+        </p>
+      )}
       <p className="line-clamp-2 font-label text-small leading-relaxed text-on-surface-variant">
         {snippet}
       </p>
