@@ -82,7 +82,7 @@ export function ItemDetailPane({
     <TooltipProvider>
       <div className="flex h-full flex-col">
         <ScrollArea className="flex-1">
-          <div className="mx-auto w-full max-w-[800px] space-y-8 p-8 pb-24 md:p-12">
+          <div className="mx-auto w-full min-w-0 max-w-[800px] space-y-8 break-words p-8 pb-24 md:p-12">
             <header className="space-y-4">
               <div className="flex flex-wrap items-center gap-3">
                 <span className="rounded-full border border-outline-variant bg-surface-container px-3 py-1 font-label text-micro font-bold uppercase tracking-widest text-primary">
@@ -97,7 +97,7 @@ export function ItemDetailPane({
               </h2>
               {doc.external_id && (
                 <p className="font-label text-micro text-outline">
-                  <span className="font-mono">{doc.external_id}</span>
+                  <span className="break-all font-mono">{doc.external_id}</span>
                 </p>
               )}
             </header>

@@ -38,7 +38,7 @@ export function TopBar({ title, onOpenCommand }: TopBarProps) {
           onClick={onOpenCommand}
         >
           <Command className="h-3.5 w-3.5" />
-          <span className="font-label text-micro font-bold text-outline">⌘K</span>
+          <span className="font-label text-micro font-bold text-outline">K</span>
         </Button>
       </div>
     </header>

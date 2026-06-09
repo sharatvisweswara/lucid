@@ -34,7 +34,7 @@ export function SettingsPage() {
 
   return (
     <AppShell title="Settings" detailMode="library" showDetail={false}>
-      <Tabs value={tab} onValueChange={setTab} className="flex h-full flex-col">
+      <Tabs value={tab} onValueChange={setTab} className="flex h-full flex-col font-label">
         <div className="border-b border-border px-3 py-2">
           <TabsList>
             <TabsTrigger value="sources">Sources</TabsTrigger>
@@ -99,13 +99,16 @@ export function SettingsPage() {
                                   aria-label="Inbox mode"
                                 />
                               </div>
-                              <Switch
-                                checked={stream.enabled}
-                                onCheckedChange={(enabled) =>
-                                  updateStream.mutate({ id: stream.id, data: { enabled } })
-                                }
-                                aria-label="Enable stream"
-                              />
+                              <div className="flex items-center gap-1.5">
+                                <span className="text-micro text-muted-foreground">Enabled</span>
+                                <Switch
+                                  checked={stream.enabled}
+                                  onCheckedChange={(enabled) =>
+                                    updateStream.mutate({ id: stream.id, data: { enabled } })
+                                  }
+                                  aria-label="Enable stream"
+                                />
+                              </div>
                             </div>
                             <Button
                               size="sm"
