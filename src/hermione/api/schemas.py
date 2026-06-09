@@ -204,10 +204,10 @@ class InboxDocumentModel(BaseModel):
     source_meta: dict = Field(default_factory=dict)
     external_id: str | None = None
     stream_id: str | None = None
-    # Fields not surfaced by the feed query — always null.
+    # Fields not surfaced by the feed query.
     normalized_content: None = None
     summary: None = None
-    stream_kind: None = None
+    stream_kind: str | None = None
     error_message: None = None
     created_at: str
     updated_at: str

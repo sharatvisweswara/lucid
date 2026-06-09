@@ -18,6 +18,7 @@ from hermione.db import async_session
 from hermione.models.knowledge import (
     Document,
     EmailTriageConfig,
+    Source,
     Stream,
     StreamMode,
     StreamTriageLedger,
@@ -39,6 +40,9 @@ class FeedItem:
     scores: dict | None
     labels: list[str]
     external_id: str | None
+    source_name: str | None
+    source_meta: dict | None
+    stream_kind: str | None
     origin: str | None
     stream_id: uuid.UUID | None
     stream_title: str | None
@@ -234,8 +238,9 @@ async def get_inbox_feed(
         )
 
         stmt = (
-            select(Document, StreamTriageLedger, Stream.title)
+            select(Document, StreamTriageLedger, Stream.title, Stream.kind, Source.name)
             .join(Stream, Document.stream_id == Stream.id)
+            .join(Source, Source.id == Document.source_id)
             .outerjoin(
                 StreamTriageLedger,
                 StreamTriageLedger.document_id == Document.id,
@@ -250,7 +255,7 @@ async def get_inbox_feed(
             stmt = stmt.where(Document.stream_id == stream_id)
         rows = await session.execute(stmt)
         items = []
-        for doc, ledger, stream_title in rows:
+        for doc, ledger, stream_title, stream_kind, source_name in rows:
             items.append(
                 FeedItem(
                     ledger_id=ledger.id if ledger else None,
@@ -261,6 +266,9 @@ async def get_inbox_feed(
                     scores=ledger.scores if ledger else None,
                     labels=(ledger.labels or []) if ledger else [],
                     external_id=doc.external_id,
+                    source_name=source_name,
+                    source_meta=doc.source_meta or {},
+                    stream_kind=stream_kind.value,
                     origin=_origin_from_meta(doc.source_meta),
                     stream_id=doc.stream_id,
                     stream_title=stream_title,
