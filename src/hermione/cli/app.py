@@ -324,7 +324,14 @@ def worker_run() -> None:
     from hermione.workers import app as worker_app_instance
 
     console.print("Starting workers ...")
-    asyncio.run(worker_app_instance.run_worker_async())
+
+    async def _run() -> None:
+        # Procrastinate requires the app to be opened (connection pool acquired)
+        # before the worker loop can run.
+        async with worker_app_instance.open_async():
+            await worker_app_instance.run_worker_async()
+
+    asyncio.run(_run())
 
 
 @db_app.command("seed")
@@ -799,6 +806,249 @@ def triage_admit(ledger_id: int) -> None:
     except RuntimeError as exc:
         console.print(f"[red]{exc}[/red]")
         raise typer.Exit(1) from None
+
+
+# ---------------------------------------------------------------------------
+# Instance lifecycle: up / reset
+# ---------------------------------------------------------------------------
+
+
+@app.command("up")
+def instance_up(
+    instance: str = typer.Option("default", "--instance", "-i", help="Instance name."),
+    ui: bool = typer.Option(
+        False, "--ui", help="Also start the web UI (Vite) and open it in a browser."
+    ),
+) -> None:
+    """Start a named Hermione instance (Postgres, API server, and worker).
+
+    Each instance gets its own data root, Docker Compose project, and
+    dynamically allocated ports so multiple instances can run side-by-side
+    without port conflicts. With ``--ui`` the Vite dev server is started too,
+    on its own allocated port and pointed at this instance's API.
+
+    Steps: resolve data root, allocate ports, start Postgres, wait and run
+    migrations, run Ollama preflight, start API + worker (+ UI), and on Ctrl-C
+    stop all children and the compose project (volumes are never touched on
+    normal shutdown).
+    """
+    import contextlib
+    import os
+    import signal
+    import subprocess
+    import webbrowser
+    from pathlib import Path
+
+    from hermione.launcher import (
+        allocate_free_port,
+        build_instance_env,
+        check_ollama,
+        ensure_procrastinate_schema,
+        ensure_web_deps,
+        resolve_data_root,
+        run_compose,
+        run_migrations,
+        wait_for_port,
+        wait_for_postgres,
+        write_instance_env,
+    )
+
+    # Step 1 — data root
+    data_root = resolve_data_root(instance)
+    console.print(f"[dim]Data root: {data_root}[/dim]")
+
+    # Step 2 — ports
+    db_port = allocate_free_port()
+    api_port = allocate_free_port()
+    ui_port = allocate_free_port() if ui else None
+    console.print(f"[dim]Postgres port: {db_port}  API port: {api_port}[/dim]")
+
+    # Step 3 — Postgres
+    console.print(f"Starting Postgres for instance [bold]{instance}[/bold] ...")
+    try:
+        run_compose(["up", "-d"], instance=instance, db_port=db_port)
+    except subprocess.CalledProcessError as exc:
+        console.print(f"[red]docker compose up failed: {exc}[/red]")
+        raise typer.Exit(1) from None
+
+    # Step 4 — wait + migrate
+    db_url = f"postgresql+psycopg://hermione:hermione@127.0.0.1:{db_port}/hermione"
+    console.print("Waiting for Postgres ...")
+    try:
+        wait_for_postgres(db_url)
+    except TimeoutError as exc:
+        console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(1) from None
+
+    env_vars = build_instance_env(db_port=db_port, api_port=api_port, instance=instance)
+    env_file = write_instance_env(data_root, env_vars)
+
+    console.print("Running migrations ...")
+    try:
+        run_migrations(db_url, env_file)
+    except subprocess.CalledProcessError as exc:
+        console.print(f"[red]Migrations failed: {exc}[/red]")
+        raise typer.Exit(1) from None
+
+    console.print("Ensuring worker (procrastinate) schema ...")
+    if ensure_procrastinate_schema(db_url):
+        console.print("[green]Worker schema applied.[/green]")
+
+    # Step 5 — Ollama preflight
+    console.print("Checking Ollama ...")
+    from hermione.config import settings
+
+    result = check_ollama(
+        embedding_model=settings.embedding_model,
+        llm_model=settings.llm_model,
+    )
+    if not result.ok:
+        console.print(f"[red]{result.message}[/red]")
+        raise typer.Exit(1) from None
+    console.print("[green]Ollama OK.[/green]")
+
+    # Step 6 — start child processes
+    child_env = os.environ.copy()
+    child_env["HERMIONE_ENV_FILE"] = str(env_file)
+    child_env["DATABASE_URL"] = db_url
+    child_env["HERMIONE_API_PORT"] = str(api_port)
+    child_env["CORS_ORIGINS"] = env_vars["CORS_ORIGINS"]
+
+    # Each child runs in its own session (process group) via start_new_session
+    # so teardown can signal the whole group — uv/npm and their grandchildren —
+    # rather than just the immediate wrapper process.
+    procs: list[subprocess.Popen] = []
+
+    def _terminate_all() -> None:
+        for proc in procs:
+            with contextlib.suppress(Exception):
+                os.killpg(os.getpgid(proc.pid), signal.SIGTERM)
+        for proc in procs:
+            with contextlib.suppress(Exception):
+                proc.wait(timeout=10)
+        for proc in procs:
+            if proc.poll() is None:
+                with contextlib.suppress(Exception):
+                    os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
+
+    console.print(f"Starting API on http://127.0.0.1:{api_port} ...")
+    api_proc = subprocess.Popen(
+        [
+            "uv",
+            "run",
+            "uvicorn",
+            "hermione.api.app:app",
+            "--host",
+            "127.0.0.1",
+            "--port",
+            str(api_port),
+        ],
+        env=child_env,
+        start_new_session=True,
+    )
+    procs.append(api_proc)
+
+    console.print("Starting worker ...")
+    worker_proc = subprocess.Popen(
+        ["uv", "run", "hermione", "worker", "run"],
+        env=child_env,
+        start_new_session=True,
+    )
+    procs.append(worker_proc)
+
+    ui_line = ""
+    if ui:
+        web_dir = Path("web")
+        console.print("Ensuring web UI dependencies ...")
+        try:
+            if ensure_web_deps(web_dir):
+                console.print("[green]Installed web dependencies.[/green]")
+        except (FileNotFoundError, subprocess.CalledProcessError) as exc:
+            console.print(f"[red]Could not prepare web UI: {exc}[/red]")
+            _terminate_all()
+            with contextlib.suppress(Exception):
+                run_compose(["stop"], instance=instance, db_port=db_port)
+            raise typer.Exit(1) from None
+
+        # Point the UI at the real instance API. Without VITE_DATA_CLIENT=http the
+        # web app falls back to its mock data client and shows fixture data.
+        ui_env = {
+            **child_env,
+            "VITE_API_PROXY_TARGET": f"http://127.0.0.1:{api_port}",
+            "VITE_DATA_CLIENT": "http",
+        }
+        console.print(f"Starting web UI on http://127.0.0.1:{ui_port} ...")
+        ui_proc = subprocess.Popen(
+            ["npm", "run", "dev", "--", "--port", str(ui_port), "--strictPort"],
+            cwd=web_dir,
+            env=ui_env,
+            start_new_session=True,
+        )
+        procs.append(ui_proc)
+        with contextlib.suppress(Exception):
+            wait_for_port(ui_port, timeout=60.0)
+            webbrowser.open(f"http://127.0.0.1:{ui_port}")
+        ui_line = f"  UI:   http://127.0.0.1:{ui_port}\n"
+
+    console.print(
+        f"\n[green bold]Hermione '{instance}' is running.[/green bold]\n"
+        f"  API:  http://127.0.0.1:{api_port}\n"
+        f"{ui_line}"
+        f"  DB:   127.0.0.1:{db_port}\n"
+        f"  Env:  {env_file}\n"
+        "\nPress Ctrl-C to stop."
+    )
+
+    # Step 7 — teardown on SIGINT/SIGTERM
+    def _stop(signum, frame):  # noqa: ANN001
+        console.print("\n[yellow]Shutting down ...[/yellow]")
+        _terminate_all()
+        with contextlib.suppress(Exception):
+            run_compose(["stop"], instance=instance, db_port=db_port)
+        raise SystemExit(0)
+
+    signal.signal(signal.SIGINT, _stop)
+    signal.signal(signal.SIGTERM, _stop)
+
+    # Block until the API process exits.
+    api_proc.wait()
+
+
+@app.command("reset")
+def instance_reset(
+    instance: str = typer.Option(
+        ..., "--instance", "-i", help="Instance name to reset (required)."
+    ),
+) -> None:
+    """Destroy the Postgres volume for a named instance.
+
+    Runs ``docker compose down -v`` scoped to the named instance only.
+    This permanently deletes all data in that instance's Postgres volume.
+    The operation requires explicit confirmation and never touches any other
+    instance's data.
+    """
+    import subprocess
+
+    from hermione.launcher import compose_project_name, run_compose
+
+    project = compose_project_name(instance)
+    confirmed = typer.confirm(
+        f"This will permanently delete all data for instance '{instance}' "
+        f"(Compose project: {project}). Continue?"
+    )
+    if not confirmed:
+        console.print("[yellow]Aborted.[/yellow]")
+        raise typer.Exit(0)
+
+    console.print(f"Destroying instance [bold]{instance}[/bold] ...")
+    try:
+        # db_port=0 is fine for down -v — the port var is not used when tearing down.
+        run_compose(["down", "-v"], instance=instance, db_port=0)
+    except subprocess.CalledProcessError as exc:
+        console.print(f"[red]docker compose down -v failed: {exc}[/red]")
+        raise typer.Exit(1) from None
+
+    console.print(f"[green]Instance '{instance}' has been reset.[/green]")
 
 
 def main():
