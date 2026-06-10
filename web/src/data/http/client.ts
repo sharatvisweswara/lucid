@@ -103,6 +103,7 @@ export const httpDataClient: DataClient = {
         entity: filters.entity,
         from: filters.from,
         to: filters.to,
+        stream_id: filters.stream_id,
         cursor,
       })}`,
     );

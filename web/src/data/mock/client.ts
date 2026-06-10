@@ -113,6 +113,9 @@ function filterLibrary(filters: LibraryFilters): Document[] {
     const to = new Date(filters.to).getTime();
     ids = ids.filter((id) => new Date(store.documents[id]!.created_at).getTime() <= to);
   }
+  if (filters.stream_id) {
+    ids = ids.filter((id) => store.documents[id]!.stream_id === filters.stream_id);
+  }
 
   return ids
     .map((id) => store.documents[id]!)

@@ -90,6 +90,7 @@ export interface LibraryFilters {
   from?: string;
   to?: string;
   collection?: string;
+  stream_id?: string;
 }
 
 export interface LibraryResponse {
