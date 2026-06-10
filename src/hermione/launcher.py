@@ -114,10 +114,13 @@ def compose_env(instance: str, db_port: int) -> dict[str, str]:
 
 
 def wait_for_postgres(db_url: str, timeout: float = 30.0, interval: float = 1.0) -> None:
-    """Block until Postgres accepts a TCP connection on the port in *db_url*.
+    """Block until Postgres is ready to accept queries on the target database.
 
-    Extracts host and port from a ``postgresql+psycopg://...`` URL and probes
-    with a raw TCP connect.
+    Uses a real psycopg connection attempt rather than a raw TCP probe so that
+    the function only returns once the database exists and can serve queries.
+    This avoids a race condition on fresh containers where the TCP port is
+    open while ``initdb`` is still running and the target database has not
+    yet been created.
 
     Args:
         db_url: A SQLAlchemy-style ``postgresql+psycopg://`` connection string.
@@ -125,24 +128,22 @@ def wait_for_postgres(db_url: str, timeout: float = 30.0, interval: float = 1.0)
         interval: Seconds between probe attempts.
 
     Raises:
-        TimeoutError: If Postgres does not accept connections within *timeout*.
+        TimeoutError: If Postgres does not become ready within *timeout*.
     """
-    # Parse host and port from the URL without importing sqlalchemy at this point.
-    # Format: postgresql+psycopg://user:pass@host:port/dbname
-    netloc = db_url.split("@", 1)[-1].split("/")[0]
-    host, _, port_str = netloc.rpartition(":")
-    host = host or "127.0.0.1"
-    port = int(port_str) if port_str else 5432
+    import psycopg
+
+    # Strip the SQLAlchemy driver prefix so psycopg can parse the URL.
+    raw_url = db_url.replace("postgresql+psycopg://", "postgresql://", 1)
 
     deadline = time.monotonic() + timeout
     while True:
         try:
-            with socket.create_connection((host, port), timeout=1.0):
+            with psycopg.connect(raw_url, connect_timeout=2):
                 return
-        except OSError:
+        except Exception:
             if time.monotonic() >= deadline:
                 raise TimeoutError(
-                    f"Postgres at {host}:{port} did not become ready within {timeout}s"
+                    f"Postgres at {raw_url!r} did not become ready within {timeout}s"
                 ) from None
             time.sleep(interval)
 

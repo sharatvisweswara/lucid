@@ -5,7 +5,6 @@ import logging
 import uuid
 from datetime import UTC, datetime
 
-from psycopg.errors import UniqueViolation
 from sqlalchemy import select
 
 from hermione.db import async_session
@@ -18,27 +17,40 @@ log = logging.getLogger(__name__)
 def _is_duplicate_queueing_lock(exc: Exception) -> bool:
     """Return whether an enqueue failure is a queueing-lock duplicate.
 
-    When the UniqueViolation is raised inside a PL/pgSQL function (as procrastinate
-    does), psycopg does not populate diag.constraint_name, and "already exists"
-    only appears in diag.message_detail rather than the primary message string.
-    Check all available diag fields so both direct and PL/pgSQL raises are caught.
+    Procrastinate's wrap_exceptions converts psycopg.errors.UniqueViolation into
+    procrastinate.exceptions.UniqueViolation before it reaches us. For direct
+    INSERT violations, procrastinate parses exc.queueing_lock from diag.message_detail.
+    For violations raised inside PL/pgSQL (procrastinate_defer_jobs_v1), psycopg
+    does not populate diag.constraint_name, so procrastinate leaves both fields None.
+    In that case we inspect the original psycopg exception via __context__.
     """
-    if not isinstance(exc, UniqueViolation):
+    from procrastinate.exceptions import UniqueViolation as ProcUniqueViolation
+    from psycopg.errors import UniqueViolation as PsycopgUniqueViolation
+
+    if not isinstance(exc, ProcUniqueViolation):
         return False
 
-    diag = getattr(exc, "diag", None)
-
-    constraint_name = getattr(diag, "constraint_name", None) or ""
-    if constraint_name.startswith("procrastinate_jobs_queueing_lock_idx"):
+    # Happy path: procrastinate parsed the queueing_lock field.
+    if exc.queueing_lock is not None:
         return True
 
+    # PL/pgSQL path: constraint_name and queueing_lock are both None because
+    # psycopg doesn't populate diag.constraint_name for stored-procedure errors.
+    # The original psycopg exception is available via __context__.
+    cause = exc.__context__
+    if not isinstance(cause, PsycopgUniqueViolation):
+        return False
+
+    diag = getattr(cause, "diag", None)
     combined = " ".join(
-        str(p)
-        for p in [
-            str(exc),
-            getattr(diag, "message_primary", None) or "",
-            getattr(diag, "message_detail", None) or "",
-        ]
+        filter(
+            None,
+            [
+                str(cause),
+                getattr(diag, "message_primary", None) or "",
+                getattr(diag, "message_detail", None) or "",
+            ],
+        )
     ).lower()
     return "queueing_lock" in combined
 
