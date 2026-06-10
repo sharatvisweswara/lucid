@@ -1,6 +1,5 @@
 import { Link, useParams } from "@tanstack/react-router";
 import { AppShell } from "@/components/shell/AppShell";
-import { ItemDetailPane } from "@/components/detail/ItemDetailPane";
 import { DocumentRow } from "@/components/shared/DocumentRow";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useEntity, useLibrary } from "@/data/hooks";
@@ -21,7 +20,7 @@ export function EntityDetailPage() {
 
   if (isLoading) {
     return (
-      <AppShell title="Entity" detailMode="library" layout="standard">
+      <AppShell title="Entity" detailMode="library">
         <div className="space-y-2 p-4">
           <Skeleton className="h-8 w-48" />
           <Skeleton className="h-24 w-full" />
@@ -32,7 +31,7 @@ export function EntityDetailPage() {
 
   if (isError || !data) {
     return (
-      <AppShell title="Entity" detailMode="library" showDetail={false} layout="standard">
+      <AppShell title="Entity" detailMode="library" showDetail={false}>
         <div className="p-4 text-status-failed">Entity not found</div>
       </AppShell>
     );
@@ -42,7 +41,7 @@ export function EntityDetailPage() {
   const mentions = mentionsData?.items ?? [];
 
   return (
-    <AppShell title={entity.name} detailMode="library" layout="standard">
+    <AppShell title={entity.name} detailMode="library">
       <div className="overflow-auto p-4">
         <p className="text-small text-muted-foreground">{entity.entity_type}</p>
         {entity.description && (
@@ -110,11 +109,6 @@ export function EntityDetailPage() {
           )}
         </section>
       </div>
-      {selectedId && (
-        <aside className="hidden" aria-hidden>
-          <ItemDetailPane documentId={selectedId} mode="library" />
-        </aside>
-      )}
     </AppShell>
   );
 }

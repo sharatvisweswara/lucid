@@ -84,7 +84,6 @@ export function LibraryPage() {
     <AppShell
       title={filterSummary ? `Library — ${filterSummary}` : "Library"}
       detailMode="library"
-      layout="standard"
     >
       <div className="flex flex-wrap items-center gap-2 border-b border-outline-variant bg-surface-container-low px-4 py-3">
         <select

@@ -121,7 +121,7 @@ export function InboxPage() {
   const streamMode = selectedStreamId ? "streams" : "all";
 
   return (
-    <AppShell title={title} detailMode="inbox" layout="inbox">
+    <AppShell title={title} detailMode="inbox">
       <div className="sticky top-0 z-10 border-b border-outline-variant bg-surface/80 backdrop-blur-md">
         <div className="flex items-center gap-1 overflow-x-auto px-4 py-2">
           {TRIAGE_TABS.map((tab) => (

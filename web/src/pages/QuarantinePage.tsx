@@ -290,7 +290,7 @@ export function QuarantinePage() {
   });
 
   return (
-    <AppShell title="Quarantine" detailMode="library" showDetail={false} layout="standard">
+    <AppShell title="Quarantine" detailMode="library" showDetail={false}>
       <div className="sticky top-0 z-10 flex items-center gap-2 border-b border-outline-variant bg-surface/80 px-4 py-3 backdrop-blur-md">
         <Icon name="gpp_bad" className="text-base text-outline" />
         <span className="font-label text-body font-medium">

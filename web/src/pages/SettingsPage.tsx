@@ -65,7 +65,7 @@ export function SettingsPage() {
   const devStreams = capabilities?.dev_streams ?? false;
 
   return (
-    <AppShell title="Settings" detailMode="library" showDetail={false} layout="standard">
+    <AppShell title="Settings" detailMode="library" showDetail={false}>
       <Tabs value={tab} onValueChange={setTab} className="flex h-full flex-col font-label">
         <div className="border-b border-border px-3 py-2">
           <TabsList>

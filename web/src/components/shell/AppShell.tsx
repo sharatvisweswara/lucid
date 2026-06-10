@@ -18,23 +18,18 @@ interface AppShellProps {
   detailMode: DetailMode;
   scrollToChunkId?: number | null;
   showDetail?: boolean;
-  layout?: "standard" | "inbox";
 }
 
 const RAIL_KEY = "hermione-rail-collapsed";
 const DETAIL_KEY = "hermione-detail-collapsed";
 const RAIL_WIDTH_KEY = "hermione-rail-width";
 const DETAIL_WIDTH_KEY = "hermione-detail-width";
-const INBOX_LIST_WIDTH_KEY = "hermione-inbox-list-width";
 const RAIL_MIN = 200;
 const RAIL_MAX = 420;
 const RAIL_DEFAULT = 260;
 const DETAIL_MIN = 320;
 const DETAIL_MAX = 720;
 const DETAIL_DEFAULT = 480;
-const INBOX_LIST_MIN = 320;
-const INBOX_LIST_MAX = 720;
-const INBOX_LIST_DEFAULT = 600;
 
 const readStoredWidth = (key: string, min: number, max: number, fallback: number) => {
   const stored = Number(localStorage.getItem(key));
@@ -47,7 +42,6 @@ export function AppShell({
   detailMode,
   scrollToChunkId,
   showDetail = true,
-  layout = "standard",
 }: AppShellProps) {
   const selectedId = useSelectedId();
   const setSelected = useSetSelectedId();
@@ -60,16 +54,12 @@ export function AppShell({
   const [commandOpen, setCommandOpen] = useState(false);
   const [commandCenterOpen, setCommandCenterOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
-  const [narrow, setNarrow] = useState(window.innerWidth < 1100);
   const [veryNarrow, setVeryNarrow] = useState(window.innerWidth < 820);
   const [railWidth, setRailWidth] = useState(() =>
     readStoredWidth(RAIL_WIDTH_KEY, RAIL_MIN, RAIL_MAX, RAIL_DEFAULT),
   );
   const [detailWidth, setDetailWidth] = useState(() =>
     readStoredWidth(DETAIL_WIDTH_KEY, DETAIL_MIN, DETAIL_MAX, DETAIL_DEFAULT),
-  );
-  const [inboxListWidth, setInboxListWidth] = useState(() =>
-    readStoredWidth(INBOX_LIST_WIDTH_KEY, INBOX_LIST_MIN, INBOX_LIST_MAX, INBOX_LIST_DEFAULT),
   );
   const [resizing, setResizing] = useState(false);
 
@@ -90,14 +80,7 @@ export function AppShell({
   }, [detailWidth]);
 
   useEffect(() => {
-    localStorage.setItem(INBOX_LIST_WIDTH_KEY, String(inboxListWidth));
-  }, [inboxListWidth]);
-
-  useEffect(() => {
-    const onResize = () => {
-      setNarrow(window.innerWidth < 1100);
-      setVeryNarrow(window.innerWidth < 820);
-    };
+    const onResize = () => setVeryNarrow(window.innerWidth < 820);
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
   }, []);
@@ -131,8 +114,6 @@ export function AppShell({
   }, [selectedId, setSelected]);
 
   const effectiveRailCollapsed = veryNarrow || railCollapsed;
-  const detailVisible = showDetail && !detailCollapsed && selectedId;
-  const inboxLayout = layout === "inbox";
 
   return (
     <div
@@ -162,23 +143,10 @@ export function AppShell({
           onOpenCommandCenter={() => setCommandCenterOpen(true)}
         />
         <div className="flex min-h-0 flex-1">
-          <main
-            className={cn(
-              "flex h-full min-w-0 flex-col overflow-hidden border-r border-outline-variant bg-surface-container-lowest",
-              inboxLayout ? "shrink-0" : "flex-1",
-            )}
-            style={inboxLayout ? { width: inboxListWidth } : undefined}
-          >
+          <main className="flex h-full min-w-0 flex-1 flex-col overflow-hidden border-r border-outline-variant bg-surface-container-lowest">
             {children}
           </main>
-          {inboxLayout && (
-            <ResizeHandle
-              ariaLabel="Resize inbox list"
-              onResizingChange={setResizing}
-              onResize={(dx) => setInboxListWidth((w) => clamp(w + dx, INBOX_LIST_MIN, INBOX_LIST_MAX))}
-            />
-          )}
-          {showDetail && !narrow && !detailCollapsed && !inboxLayout && (
+          {showDetail && !detailCollapsed && (
             <ResizeHandle
               ariaLabel="Resize detail panel"
               onResizingChange={setResizing}
@@ -187,23 +155,11 @@ export function AppShell({
           )}
           {showDetail && (
             <aside
-              style={
-                !narrow && !detailCollapsed && !inboxLayout ? { width: detailWidth } : undefined
-              }
+              style={!detailCollapsed ? { width: detailWidth } : undefined}
               className={cn(
-                "shrink-0 overflow-hidden bg-surface",
-                narrow
-                  ? cn(
-                      "fixed inset-y-14 right-0 z-40 w-[min(480px,90vw)] border-l border-outline-variant shadow-raised transition-transform",
-                      detailVisible ? "translate-x-0" : "translate-x-full",
-                    )
-                  : inboxLayout
-                    ? "h-full min-w-0 flex-1 border-l border-outline-variant"
-                    : cn(
-                        "h-full border-l border-outline-variant",
-                        !resizing && "transition-[width]",
-                        detailCollapsed && "w-0 overflow-hidden",
-                      ),
+                "h-full shrink-0 overflow-hidden border-l border-outline-variant bg-surface",
+                !resizing && "transition-[width]",
+                detailCollapsed && "w-0",
               )}
             >
               {!detailCollapsed && (

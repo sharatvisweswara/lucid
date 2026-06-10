@@ -12,7 +12,7 @@ export function EntitiesPage() {
   const totalEntities = groups.reduce((sum, g) => sum + g.total_count, 0);
 
   return (
-    <AppShell title="Entities" detailMode="library" showDetail={false} layout="standard">
+    <AppShell title="Entities" detailMode="library" showDetail={false}>
       <div className="border-b border-border px-3 py-2">
         <Input
           placeholder="Search entities…"

@@ -39,7 +39,6 @@ export function AskPage() {
       title={submitted ? `Ask — "${submitted}"` : "Ask"}
       detailMode="ask"
       scrollToChunkId={scrollChunk}
-      layout="standard"
     >
       <div className="border-b border-border p-3">
         <div className="flex gap-2">
