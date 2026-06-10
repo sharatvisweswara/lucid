@@ -146,7 +146,8 @@ class Summary(Base):
     document_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("documents.id", ondelete="CASCADE"), unique=True, nullable=False
     )
-    content: Mapped[str] = mapped_column(Text, nullable=False)
+    abstract: Mapped[str | None] = mapped_column(Text, nullable=True)
+    summary: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(_ts, server_default=func.now())
 
     document: Mapped["Document"] = relationship(back_populates="summary")

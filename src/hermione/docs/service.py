@@ -49,6 +49,7 @@ class DocumentDetail:
     title: str
     status: str
     content_type: str
+    abstract: str | None
     summary: str | None
     normalized_content: str | None
     error_message: str | None
@@ -75,7 +76,8 @@ async def get_document(document_id: uuid.UUID) -> DocumentDetail | None:
             title=doc.title,
             status=doc.status.value,
             content_type=doc.content_type,
-            summary=doc.summary.content if doc.summary else None,
+            abstract=doc.summary.abstract if doc.summary else None,
+            summary=doc.summary.summary if doc.summary else None,
             normalized_content=doc.normalized_content,
             error_message=doc.error_message,
             source_kind=doc.source.name,
@@ -193,7 +195,7 @@ async def retitle_documents(
 
     async with async_session() as session:
         q = (
-            select(Document.id, Document.title, Document.source_meta, Summary.content)
+            select(Document.id, Document.title, Document.source_meta, Summary.abstract)
             .join(Summary, Summary.document_id == Document.id, isouter=True)
             .where(Document.status == DocumentStatus.ready)
             .order_by(Document.id)
@@ -204,14 +206,14 @@ async def retitle_documents(
         return []
 
     # Only retitle documents that have summary content — nothing to derive from otherwise.
-    eligible = [row for row in rows if row.content and row.content.strip()]
+    eligible = [row for row in rows if row.abstract and row.abstract.strip()]
     if not eligible:
         return []
 
     async def _derive(row) -> str:
         meta = row.source_meta or {}
         hint = meta.get("filename") or meta.get("url") or row.title
-        return await derive_title(row.content, hint=hint)
+        return await derive_title(row.abstract, hint=hint)
 
     new_titles = await asyncio.gather(*[_derive(row) for row in eligible])
 

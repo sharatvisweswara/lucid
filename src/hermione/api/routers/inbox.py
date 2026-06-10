@@ -5,6 +5,7 @@ from fastapi import APIRouter
 from hermione.api.errors import APIError
 from hermione.api.routers._common import parse_uuid
 from hermione.api.schemas import (
+    DocumentSummary,
     InboxDocumentModel,
     InboxItemModel,
     InboxResponseModel,
@@ -48,6 +49,7 @@ def _to_inbox_item(item: FeedItem) -> InboxItemModel:
             external_id=item.external_id,
             created_at=ts,
             updated_at=ts,
+            summary=DocumentSummary(summary=item.doc_summary) if item.doc_summary else None,
         ),
         archived_at=archived_at,
         triage_labels=item.labels or [],

@@ -22,6 +22,7 @@ from hermione.models.knowledge import (
     Stream,
     StreamMode,
     StreamTriageLedger,
+    Summary,
     TriageDisposition,
 )
 
@@ -48,6 +49,7 @@ class FeedItem:
     stream_title: str | None
     created_at: datetime | None
     archived_at: datetime | None = None
+    doc_summary: str | None = None
 
 
 def _origin_from_meta(source_meta: dict | None) -> str | None:
@@ -242,13 +244,14 @@ async def get_inbox_feed(
         )
 
         stmt = (
-            select(Document, StreamTriageLedger, Stream.title, Stream.kind, Source.name)
+            select(Document, StreamTriageLedger, Stream.title, Stream.kind, Source.name, Summary.summary)
             .join(Stream, Document.stream_id == Stream.id)
             .join(Source, Source.id == Document.source_id)
             .outerjoin(
                 StreamTriageLedger,
                 StreamTriageLedger.document_id == Document.id,
             )
+            .outerjoin(Summary, Summary.document_id == Document.id)
             .where(Document.stream_id.isnot(None))
             .where(Stream.mode == StreamMode.inbox)
             .where(archived_filter)
@@ -261,7 +264,7 @@ async def get_inbox_feed(
             stmt = stmt.where(StreamTriageLedger.labels.contains([label]))
         rows = await session.execute(stmt)
         items = []
-        for doc, ledger, stream_title, stream_kind, source_name in rows:
+        for doc, ledger, stream_title, stream_kind, source_name, doc_summary in rows:
             items.append(
                 FeedItem(
                     ledger_id=ledger.id if ledger else None,
@@ -280,6 +283,7 @@ async def get_inbox_feed(
                     stream_title=stream_title,
                     created_at=doc.created_at,
                     archived_at=doc.archived_at,
+                    doc_summary=doc_summary,
                 )
             )
         return items

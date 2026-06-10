@@ -112,21 +112,17 @@ async def _run_pipeline(
                 )
             )
 
-        is_short_note = (
-            acquired.content_type == "text/x-note"
-            and len(normalized.markdown) <= settings.chunk_size
-        )
-        if is_short_note:
-            summary_text = normalized.markdown
-        else:
-            summary_text = await summarize(normalized.markdown, title=acquired.title)
-        session.add(Summary(document_id=doc_id, content=summary_text))
+        result = await summarize(normalized.markdown, title=acquired.title)
+        if result.summary or result.abstract:
+            session.add(Summary(document_id=doc_id, abstract=result.abstract, summary=result.summary))
 
         if acquired.content_type != "text/x-note":
             if normalized.extracted_title:
                 doc.title = normalized.extracted_title
             else:
-                doc.title = await derive_title(summary_text, hint=acquired.title)
+                derive_input = result.abstract or result.summary or ""
+                if derive_input:
+                    doc.title = await derive_title(derive_input, hint=acquired.title)
             log.debug("document %s title: %r", doc_id, doc.title)
 
         doc.status = DocumentStatus.ready

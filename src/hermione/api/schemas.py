@@ -140,7 +140,8 @@ class DocumentLinkModel(BaseModel):
 class DocumentSummary(BaseModel):
     """Matches TypeScript ``DocumentSummary``."""
 
-    content: str
+    abstract: str | None = None
+    summary: str | None = None
 
 
 class LibraryDocumentModel(BaseModel):
@@ -206,7 +207,7 @@ class InboxDocumentModel(BaseModel):
     stream_id: str | None = None
     # Fields not surfaced by the feed query.
     normalized_content: None = None
-    summary: None = None
+    summary: DocumentSummary | None = None
     stream_kind: str | None = None
     error_message: None = None
     created_at: str

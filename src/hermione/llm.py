@@ -232,19 +232,76 @@ async def derive_titles(items: list[tuple[str, str]]) -> list[str]:
         return [hint or "Untitled" for _, hint in items]
 
 
-async def summarize(text: str, title: str = "") -> str:
-    """Generate a summary with key takeaways for the given text."""
-    client = _get_client()
+class SummaryResult:
+    """Holds both the one-sentence summary and the full abstract.
 
+    Either field may be ``None``:
+    - Both ``None``: document too short to need summarising.
+    - ``summary`` only: medium-length document; an abstract would add no value.
+    - Both set: long document with a full abstract.
+    """
+
+    __slots__ = ("summary", "abstract")
+
+    def __init__(self, summary: str | None, abstract: str | None) -> None:
+        self.summary = summary
+        self.abstract = abstract
+
+
+# Documents shorter than this many characters carry their own meaning —
+# an LLM summary adds nothing.
+_SHORT_SKIP = 300
+
+# Documents shorter than this only warrant a one-sentence summary; a
+# multi-paragraph abstract would just pad out sparse content.
+_ABSTRACT_MIN = 2500
+
+_COMMON_RULES = (
+    "Rules:\n"
+    "- Start directly with the subject matter. Do not open with "
+    '"This document", "This PR", "This note", "This article", '
+    '"This commit", or any equivalent meta-phrase.\n'
+    "- Use only information stated in the document. "
+    "Do not infer, speculate, or add context not present in the text.\n"
+)
+
+
+async def summarize(text: str, title: str = "") -> SummaryResult:
+    """Generate a summary for *text*, scaling depth to document length.
+
+    Short documents (< ``_SHORT_SKIP`` chars) return ``SummaryResult(None, None)``.
+    Medium documents get a one-sentence ``summary`` only.
+    Long documents get both ``summary`` and a multi-paragraph ``abstract``.
+    """
+    if len(text) < _SHORT_SKIP:
+        return SummaryResult(summary=None, abstract=None)
+
+    client = _get_client()
     prefix = "/no_think\n" if _has_thinking_mode(settings.llm_model) else ""
-    prompt = (
-        f"{prefix}"
-        "Summarize the following document concisely. "
-        "Produce a short summary paragraph followed by up to 5 key takeaways as a bulleted list. "
-        "Use markdown formatting. Be brief. "
-        "Start directly with the summary — no preamble, no introductory sentence. "
-        "Do not start with phrases like 'Here is a concise summary.'\n\n"
-    )
+    needs_abstract = len(text) >= _ABSTRACT_MIN
+
+    if needs_abstract:
+        prompt = (
+            f"{prefix}"
+            "You are a knowledge-base assistant. Summarize the following document in two ways.\n\n"
+            'Return a JSON object with exactly two keys: "summary" and "abstract".\n\n'
+            '"summary": One sentence, at most 30 words. The single most important idea.\n\n'
+            '"abstract": A short paragraph (3–5 sentences) followed by up to 5 key takeaways '
+            "as a markdown bulleted list.\n\n"
+            f"{_COMMON_RULES}\n"
+            "Output only the JSON object — no markdown fences, no extra text.\n\n"
+        )
+    else:
+        prompt = (
+            f"{prefix}"
+            "You are a knowledge-base assistant. "
+            "Write a one-sentence summary of the following document.\n\n"
+            f"{_COMMON_RULES}"
+            "- At most 30 words.\n\n"
+            'Return only a JSON object with one key: {"summary": "..."}. '
+            "No markdown fences. No extra text.\n\n"
+        )
+
     if title:
         prompt += f"Title: {title}\n\n"
     prompt += text[:12000]
@@ -255,5 +312,31 @@ async def summarize(text: str, title: str = "") -> str:
         temperature=0.3,
         max_tokens=1024,
     )
-    content = (resp.choices[0].message.content or "").strip()
-    return re.sub(r"^here is a concise summary\.?\s*", "", content, flags=re.IGNORECASE)
+    raw = (resp.choices[0].message.content or "").strip()
+    raw = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw, flags=re.DOTALL).strip()
+
+    try:
+        data = json.loads(raw)
+        summary = str(data.get("summary", "")).strip() or None
+        abstract = str(data.get("abstract", "")).strip() or None if needs_abstract else None
+    except (json.JSONDecodeError, AttributeError):
+        log.warning("summarize: failed to parse JSON response, falling back to raw text")
+        if needs_abstract:
+            abstract = raw or None
+            summary = _first_sentence(raw) or None
+        else:
+            summary = raw or None
+            abstract = None
+
+    return SummaryResult(summary=summary, abstract=abstract)
+
+
+def _first_sentence(text: str) -> str:
+    """Extract the first sentence from a block of text."""
+    stripped = text.lstrip("#- \t\n")
+    for sep in (". ", ".\n", "! ", "!\n", "? ", "?\n"):
+        idx = stripped.find(sep)
+        if idx != -1:
+            return stripped[: idx + 1].strip()
+    first_line = stripped.split("\n")[0].strip()
+    return first_line[:300] if first_line else stripped[:300]

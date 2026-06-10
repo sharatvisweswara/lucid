@@ -24,7 +24,7 @@ def _doc_model(doc) -> DocumentDetailModel:
         title=doc.title,
         status=doc.status,
         content_type=doc.content_type,
-        summary=DocumentSummary(content=doc.summary) if doc.summary else None,
+        summary=DocumentSummary(abstract=doc.abstract, summary=doc.summary) if (doc.abstract or doc.summary) else None,
         normalized_content=doc.normalized_content,
         error_message=doc.error_message,
         source_name=doc.source_kind,
