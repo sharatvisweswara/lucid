@@ -1,14 +1,16 @@
 import { Link, useParams } from "@tanstack/react-router";
 import { AppShell } from "@/components/shell/AppShell";
 import { ItemDetailPane } from "@/components/detail/ItemDetailPane";
+import { DocumentRow } from "@/components/shared/DocumentRow";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useEntity } from "@/data/hooks";
+import { useEntity, useLibrary } from "@/data/hooks";
 import { useSelectedId, useSetSelectedId } from "@/hooks/useSelection";
 
 export function EntityDetailPage() {
   const { entityId } = useParams({ strict: false }) as { entityId: string };
   const id = Number(entityId);
   const { data, isLoading, isError } = useEntity(Number.isFinite(id) ? id : null);
+  const { data: mentionsData } = useLibrary({ entity: Number.isFinite(id) ? String(id) : "" });
   const selectedId = useSelectedId();
   const setSelected = useSetSelectedId();
 
@@ -31,7 +33,8 @@ export function EntityDetailPage() {
     );
   }
 
-  const { entity, documents, connected_entities } = data;
+  const { entity, connected_entities } = data;
+  const mentions = mentionsData?.items ?? [];
 
   return (
     <AppShell title={entity.name} detailMode="library" layout="standard">
@@ -43,24 +46,21 @@ export function EntityDetailPage() {
 
         <section className="mt-6">
           <h3 className="mb-2 text-small font-medium text-muted-foreground">
-            Mentions ({documents.length})
+            Mentions ({mentions.length})
           </h3>
-          <ul className="space-y-1">
-            {documents.map((doc) => (
-              <li key={doc.document_id}>
-                <button
-                  type="button"
-                  className="w-full rounded-md border border-border px-3 py-2 text-left hover:bg-muted/50"
-                  onClick={() => setSelected(doc.document_id)}
-                >
-                  <p className="text-body-dense font-medium">{doc.title}</p>
-                  <p className="text-micro text-muted-foreground">
-                    {doc.mention_count} mention{doc.mention_count !== 1 ? "s" : ""}
-                  </p>
-                </button>
-              </li>
+          <div className="rounded-md border border-outline-variant overflow-hidden">
+            {mentions.map((doc) => (
+              <DocumentRow
+                key={doc.id}
+                document={doc}
+                selected={doc.id === selectedId}
+                onClick={() => setSelected(doc.id)}
+              />
             ))}
-          </ul>
+            {mentions.length === 0 && (
+              <p className="px-4 py-3 text-body text-muted-foreground">No documents found</p>
+            )}
+          </div>
         </section>
 
         <section className="mt-6">

@@ -2,7 +2,7 @@ import { useNavigate, useSearch } from "@tanstack/react-router";
 import { usePatchSearch } from "@/lib/navigation";
 import { Icon } from "@/components/ui/icon";
 import { useCallback, useMemo } from "react";
-import { LibraryRow } from "@/components/library/LibraryRow";
+import { DocumentRow } from "@/components/shared/DocumentRow";
 import { AppShell } from "@/components/shell/AppShell";
 import { VirtualList } from "@/components/shared/VirtualList";
 import { Input } from "@/components/ui/input";
@@ -151,7 +151,7 @@ export function LibraryPage() {
             estimateSize={140}
             getKey={(doc) => doc.id}
             renderItem={(doc) => (
-              <LibraryRow
+              <DocumentRow
                 document={doc}
                 selected={doc.id === selectedId}
                 onClick={() => setSelected(doc.id)}

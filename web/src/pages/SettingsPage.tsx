@@ -50,7 +50,8 @@ function streamConfigSummary(stream: Stream): string {
 
 export function SettingsPage() {
   const [tab, setTab] = useState("sources");
-  const { data: streams = [], isLoading: streamsLoading } = useStreams();
+  const { data: streamsRaw = [], isLoading: streamsLoading } = useStreams();
+  const streams = [...streamsRaw].sort((a, b) => a.created_at.localeCompare(b.created_at));
   const { data: capabilities } = useCapabilities();
   const { data: queue = [] } = useProcessingQueue();
   const pollStream = usePollStream();
