@@ -29,6 +29,10 @@ export const BUILTIN_THEMES: readonly ThemeDefinition[] = [
           surfaceContainerHigh: "#f0e7dd",
           surfaceContainerHighest: "#eae1d7",
           surfaceVariant: "#eae1d7",
+          surfaceTint: "#595e71",
+          inverseSurface: "#343029",
+          inverseOnSurface: "#f8efe5",
+          inversePrimary: "#c1c5dd",
         },
         content: {
           onBackground: "#1f1b15",
@@ -50,6 +54,7 @@ export const BUILTIN_THEMES: readonly ThemeDefinition[] = [
           onError: "#ffffff",
           errorContainer: "#ffdad6",
           onErrorContainer: "#93000a",
+          tertiary: "#1e1e1a",
         },
         source: {
           github: "#181d2e",
@@ -90,6 +95,25 @@ export const BUILTIN_THEMES: readonly ThemeDefinition[] = [
       shadows: {
         raised: "0 8px 32px rgba(31, 27, 21, 0.12)",
       },
+      styles: {
+        shell: {
+          railNavActiveIndicator: "#9b4241",
+          railNavActiveBg: "#f6ece3",
+          railNavActiveFg: "#9b4241",
+          railNavActiveBorder: "transparent",
+          searchBg: "#f6ece3",
+          searchBorder: "#c7c6cd",
+          executeBg: "#9b4241",
+          executeFg: "#ffffff",
+        },
+        texture: {
+          image: 'url("https://www.transparenttextures.com/patterns/carbon-fibre.png")',
+          shellOpacity: "0",
+          shellVisibility: "hidden",
+          panelOpacity: "0.03",
+          panelVisibility: "visible",
+        },
+      },
     },
   },
   {
@@ -115,6 +139,10 @@ export const BUILTIN_THEMES: readonly ThemeDefinition[] = [
           surfaceContainerHigh: "#2b2a29",
           surfaceContainerHighest: "#363433",
           surfaceVariant: "#363433",
+          surfaceTint: "#f2ca50",
+          inverseSurface: "#e6e2df",
+          inverseOnSurface: "#201f1e",
+          inversePrimary: "#181d2e",
         },
         content: {
           onBackground: "#e6e2df",
@@ -136,6 +164,7 @@ export const BUILTIN_THEMES: readonly ThemeDefinition[] = [
           onError: "#690005",
           errorContainer: "#93000a",
           onErrorContainer: "#ffdad6",
+          tertiary: "#d2cdca",
         },
         source: {
           github: "#f2ca50",
@@ -176,6 +205,25 @@ export const BUILTIN_THEMES: readonly ThemeDefinition[] = [
       shadows: {
         raised: "0 8px 32px rgba(0, 0, 0, 0.45)",
       },
+      styles: {
+        shell: {
+          railNavActiveIndicator: "#f2ca50",
+          railNavActiveBg: "#241f1b",
+          railNavActiveFg: "#f2ca50",
+          railNavActiveBorder: "#f2ca50",
+          searchBg: "#1c1b1a",
+          searchBorder: "#353124",
+          executeBg: "#f2ca50",
+          executeFg: "#3c2f00",
+        },
+        texture: {
+          image: 'url("https://www.transparenttextures.com/patterns/carbon-fibre.png")',
+          shellOpacity: "0.03",
+          shellVisibility: "visible",
+          panelOpacity: "0.03",
+          panelVisibility: "visible",
+        },
+      },
     },
   },
   {
@@ -201,6 +249,10 @@ export const BUILTIN_THEMES: readonly ThemeDefinition[] = [
           surfaceContainerHigh: "#dde5dd",
           surfaceContainerHighest: "#d5ddd5",
           surfaceVariant: "#d5ddd5",
+          surfaceTint: "#26452c",
+          inverseSurface: "#202620",
+          inverseOnSurface: "#edf3ed",
+          inversePrimary: "#9bc4d1",
         },
         content: {
           onBackground: "#1a211a",
@@ -222,6 +274,7 @@ export const BUILTIN_THEMES: readonly ThemeDefinition[] = [
           onError: "#ffffff",
           errorContainer: "#ffd8d8",
           onErrorContainer: "#7f1212",
+          tertiary: "#34443d",
         },
         source: {
           github: "#26452c",
@@ -261,6 +314,25 @@ export const BUILTIN_THEMES: readonly ThemeDefinition[] = [
       },
       shadows: {
         raised: "0 8px 32px rgba(26, 33, 26, 0.12)",
+      },
+      styles: {
+        shell: {
+          railNavActiveIndicator: "#365f6b",
+          railNavActiveBg: "#e5ece5",
+          railNavActiveFg: "#365f6b",
+          railNavActiveBorder: "transparent",
+          searchBg: "#e5ece5",
+          searchBorder: "#b9c5b9",
+          executeBg: "#365f6b",
+          executeFg: "#ffffff",
+        },
+        texture: {
+          image: 'url("https://www.transparenttextures.com/patterns/carbon-fibre.png")',
+          shellOpacity: "0",
+          shellVisibility: "hidden",
+          panelOpacity: "0.03",
+          panelVisibility: "visible",
+        },
       },
     },
   },

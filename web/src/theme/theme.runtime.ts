@@ -69,14 +69,89 @@ export function isDarkTheme(themeId: ThemeId): boolean {
   return getThemeDefinition(themeId).meta.appearance === "dark";
 }
 
+function themeCssVariables(theme: ThemeDefinition): Record<string, string> {
+  const { colors, typography, shadows, styles } = theme.tokens;
+  return {
+    "--background": colors.surface.background,
+    "--surface": colors.surface.surface,
+    "--surface-dim": colors.surface.surfaceDim,
+    "--surface-container-lowest": colors.surface.surfaceContainerLowest,
+    "--surface-container-low": colors.surface.surfaceContainerLow,
+    "--surface-container": colors.surface.surfaceContainer,
+    "--surface-container-high": colors.surface.surfaceContainerHigh,
+    "--surface-container-highest": colors.surface.surfaceContainerHighest,
+    "--surface-variant": colors.surface.surfaceVariant,
+    "--surface-tint": colors.surface.surfaceTint,
+    "--inverse-surface": colors.surface.inverseSurface,
+    "--inverse-on-surface": colors.surface.inverseOnSurface,
+    "--inverse-primary": colors.surface.inversePrimary,
+    "--on-background": colors.content.onBackground,
+    "--on-surface": colors.content.onSurface,
+    "--on-surface-variant": colors.content.onSurfaceVariant,
+    "--outline": colors.content.outline,
+    "--outline-variant": colors.content.outlineVariant,
+    "--primary": colors.intent.primary,
+    "--on-primary": colors.intent.onPrimary,
+    "--primary-container": colors.intent.primaryContainer,
+    "--on-primary-container": colors.intent.onPrimaryContainer,
+    "--secondary": colors.intent.secondary,
+    "--on-secondary": colors.intent.onSecondary,
+    "--secondary-container": colors.intent.secondaryContainer,
+    "--on-secondary-container": colors.intent.onSecondaryContainer,
+    "--tertiary": colors.intent.tertiary,
+    "--error": colors.intent.error,
+    "--on-error": colors.intent.onError,
+    "--error-container": colors.intent.errorContainer,
+    "--on-error-container": colors.intent.onErrorContainer,
+    "--source-github": colors.source.github,
+    "--source-email": colors.source.email,
+    "--source-rss": colors.source.rss,
+    "--status-processing": colors.status.processing,
+    "--status-ready": colors.status.ready,
+    "--status-failed": colors.status.failed,
+    "--triage-urgent": colors.triage.urgent,
+    "--triage-needs-reply": colors.triage.needsReply,
+    "--triage-informational": colors.triage.informational,
+    "--triage-promotional": colors.triage.promotional,
+    "--link-supports": colors.link.supports,
+    "--scrollbar-thumb": colors.controls.scrollbarThumb,
+    "--scrollbar-thumb-hover": colors.controls.scrollbarThumbHover,
+    "--font-display-stack": typography.displayStack,
+    "--font-body-stack": typography.bodyStack,
+    "--font-label-stack": typography.labelStack,
+    "--font-mono-stack": typography.monoStack,
+    "--shadow-raised": shadows.raised,
+    "--rail-nav-active-indicator": styles.shell.railNavActiveIndicator,
+    "--rail-nav-active-bg": styles.shell.railNavActiveBg,
+    "--rail-nav-active-fg": styles.shell.railNavActiveFg,
+    "--rail-nav-active-border": styles.shell.railNavActiveBorder,
+    "--shell-search-bg": styles.shell.searchBg,
+    "--shell-search-border": styles.shell.searchBorder,
+    "--shell-execute-bg": styles.shell.executeBg,
+    "--shell-execute-fg": styles.shell.executeFg,
+    "--paper-texture-image": styles.texture.image,
+    "--paper-texture-shell-opacity": styles.texture.shellOpacity,
+    "--paper-texture-shell-visibility": styles.texture.shellVisibility,
+    "--paper-texture-panel-opacity": styles.texture.panelOpacity,
+    "--paper-texture-panel-visibility": styles.texture.panelVisibility,
+  };
+}
+
 export function applyThemeIdToDocument(themeId: ThemeId): void {
   if (typeof document === "undefined") {
     return;
   }
 
   const root = document.documentElement;
+  const theme = getThemeDefinition(themeId);
+  const cssVariables = themeCssVariables(theme);
+
+  for (const [key, value] of Object.entries(cssVariables)) {
+    root.style.setProperty(key, value);
+  }
+
   root.dataset.theme = themeId;
-  root.classList.toggle("dark", isDarkTheme(themeId));
+  root.classList.toggle("dark", theme.meta.appearance === "dark");
 }
 
 export function persistThemeId(themeId: ThemeId): void {

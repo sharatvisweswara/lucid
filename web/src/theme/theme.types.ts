@@ -25,6 +25,10 @@ export interface ThemeSurfaceTokens {
   surfaceContainerHigh: string;
   surfaceContainerHighest: string;
   surfaceVariant: string;
+  surfaceTint: string;
+  inverseSurface: string;
+  inverseOnSurface: string;
+  inversePrimary: string;
 }
 
 export interface ThemeContentTokens {
@@ -48,6 +52,7 @@ export interface ThemeIntentTokens {
   onError: string;
   errorContainer: string;
   onErrorContainer: string;
+  tertiary: string;
 }
 
 export interface ThemeSourceTokens {
@@ -107,11 +112,36 @@ export interface ThemeShadowTokens {
   raised: string;
 }
 
+export interface ThemeShellStyleTokens {
+  railNavActiveIndicator: string;
+  railNavActiveBg: string;
+  railNavActiveFg: string;
+  railNavActiveBorder: string;
+  searchBg: string;
+  searchBorder: string;
+  executeBg: string;
+  executeFg: string;
+}
+
+export interface ThemeTextureStyleTokens {
+  image: string;
+  shellOpacity: string;
+  shellVisibility: string;
+  panelOpacity: string;
+  panelVisibility: string;
+}
+
+export interface ThemeStyleTokens {
+  shell: ThemeShellStyleTokens;
+  texture: ThemeTextureStyleTokens;
+}
+
 export interface ThemeTokens {
   colors: ThemeColorTokens;
   typography: ThemeTypographyTokens;
   radius: ThemeRadiusTokens;
   shadows: ThemeShadowTokens;
+  styles: ThemeStyleTokens;
 }
 
 export interface ThemeDefinition {
