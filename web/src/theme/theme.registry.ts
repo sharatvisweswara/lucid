@@ -266,12 +266,27 @@ export const BUILTIN_THEMES: readonly ThemeDefinition[] = [
   },
 ] as const;
 
-for (const theme of BUILTIN_THEMES) {
-  assertThemeDefinition(theme);
+function buildThemeMap(themes: readonly ThemeDefinition[]): Readonly<Record<ThemeId, ThemeDefinition>> {
+  const themeMap = {} as Record<ThemeId, ThemeDefinition>;
+
+  for (const theme of themes) {
+    assertThemeDefinition(theme);
+
+    if (theme.meta.id in themeMap) {
+      throw new Error(`Duplicate theme id in registry: ${theme.meta.id}`);
+    }
+
+    themeMap[theme.meta.id] = theme;
+  }
+
+  const requiredThemeIds: ThemeId[] = [DEFAULT_THEME_ID, SYSTEM_DARK_THEME_ID, SYSTEM_LIGHT_THEME_ID];
+  for (const requiredThemeId of requiredThemeIds) {
+    if (!(requiredThemeId in themeMap)) {
+      throw new Error(`Missing required built-in theme: ${requiredThemeId}`);
+    }
+  }
+
+  return themeMap;
 }
 
-export const BUILTIN_THEME_BY_ID: Readonly<Record<ThemeId, ThemeDefinition>> = {
-  "paper-foundation": BUILTIN_THEMES[0],
-  "amber-midnight": BUILTIN_THEMES[1],
-  "sage-ledger": BUILTIN_THEMES[2],
-};
+export const BUILTIN_THEME_BY_ID = buildThemeMap(BUILTIN_THEMES);

@@ -34,7 +34,10 @@ function readStoredThemeId(): ThemeId | null {
 
   const legacyValue = window.localStorage.getItem(LEGACY_THEME_STORAGE_KEY);
   if (legacyValue === "light" || legacyValue === "dark") {
-    return LEGACY_THEME_MAP[legacyValue];
+    const migratedThemeId = LEGACY_THEME_MAP[legacyValue];
+    window.localStorage.setItem(THEME_ID_STORAGE_KEY, migratedThemeId);
+    window.localStorage.removeItem(LEGACY_THEME_STORAGE_KEY);
+    return migratedThemeId;
   }
 
   return null;
@@ -82,6 +85,7 @@ export function persistThemeId(themeId: ThemeId): void {
   }
 
   window.localStorage.setItem(THEME_ID_STORAGE_KEY, themeId);
+  window.localStorage.removeItem(LEGACY_THEME_STORAGE_KEY);
 }
 
 export function applyStoredThemeOnLoad(): ThemeId {
