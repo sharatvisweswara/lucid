@@ -31,6 +31,7 @@ export function LibraryPage() {
       entity: search.entity || undefined,
       from: search.from || undefined,
       to: search.to || undefined,
+      stream_id: search.stream_id || undefined,
     }),
     [search],
   );
@@ -72,6 +73,7 @@ export function LibraryPage() {
   });
 
   const filterSummary = [
+    filters.stream_id && `stream: ${filters.stream_id}`,
     filters.source_type && `type: ${filters.source_type}`,
     filters.status && `status: ${filters.status}`,
   ]
@@ -131,14 +133,14 @@ export function LibraryPage() {
         </div>
       )}
 
-      {!isLoading && !isError && items.length === 0 && !filters.source_type && !filters.status && (
+      {!isLoading && !isError && items.length === 0 && !filters.source_type && !filters.status && !filters.stream_id && (
         <div className="flex flex-1 flex-col items-center justify-center gap--2 p-8 text-center">
           <Icon name="local_library" className="text-[40px] text-muted-foreground" />
           <p className="text-body text-muted-foreground">No documents in the corpus yet</p>
         </div>
       )}
 
-      {!isLoading && !isError && items.length === 0 && (filters.source_type || filters.status) && (
+      {!isLoading && !isError && items.length === 0 && (filters.source_type || filters.status || filters.stream_id) && (
         <div className="flex flex-1 items-center justify-center p-8 text-body text-muted-foreground">
           No documents match these filters
         </div>

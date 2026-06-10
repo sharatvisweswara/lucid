@@ -122,12 +122,12 @@ export function LeftRail({
             </p>
             <ul className="space-y-1">
               {activeStreams.map((stream) => {
-                const selected = search.stream === stream.id;
+                const selected = pathname === "/library" && search.stream_id === stream.id;
                 return (
                   <li key={stream.id}>
                     <Link
-                      to="/"
-                      search={{ ...search, segment: "all", stream: selected ? undefined : stream.id }}
+                      to="/library"
+                      search={{ stream_id: selected ? undefined : stream.id }}
                       className="flex items-center justify-between py-1.5 font-label text-body-sm text-on-surface-variant transition-colors hover:text-on-surface"
                     >
                       <span className="flex min-w-0 items-center gap-2">
