@@ -5,6 +5,7 @@ import logging
 import uuid
 from datetime import UTC, datetime
 
+from psycopg.errors import UniqueViolation
 from sqlalchemy import select
 
 from hermione.db import async_session
@@ -12,6 +13,21 @@ from hermione.models.knowledge import Stream, StreamKind
 from hermione.workers import app
 
 log = logging.getLogger(__name__)
+
+
+def _is_duplicate_queueing_lock(exc: Exception) -> bool:
+    """Return whether an enqueue failure is a queueing-lock duplicate."""
+    if not isinstance(exc, UniqueViolation):
+        return False
+
+    constraint_name = getattr(getattr(exc, "diag", None), "constraint_name", None)
+    if isinstance(constraint_name, str) and constraint_name.startswith(
+        "procrastinate_jobs_queueing_lock_idx"
+    ):
+        return True
+
+    message = str(exc).lower()
+    return "queueing_lock" in message and "already exists" in message
 
 
 @app.periodic(cron="* * * * *")
@@ -34,7 +50,10 @@ async def scheduler_tick(timestamp: int) -> None:
             await poll_stream.configure(queueing_lock=f"poll:{stream.id}").defer_async(
                 stream_id=str(stream.id)
             )
-        except Exception:
+        except Exception as exc:
+            if _is_duplicate_queueing_lock(exc):
+                log.info("poll job already queued for stream %s; skipping", stream.id)
+                continue
             log.exception("failed to enqueue poll job for stream %s", stream.id)
 
 

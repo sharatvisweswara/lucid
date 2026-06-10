@@ -49,3 +49,18 @@ async def test_summarize_truncates_long_input(mock_get_client):
     call_kwargs = client.chat.completions.create.call_args.kwargs
     prompt = call_kwargs["messages"][0]["content"]
     assert len(prompt) < 15000
+
+
+@patch("hermione.llm._get_client")
+async def test_summarize_removes_known_preamble(mock_get_client):
+    client = AsyncMock()
+    choice = MagicMock()
+    choice.message.content = "Here is a concise summary.\n\nReal summary text."
+    resp = MagicMock()
+    resp.choices = [choice]
+    client.chat.completions.create = AsyncMock(return_value=resp)
+    mock_get_client.return_value = client
+
+    result = await summarize("Some document text.")
+
+    assert result == "Real summary text."
