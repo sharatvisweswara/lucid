@@ -8,6 +8,8 @@ import type { ThemeDefinition, ThemeId } from "./theme.types";
 
 export const THEME_ID_STORAGE_KEY = "hermione-theme-id";
 export const LEGACY_THEME_STORAGE_KEY = "hermione-theme";
+export const LIGHT_THEME_STORAGE_KEY = "hermione-light-theme-id";
+export const DARK_THEME_STORAGE_KEY = "hermione-dark-theme-id";
 
 const LEGACY_THEME_MAP: Record<"light" | "dark", ThemeId> = {
   light: SYSTEM_LIGHT_THEME_ID,
@@ -171,4 +173,32 @@ export function applyStoredThemeOnLoad(): ThemeId {
 
 export function toggleThemeId(currentThemeId: ThemeId): ThemeId {
   return isDarkTheme(currentThemeId) ? SYSTEM_LIGHT_THEME_ID : SYSTEM_DARK_THEME_ID;
+}
+
+export function readStoredLightTheme(): ThemeId {
+  if (typeof window === "undefined") {
+    return SYSTEM_LIGHT_THEME_ID;
+  }
+  return parseThemeId(window.localStorage.getItem(LIGHT_THEME_STORAGE_KEY)) ?? SYSTEM_LIGHT_THEME_ID;
+}
+
+export function readStoredDarkTheme(): ThemeId {
+  if (typeof window === "undefined") {
+    return SYSTEM_DARK_THEME_ID;
+  }
+  return parseThemeId(window.localStorage.getItem(DARK_THEME_STORAGE_KEY)) ?? SYSTEM_DARK_THEME_ID;
+}
+
+export function persistLightTheme(id: ThemeId): void {
+  if (typeof window === "undefined") {
+    return;
+  }
+  window.localStorage.setItem(LIGHT_THEME_STORAGE_KEY, id);
+}
+
+export function persistDarkTheme(id: ThemeId): void {
+  if (typeof window === "undefined") {
+    return;
+  }
+  window.localStorage.setItem(DARK_THEME_STORAGE_KEY, id);
 }
