@@ -128,6 +128,15 @@ contradicts, references, reply-to, github-jira) maps to a consistent icon and co
 through a typed registry in `web/src/lib/registries/`. Unknown types degrade to a
 neutral fallback rather than breaking.
 
+## Theme runtime
+
+The web app theme system is implemented as a typed registry in
+`web/src/theme/` and applied at runtime through CSS custom properties on the
+root element. Theme selection is persisted in local storage with migration from
+the legacy `hermione-theme` key. Implementation details and the add-a-theme
+workflow are documented in `docs/architecture/themes.md` and
+`docs/guides/theme-development.md`.
+
 ## Stack
 
 React + TypeScript + Vite, Tailwind for tokens, Radix primitives via shadcn/ui for
