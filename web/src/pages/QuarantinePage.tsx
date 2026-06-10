@@ -1,7 +1,7 @@
 import { useNavigate } from "@tanstack/react-router";
 import { Icon } from "@/components/ui/icon";
 import { useCallback, useState } from "react";
-import { formatRelativeTime } from "@/components/shared/SourceIcon";
+import { formatRelativeTime } from "@/lib/utils";
 import { AppShell } from "@/components/shell/AppShell";
 import { VirtualList } from "@/components/shared/VirtualList";
 import { Button } from "@/components/ui/button";

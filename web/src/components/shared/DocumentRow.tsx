@@ -1,8 +1,8 @@
-import { SourceIcon, formatRelativeTime, originLabel } from "@/components/shared/SourceIcon";
+import { SourceIcon } from "@/components/shared/SourceIcon";
 import { StatusMarker } from "@/components/shared/StatusMarker";
 import { TriageBadges } from "@/components/shared/TriageBadges";
 import type { Document, TriageLabel } from "@/data/types";
-import { cn, unescapeMarkdown } from "@/lib/utils";
+import { cn, formatRelativeTime, originLabel, unescapeMarkdown } from "@/lib/utils";
 
 interface DocumentRowProps {
   document: Document;

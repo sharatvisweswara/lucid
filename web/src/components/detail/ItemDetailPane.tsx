@@ -2,7 +2,7 @@ import { Icon } from "@/components/ui/icon";
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { MarkdownContent } from "@/components/shared/MarkdownContent";
-import { formatRelativeTime, originLabel } from "@/components/shared/SourceIcon";
+import { formatRelativeTime, originLabel } from "@/lib/utils";
 import { StatusMarker } from "@/components/shared/StatusMarker";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";

@@ -3,7 +3,8 @@ import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { Icon } from "@/components/ui/icon";
 import { AddDocumentsSection } from "./command-center/AddDocumentsSection";
 import { ConnectorConfigView } from "./command-center/ConnectorConfigView";
-import { DataStreamsSection, type ConnectorKind } from "./command-center/DataStreamsSection";
+import { DataStreamsSection } from "./command-center/DataStreamsSection";
+import type { ConnectorKind } from "./command-center/connectors";
 import { QuickNoteSection } from "./command-center/QuickNoteSection";
 import { cn } from "@/lib/utils";
 

@@ -1,5 +1,5 @@
 import { Icon } from "@/components/ui/icon";
-import { cn, formatRelativeTime } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 import {
   resolveSourceKind,
   sourceKindColorClass,
@@ -34,19 +34,4 @@ export function SourceIcon({ sourceName, streamKind, size = "sm", className }: S
   );
 }
 
-export function originLabel(sourceMeta: Record<string, unknown>): string {
-  if (typeof sourceMeta.from === "string") return sourceMeta.from;
-  if (typeof sourceMeta.feed_title === "string") return sourceMeta.feed_title;
-  if (typeof sourceMeta.organizer === "string") return sourceMeta.organizer;
-  if (typeof sourceMeta.url === "string") {
-    try {
-      return new URL(sourceMeta.url).hostname;
-    } catch {
-      return sourceMeta.url;
-    }
-  }
-  if (typeof sourceMeta.filename === "string") return sourceMeta.filename;
-  return "";
-}
 
-export { formatRelativeTime };

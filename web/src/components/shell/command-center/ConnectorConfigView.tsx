@@ -5,8 +5,8 @@ import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
 import { useAddEmailStream, useAddGithubStream, useAddJiraStream, useAddStream } from "@/data/hooks";
 import type { DataClientError } from "@/data/types";
-import type { ConnectorKind } from "./DataStreamsSection";
-import { CONNECTORS } from "./DataStreamsSection";
+import type { ConnectorKind } from "./connectors";
+import { CONNECTORS } from "./connectors";
 
 interface ConnectorConfigViewProps {
   kind: ConnectorKind;

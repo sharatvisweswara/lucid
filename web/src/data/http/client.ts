@@ -206,7 +206,6 @@ export const httpDataClient: DataClient = {
     return apiFetch<Stream>(`/streams/${id}/poll`, { method: "POST" });
   },
 
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   async ingestUrl(url: string, _title?: string): Promise<Document> {
     const r = await apiFetch<{ id: string; status: string }>("/ingest/url", {
       method: "POST",
