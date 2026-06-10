@@ -2,7 +2,7 @@
 
 @custom-variant dark (&:is(.dark *));
 
-/* Light theme — Paper Foundation */
+/* Theme: Paper Foundation */
 :root,
 :root[data-theme="paper-foundation"] {
   --background: #fff8f3;
@@ -51,10 +51,15 @@
   --scrollbar-thumb-hover: #c7c6cd;
   --font-label-stack: "Ubuntu Sans", system-ui, sans-serif;
   --shadow-raised: 0 8px 32px rgba(31, 27, 21, 0.12);
+  --paper-texture-image: url("https://www.transparenttextures.com/patterns/carbon-fibre.png");
+  --paper-texture-shell-opacity: 0;
+  --paper-texture-shell-visibility: hidden;
+  --paper-texture-panel-opacity: 0.03;
+  --paper-texture-panel-visibility: visible;
 }
 
-:root[data-theme="amber-midnight"],
-.dark {
+/* Theme: Amber Midnight */
+:root[data-theme="amber-midnight"] {
   --background: #141312;
   --surface: #141312;
   --surface-dim: #141312;
@@ -101,8 +106,14 @@
   --scrollbar-thumb-hover: #f2ca50;
   --font-label-stack: "Ubuntu Sans", system-ui, sans-serif;
   --shadow-raised: 0 8px 32px rgba(0, 0, 0, 0.45);
+  --paper-texture-image: url("https://www.transparenttextures.com/patterns/carbon-fibre.png");
+  --paper-texture-shell-opacity: 0.03;
+  --paper-texture-shell-visibility: visible;
+  --paper-texture-panel-opacity: 0.03;
+  --paper-texture-panel-visibility: visible;
 }
 
+/* Theme: Sage Ledger */
 :root[data-theme="sage-ledger"] {
   --background: #f5f8f5;
   --surface: #f5f8f5;
@@ -150,6 +161,11 @@
   --scrollbar-thumb-hover: #b9c5b9;
   --font-label-stack: "Ubuntu Sans", system-ui, sans-serif;
   --shadow-raised: 0 8px 32px rgba(26, 33, 26, 0.12);
+  --paper-texture-image: url("https://www.transparenttextures.com/patterns/carbon-fibre.png");
+  --paper-texture-shell-opacity: 0;
+  --paper-texture-shell-visibility: hidden;
+  --paper-texture-panel-opacity: 0.03;
+  --paper-texture-panel-visibility: visible;
 }
 
 @theme inline {
@@ -314,8 +330,39 @@
   }
 
   .paper-texture {
-    background-image: url("https://www.transparenttextures.com/patterns/carbon-fibre.png");
-    opacity: 0.03;
+    background-image: var(--paper-texture-image);
+    background-repeat: repeat;
+    opacity: var(--paper-texture-opacity, 0);
+    visibility: var(--paper-texture-visibility, hidden);
     pointer-events: none;
+  }
+
+  .paper-texture-shell {
+    --paper-texture-opacity: var(--paper-texture-shell-opacity);
+    --paper-texture-visibility: var(--paper-texture-shell-visibility);
+  }
+
+  .paper-texture-panel {
+    --paper-texture-opacity: var(--paper-texture-panel-opacity);
+    --paper-texture-visibility: var(--paper-texture-panel-visibility);
+  }
+
+  .prose-tokenized {
+    --tw-prose-body: var(--on-surface);
+    --tw-prose-headings: var(--on-surface);
+    --tw-prose-lead: var(--on-surface-variant);
+    --tw-prose-links: var(--primary);
+    --tw-prose-bold: var(--on-surface);
+    --tw-prose-counters: var(--on-surface-variant);
+    --tw-prose-bullets: var(--outline);
+    --tw-prose-hr: var(--outline-variant);
+    --tw-prose-quotes: var(--on-surface);
+    --tw-prose-quote-borders: var(--outline-variant);
+    --tw-prose-captions: var(--on-surface-variant);
+    --tw-prose-code: var(--on-surface);
+    --tw-prose-pre-code: var(--on-surface);
+    --tw-prose-pre-bg: var(--surface-container-highest);
+    --tw-prose-th-borders: var(--outline-variant);
+    --tw-prose-td-borders: var(--outline-variant);
   }
 }

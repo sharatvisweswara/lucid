@@ -130,7 +130,7 @@ export function AppShell({
         resizing && "cursor-col-resize select-none",
       )}
     >
-      <div className="paper-texture pointer-events-none fixed inset-0 hidden dark:block" aria-hidden />
+      <div className="paper-texture paper-texture-shell fixed inset-0" aria-hidden />
       <LeftRail
         collapsed={effectiveRailCollapsed}
         onToggleCollapse={() => setRailCollapsed((c) => !c)}

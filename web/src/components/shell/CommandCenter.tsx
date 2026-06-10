@@ -48,7 +48,7 @@ export function CommandCenter({ open, onOpenChange }: CommandCenterProps) {
             open ? "translate-x-0" : "translate-x-full",
           )}
         >
-          <div className="paper-texture pointer-events-none absolute inset-0" aria-hidden />
+          <div className="paper-texture paper-texture-panel absolute inset-0" aria-hidden />
           <div className="relative z-10 flex h-full flex-col p-gutter">
             {view === "main" ? (
               <>
