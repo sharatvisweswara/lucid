@@ -1,4 +1,13 @@
-export type ThemeId = "paper-foundation" | "amber-midnight" | "sage-ledger";
+export type ThemeId =
+  | "paper-foundation"
+  | "amber-midnight"
+  | "sage-ledger"
+  | "ocean-reef"
+  | "ocean-abyss"
+  | "violet-mist"
+  | "violet-dusk"
+  | "rose-dawn"
+  | "rose-noir";
 
 export type ThemeAppearance = "light" | "dark";
 
