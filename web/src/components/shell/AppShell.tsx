@@ -25,12 +25,16 @@ const RAIL_KEY = "hermione-rail-collapsed";
 const DETAIL_KEY = "hermione-detail-collapsed";
 const RAIL_WIDTH_KEY = "hermione-rail-width";
 const DETAIL_WIDTH_KEY = "hermione-detail-width";
+const INBOX_LIST_WIDTH_KEY = "hermione-inbox-list-width";
 const RAIL_MIN = 200;
 const RAIL_MAX = 420;
 const RAIL_DEFAULT = 260;
 const DETAIL_MIN = 320;
 const DETAIL_MAX = 720;
 const DETAIL_DEFAULT = 480;
+const INBOX_LIST_MIN = 320;
+const INBOX_LIST_MAX = 720;
+const INBOX_LIST_DEFAULT = 600;
 
 const readStoredWidth = (key: string, min: number, max: number, fallback: number) => {
   const stored = Number(localStorage.getItem(key));
@@ -64,6 +68,9 @@ export function AppShell({
   const [detailWidth, setDetailWidth] = useState(() =>
     readStoredWidth(DETAIL_WIDTH_KEY, DETAIL_MIN, DETAIL_MAX, DETAIL_DEFAULT),
   );
+  const [inboxListWidth, setInboxListWidth] = useState(() =>
+    readStoredWidth(INBOX_LIST_WIDTH_KEY, INBOX_LIST_MIN, INBOX_LIST_MAX, INBOX_LIST_DEFAULT),
+  );
   const [resizing, setResizing] = useState(false);
 
   useEffect(() => {
@@ -81,6 +88,10 @@ export function AppShell({
   useEffect(() => {
     localStorage.setItem(DETAIL_WIDTH_KEY, String(detailWidth));
   }, [detailWidth]);
+
+  useEffect(() => {
+    localStorage.setItem(INBOX_LIST_WIDTH_KEY, String(inboxListWidth));
+  }, [inboxListWidth]);
 
   useEffect(() => {
     const onResize = () => {
@@ -154,11 +165,19 @@ export function AppShell({
           <main
             className={cn(
               "flex h-full min-w-0 flex-col overflow-hidden border-r border-outline-variant bg-surface-container-lowest",
-              inboxLayout ? "w-list shrink-0" : "flex-1",
+              inboxLayout ? "shrink-0" : "flex-1",
             )}
+            style={inboxLayout ? { width: inboxListWidth } : undefined}
           >
             {children}
           </main>
+          {inboxLayout && (
+            <ResizeHandle
+              ariaLabel="Resize inbox list"
+              onResizingChange={setResizing}
+              onResize={(dx) => setInboxListWidth((w) => clamp(w + dx, INBOX_LIST_MIN, INBOX_LIST_MAX))}
+            />
+          )}
           {showDetail && !narrow && !detailCollapsed && !inboxLayout && (
             <ResizeHandle
               ariaLabel="Resize detail panel"
