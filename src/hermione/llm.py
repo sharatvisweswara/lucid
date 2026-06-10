@@ -242,7 +242,8 @@ async def summarize(text: str, title: str = "") -> str:
         "Summarize the following document concisely. "
         "Produce a short summary paragraph followed by up to 5 key takeaways as a bulleted list. "
         "Use markdown formatting. Be brief. "
-        "Start directly with the summary — no preamble, no introductory sentence.\n\n"
+        "Start directly with the summary — no preamble, no introductory sentence. "
+        "Do not start with phrases like 'Here is a concise summary.'\n\n"
     )
     if title:
         prompt += f"Title: {title}\n\n"
@@ -254,4 +255,5 @@ async def summarize(text: str, title: str = "") -> str:
         temperature=0.3,
         max_tokens=1024,
     )
-    return resp.choices[0].message.content or ""
+    content = (resp.choices[0].message.content or "").strip()
+    return re.sub(r"^here is a concise summary\.?\s*", "", content, flags=re.IGNORECASE)

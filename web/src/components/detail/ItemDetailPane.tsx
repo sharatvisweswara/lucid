@@ -5,6 +5,7 @@ import { MarkdownContent } from "@/components/shared/MarkdownContent";
 import { formatRelativeTime, originLabel } from "@/components/shared/SourceIcon";
 import { StatusMarker } from "@/components/shared/StatusMarker";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import {
@@ -43,6 +44,7 @@ export function ItemDetailPane({
   const reprocess = useReprocessDocument();
   const deleteDoc = useDeleteDocument();
   const [showAllEntities, setShowAllEntities] = useState(false);
+  const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = useState(false);
 
   if (!documentId) {
     return (
@@ -103,10 +105,7 @@ export function ItemDetailPane({
               <button
                 type="button"
                 className="font-label text-micro font-bold tracking-widest text-secondary transition-colors hover:text-primary"
-                onClick={() => {
-                  deleteDoc.mutate(doc.id);
-                  setSelected(null);
-                }}
+                onClick={() => setIsDeleteConfirmOpen(true)}
               >
                 DELETE
               </button>
@@ -271,6 +270,40 @@ export function ItemDetailPane({
           </article>
         </ScrollArea>
       </div>
+
+      <Dialog open={isDeleteConfirmOpen} onOpenChange={setIsDeleteConfirmOpen}>
+        <DialogContent className="max-w-md p-6">
+          <DialogHeader>
+            <DialogTitle>Delete document?</DialogTitle>
+          </DialogHeader>
+          <p className="text-body-md text-on-surface-variant">
+            This permanently removes the document and its derived data.
+          </p>
+          <div className="mt-6 flex justify-end gap-2">
+            <Button
+              variant="outline"
+              onClick={() => setIsDeleteConfirmOpen(false)}
+              disabled={deleteDoc.isPending}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={() => {
+                deleteDoc.mutate(doc.id, {
+                  onSuccess: () => {
+                    setIsDeleteConfirmOpen(false);
+                    setSelected(null);
+                  },
+                });
+              }}
+              disabled={deleteDoc.isPending}
+            >
+              {deleteDoc.isPending ? "Deleting..." : "Delete"}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </TooltipProvider>
   );
 }

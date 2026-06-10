@@ -110,6 +110,28 @@ async def test_scheduler_tick_skips_recently_polled():
     assert not any(kwargs.get("stream_id") == str(stream.id) for kwargs in deferred)
 
 
+@pytest.mark.asyncio
+async def test_scheduler_tick_ignores_duplicate_queueing_lock_errors():
+    """Duplicate queueing-lock errors should be treated as already queued."""
+    from hermione.workers.streams import poll_stream, scheduler_tick
+
+    await _make_stream("https://duplicate-queue-lock.example.com/feed")
+
+    class _FakeConfigured:
+        async def defer_async(self, **kwargs):
+            raise RuntimeError("duplicate queueing lock")
+
+    with (
+        patch.object(poll_stream, "configure", return_value=_FakeConfigured()),
+        patch("hermione.workers.streams._is_duplicate_queueing_lock", return_value=True),
+        patch("hermione.workers.streams.log") as mock_log,
+    ):
+        await scheduler_tick(timestamp=int(datetime.now(UTC).timestamp()))
+
+    assert mock_log.info.called
+    mock_log.exception.assert_not_called()
+
+
 # ---------------------------------------------------------------------------
 # poll_stream task
 # ---------------------------------------------------------------------------
