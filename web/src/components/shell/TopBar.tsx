@@ -4,6 +4,7 @@ import { useInbox, useStreams } from "@/data/hooks";
 import { useTheme } from "@/hooks/useTheme";
 import { usePatchSearch } from "@/lib/navigation";
 import { cn } from "@/lib/utils";
+import { isDarkTheme } from "@/theme/theme.runtime";
 
 interface TopBarProps {
   title: string;
@@ -30,6 +31,7 @@ export function TopBar({ title, onOpenCommandCenter }: TopBarProps) {
   const segment = search.segment === "archived" ? "archived" : "all";
 
   const titleText = inboxMode ? "Knowledge Workbench" : title;
+  const isDark = isDarkTheme(theme);
   const subtitleText = inboxMode
     ? activeStream?.title ?? activeStream?.url ?? ""
     : failing.length > 0
@@ -108,7 +110,7 @@ export function TopBar({ title, onOpenCommandCenter }: TopBarProps) {
           className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface"
           aria-label="Toggle theme"
         >
-          {theme === "dark" ? <Icon name="light_mode" className="text-base" /> : <Icon name="dark_mode" className="text-base" />}
+          {isDark ? <Icon name="light_mode" className="text-base" /> : <Icon name="dark_mode" className="text-base" />}
         </button>
       </div>
     </header>

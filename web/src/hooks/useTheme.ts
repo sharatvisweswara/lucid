@@ -1,21 +1,21 @@
 import { useEffect, useState } from "react";
-
-type Theme = "light" | "dark";
+import {
+  applyThemeIdToDocument,
+  persistThemeId,
+  resolveStoredThemeIdWithFallback,
+  toggleThemeId,
+} from "@/theme/theme.runtime";
+import type { ThemeId } from "@/theme/theme.types";
 
 export function useTheme() {
-  const [theme, setTheme] = useState<Theme>(() => {
-    const stored = localStorage.getItem("hermione-theme");
-    if (stored === "dark" || stored === "light") return stored;
-    return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-  });
+  const [theme, setTheme] = useState<ThemeId>(() => resolveStoredThemeIdWithFallback());
 
   useEffect(() => {
-    const root = document.documentElement;
-    root.classList.toggle("dark", theme === "dark");
-    localStorage.setItem("hermione-theme", theme);
+    applyThemeIdToDocument(theme);
+    persistThemeId(theme);
   }, [theme]);
 
-  const toggle = () => setTheme((t) => (t === "dark" ? "light" : "dark"));
+  const toggle = () => setTheme((current) => toggleThemeId(current));
 
   return { theme, setTheme, toggle };
 }

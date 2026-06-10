@@ -3,7 +3,8 @@
 @custom-variant dark (&:is(.dark *));
 
 /* Light theme — Paper Foundation */
-:root {
+:root,
+:root[data-theme="paper-foundation"] {
   --background: #fff8f3;
   --surface: #fff8f3;
   --surface-dim: #e1d9cf;
@@ -52,6 +53,7 @@
   --shadow-raised: 0 8px 32px rgba(31, 27, 21, 0.12);
 }
 
+:root[data-theme="amber-midnight"],
 .dark {
   --background: #141312;
   --surface: #141312;
@@ -99,6 +101,55 @@
   --scrollbar-thumb-hover: #f2ca50;
   --font-label-stack: "Ubuntu Sans", system-ui, sans-serif;
   --shadow-raised: 0 8px 32px rgba(0, 0, 0, 0.45);
+}
+
+:root[data-theme="sage-ledger"] {
+  --background: #f5f8f5;
+  --surface: #f5f8f5;
+  --surface-dim: #d4ddd4;
+  --surface-container-lowest: #ffffff;
+  --surface-container-low: #edf3ed;
+  --surface-container: #e5ece5;
+  --surface-container-high: #dde5dd;
+  --surface-container-highest: #d5ddd5;
+  --surface-variant: #d5ddd5;
+  --surface-tint: #26452c;
+  --inverse-surface: #202620;
+  --inverse-on-surface: #edf3ed;
+  --inverse-primary: #9bc4d1;
+  --on-background: #1a211a;
+  --on-surface: #1a211a;
+  --on-surface-variant: #405040;
+  --outline: #607060;
+  --outline-variant: #b9c5b9;
+  --primary: #26452c;
+  --on-primary: #ffffff;
+  --primary-container: #3d6344;
+  --on-primary-container: #d2e7d4;
+  --secondary: #365f6b;
+  --on-secondary: #ffffff;
+  --secondary-container: #9bc4d1;
+  --on-secondary-container: #1b3f4a;
+  --tertiary: #34443d;
+  --error: #b32c2c;
+  --on-error: #ffffff;
+  --error-container: #ffd8d8;
+  --on-error-container: #7f1212;
+  --source-github: #26452c;
+  --source-email: #365f6b;
+  --source-rss: #5d4d2d;
+  --status-processing: #6c5e3d;
+  --status-ready: #2f4f39;
+  --status-failed: #b32c2c;
+  --triage-urgent: #b32c2c;
+  --triage-needs-reply: #365f6b;
+  --triage-informational: #2f4f39;
+  --triage-promotional: #607060;
+  --link-supports: #365f6b;
+  --scrollbar-thumb: #d5ddd5;
+  --scrollbar-thumb-hover: #b9c5b9;
+  --font-label-stack: "Ubuntu Sans", system-ui, sans-serif;
+  --shadow-raised: 0 8px 32px rgba(26, 33, 26, 0.12);
 }
 
 @theme inline {

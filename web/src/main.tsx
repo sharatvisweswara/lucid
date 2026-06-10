@@ -3,6 +3,7 @@ import { RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { router } from "./router";
+import { applyStoredThemeOnLoad } from "@/theme/theme.runtime";
 import "./index.css";
 
 const queryClient = new QueryClient({
@@ -13,6 +14,8 @@ const queryClient = new QueryClient({
     },
   },
 });
+
+applyStoredThemeOnLoad();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

@@ -4,6 +4,7 @@ import { Icon } from "@/components/ui/icon";
 import { useCapabilities, useInbox, useStreams } from "@/data/hooks";
 import { useTheme } from "@/hooks/useTheme";
 import { cn } from "@/lib/utils";
+import { isDarkTheme } from "@/theme/theme.runtime";
 
 const BASE_NAV = [
   { to: "/", label: "Inbox", icon: "inbox" },
@@ -30,7 +31,7 @@ export function LeftRail({
 }: LeftRailProps) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const { theme } = useTheme();
-  const isDark = theme === "dark";
+  const isDark = isDarkTheme(theme);
   const search = useSearch({ strict: false }) as Record<string, string | undefined>;
   const { data: streams = [] } = useStreams();
   const { data: capabilities } = useCapabilities({ staleTime: Infinity });
