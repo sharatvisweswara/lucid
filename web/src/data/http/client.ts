@@ -78,7 +78,7 @@ export const httpDataClient: DataClient = {
     return apiFetch<Capabilities>("/capabilities");
   },
 
-  inbox(segment: InboxSegment, _stream?: string, cursor?: string): Promise<InboxResponse> {
+  inbox(segment: InboxSegment, _stream?: string, cursor?: string, label?: string): Promise<InboxResponse> {
     let segParam: string | undefined;
     let streamParam: string | undefined;
 
@@ -91,7 +91,7 @@ export const httpDataClient: DataClient = {
     }
 
     return apiFetch<InboxResponse>(
-      `/inbox${qs({ segment: segParam, stream: streamParam, cursor })}`,
+      `/inbox${qs({ segment: segParam, stream: streamParam, cursor, label })}`,
     );
   },
 

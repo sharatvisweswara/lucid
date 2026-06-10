@@ -18,10 +18,21 @@ import { useKeyboardNav } from "@/hooks/useKeyboardNav";
 import { useSelectedId, useSetSelectedId } from "@/hooks/useSelection";
 import { cn } from "@/lib/utils";
 
+const TRIAGE_TABS = [
+  { value: "all", label: "All" },
+  { value: "urgent", label: "Urgent" },
+  { value: "needs-reply", label: "Needs Reply" },
+  { value: "informational", label: "Informational" },
+  { value: "promotional", label: "Promotional" },
+] as const;
+
+type TriageTab = (typeof TRIAGE_TABS)[number]["value"];
+
 type InboxSearch = {
   selected?: string;
   segment?: string;
   stream?: string;
+  triage?: string;
 };
 
 export function InboxPage() {
@@ -30,9 +41,12 @@ export function InboxPage() {
   const patchSearch = usePatchSearch();
   const rawSegment = search.segment ?? "all";
   const stateSegment: "all" | "archived" = rawSegment === "archived" ? "archived" : "all";
+  const activeTriageTab: TriageTab =
+    (TRIAGE_TABS.find((t) => t.value === search.triage)?.value as TriageTab | undefined) ?? "all";
+  const triageLabel = activeTriageTab === "all" ? undefined : activeTriageTab;
   const selectedId = useSelectedId();
   const setSelected = useSetSelectedId();
-  const { data, isLoading, isError, error } = useInbox(stateSegment);
+  const { data, isLoading, isError, error } = useInbox(stateSegment, triageLabel);
   const { data: streams = [] } = useStreams();
   const archive = useArchiveInboxItem();
   const unarchive = useUnarchiveInboxItem();
@@ -57,6 +71,10 @@ export function InboxPage() {
     if (stateSegment === "archived") return "Archive";
     return "Inbox";
   }, [stateSegment]);
+
+  const toggleTriageTab = (value: TriageTab) => {
+    patchSearch({ triage: value === "all" ? undefined : value, selected: undefined });
+  };
 
   const toggleStateFilter = (value: "all" | "streams") => {
     patchSearch({ selected: undefined, stream: value === "all" ? undefined : selectedStreamId });
@@ -104,32 +122,51 @@ export function InboxPage() {
 
   return (
     <AppShell title={title} detailMode="inbox" layout="inbox">
-      <div className="sticky top-0 z-10 flex items-center justify-between border-b border-outline-variant bg-surface/80 px-4 py-3 backdrop-blur-md">
-        <div className="inline-flex items-center gap-1 rounded-lg bg-surface-container p-1">
-          <button
-            type="button"
-            className={cn(
-              "rounded-md px-4 py-1 font-label text-caption font-bold transition-colors",
-              streamMode === "all"
-                ? "bg-surface-container-lowest text-primary shadow-sm"
-                : "text-on-surface-variant hover:bg-surface-container-high",
-            )}
-            onClick={() => toggleStateFilter("all")}
-          >
-            All
-          </button>
-          <button
-            type="button"
-            className={cn(
-              "rounded-md px-4 py-1 font-label text-caption font-bold transition-colors",
-              streamMode === "streams"
-                ? "bg-surface-container-lowest text-primary shadow-sm"
-                : "text-on-surface-variant hover:bg-surface-container-high",
-            )}
-            onClick={() => toggleStateFilter("streams")}
-          >
-            Streams
-          </button>
+      <div className="sticky top-0 z-10 border-b border-outline-variant bg-surface/80 backdrop-blur-md">
+        <div className="flex items-center gap-1 overflow-x-auto px-4 py-2">
+          {TRIAGE_TABS.map((tab) => (
+            <button
+              key={tab.value}
+              type="button"
+              className={cn(
+                "shrink-0 rounded-md px-3 py-1 font-label text-caption font-bold transition-colors",
+                activeTriageTab === tab.value
+                  ? "bg-surface-container-lowest text-primary shadow-sm"
+                  : "text-on-surface-variant hover:bg-surface-container-high",
+              )}
+              onClick={() => toggleTriageTab(tab.value)}
+            >
+              {tab.label}
+            </button>
+          ))}
+          <div className="ml-auto shrink-0">
+            <div className="inline-flex items-center gap-1 rounded-lg bg-surface-container p-1">
+              <button
+                type="button"
+                className={cn(
+                  "rounded-md px-3 py-1 font-label text-caption font-bold transition-colors",
+                  streamMode === "all"
+                    ? "bg-surface-container-lowest text-primary shadow-sm"
+                    : "text-on-surface-variant hover:bg-surface-container-high",
+                )}
+                onClick={() => toggleStateFilter("all")}
+              >
+                All
+              </button>
+              <button
+                type="button"
+                className={cn(
+                  "rounded-md px-3 py-1 font-label text-caption font-bold transition-colors",
+                  streamMode === "streams"
+                    ? "bg-surface-container-lowest text-primary shadow-sm"
+                    : "text-on-surface-variant hover:bg-surface-container-high",
+                )}
+                onClick={() => toggleStateFilter("streams")}
+              >
+                Streams
+              </button>
+            </div>
+          </div>
         </div>
       </div>
 

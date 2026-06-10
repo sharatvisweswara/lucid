@@ -132,9 +132,13 @@ export const mockDataClient: DataClient = {
     };
   },
 
-  async inbox(segment, _stream, _cursor): Promise<InboxResponse> {
+  async inbox(segment, _stream, _cursor, label): Promise<InboxResponse> {
     await mockDelay();
-    return { items: inboxItemsForSegment(segment), cursor: null };
+    let items = inboxItemsForSegment(segment);
+    if (label) {
+      items = items.filter((item) => item.triage_labels.includes(label as InboxItem["triage_labels"][number]));
+    }
+    return { items, cursor: null };
   },
 
   async library(filters, _cursor): Promise<LibraryResponse> {

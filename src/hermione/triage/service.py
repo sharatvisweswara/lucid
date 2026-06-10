@@ -220,12 +220,16 @@ async def get_quarantine_item(ledger_id: int) -> QuarantineDetailRow | None:
 async def get_inbox_feed(
     segment: str = "all",
     stream_id: uuid.UUID | None = None,
+    label: str | None = None,
     limit: int = 50,
 ) -> list[FeedItem]:
     """Return inbox feed rows for a segment.
 
     - ``all``: inbox-mode streams, non-archived documents, newest-first.
     - ``archived``: inbox-mode streams, archived documents, newest-archived-first.
+
+    When ``label`` is given only rows whose ledger ``labels`` array contains
+    that value are returned.
     """
     async with async_session() as session:
         archived_filter = (
@@ -253,6 +257,8 @@ async def get_inbox_feed(
         )
         if stream_id is not None:
             stmt = stmt.where(Document.stream_id == stream_id)
+        if label is not None:
+            stmt = stmt.where(StreamTriageLedger.labels.contains([label]))
         rows = await session.execute(stmt)
         items = []
         for doc, ledger, stream_title, stream_kind, source_name in rows:

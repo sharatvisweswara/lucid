@@ -22,6 +22,7 @@ export interface DataClient {
     segment: InboxSegment,
     stream?: string,
     cursor?: string,
+    label?: string,
   ): Promise<InboxResponse>;
   library(filters: LibraryFilters, cursor?: string): Promise<LibraryResponse>;
   getDocument(id: string): Promise<Document>;

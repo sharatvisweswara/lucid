@@ -13,7 +13,7 @@ import type {
 
 export const queryKeys = {
   capabilities: ["capabilities"] as const,
-  inbox: (segment: InboxSegment) => ["inbox", segment] as const,
+  inbox: (segment: InboxSegment, label?: string) => ["inbox", segment, label] as const,
   library: (filters: LibraryFilters) => ["library", filters] as const,
   document: (id: string) => ["document", id] as const,
   documentEntities: (id: string) => ["document", id, "entities"] as const,
@@ -36,10 +36,10 @@ export function useCapabilities(
   });
 }
 
-export function useInbox(segment: InboxSegment) {
+export function useInbox(segment: InboxSegment, label?: string) {
   return useQuery({
-    queryKey: queryKeys.inbox(segment),
-    queryFn: () => dataClient.inbox(segment),
+    queryKey: queryKeys.inbox(segment, label),
+    queryFn: () => dataClient.inbox(segment, undefined, undefined, label),
   });
 }
 

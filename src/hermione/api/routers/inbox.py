@@ -60,6 +60,7 @@ def _to_inbox_item(item: FeedItem) -> InboxItemModel:
 async def get_inbox(
     segment: str = "all",
     stream: str | None = None,
+    label: str | None = None,
     cursor: str | None = None,  # noqa: ARG001 — reserved for future keyset pagination
     limit: int = 50,
 ) -> InboxResponseModel:
@@ -67,6 +68,7 @@ async def get_inbox(
 
     ``all`` lists active (non-archived) items from inbox-mode streams newest-first;
     ``archived`` lists archived items newest-archived-first.
+    When ``label`` is provided only items carrying that triage label are returned.
     """
     if segment not in _SEGMENTS:
         raise APIError(
@@ -75,7 +77,7 @@ async def get_inbox(
             400,
         )
     stream_id = parse_uuid(stream, "stream") if stream else None
-    items = await get_inbox_feed(segment=segment, stream_id=stream_id, limit=limit)
+    items = await get_inbox_feed(segment=segment, stream_id=stream_id, label=label, limit=limit)
     return InboxResponseModel(items=[_to_inbox_item(i) for i in items], cursor=None)
 
 
