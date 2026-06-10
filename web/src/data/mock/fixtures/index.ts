@@ -1,4 +1,5 @@
 import type {
+  ConnectedEntityGroup,
   Document,
   DocumentLink,
   EntityDetail,
@@ -661,10 +662,20 @@ export const entityDetails: Record<number, EntityDetail> = {
       },
     ],
     connected_entities: [
-      { entity_id: 2, name: "Postgres", entity_type: "technology", shared_document_count: 3 },
-      { entity_id: 3, name: "Docling", entity_type: "technology", shared_document_count: 2 },
-      { entity_id: 4, name: "RRF", entity_type: "concept", shared_document_count: 2 },
-    ],
+      {
+        entity_type: "concept",
+        entities: [{ entity_id: 4, name: "RRF", entity_type: "concept", shared_document_count: 2 }],
+        total_count: 1,
+      },
+      {
+        entity_type: "technology",
+        entities: [
+          { entity_id: 2, name: "Postgres", entity_type: "technology", shared_document_count: 3 },
+          { entity_id: 3, name: "Docling", entity_type: "technology", shared_document_count: 2 },
+        ],
+        total_count: 2,
+      },
+    ] satisfies ConnectedEntityGroup[],
   },
   5: {
     entity: entities[4]!,

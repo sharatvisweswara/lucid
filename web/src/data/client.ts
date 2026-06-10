@@ -5,6 +5,7 @@ import type {
   DocumentLink,
   EntityDetail,
   EntityResult,
+  EntityTypeGroup,
   InboxResponse,
   InboxSegment,
   LibraryFilters,
@@ -36,7 +37,7 @@ export interface DataClient {
     sourceType?: string,
   ): Promise<SearchResult[]>;
   answer(question: string, sourceType?: string): Promise<AnswerResponse>;
-  getEntities(query?: string, type?: string, limit?: number): Promise<EntityResult[]>;
+  getEntities(query?: string, type?: string): Promise<EntityTypeGroup[]>;
   getEntity(id: number): Promise<EntityDetail>;
   getStreams(): Promise<Stream[]>;
   addStream(data: {

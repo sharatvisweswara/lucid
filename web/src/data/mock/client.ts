@@ -2,6 +2,7 @@ import type { DataClient } from "../client";
 import type {
   Capabilities,
   Document,
+  EntityTypeGroup,
   InboxItem,
   InboxResponse,
   InboxSegment,
@@ -205,7 +206,7 @@ export const mockDataClient: DataClient = {
     };
   },
 
-  async getEntities(query, type, limit = 50) {
+  async getEntities(query, type): Promise<EntityTypeGroup[]> {
     await mockDelay();
     let list = store.entities;
     if (query) {
@@ -216,7 +217,21 @@ export const mockDataClient: DataClient = {
       );
     }
     if (type) list = list.filter((e) => e.entity_type === type);
-    return clone(list.slice(0, limit));
+    const groups = new Map<string, typeof list>();
+    for (const e of list) {
+      const g = groups.get(e.entity_type) ?? [];
+      g.push(e);
+      groups.set(e.entity_type, g);
+    }
+    return clone(
+      Array.from(groups.entries())
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([entity_type, all]) => ({
+          entity_type,
+          entities: all.slice(0, 50),
+          total_count: all.length,
+        })),
+    );
   },
 
   async getEntity(id) {

@@ -46,12 +46,30 @@ class ConnectedEntity:
 
 
 @dataclass
+class EntityTypeGroup:
+    """Entities of a single type, capped at per_type_limit, with total count."""
+
+    entity_type: str
+    entities: list[EntityResult]
+    total_count: int
+
+
+@dataclass
+class ConnectedEntityGroup:
+    """Connected entities of a single type, capped at 50, with total count."""
+
+    entity_type: str
+    entities: list[ConnectedEntity]
+    total_count: int
+
+
+@dataclass
 class EntityDetail:
     """An entity with its documents and co-occurring entities."""
 
     entity: EntityResult
     documents: list[EntityDocument]
-    connected_entities: list[ConnectedEntity]
+    connected_entities: list[ConnectedEntityGroup]
 
 
 @dataclass
@@ -178,11 +196,13 @@ async def compute_document_links(
 async def get_entities(
     query: str = "",
     entity_type: str = "",
-    limit: int = 50,
-) -> list[EntityResult]:
-    """List entities, optionally filtered by name query and/or type.
+    per_type_limit: int = 50,
+) -> list[EntityTypeGroup]:
+    """List entities grouped by type, up to per_type_limit per type.
 
-    Returns entities sorted by document count descending.
+    Each group includes all matching entities (for total_count) but only
+    returns the top per_type_limit by document count. Groups are sorted
+    alphabetically by type.
     """
     async with async_session() as session:
         stmt = (
@@ -195,8 +215,7 @@ async def get_entities(
             )
             .outerjoin(DocumentEntity, DocumentEntity.entity_id == Entity.id)
             .group_by(Entity.id)
-            .order_by(func.count(DocumentEntity.id).desc())
-            .limit(limit)
+            .order_by(Entity.entity_type, func.count(DocumentEntity.id).desc())
         )
         if query:
             stmt = stmt.where(Entity.name.ilike(f"%{query}%"))
@@ -204,15 +223,26 @@ async def get_entities(
             stmt = stmt.where(Entity.entity_type == entity_type.lower())
 
         rows = (await session.execute(stmt)).all()
-        return [
-            EntityResult(
-                entity_id=r.id,
-                name=r.name,
-                entity_type=r.entity_type,
-                description=r.description,
-                document_count=r.doc_count,
+
+        groups: dict[str, list[EntityResult]] = {}
+        for r in rows:
+            groups.setdefault(r.entity_type, []).append(
+                EntityResult(
+                    entity_id=r.id,
+                    name=r.name,
+                    entity_type=r.entity_type,
+                    description=r.description,
+                    document_count=r.doc_count,
+                )
             )
-            for r in rows
+
+        return [
+            EntityTypeGroup(
+                entity_type=etype,
+                entities=all_entities[:per_type_limit],
+                total_count=len(all_entities),
+            )
+            for etype, all_entities in sorted(groups.items())
         ]
 
 
@@ -296,7 +326,7 @@ async def get_entity_detail(entity_id: int) -> EntityDetail | None:
                 .group_by(Entity.id, Entity.name, Entity.entity_type)
                 .order_by(func.count(func.distinct(other.c.document_id)).desc())
             )
-            connected = [
+            conn_flat = [
                 ConnectedEntity(
                     entity_id=row.id,
                     name=row.name,
@@ -304,6 +334,17 @@ async def get_entity_detail(entity_id: int) -> EntityDetail | None:
                     co_occurrence_count=row.shared,
                 )
                 for row in (await session.execute(cooccur_stmt)).all()
+            ]
+            conn_groups: dict[str, list[ConnectedEntity]] = {}
+            for ce in conn_flat:
+                conn_groups.setdefault(ce.entity_type, []).append(ce)
+            connected = [
+                ConnectedEntityGroup(
+                    entity_type=etype,
+                    entities=ces[:50],
+                    total_count=len(ces),
+                )
+                for etype, ces in sorted(conn_groups.items())
             ]
 
         return EntityDetail(

@@ -5,7 +5,7 @@ import type {
   Document,
   DocumentLink,
   EntityDetail,
-  EntityResult,
+  EntityTypeGroup,
   InboxResponse,
   InboxSegment,
   LibraryFilters,
@@ -143,8 +143,8 @@ export const httpDataClient: DataClient = {
     });
   },
 
-  getEntities(query?: string, type?: string, limit?: number): Promise<EntityResult[]> {
-    return apiFetch<EntityResult[]>(`/entities${qs({ query, type, limit })}`);
+  getEntities(query?: string, type?: string): Promise<EntityTypeGroup[]> {
+    return apiFetch<EntityTypeGroup[]>(`/entities${qs({ query, type })}`);
   },
 
   getEntity(id: number): Promise<EntityDetail> {

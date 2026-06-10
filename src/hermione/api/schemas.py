@@ -112,12 +112,28 @@ class ConnectedEntityModel(BaseModel):
     shared_document_count: int = Field(validation_alias="co_occurrence_count")
 
 
+class EntityTypeGroup(BaseModel):
+    """Entities of a single type (matches TypeScript ``EntityTypeGroup``)."""
+
+    entity_type: str
+    entities: list[EntityModel]
+    total_count: int
+
+
+class ConnectedEntityGroup(BaseModel):
+    """Connected entities of a single type (matches TypeScript ``ConnectedEntityGroup``)."""
+
+    entity_type: str
+    entities: list[ConnectedEntityModel]
+    total_count: int
+
+
 class EntityDetailResponse(BaseModel):
     """An entity with its documents and connected entities."""
 
     entity: EntityModel
     documents: list[EntityDocumentModel]
-    connected_entities: list[ConnectedEntityModel]
+    connected_entities: list[ConnectedEntityGroup]
 
 
 class DocumentLinkModel(BaseModel):

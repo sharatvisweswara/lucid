@@ -120,10 +120,22 @@ export interface ConnectedEntity {
   shared_document_count: number;
 }
 
+export interface EntityTypeGroup {
+  entity_type: string;
+  entities: EntityResult[];
+  total_count: number;
+}
+
+export interface ConnectedEntityGroup {
+  entity_type: string;
+  entities: ConnectedEntity[];
+  total_count: number;
+}
+
 export interface EntityDetail {
   entity: EntityResult;
   documents: EntityDocument[];
-  connected_entities: ConnectedEntity[];
+  connected_entities: ConnectedEntityGroup[];
 }
 
 export interface DocumentLink {
