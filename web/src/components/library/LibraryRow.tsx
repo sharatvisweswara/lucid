@@ -1,7 +1,7 @@
 import { SourceIcon, formatRelativeTime, originLabel } from "@/components/shared/SourceIcon";
 import { StatusMarker } from "@/components/shared/StatusMarker";
 import type { Document } from "@/data/types";
-import { cn } from "@/lib/utils";
+import { cn, unescapeMarkdown } from "@/lib/utils";
 
 interface LibraryRowProps {
   document: Document;
@@ -33,7 +33,7 @@ export function LibraryRow({ document: doc, selected, onClick }: LibraryRowProps
         <div className="flex min-w-0 items-start gap-1.5">
           <SourceIcon sourceName={doc.source_name} streamKind={doc.stream_kind} />
           <h3 className="line-clamp-2 font-label text-label-lg font-medium leading-snug text-on-surface group-hover:text-secondary">
-            {doc.title}
+            {unescapeMarkdown(doc.title ?? "")}
           </h3>
         </div>
         <span className="font-label text-micro text-outline">

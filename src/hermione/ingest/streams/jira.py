@@ -210,6 +210,16 @@ async def fetch_issues(
 
 async def poll_jira_stream(stream: Stream) -> None:
     """Poll a Jira stream: discover issues, classify changes, ingest or update."""
+    from hermione.streams.service import stream_poll_lock
+
+    async with stream_poll_lock(stream.id) as acquired:
+        if not acquired:
+            log.info("jira stream %s: poll already in progress, skipping", stream.id)
+            return
+        await _poll_jira_stream(stream)
+
+
+async def _poll_jira_stream(stream: Stream) -> None:
     email, token = _resolve_auth(stream)
     if not email or not token:
         await disable_stream_immediately(stream.id, "No Jira credentials found in keyring")

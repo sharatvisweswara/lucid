@@ -2,7 +2,7 @@ import { SourceIcon, formatRelativeTime, originLabel } from "@/components/shared
 import { StatusMarker } from "@/components/shared/StatusMarker";
 import { TriageBadges } from "@/components/shared/TriageBadges";
 import type { InboxItem } from "@/data/types";
-import { cn } from "@/lib/utils";
+import { cn, unescapeMarkdown } from "@/lib/utils";
 
 interface InboxRowProps {
   item: InboxItem;
@@ -45,7 +45,7 @@ export function InboxRow({ item, selected, onClick, showClassifier }: InboxRowPr
       </div>
 
       <h3 className="line-clamp-2 font-display text-lg font-bold leading-snug text-on-surface transition-colors group-hover:text-secondary">
-        {doc.title}
+        {unescapeMarkdown(doc.title ?? "")}
       </h3>
 
       {snippetText && (

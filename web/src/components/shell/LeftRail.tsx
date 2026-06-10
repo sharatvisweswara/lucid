@@ -1,6 +1,7 @@
 import { Link, useRouterState, useSearch } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
+import { SourceIcon } from "@/components/shared/SourceIcon";
 import { useCapabilities, useInbox, useStreams } from "@/data/hooks";
 import { useTheme } from "@/hooks/useTheme";
 import { cn } from "@/lib/utils";
@@ -120,7 +121,7 @@ export function LeftRail({
               Streams
             </p>
             <ul className="space-y-1">
-              {activeStreams.map((stream, i) => {
+              {activeStreams.map((stream) => {
                 const selected = search.stream === stream.id;
                 return (
                   <li key={stream.id}>
@@ -130,14 +131,7 @@ export function LeftRail({
                       className="flex items-center justify-between py-1.5 font-label text-body-sm text-on-surface-variant transition-colors hover:text-on-surface"
                     >
                       <span className="flex min-w-0 items-center gap-2">
-                        <span
-                          className={cn(
-                            "h-2 w-2 shrink-0 rounded-full",
-                            i % 3 === 0 && "bg-primary",
-                            i % 3 === 1 && "bg-secondary",
-                            i % 3 === 2 && "bg-on-surface-variant",
-                          )}
-                        />
+                        <SourceIcon sourceName={stream.kind} streamKind={stream.kind} size="sm" />
                         <span className="truncate">{stream.title ?? stream.url}</span>
                       </span>
                       <span className="font-label text-caption text-outline">{streamCounts[stream.id] ?? 0}</span>

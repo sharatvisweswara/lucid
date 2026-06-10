@@ -50,9 +50,16 @@ def compute_pr_content_hash(pr: dict) -> str:
     )
 
 
+def _unescape_github_markdown(text: str) -> str:
+    """Strip backslash-escaping that GitHub adds to markdown special characters."""
+    import re  # noqa: PLC0415
+
+    return re.sub(r"\\([_*`\[\]()#+\-.!])", r"\1", text)
+
+
 def _pr_to_acquired_content(repo: str, pr: dict) -> AcquiredContent:
     """Fold a GitHub PR into an AcquiredContent document."""
-    title = pr.get("title", "")
+    title = _unescape_github_markdown(pr.get("title", ""))
     body = pr.get("body") or ""
     state = pr.get("state", "")
     author = pr.get("user", {}).get("login", "")
@@ -189,6 +196,16 @@ async def fetch_prs(
 
 async def poll_github_stream(stream: Stream) -> None:
     """Poll a GitHub stream: discover PRs, classify changes, ingest or update."""
+    from hermione.streams.service import stream_poll_lock
+
+    async with stream_poll_lock(stream.id) as acquired:
+        if not acquired:
+            log.info("github stream %s: poll already in progress, skipping", stream.id)
+            return
+        await _poll_github_stream(stream)
+
+
+async def _poll_github_stream(stream: Stream) -> None:
     token = _get_token(stream)
     if not token:
         await disable_stream_immediately(stream.id, "No GitHub token found in keyring")

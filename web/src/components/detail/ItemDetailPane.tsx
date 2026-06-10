@@ -18,7 +18,7 @@ import {
 } from "@/data/hooks";
 import { resolveLinkType } from "@/lib/registries/linkType";
 import { SOURCE_KIND_REGISTRY, resolveSourceKind } from "@/lib/registries/sourceKind";
-import { cn } from "@/lib/utils";
+import { cn, unescapeMarkdown } from "@/lib/utils";
 import { useSetSelectedId } from "@/hooks/useSelection";
 
 export type DetailMode = "inbox" | "library" | "ask";
@@ -136,7 +136,7 @@ export function ItemDetailPane({
                 </span>
               </div>
               <h2 className="font-display text-4xl font-bold leading-[1.1] text-on-surface">
-                {doc.title}
+                {unescapeMarkdown(doc.title ?? "")}
               </h2>
               {doc.status !== "ready" && (
                 <section className="rounded-xl border border-outline-variant bg-surface-container-low p-4">

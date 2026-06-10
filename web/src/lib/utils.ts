@@ -29,6 +29,10 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
+export function unescapeMarkdown(s: string): string {
+  return s.replace(/\\([_*`[\]()#+\-.!])/g, "$1");
+}
+
 export function formatRelativeTime(iso: string): string {
   const date = new Date(iso);
   const now = Date.now();

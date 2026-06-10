@@ -4,17 +4,41 @@ import contextlib
 import logging
 import re
 import uuid
+from contextlib import asynccontextmanager
 from datetime import UTC
 
-from sqlalchemy import select, update
+from sqlalchemy import select, text, update
 from sqlalchemy.exc import IntegrityError
 
-from hermione.db import async_session
+from hermione.db import async_session, engine
 from hermione.ingest.acquire import AcquiredContent
 from hermione.ingest.service import ingest_and_process
 from hermione.models.knowledge import Document, Stream, StreamKind, StreamMode
 
 log = logging.getLogger(__name__)
+
+
+@asynccontextmanager
+async def stream_poll_lock(stream_id: uuid.UUID):
+    """Acquire a PostgreSQL session-level advisory lock for one stream poll.
+
+    Yields True if the lock was acquired (safe to poll), False if another poll
+    is already running for this stream.  The lock is released automatically
+    when the context exits, even on error.
+
+    Using a dedicated connection keeps the advisory lock alive for the full
+    duration of the poll regardless of session-pool churn.
+    """
+    # Fold the 128-bit UUID into a positive 63-bit bigint for pg_advisory_lock.
+    lock_key = stream_id.int % (2**63)
+    async with engine.connect() as conn:
+        result = await conn.execute(text("SELECT pg_try_advisory_lock(:k)"), {"k": lock_key})
+        acquired = bool(result.scalar())
+        try:
+            yield acquired
+        finally:
+            if acquired:
+                await conn.execute(text("SELECT pg_advisory_unlock(:k)"), {"k": lock_key})
 
 # Strips anything after AUTH/LOGIN/PLAIN keywords (to remove credentials from error strings)
 _AUTH_PATTERN = re.compile(r"(?i)\b(auth|login|plain)\b.*", re.DOTALL)
@@ -146,6 +170,9 @@ async def upsert_stream_item(
             )
             await session.commit()
     except IntegrityError:
+        # Concurrent poll won the race. Delete the orphaned document we just
+        # created (stream_id/external_id were never set on it) and return the
+        # winner's id instead.
         async with async_session() as session:
             result = await session.execute(
                 select(Document.id).where(
@@ -155,6 +182,17 @@ async def upsert_stream_item(
             )
             existing_id = result.scalar_one_or_none()
             if existing_id is not None:
+                from sqlalchemy import delete as sa_delete
+
+                await session.execute(sa_delete(Document).where(Document.id == doc_id))
+                await session.commit()
+                log.debug(
+                    "upsert_stream_item: deleted orphan %s, returning winner %s for %s/%s",
+                    doc_id,
+                    existing_id,
+                    stream_id,
+                    external_id,
+                )
                 return existing_id
 
     return doc_id
@@ -340,6 +378,14 @@ async def poll_email_stream(stream: Stream) -> None:
 
     Auth failure → disable_stream_immediately (NOT record_stream_failure).
     """
+    async with stream_poll_lock(stream.id) as acquired:
+        if not acquired:
+            log.info("email stream %s: poll already in progress, skipping", stream.id)
+            return
+        await _poll_email_stream(stream)
+
+
+async def _poll_email_stream(stream: Stream) -> None:
     import keyring
 
     from hermione.ingest.streams.imap import (
@@ -546,6 +592,14 @@ async def poll_rss_stream(stream: Stream) -> None:
     Ingest is synchronous (no separate queue) — the ETag cursor is advanced only after
     all entries have been tagged, preventing re-ingestion on crash/restart.
     """
+    async with stream_poll_lock(stream.id) as acquired:
+        if not acquired:
+            log.info("rss stream %s: poll already in progress, skipping", stream.id)
+            return
+        await _poll_rss_stream(stream)
+
+
+async def _poll_rss_stream(stream: Stream) -> None:
     from datetime import datetime
 
     from hermione.ingest.streams.rss import (
