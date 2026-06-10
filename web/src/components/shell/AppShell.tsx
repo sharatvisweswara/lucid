@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { CommandCenter } from "./CommandCenter";
 import { CommandPalette } from "./CommandPalette";
 import { KeyboardHelp } from "./KeyboardHelp";
 import { LeftRail } from "./LeftRail";
@@ -53,6 +54,7 @@ export function AppShell({
     () => localStorage.getItem(DETAIL_KEY) === "true",
   );
   const [commandOpen, setCommandOpen] = useState(false);
+  const [commandCenterOpen, setCommandCenterOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [narrow, setNarrow] = useState(window.innerWidth < 1100);
   const [veryNarrow, setVeryNarrow] = useState(window.innerWidth < 820);
@@ -103,6 +105,10 @@ export function AppShell({
         e.preventDefault();
         setHelpOpen(true);
       }
+      if (e.key === "c" && !(e.target as HTMLElement).matches("input, textarea, [contenteditable]")) {
+        e.preventDefault();
+        setCommandCenterOpen(true);
+      }
       if (e.key === "Escape") {
         setCommandOpen(false);
         setHelpOpen(false);
@@ -131,6 +137,7 @@ export function AppShell({
         width={railWidth}
         resizing={resizing}
         onOpenCommand={() => setCommandOpen(true)}
+        onOpenCommandCenter={() => setCommandCenterOpen(true)}
       />
       {!effectiveRailCollapsed && (
         <ResizeHandle
@@ -190,6 +197,7 @@ export function AppShell({
         </div>
       </section>
       <CommandPalette open={commandOpen} onOpenChange={setCommandOpen} />
+      <CommandCenter open={commandCenterOpen} onOpenChange={setCommandCenterOpen} />
       <KeyboardHelp open={helpOpen} onOpenChange={setHelpOpen} />
     </div>
   );

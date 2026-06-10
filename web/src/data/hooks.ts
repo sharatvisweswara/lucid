@@ -198,6 +198,38 @@ export function useDeleteDocument() {
   });
 }
 
+function invalidateAfterIngest(qc: ReturnType<typeof useQueryClient>) {
+  void qc.invalidateQueries({ queryKey: ["inbox"] });
+  void qc.invalidateQueries({ queryKey: ["library"] });
+  void qc.invalidateQueries({ queryKey: queryKeys.processingQueue });
+}
+
+export function useIngestNote() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ title, content }: { title: string; content: string }) =>
+      dataClient.ingestNote(title, content),
+    onSuccess: () => invalidateAfterIngest(qc),
+  });
+}
+
+export function useIngestUrl() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ url, title }: { url: string; title?: string }) =>
+      dataClient.ingestUrl(url, title),
+    onSuccess: () => invalidateAfterIngest(qc),
+  });
+}
+
+export function useIngestFile() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (file: File) => dataClient.ingestFile(file),
+    onSuccess: () => invalidateAfterIngest(qc),
+  });
+}
+
 export function usePollStream() {
   const qc = useQueryClient();
   return useMutation({
