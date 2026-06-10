@@ -10,7 +10,10 @@ export function EntityDetailPage() {
   const { entityId } = useParams({ strict: false }) as { entityId: string };
   const id = Number(entityId);
   const { data, isLoading, isError } = useEntity(Number.isFinite(id) ? id : null);
-  const { data: mentionsData } = useLibrary({ entity: Number.isFinite(id) ? String(id) : "" });
+  const { data: mentionsData } = useLibrary(
+    { entity: Number.isFinite(id) ? String(id) : undefined },
+    { enabled: Number.isFinite(id) },
+  );
   const selectedId = useSelectedId();
   const setSelected = useSetSelectedId();
 

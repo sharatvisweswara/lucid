@@ -7,7 +7,7 @@ from fastapi import APIRouter, Query
 
 from hermione.api.errors import APIError
 from hermione.api.routers._common import parse_status
-from hermione.api.schemas import LibraryDocumentModel, LibraryResponseModel
+from hermione.api.schemas import DocumentSummary, LibraryDocumentModel, LibraryResponseModel
 from hermione.docs.service import query_library
 
 router = APIRouter()
@@ -29,7 +29,7 @@ def _parse_dt(value: str | None, field: str) -> datetime | None:
 async def get_library(
     source_type: str | None = None,
     status: str | None = None,
-    entity: str | None = None,
+    entity: int | None = None,
     from_: Annotated[str | None, Query(alias="from")] = None,
     to: str | None = None,
     cursor: str | None = None,
@@ -61,6 +61,9 @@ async def get_library(
                 external_id=r.external_id,
                 created_at=r.created_at,
                 updated_at=r.updated_at,
+                summary=DocumentSummary(abstract=r.abstract, summary=r.summary)
+                if r.abstract is not None or r.summary is not None
+                else None,
             )
             for r in rows
         ],

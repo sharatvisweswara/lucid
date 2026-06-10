@@ -43,10 +43,14 @@ export function useInbox(segment: InboxSegment, label?: string) {
   });
 }
 
-export function useLibrary(filters: LibraryFilters) {
+export function useLibrary(
+  filters: LibraryFilters,
+  options?: Partial<UseQueryOptions<Awaited<ReturnType<typeof dataClient.library>>>>,
+) {
   return useQuery({
     queryKey: queryKeys.library(filters),
     queryFn: () => dataClient.library(filters),
+    ...options,
   });
 }
 

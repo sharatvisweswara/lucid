@@ -39,6 +39,8 @@ class LibraryRow:
     created_at: datetime
     updated_at: datetime
     source_meta: dict = field(default_factory=dict)
+    abstract: str | None = None
+    summary: str | None = None
 
 
 @dataclass
@@ -91,7 +93,7 @@ async def get_document(document_id: uuid.UUID) -> DocumentDetail | None:
 async def query_library(
     source_type: str | None = None,
     status: DocumentStatus | None = None,
-    entity: str | None = None,
+    entity: int | None = None,
     created_from: datetime | None = None,
     created_to: datetime | None = None,
     limit: int = 50,
@@ -99,14 +101,14 @@ async def query_library(
 ) -> list[LibraryRow]:
     """Return documents newest-first, filtered by the given criteria.
 
-    ``entity`` matches an entity name (case-insensitive). ``before`` is a
-    keyset-pagination cursor: only documents created strictly before it are
-    returned.
+    ``entity`` is an entity ID. ``before`` is a keyset-pagination cursor:
+    only documents created strictly before it are returned.
     """
     async with async_session() as session:
         stmt = (
-            select(Document, Source.name)
+            select(Document, Source.name, Summary.abstract, Summary.summary)
             .join(Source, Source.id == Document.source_id)
+            .outerjoin(Summary, Summary.document_id == Document.id)
             .order_by(Document.created_at.desc(), Document.id.desc())
             .limit(limit)
         )
@@ -120,12 +122,11 @@ async def query_library(
             stmt = stmt.where(Document.created_at <= created_to)
         if before is not None:
             stmt = stmt.where(Document.created_at < before)
-        if entity:
+        if entity is not None:
             stmt = stmt.where(
                 Document.id.in_(
                     select(DocumentEntity.document_id)
-                    .join(Entity, Entity.id == DocumentEntity.entity_id)
-                    .where(Entity.name.ilike(f"%{entity}%"))
+                    .where(DocumentEntity.entity_id == entity)
                 )
             )
         rows = await session.execute(stmt)
@@ -140,8 +141,10 @@ async def query_library(
                 created_at=doc.created_at,
                 updated_at=doc.updated_at,
                 source_meta=doc.source_meta or {},
+                abstract=abstract,
+                summary=summary,
             )
-            for doc, source_name in rows
+            for doc, source_name, abstract, summary in rows
         ]
 
 
