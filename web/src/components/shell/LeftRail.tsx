@@ -3,9 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { SourceIcon } from "@/components/shared/SourceIcon";
 import { useCapabilities, useInbox, useStreams } from "@/data/hooks";
-import { useTheme } from "@/hooks/useTheme";
 import { cn } from "@/lib/utils";
-import { getThemeDefinition } from "@/theme/theme.runtime";
 
 const BASE_NAV = [
   { to: "/", label: "Inbox", icon: "inbox" },
@@ -14,9 +12,6 @@ const BASE_NAV = [
   { to: "/graph", label: "Graph", icon: "hub" },
   { to: "/settings", label: "Settings", icon: "settings" },
 ] as const;
-
-const DEFAULT_RAIL_TITLE = "System";
-const DEFAULT_RAIL_SUBTITLE = "Paper Foundation";
 
 interface LeftRailProps {
   collapsed: boolean;
@@ -34,10 +29,6 @@ export function LeftRail({
   resizing,
 }: LeftRailProps) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
-  const { theme } = useTheme();
-  const themeDefinition = getThemeDefinition(theme);
-  const railTitle = themeDefinition.meta.shell?.railTitle ?? DEFAULT_RAIL_TITLE;
-  const railSubtitle = themeDefinition.meta.shell?.railSubtitle ?? DEFAULT_RAIL_SUBTITLE;
   const search = useSearch({ strict: false }) as Record<string, string | undefined>;
   const { data: streams = [] } = useStreams();
   const { data: capabilities } = useCapabilities({ staleTime: Infinity });
@@ -75,14 +66,14 @@ export function LeftRail({
       <div className="mb-4 border-b border-outline-variant p-gutter">
         {!collapsed ? (
           <div>
-            <div className="font-display text-2xl font-bold text-primary">{railTitle}</div>
+            <div className="font-display text-2xl font-bold text-primary">Hermione</div>
             <div className="font-label text-caption uppercase tracking-widest text-on-surface-variant opacity-70">
-              {railSubtitle}
+              Knowledge Workbench
             </div>
           </div>
         ) : (
           <div className="flex justify-center">
-            <span className="font-display text-lg font-bold text-primary">S</span>
+            <span className="font-display text-lg font-bold text-primary">H</span>
           </div>
         )}
       </div>

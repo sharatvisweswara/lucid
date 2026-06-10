@@ -31,7 +31,6 @@ export function TopBar({ title, onOpenCommandCenter }: TopBarProps) {
   const inboxMode = pathname === "/";
   const segment = search.segment === "archived" ? "archived" : "all";
 
-  const titleText = inboxMode ? "Knowledge Workbench" : title;
   const darkAppearance = themeDefinition.meta.appearance === "dark";
   const subtitleText = inboxMode
     ? activeStream?.title ?? activeStream?.url ?? ""
@@ -43,7 +42,9 @@ export function TopBar({ title, onOpenCommandCenter }: TopBarProps) {
     <header className="sticky top-0 z-50 flex h-14 shrink-0 items-center justify-between border-b border-outline-variant bg-surface px-gutter">
       <div className="flex min-w-0 items-center gap-8">
         <div className="min-w-0">
-          <h1 className="truncate font-display text-xl font-bold tracking-tight text-primary">{titleText}</h1>
+          {!inboxMode && (
+            <h1 className="truncate font-display text-xl font-bold tracking-tight text-primary">{title}</h1>
+          )}
           {subtitleText && (
             <p className="truncate font-label text-micro uppercase tracking-widest text-outline">{subtitleText}</p>
           )}

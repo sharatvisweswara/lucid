@@ -9,12 +9,12 @@ export const BUILTIN_THEMES: readonly ThemeDefinition[] = [
   {
     meta: {
       id: "paper-foundation",
-      name: "Paper Foundation",
-      description: "Current light palette used by the app today.",
+      name: "Warm Parchment",
+      description: "A warm, paper-toned light palette.",
       appearance: "light",
       shell: {
         railTitle: "System",
-        railSubtitle: "Paper Foundation",
+        railSubtitle: "Warm Parchment",
       },
     },
     tokens: {
