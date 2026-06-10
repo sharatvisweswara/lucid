@@ -1,6 +1,5 @@
 import { Link, useRouterState, useSearch } from "@tanstack/react-router";
 import { Icon } from "@/components/ui/icon";
-import { Input } from "@/components/ui/input";
 import { useInbox, useStreams } from "@/data/hooks";
 import { useTheme } from "@/hooks/useTheme";
 import { usePatchSearch } from "@/lib/navigation";
@@ -8,7 +7,7 @@ import { cn } from "@/lib/utils";
 
 interface TopBarProps {
   title: string;
-  onOpenCommand: () => void;
+  onOpenCommandCenter: () => void;
 }
 
 const INBOX_TABS = [
@@ -17,7 +16,7 @@ const INBOX_TABS = [
   { value: "trash", label: "Trash" },
 ] as const;
 
-export function TopBar({ title, onOpenCommand }: TopBarProps) {
+export function TopBar({ title, onOpenCommandCenter }: TopBarProps) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const search = useSearch({ strict: false }) as Record<string, string | undefined>;
   const patchSearch = usePatchSearch();
@@ -31,7 +30,6 @@ export function TopBar({ title, onOpenCommand }: TopBarProps) {
   const segment = search.segment === "archived" ? "archived" : "all";
 
   const titleText = inboxMode ? "Knowledge Workbench" : title;
-  const isDark = theme === "dark";
   const subtitleText = inboxMode
     ? activeStream?.title ?? activeStream?.url ?? ""
     : failing.length > 0
@@ -75,52 +73,14 @@ export function TopBar({ title, onOpenCommand }: TopBarProps) {
         )}
       </div>
       <div className="flex items-center gap-3">
-        {inboxMode ? (
-          <div className="hidden items-center gap-3 xl:flex">
-            <button
-              type="button"
-              className={cn(
-                "inline-flex h-8 items-center rounded-full border border-outline-variant bg-surface-container px-3 font-label text-body-sm text-on-surface-variant hover:border-secondary",
-                isDark && "bg-surface-container-low border-outline-variant/70",
-              )}
-              onClick={onOpenCommand}
-            >
-              <Icon name="search" className="mr-2 text-base text-outline" />
-              Search knowledge...
-            </button>
-            <button
-              type="button"
-              className={cn(
-                "inline-flex h-8 items-center rounded-full bg-secondary px-6 font-label text-body-sm font-bold text-on-secondary transition-transform hover:scale-[1.02]",
-                isDark && "bg-primary text-on-primary",
-              )}
-            >
-              Execute
-            </button>
-            <button
-              type="button"
-              className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-on-surface-variant hover:text-secondary"
-            >
-              <Icon name="refresh" className="text-base" />
-            </button>
-            <button
-              type="button"
-              className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-on-surface-variant hover:text-secondary"
-            >
-              <Icon name="filter_list" className="text-base" />
-            </button>
-          </div>
-        ) : (
-          <div className="hidden w-72 xl:block">
-            <Input
-              value={search.q ?? ""}
-              readOnly
-              onClick={onOpenCommand}
-              className="h-8 cursor-pointer"
-              placeholder="Search knowledge..."
-            />
-          </div>
-        )}
+        <button
+          type="button"
+          onClick={onOpenCommandCenter}
+          className="inline-flex h-8 items-center gap-2 rounded-lg bg-primary px-4 font-label text-label-md font-semibold text-primary-foreground transition hover:brightness-110"
+        >
+          <Icon name="add" className="text-base" />
+          New Entry
+        </button>
         {inboxMode ? (
           <span className="inline-flex h-8 items-center rounded-full border border-outline-variant px-3 font-label text-micro font-bold text-outline">
             {inbox?.items.length ?? 0} items

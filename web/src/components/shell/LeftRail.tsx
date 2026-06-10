@@ -17,7 +17,6 @@ interface LeftRailProps {
   collapsed: boolean;
   onToggleCollapse: () => void;
   onOpenCommand: () => void;
-  onOpenCommandCenter: () => void;
   width?: number;
   resizing?: boolean;
 }
@@ -26,7 +25,6 @@ export function LeftRail({
   collapsed,
   onToggleCollapse,
   onOpenCommand,
-  onOpenCommandCenter,
   width,
   resizing,
 }: LeftRailProps) {
@@ -154,14 +152,6 @@ export function LeftRail({
           <>
             <button
               type="button"
-              onClick={onOpenCommandCenter}
-              className="mb-3 flex w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2 font-label text-label-md font-semibold text-primary-foreground transition hover:brightness-110"
-            >
-              <Icon name="add" className="text-base" />
-              New Entry
-            </button>
-            <button
-              type="button"
               className="flex w-full items-center gap-3 rounded-lg px-4 py-2 text-left font-label text-body-sm text-on-surface-variant transition-colors hover:bg-surface-container-high hover:text-on-surface"
             >
               <Icon name="help" className="text-base" />
@@ -191,13 +181,6 @@ export function LeftRail({
           </>
         ) : (
           <div className="space-y-1">
-            <Button
-              size="icon"
-              onClick={onOpenCommandCenter}
-              aria-label="New entry"
-            >
-              <Icon name="add" className="text-base" />
-            </Button>
             <Button
               variant="ghost"
               size="icon"

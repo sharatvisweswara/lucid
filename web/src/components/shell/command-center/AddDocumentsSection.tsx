@@ -58,22 +58,22 @@ export function AddDocumentsSection({ onIngested }: AddDocumentsSectionProps) {
 
       <div className="space-y-4">
         <div>
-          <div className="flex gap-2">
-            <Input
-              type="url"
-              value={url}
-              onChange={(e) => setUrl(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && submitUrl()}
-              placeholder="Paste a URL to capture…"
-              className="h-10"
-            />
+          <Input
+            type="url"
+            value={url}
+            onChange={(e) => setUrl(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && submitUrl()}
+            placeholder="Paste a URL to capture…"
+            className="h-10 w-full"
+          />
+          {urlError && (
+            <p className="mt-2 font-label text-caption text-status-failed">{urlError.message}</p>
+          )}
+          <div className="mt-3 flex justify-end">
             <Button onClick={submitUrl} disabled={!url.trim() || ingestUrl.isPending}>
               {ingestUrl.isPending ? "Adding…" : "Capture"}
             </Button>
           </div>
-          {urlError && (
-            <p className="mt-2 font-label text-caption text-status-failed">{urlError.message}</p>
-          )}
         </div>
 
         <div

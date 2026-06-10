@@ -270,6 +270,39 @@ export function useAddStream() {
   });
 }
 
+export function useAddEmailStream() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (data: { host: string; port?: number; username: string; password: string; mailboxes?: string }) =>
+      dataClient.addEmailStream(data),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: queryKeys.streams });
+    },
+  });
+}
+
+export function useAddGithubStream() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (data: { owner_repo: string; token: string }) =>
+      dataClient.addGithubStream(data),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: queryKeys.streams });
+    },
+  });
+}
+
+export function useAddJiraStream() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (data: { site_url: string; project: string; email: string; token: string; jql?: string }) =>
+      dataClient.addJiraStream(data),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: queryKeys.streams });
+    },
+  });
+}
+
 export function useDeleteStream() {
   const qc = useQueryClient();
   return useMutation({

@@ -167,6 +167,27 @@ export const httpDataClient: DataClient = {
     });
   },
 
+  addEmailStream(data) {
+    return apiFetch<Stream>("/streams/email", {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+  },
+
+  addGithubStream(data) {
+    return apiFetch<Stream>("/streams/github", {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+  },
+
+  addJiraStream(data) {
+    return apiFetch<Stream>("/streams/jira", {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+  },
+
   updateStream(
     id: string,
     data: { enabled?: boolean; poll_interval_seconds?: number; mode?: StreamMode },

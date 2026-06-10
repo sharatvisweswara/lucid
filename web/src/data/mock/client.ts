@@ -246,6 +246,70 @@ export const mockDataClient: DataClient = {
     return stream;
   },
 
+  async addEmailStream(data) {
+    await mockDelay();
+    const stream = {
+      id: crypto.randomUUID(),
+      kind: "email",
+      mode: data.mode ?? "capture",
+      url: `imap://${data.host}`,
+      title: `${data.username} (${data.host})`,
+      enabled: true,
+      poll_interval_seconds: 3600,
+      last_polled_at: null,
+      last_success_at: null,
+      consecutive_failures: 0,
+      last_error: null,
+      created_at: new Date().toISOString(),
+      config: { host: data.host, port: data.port ?? 993, username: data.username },
+    };
+    store.streams.push(stream);
+    return stream;
+  },
+
+  async addGithubStream(data) {
+    await mockDelay();
+    const stream = {
+      id: crypto.randomUUID(),
+      kind: "github",
+      mode: data.mode ?? "capture",
+      url: `https://github.com/${data.owner_repo}`,
+      title: data.owner_repo,
+      enabled: true,
+      poll_interval_seconds: 3600,
+      last_polled_at: null,
+      last_success_at: null,
+      consecutive_failures: 0,
+      last_error: null,
+      created_at: new Date().toISOString(),
+      config: { repos: [data.owner_repo] },
+    };
+    store.streams.push(stream);
+    return stream;
+  },
+
+  async addJiraStream(data) {
+    await mockDelay();
+    const siteHost = (() => { try { return new URL(data.site_url).hostname; } catch { return data.site_url; } })();
+    const stream = {
+      id: crypto.randomUUID(),
+      kind: "jira",
+      mode: data.mode ?? "capture",
+      url: `${data.site_url.replace(/\/$/, "")}/${data.project}`,
+      title: `${data.project} (${siteHost})`,
+      enabled: true,
+      poll_interval_seconds: 3600,
+      last_polled_at: null,
+      last_success_at: null,
+      consecutive_failures: 0,
+      last_error: null,
+      created_at: new Date().toISOString(),
+      config: { site_url: data.site_url, project: data.project, email: data.email },
+    };
+    store.streams.push(stream);
+    return stream;
+  },
+
   async updateStream(id, data) {
     await mockDelay();
     const stream = store.streams.find((s) => s.id === id);

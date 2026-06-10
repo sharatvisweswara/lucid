@@ -303,6 +303,48 @@ class StreamUpdateRequest(BaseModel):
     mode: str | None = None
 
 
+class EmailStreamCreateRequest(BaseModel):
+    """Request body for ``POST /api/streams/email``.
+
+    The password is written to the OS keyring and never stored in the database.
+    Do not log the request body for this endpoint.
+    """
+
+    host: str
+    port: int = 993
+    username: str
+    password: str
+    mailboxes: str = "INBOX"
+    mode: str | None = None
+
+
+class GithubStreamCreateRequest(BaseModel):
+    """Request body for ``POST /api/streams/github``.
+
+    The token is written to the OS keyring and never stored in the database.
+    Do not log the request body for this endpoint.
+    """
+
+    owner_repo: str
+    token: str
+    mode: str | None = None
+
+
+class JiraStreamCreateRequest(BaseModel):
+    """Request body for ``POST /api/streams/jira``.
+
+    The API token is written to the OS keyring and never stored in the database.
+    Do not log the request body for this endpoint.
+    """
+
+    site_url: str
+    project: str
+    email: str
+    token: str
+    jql: str = ""
+    mode: str | None = None
+
+
 # --- ingest ------------------------------------------------------------------
 
 

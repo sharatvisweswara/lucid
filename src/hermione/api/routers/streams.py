@@ -5,7 +5,14 @@ from sqlalchemy.exc import IntegrityError
 
 from hermione.api.errors import APIError
 from hermione.api.routers._common import parse_stream_kind, parse_uuid
-from hermione.api.schemas import StreamCreateRequest, StreamModel, StreamUpdateRequest
+from hermione.api.schemas import (
+    EmailStreamCreateRequest,
+    GithubStreamCreateRequest,
+    JiraStreamCreateRequest,
+    StreamCreateRequest,
+    StreamModel,
+    StreamUpdateRequest,
+)
 from hermione.models.knowledge import Stream, StreamKind, StreamMode
 from hermione.streams.service import (
     create_stream,
@@ -85,6 +92,138 @@ async def create(body: StreamCreateRequest) -> StreamModel:
             f"a {body.kind} stream for {body.url} already exists",
             409,
         ) from None
+    return _to_model(stream)
+
+
+@router.post("/streams/email", response_model=StreamModel)
+async def create_email(body: EmailStreamCreateRequest) -> StreamModel:
+    """Create an IMAP email stream. Password is written to the OS keyring, never the database."""
+    import keyring
+
+    from hermione.ingest.streams.imap import _assert_public_host
+
+    try:
+        _assert_public_host(body.host)
+    except ValueError as exc:
+        raise APIError("invalid_host", str(exc), 400) from None
+
+    try:
+        mode = StreamMode(body.mode) if body.mode else None
+    except ValueError:
+        raise APIError("invalid_mode", f"unknown mode {body.mode!r}; valid: inbox, capture", 400) from None
+
+    secret_ref = f"hermione:imap:{body.host}"
+    keyring.set_password(secret_ref, body.username, body.password)
+
+    mailbox_list = [m.strip() for m in body.mailboxes.split(",") if m.strip()]
+    config = {
+        "host": body.host,
+        "port": body.port,
+        "username": body.username,
+        "secret_ref": secret_ref,
+        "mailboxes": mailbox_list,
+    }
+
+    try:
+        stream = await create_stream(
+            kind=StreamKind.email,
+            url=f"imap://{body.host}",
+            title=f"{body.username} ({body.host})",
+            config=config,
+            mode=mode,
+        )
+    except IntegrityError:
+        raise APIError(
+            "stream_exists",
+            f"an email stream for {body.username} on {body.host} already exists",
+            409,
+        ) from None
+
+    return _to_model(stream)
+
+
+@router.post("/streams/github", response_model=StreamModel)
+async def create_github(body: GithubStreamCreateRequest) -> StreamModel:
+    """Create a GitHub stream. Token is written to the OS keyring, never the database."""
+    import keyring
+
+    parts = body.owner_repo.strip("/").split("/", 1)
+    if len(parts) != 2 or not parts[0] or not parts[1]:
+        raise APIError("invalid_repo", "owner_repo must be in 'owner/repo' format", 400)
+
+    owner_repo = f"{parts[0]}/{parts[1]}"
+
+    try:
+        mode = StreamMode(body.mode) if body.mode else None
+    except ValueError:
+        raise APIError("invalid_mode", f"unknown mode {body.mode!r}; valid: inbox, capture", 400) from None
+
+    secret_ref = f"hermione:github:{owner_repo.replace('/', ':')}"
+    keyring.set_password(secret_ref, "token", body.token)
+
+    config = {"repos": [owner_repo], "secret_ref": secret_ref}
+
+    try:
+        stream = await create_stream(
+            kind=StreamKind.github,
+            url=f"https://github.com/{owner_repo}",
+            title=owner_repo,
+            config=config,
+            mode=mode,
+        )
+    except IntegrityError:
+        raise APIError(
+            "stream_exists",
+            f"a GitHub stream for {owner_repo} already exists",
+            409,
+        ) from None
+
+    return _to_model(stream)
+
+
+@router.post("/streams/jira", response_model=StreamModel)
+async def create_jira(body: JiraStreamCreateRequest) -> StreamModel:
+    """Create a Jira stream. API token is written to the OS keyring, never the database."""
+    import keyring
+    from urllib.parse import urlparse
+
+    try:
+        site_host = urlparse(body.site_url).hostname or body.site_url
+    except Exception:
+        site_host = body.site_url
+
+    try:
+        mode = StreamMode(body.mode) if body.mode else None
+    except ValueError:
+        raise APIError("invalid_mode", f"unknown mode {body.mode!r}; valid: inbox, capture", 400) from None
+
+    secret_ref = f"hermione:jira:{site_host}"
+    keyring.set_password(secret_ref, "token", body.token)
+
+    config: dict = {
+        "site_url": body.site_url,
+        "email": body.email,
+        "project": body.project,
+        "secret_ref": secret_ref,
+    }
+    if body.jql:
+        config["jql"] = body.jql
+
+    try:
+        stream = await create_stream(
+            kind=StreamKind.jira,
+            url=f"{body.site_url.rstrip('/')}/{body.project}",
+            title=f"{body.project} ({site_host})",
+            config=config,
+            mode=mode,
+        )
+    except IntegrityError:
+        raise APIError(
+            "stream_exists",
+            f"a Jira stream for {body.project} on {body.site_url} already exists",
+            409,
+        ) from None
+
     return _to_model(stream)
 
 

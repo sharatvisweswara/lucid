@@ -4,11 +4,9 @@ import { AppShell } from "@/components/shell/AppShell";
 import { SourceIcon } from "@/components/shared/SourceIcon";
 import { StatusMarker } from "@/components/shared/StatusMarker";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
-  useAddStream,
   useCapabilities,
   useDeleteStream,
   usePollStream,
@@ -52,13 +50,8 @@ export function SettingsPage() {
   const pollStream = usePollStream();
   const updateStream = useUpdateStream();
   const deleteStream = useDeleteStream();
-  const addStream = useAddStream();
   const reprocess = useReprocessDocument();
 
-  const [feedUrl, setFeedUrl] = useState("");
-  const [noteTitle, setNoteTitle] = useState("");
-  const [noteContent, setNoteContent] = useState("");
-  const [urlInput, setUrlInput] = useState("");
   const [mockErrors, setMockErrors] = useState(getMockErrorInjection());
 
   const devStreams = capabilities?.dev_streams ?? false;
@@ -116,33 +109,6 @@ export function SettingsPage() {
                                     {stream.consecutive_failures} failure
                                     {stream.consecutive_failures !== 1 ? "s" : ""} —{" "}
                                     {stream.last_error}
-                                    {!stream.enabled &&
-                                      (stream.kind === "github" || stream.kind === "jira") &&
-                                      stream.last_error?.toLowerCase().includes("auth") && (
-                                        <span className="ml-1">
-                                          Re-authenticate via CLI (
-                                          <code className="font-mono">
-                                            task cli {stream.kind} add
-                                          </code>
-                                          ).
-                                        </span>
-                                      )}
-                                  </p>
-                                )}
-                                {stream.kind === "email" && (
-                                  <p className="mt-2 text-micro text-muted-foreground">
-                                    Email credentials are configured via CLI only (
-                                    <code className="font-mono">task cli mailbox add</code>
-                                    ).
-                                  </p>
-                                )}
-                                {(stream.kind === "github" || stream.kind === "jira") && (
-                                  <p className="mt-2 text-micro text-muted-foreground">
-                                    Credentials are configured via CLI only (
-                                    <code className="font-mono">
-                                      task cli {stream.kind} add
-                                    </code>
-                                    ).
                                   </p>
                                 )}
                               </div>
@@ -199,52 +165,6 @@ export function SettingsPage() {
                 )}
               </section>
 
-              <section>
-                <h2 className="mb-3 text-title font-semibold">Add feed</h2>
-                <div className="flex gap-2">
-                  <Input
-                    placeholder="RSS feed URL"
-                    value={feedUrl}
-                    onChange={(e) => setFeedUrl(e.target.value)}
-                  />
-                  <Button
-                    onClick={() => {
-                      if (feedUrl) {
-                        addStream.mutate({ kind: "rss", url: feedUrl });
-                        setFeedUrl("");
-                      }
-                    }}
-                  >
-                    Add
-                  </Button>
-                </div>
-              </section>
-
-              <section>
-                <h2 className="mb-3 text-title font-semibold">Add URL</h2>
-                <Input
-                  placeholder="https://…"
-                  value={urlInput}
-                  onChange={(e) => setUrlInput(e.target.value)}
-                />
-              </section>
-
-              <section>
-                <h2 className="mb-3 text-title font-semibold">Add note</h2>
-                <div className="space-y-2">
-                  <Input
-                    placeholder="Title"
-                    value={noteTitle}
-                    onChange={(e) => setNoteTitle(e.target.value)}
-                  />
-                  <textarea
-                    className="min-h-24 w-full rounded-md border border-border bg-background p-2 text-body"
-                    placeholder="Content (markdown)"
-                    value={noteContent}
-                    onChange={(e) => setNoteContent(e.target.value)}
-                  />
-                </div>
-              </section>
             </div>
           )}
 

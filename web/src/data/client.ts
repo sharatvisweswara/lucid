@@ -45,6 +45,27 @@ export interface DataClient {
     config?: Record<string, unknown>;
     mode?: StreamMode;
   }): Promise<Stream>;
+  addEmailStream(data: {
+    host: string;
+    port?: number;
+    username: string;
+    password: string;
+    mailboxes?: string;
+    mode?: StreamMode;
+  }): Promise<Stream>;
+  addGithubStream(data: {
+    owner_repo: string;
+    token: string;
+    mode?: StreamMode;
+  }): Promise<Stream>;
+  addJiraStream(data: {
+    site_url: string;
+    project: string;
+    email: string;
+    token: string;
+    jql?: string;
+    mode?: StreamMode;
+  }): Promise<Stream>;
   updateStream(
     id: string,
     data: { enabled?: boolean; poll_interval_seconds?: number; mode?: StreamMode },
