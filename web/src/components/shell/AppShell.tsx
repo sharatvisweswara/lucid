@@ -153,7 +153,7 @@ export function AppShell({
         <div className="flex min-h-0 flex-1">
           <main
             className={cn(
-              "min-w-0 border-r border-outline-variant bg-surface-container-lowest",
+              "flex h-full min-w-0 flex-col overflow-hidden border-r border-outline-variant bg-surface-container-lowest",
               inboxLayout ? "w-list shrink-0" : "flex-1",
             )}
           >
@@ -172,16 +172,16 @@ export function AppShell({
                 !narrow && !detailCollapsed && !inboxLayout ? { width: detailWidth } : undefined
               }
               className={cn(
-                "shrink-0 bg-surface",
+                "shrink-0 overflow-hidden bg-surface",
                 narrow
                   ? cn(
                       "fixed inset-y-14 right-0 z-40 w-[min(480px,90vw)] border-l border-outline-variant shadow-raised transition-transform",
                       detailVisible ? "translate-x-0" : "translate-x-full",
                     )
                   : inboxLayout
-                    ? "min-w-0 flex-1 border-l border-outline-variant"
+                    ? "h-full min-w-0 flex-1 border-l border-outline-variant"
                     : cn(
-                        "border-l border-outline-variant",
+                        "h-full border-l border-outline-variant",
                         !resizing && "transition-[width]",
                         detailCollapsed && "w-0 overflow-hidden",
                       ),

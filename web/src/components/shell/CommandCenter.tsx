@@ -29,7 +29,7 @@ export function CommandCenter({ open, onOpenChange }: CommandCenterProps) {
   };
 
   return (
-    <DialogPrimitive.Root open={open} onOpenChange={handleOpenChange}>
+    <DialogPrimitive.Root open={open} onOpenChange={handleOpenChange} modal={false}>
       <DialogPrimitive.Portal forceMount>
         <DialogPrimitive.Overlay
           inert={!open}
