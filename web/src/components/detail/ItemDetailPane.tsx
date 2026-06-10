@@ -1,4 +1,4 @@
-import { ExternalLink, Loader2 } from "lucide-react";
+import { Icon } from "@/components/ui/icon";
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { MarkdownContent } from "@/components/shared/MarkdownContent";
@@ -55,7 +55,7 @@ export function ItemDetailPane({
   if (isLoading) {
     return (
       <div className="flex h-full items-center justify-center">
-        <Loader2 className="h-5 w-5 animate-spin text-outline motion-reduce:animate-none" />
+        <Icon name="progress_activity" className="text-xl animate-spin text-outline motion-reduce:animate-none" />
       </div>
     );
   }
@@ -119,7 +119,7 @@ export function ItemDetailPane({
               rel="noreferrer"
               className="inline-flex items-center gap-1 font-label text-caption text-on-surface-variant hover:text-secondary"
             >
-              <ExternalLink className="h-3.5 w-3.5" />
+              <Icon name="open_in_new" className="text-sm" />
               Open source
             </a>
           )}
@@ -143,7 +143,7 @@ export function ItemDetailPane({
                 <section className="rounded-xl border border-outline-variant bg-surface-container-low p-4">
                   {doc.status === "processing" && (
                     <div className="flex items-center gap-2 text-body">
-                      <Loader2 className="h-4 w-4 animate-spin text-status-processing motion-reduce:animate-none" />
+                      <Icon name="progress_activity" className="text-base animate-spin text-status-processing motion-reduce:animate-none" />
                       <span>
                         Processing
                         {typeof doc.source_meta.stage === "string"
@@ -244,7 +244,6 @@ export function ItemDetailPane({
                 <ul className="space-y-3">
                   {links.map((link) => {
                     const lt = resolveLinkType(link.link_type);
-                    const Icon = lt.icon;
                     return (
                       <li key={link.link_id}>
                         <button
@@ -252,7 +251,7 @@ export function ItemDetailPane({
                           className="flex w-full items-start gap-4 rounded-xl border border-outline-variant bg-surface-container-low p-4 text-left transition-all hover:border-secondary"
                           onClick={() => setSelected(link.other_document_id)}
                         >
-                          <Icon className={cn("mt-0.5 h-4 w-4 shrink-0", lt.colorClass)} />
+                          <Icon name={lt.icon} className={cn("mt-0.5 text-base shrink-0", lt.colorClass)} />
                           <div className="min-w-0 flex-1">
                             <p className="truncate font-display font-bold text-on-surface">
                               {link.other_title}

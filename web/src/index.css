@@ -13,6 +13,10 @@
   --surface-container-high: #f0e7dd;
   --surface-container-highest: #eae1d7;
   --surface-variant: #eae1d7;
+  --surface-tint: #595e71;
+  --inverse-surface: #343029;
+  --inverse-on-surface: #f8efe5;
+  --inverse-primary: #c1c5dd;
   --on-background: #1f1b15;
   --on-surface: #1f1b15;
   --on-surface-variant: #46464c;
@@ -58,6 +62,10 @@
   --surface-container-high: #2b2a29;
   --surface-container-highest: #363433;
   --surface-variant: #363433;
+  --surface-tint: #f2ca50;
+  --inverse-surface: #e6e2df;
+  --inverse-on-surface: #201f1e;
+  --inverse-primary: #181d2e;
   --on-background: #e6e2df;
   --on-surface: #e6e2df;
   --on-surface-variant: #d0c5af;
@@ -98,8 +106,8 @@
   --spacing-rail: 260px;
   --spacing-list: 600px;
 
+  --radius: 4px;
   --radius-sm: 4px;
-  --radius-md: 6px;
   --radius-lg: 8px;
   --radius-xl: 12px;
 
@@ -191,6 +199,13 @@
 }
 
 @layer base {
+  .material-symbols-outlined {
+    font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 20;
+    vertical-align: middle;
+    line-height: 1;
+    user-select: none;
+  }
+
   * {
     @apply border-border;
   }

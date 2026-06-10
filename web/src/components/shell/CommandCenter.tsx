@@ -1,6 +1,6 @@
 import { useState } from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { Cable, Link2, NotebookPen, X } from "lucide-react";
+import { Icon } from "@/components/ui/icon";
 import { AddDocumentsSection } from "./command-center/AddDocumentsSection";
 import { DataStreamsSection } from "./command-center/DataStreamsSection";
 import { QuickNoteSection } from "./command-center/QuickNoteSection";
@@ -8,10 +8,10 @@ import { cn } from "@/lib/utils";
 
 type Tab = "note" | "documents" | "streams";
 
-const TABS: { value: Tab; label: string; icon: typeof NotebookPen }[] = [
-  { value: "note", label: "Note", icon: NotebookPen },
-  { value: "documents", label: "Documents", icon: Link2 },
-  { value: "streams", label: "Streams", icon: Cable },
+const TABS: { value: Tab; label: string; icon: string }[] = [
+  { value: "note", label: "Note", icon: "edit_note" },
+  { value: "documents", label: "Documents", icon: "link" },
+  { value: "streams", label: "Streams", icon: "cable" },
 ];
 
 interface CommandCenterProps {
@@ -62,7 +62,7 @@ export function CommandCenter({ open, onOpenChange }: CommandCenterProps) {
                 </p>
               </div>
               <DialogPrimitive.Close className="flex h-9 w-9 items-center justify-center rounded-full text-on-surface-variant transition-colors hover:bg-surface-container-high hover:text-on-surface">
-                <X className="h-5 w-5" />
+                <Icon name="close" className="text-xl" />
                 <span className="sr-only">Close</span>
               </DialogPrimitive.Close>
             </header>
@@ -80,7 +80,7 @@ export function CommandCenter({ open, onOpenChange }: CommandCenterProps) {
                       : "text-on-surface-variant hover:bg-surface-container-high",
                   )}
                 >
-                  <item.icon className="h-4 w-4" />
+                  <Icon name={item.icon} className="text-base" />
                   {item.label}
                 </button>
               ))}

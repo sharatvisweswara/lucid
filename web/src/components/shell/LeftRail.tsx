@@ -1,28 +1,16 @@
 import { Link, useRouterState, useSearch } from "@tanstack/react-router";
-import {
-  BookOpen,
-  ChevronLeft,
-  ChevronRight,
-  Command,
-  HelpCircle,
-  Inbox,
-  MessageCircleQuestion,
-  Network,
-  Plus,
-  Settings,
-  ShieldAlert,
-} from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Icon } from "@/components/ui/icon";
 import { useCapabilities, useInbox, useStreams } from "@/data/hooks";
 import { useTheme } from "@/hooks/useTheme";
 import { cn } from "@/lib/utils";
 
 const BASE_NAV = [
-  { to: "/", label: "Inbox", icon: Inbox },
-  { to: "/ask", label: "Ask", icon: MessageCircleQuestion },
-  { to: "/library", label: "Library", icon: BookOpen },
-  { to: "/graph", label: "Graph", icon: Network },
-  { to: "/settings", label: "Settings", icon: Settings },
+  { to: "/", label: "Inbox", icon: "inbox" },
+  { to: "/ask", label: "Ask", icon: "chat_bubble" },
+  { to: "/library", label: "Library", icon: "local_library" },
+  { to: "/graph", label: "Graph", icon: "hub" },
+  { to: "/settings", label: "Settings", icon: "settings" },
 ] as const;
 
 interface LeftRailProps {
@@ -66,7 +54,7 @@ export function LeftRail({
   const nav = [
     ...BASE_NAV,
     ...(capabilities?.triage
-      ? [{ to: "/quarantine" as const, label: "Quarantine", icon: ShieldAlert }]
+      ? [{ to: "/quarantine" as const, label: "Quarantine", icon: "gpp_bad" }]
       : []),
   ];
 
@@ -117,7 +105,7 @@ export function LeftRail({
                   )}
                   title={collapsed ? item.label : undefined}
                 >
-                  <item.icon className="h-5 w-5 shrink-0" />
+                  <Icon name={item.icon} className="text-xl shrink-0" />
                   {!collapsed && item.label}
                 </Link>
               </li>
@@ -169,13 +157,14 @@ export function LeftRail({
               onClick={onOpenCommandCenter}
               className="mb-3 flex w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2 font-label text-label-md font-semibold text-primary-foreground transition hover:brightness-110"
             >
-              + New Entry
+              <Icon name="add" className="text-base" />
+              New Entry
             </button>
             <button
               type="button"
               className="flex w-full items-center gap-3 rounded-lg px-4 py-2 text-left font-label text-body-sm text-on-surface-variant transition-colors hover:bg-surface-container-high hover:text-on-surface"
             >
-              <HelpCircle className="h-4 w-4" />
+              <Icon name="help" className="text-base" />
               Help
             </button>
             <button
@@ -184,7 +173,7 @@ export function LeftRail({
               className="flex w-full items-center justify-between rounded-full border border-outline-variant bg-surface-container px-3 py-1 font-label text-micro font-bold text-outline transition-colors hover:border-secondary"
             >
               <span className="inline-flex items-center gap-2 text-on-surface-variant">
-                <Command className="h-3.5 w-3.5" />
+                <Icon name="keyboard_command_key" className="text-sm" />
                 Open command
               </span>
               <span>CMD + K</span>
@@ -196,7 +185,7 @@ export function LeftRail({
               aria-label="Collapse sidebar"
               className="w-full justify-start"
             >
-              <ChevronLeft className="h-4 w-4" />
+              <Icon name="chevron_left" className="text-base" />
               Collapse
             </Button>
           </>
@@ -207,7 +196,7 @@ export function LeftRail({
               onClick={onOpenCommandCenter}
               aria-label="New entry"
             >
-              <Plus className="h-4 w-4" />
+              <Icon name="add" className="text-base" />
             </Button>
             <Button
               variant="ghost"
@@ -215,7 +204,7 @@ export function LeftRail({
               onClick={onOpenCommand}
               aria-label="Open command palette"
             >
-              <Command className="h-4 w-4" />
+              <Icon name="keyboard_command_key" className="text-base" />
             </Button>
             <Button
               variant="ghost"
@@ -223,7 +212,7 @@ export function LeftRail({
               onClick={onToggleCollapse}
               aria-label="Expand sidebar"
             >
-              <ChevronRight className="h-4 w-4" />
+              <Icon name="chevron_right" className="text-base" />
             </Button>
           </div>
         )}

@@ -1,6 +1,6 @@
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { usePatchSearch } from "@/lib/navigation";
-import { Inbox, Plus } from "lucide-react";
+import { Icon } from "@/components/ui/icon";
 import { useCallback, useMemo } from "react";
 import { Link } from "@tanstack/react-router";
 import { InboxRow } from "@/components/inbox/InboxRow";
@@ -172,11 +172,11 @@ export function InboxPage() {
 
       {!isLoading && !isError && visibleItems.length === 0 && streams.length === 0 && (
         <div className="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center">
-          <Inbox className="h-10 w-10 text-muted-foreground" />
+          <Icon name="inbox" className="text-[40px] text-muted-foreground" />
           <p className="text-body text-muted-foreground">No streams configured yet</p>
           <Button asChild size="sm">
             <Link to="/settings">
-              <Plus className="h-4 w-4" />
+              <Icon name="add" className="text-base" />
               Add a source
             </Link>
           </Button>

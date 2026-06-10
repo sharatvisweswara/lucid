@@ -1,4 +1,4 @@
-import { Loader2 } from "lucide-react";
+import { Icon } from "@/components/ui/icon";
 import { Badge } from "@/components/ui/badge";
 import type { DocumentStatus } from "@/data/types";
 
@@ -8,7 +8,7 @@ export function StatusMarker({ status }: { status: DocumentStatus }) {
   if (status === "processing") {
     return (
       <Badge variant="processing" className="gap-1">
-        <Loader2 className="h-3 w-3 animate-spin motion-reduce:animate-none" aria-hidden />
+        <Icon name="progress_activity" className="text-xs animate-spin motion-reduce:animate-none" />
         Processing
       </Badge>
     );

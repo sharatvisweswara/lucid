@@ -1,14 +1,7 @@
 import { Command } from "cmdk";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import {
-  BookOpen,
-  Inbox,
-  MessageCircleQuestion,
-  Network,
-  Search,
-  Settings,
-} from "lucide-react";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { Icon } from "@/components/ui/icon";
 
 interface CommandPaletteProps {
   open: boolean;
@@ -16,11 +9,11 @@ interface CommandPaletteProps {
 }
 
 const NAV_ITEMS = [
-  { label: "Inbox", to: "/", icon: Inbox },
-  { label: "Ask", to: "/ask", icon: MessageCircleQuestion },
-  { label: "Library", to: "/library", icon: BookOpen },
-  { label: "Graph", to: "/graph", icon: Network },
-  { label: "Settings", to: "/settings", icon: Settings },
+  { label: "Inbox", to: "/", icon: "inbox" },
+  { label: "Ask", to: "/ask", icon: "chat_bubble" },
+  { label: "Library", to: "/library", icon: "local_library" },
+  { label: "Graph", to: "/graph", icon: "hub" },
+  { label: "Settings", to: "/settings", icon: "settings" },
 ] as const;
 
 export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
@@ -37,7 +30,7 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
       <DialogContent className="top-[100px] max-w-2xl -translate-y-0 p-0 [&>button]:hidden">
         <Command className="[&_div[cmdk-group-heading]]:px-4 [&_div[cmdk-group-heading]]:font-label [&_div[cmdk-group-heading]]:text-micro [&_div[cmdk-group-heading]]:font-bold [&_div[cmdk-group-heading]]:uppercase [&_div[cmdk-group-heading]]:tracking-[0.2em] [&_div[cmdk-group-heading]]:text-outline">
           <div className="flex items-center gap-4 border-b border-outline-variant p-6">
-            <Search className="h-5 w-5 shrink-0 text-secondary" />
+            <Icon name="search" className="text-xl shrink-0 text-secondary" />
             <Command.Input
               placeholder="Search knowledge or ask…"
               className="flex-1 bg-transparent font-display text-xl text-on-surface outline-none placeholder:text-outline"
@@ -58,7 +51,7 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
                   onSelect={() => run(() => void navigate({ to: item.to }))}
                   className="flex cursor-pointer items-center gap-4 rounded-xl p-4 font-label font-bold text-on-surface aria-selected:bg-surface-container"
                 >
-                  <item.icon className="h-4 w-4 text-secondary" />
+                  <Icon name={item.icon} className="text-base text-secondary" />
                   {item.label}
                 </Command.Item>
               ))}
@@ -76,7 +69,7 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
                 }
                 className="flex cursor-pointer items-center gap-4 rounded-xl p-4 font-label font-bold text-on-surface aria-selected:bg-surface-container"
               >
-                <Search className="h-4 w-4 text-secondary" />
+                <Icon name="search" className="text-base text-secondary" />
                 Search corpus…
               </Command.Item>
               <Command.Item
@@ -91,7 +84,7 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
                 }
                 className="flex cursor-pointer items-center gap-4 rounded-xl p-4 font-label font-bold text-on-surface aria-selected:bg-surface-container"
               >
-                <MessageCircleQuestion className="h-4 w-4 text-secondary" />
+                <Icon name="chat_bubble" className="text-base text-secondary" />
                 Ask a question…
               </Command.Item>
             </Command.Group>

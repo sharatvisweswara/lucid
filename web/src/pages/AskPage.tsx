@@ -1,6 +1,6 @@
 import { useSearch } from "@tanstack/react-router";
 import { usePatchSearch } from "@/lib/navigation";
-import { Loader2, Search } from "lucide-react";
+import { Icon } from "@/components/ui/icon";
 import { useState } from "react";
 import { AppShell } from "@/components/shell/AppShell";
 import { MarkdownContent } from "@/components/shared/MarkdownContent";
@@ -51,7 +51,7 @@ export function AskPage() {
             className="flex-1"
           />
           <Button onClick={submit}>
-            <Search className="h-4 w-4" />
+            <Icon name="search" className="text-base" />
             Go
           </Button>
         </div>
@@ -81,7 +81,7 @@ export function AskPage() {
 
       {submitted && answerQ.isLoading && (
         <div className="flex items-center justify-center gap-2 p-8 text-muted-foreground">
-          <Loader2 className="h-5 w-5 animate-spin motion-reduce:animate-none" />
+          <Icon name="progress_activity" className="text-xl animate-spin motion-reduce:animate-none" />
           Generating answer…
         </div>
       )}

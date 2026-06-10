@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { NotebookPen } from "lucide-react";
+import { Icon } from "@/components/ui/icon";
 import { Button } from "@/components/ui/button";
 import { useIngestNote } from "@/data/hooks";
 import type { DataClientError } from "@/data/types";
@@ -38,7 +38,7 @@ export function QuickNoteSection({ onIngested }: QuickNoteSectionProps) {
   return (
     <section>
       <div className="mb-3 flex items-center gap-2">
-        <NotebookPen className="h-5 w-5 text-primary" />
+        <Icon name="edit_note" className="text-xl text-primary" />
         <h3 className="font-display text-title font-semibold text-on-surface">Quick Note</h3>
       </div>
       <textarea

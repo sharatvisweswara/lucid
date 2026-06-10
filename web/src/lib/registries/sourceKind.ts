@@ -1,15 +1,3 @@
-import {
-  Calendar,
-  FileText,
-  GitBranch,
-  Link,
-  Mail,
-  Pencil,
-  Rss,
-  SquareKanban,
-  type LucideIcon,
-} from "lucide-react";
-
 export type SourceKind =
   | "document"
   | "url"
@@ -34,20 +22,20 @@ export type ColorRole =
   | "rss";
 
 export interface SourceKindConfig {
-  icon: LucideIcon;
+  icon: string;
   colorRole: ColorRole;
   label: string;
 }
 
 export const SOURCE_KIND_REGISTRY: Record<SourceKind, SourceKindConfig> = {
-  document: { icon: FileText, colorRole: "neutral-strong", label: "Document" },
-  url: { icon: Link, colorRole: "accent", label: "URL" },
-  note: { icon: Pencil, colorRole: "green", label: "Note" },
-  email: { icon: Mail, colorRole: "email", label: "Email" },
-  rss: { icon: Rss, colorRole: "rss", label: "RSS" },
-  calendar: { icon: Calendar, colorRole: "purple", label: "Calendar" },
-  github: { icon: GitBranch, colorRole: "github", label: "GitHub" },
-  jira: { icon: SquareKanban, colorRole: "blue-deep", label: "Jira" },
+  document: { icon: "description", colorRole: "neutral-strong", label: "Document" },
+  url: { icon: "link", colorRole: "accent", label: "URL" },
+  note: { icon: "edit", colorRole: "green", label: "Note" },
+  email: { icon: "mail", colorRole: "email", label: "Email" },
+  rss: { icon: "rss_feed", colorRole: "rss", label: "RSS" },
+  calendar: { icon: "calendar_today", colorRole: "purple", label: "Calendar" },
+  github: { icon: "account_tree", colorRole: "github", label: "GitHub" },
+  jira: { icon: "view_kanban", colorRole: "blue-deep", label: "Jira" },
 };
 
 const COLOR_ROLE_CLASSES: Record<ColorRole, string> = {

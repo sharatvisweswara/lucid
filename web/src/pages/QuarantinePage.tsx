@@ -1,5 +1,5 @@
 import { useNavigate } from "@tanstack/react-router";
-import { Loader2, ShieldAlert } from "lucide-react";
+import { Icon } from "@/components/ui/icon";
 import { useCallback, useState } from "react";
 import { formatRelativeTime } from "@/components/shared/SourceIcon";
 import { AppShell } from "@/components/shell/AppShell";
@@ -104,7 +104,7 @@ function QuarantineDetailPane({ ledgerId, onAdmit, onReject }: QuarantineDetailP
   if (isLoading) {
     return (
       <div className="flex h-full items-center justify-center">
-        <Loader2 className="h-5 w-5 animate-spin text-outline motion-reduce:animate-none" />
+        <Icon name="progress_activity" className="text-xl animate-spin text-outline motion-reduce:animate-none" />
       </div>
     );
   }
@@ -292,7 +292,7 @@ export function QuarantinePage() {
   return (
     <AppShell title="Quarantine" detailMode="library" showDetail={false} layout="standard">
       <div className="sticky top-0 z-10 flex items-center gap-2 border-b border-outline-variant bg-surface/80 px-4 py-3 backdrop-blur-md">
-        <ShieldAlert className="h-4 w-4 text-outline" />
+        <Icon name="gpp_bad" className="text-base text-outline" />
         <span className="font-label text-body font-medium">
           {items.length > 0 ? `${items.length} held back` : "Quarantine"}
         </span>
@@ -317,7 +317,7 @@ export function QuarantinePage() {
 
           {!isLoading && !isError && items.length === 0 && (
             <div className="flex flex-1 flex-col items-center justify-center gap-2 p-8 text-center">
-              <ShieldAlert className="h-10 w-10 text-muted-foreground" />
+              <Icon name="gpp_bad" className="text-[40px] text-muted-foreground" />
               <p className="text-heading font-semibold">Nothing in quarantine</p>
               <p className="text-body text-muted-foreground">
                 All held-back items have been reviewed.

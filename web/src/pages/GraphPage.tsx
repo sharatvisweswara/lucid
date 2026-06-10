@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { Network } from "lucide-react";
+import { Icon } from "@/components/ui/icon";
 import { AppShell } from "@/components/shell/AppShell";
 import { Button } from "@/components/ui/button";
 
@@ -7,7 +7,7 @@ export function GraphPage() {
   return (
     <AppShell title="Graph" detailMode="library" showDetail={false} layout="standard">
       <div className="flex flex-1 flex-col items-center justify-center gap-4 p-8 text-center">
-        <Network className="h-12 w-12 text-muted-foreground" />
+        <Icon name="hub" className="text-5xl text-muted-foreground" />
         <div>
           <p className="text-heading font-semibold">Visual graph coming later</p>
           <p className="mt-1 text-body text-muted-foreground">

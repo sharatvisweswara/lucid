@@ -1,4 +1,4 @@
-import { AlertTriangle, Loader2, RefreshCw, Trash2 } from "lucide-react";
+import { Icon } from "@/components/ui/icon";
 import { useState } from "react";
 import { AppShell } from "@/components/shell/AppShell";
 import { SourceIcon } from "@/components/shared/SourceIcon";
@@ -80,7 +80,7 @@ export function SettingsPage() {
               <section>
                 <h2 className="mb-3 text-title font-semibold">Subscriptions</h2>
                 {streamsLoading ? (
-                  <Loader2 className="h-5 w-5 animate-spin motion-reduce:animate-none" />
+                  <Icon name="progress_activity" className="text-xl animate-spin motion-reduce:animate-none" />
                 ) : (
                   <ul className="space-y-3">
                     {streams
@@ -112,7 +112,7 @@ export function SettingsPage() {
                                 )}
                                 {stream.consecutive_failures > 0 && (
                                   <p className="mt-1 flex items-center gap-1 text-micro text-status-failed">
-                                    <AlertTriangle className="h-3 w-3" />
+                                    <Icon name="warning" className="text-xs" />
                                     {stream.consecutive_failures} failure
                                     {stream.consecutive_failures !== 1 ? "s" : ""} —{" "}
                                     {stream.last_error}
@@ -179,7 +179,7 @@ export function SettingsPage() {
                                 onClick={() => pollStream.mutate(stream.id)}
                                 disabled={pollStream.isPending}
                               >
-                                <RefreshCw className="h-3.5 w-3.5" />
+                                <Icon name="refresh" className="text-sm" />
                                 Poll
                               </Button>
                               <Button
@@ -189,7 +189,7 @@ export function SettingsPage() {
                                 disabled={deleteStream.isPending}
                                 aria-label="Remove stream"
                               >
-                                <Trash2 className="h-3.5 w-3.5 text-muted-foreground" />
+                                <Icon name="delete" className="text-sm text-muted-foreground" />
                               </Button>
                             </div>
                           </div>

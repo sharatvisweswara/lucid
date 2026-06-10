@@ -1,5 +1,4 @@
-import type { LucideIcon } from "lucide-react";
-import { Building2, Calendar, Cpu, FolderKanban, MapPin, Tag, User } from "lucide-react";
+import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 
 interface EntityTypeIconProps {
@@ -7,18 +6,18 @@ interface EntityTypeIconProps {
   className?: string;
 }
 
-const ENTITY_TYPE_ICON_MAP: Record<string, LucideIcon> = {
-  person: User,
-  organization: Building2,
-  event: Calendar,
-  project: FolderKanban,
-  technology: Cpu,
-  location: MapPin,
+const ENTITY_TYPE_ICON_MAP: Record<string, string> = {
+  person: "person",
+  organization: "business",
+  event: "calendar_today",
+  project: "view_kanban",
+  technology: "memory",
+  location: "location_on",
 };
 
 export function EntityTypeIcon({ entityType, className }: EntityTypeIconProps) {
   const normalizedType = entityType.trim().toLowerCase();
-  const Icon = ENTITY_TYPE_ICON_MAP[normalizedType] ?? Tag;
+  const iconName = ENTITY_TYPE_ICON_MAP[normalizedType] ?? "label";
   const label = entityType.trim() || "unknown";
 
   return (
@@ -28,7 +27,7 @@ export function EntityTypeIcon({ entityType, className }: EntityTypeIconProps) {
         className,
       )}
     >
-      <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden />
+      <Icon name={iconName} className="text-sm shrink-0" />
       <span className="truncate">{label}</span>
     </span>
   );

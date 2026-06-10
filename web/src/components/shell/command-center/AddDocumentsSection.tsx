@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { Link2, UploadCloud } from "lucide-react";
+import { Icon } from "@/components/ui/icon";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useIngestFile, useIngestUrl } from "@/data/hooks";
@@ -52,7 +52,7 @@ export function AddDocumentsSection({ onIngested }: AddDocumentsSectionProps) {
   return (
     <section>
       <div className="mb-3 flex items-center gap-2">
-        <Link2 className="h-5 w-5 text-primary" />
+        <Icon name="link" className="text-xl text-primary" />
         <h3 className="font-display text-title font-semibold text-on-surface">Documents &amp; Links</h3>
       </div>
 
@@ -96,7 +96,7 @@ export function AddDocumentsSection({ onIngested }: AddDocumentsSectionProps) {
             dragOver ? "border-primary/60 bg-primary/5" : "border-outline-variant/40 hover:border-primary/50",
           )}
         >
-          <UploadCloud className="mb-2 h-8 w-8 text-outline" />
+          <Icon name="cloud_upload" className="mb-2 text-[32px] text-outline" />
           <p className="font-label text-label-md text-on-surface-variant">
             {ingestFile.isPending ? "Uploading…" : "Drag and drop files here"}
           </p>

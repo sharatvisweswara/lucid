@@ -1,5 +1,5 @@
 import { Link, useRouterState, useSearch } from "@tanstack/react-router";
-import { AlertTriangle, Filter, Moon, RefreshCcw, Search as SearchIcon, Sun } from "lucide-react";
+import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
 import { useInbox, useStreams } from "@/data/hooks";
 import { useTheme } from "@/hooks/useTheme";
@@ -85,7 +85,7 @@ export function TopBar({ title, onOpenCommand }: TopBarProps) {
               )}
               onClick={onOpenCommand}
             >
-              <SearchIcon className="mr-2 h-4 w-4 text-outline" />
+              <Icon name="search" className="mr-2 text-base text-outline" />
               Search knowledge...
             </button>
             <button
@@ -101,13 +101,13 @@ export function TopBar({ title, onOpenCommand }: TopBarProps) {
               type="button"
               className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-on-surface-variant hover:text-secondary"
             >
-              <RefreshCcw className="h-4 w-4" />
+              <Icon name="refresh" className="text-base" />
             </button>
             <button
               type="button"
               className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-on-surface-variant hover:text-secondary"
             >
-              <Filter className="h-4 w-4" />
+              <Icon name="filter_list" className="text-base" />
             </button>
           </div>
         ) : (
@@ -138,7 +138,7 @@ export function TopBar({ title, onOpenCommand }: TopBarProps) {
             className="inline-flex items-center gap-1 rounded-full border border-error/20 bg-error-container px-2 py-0.5 font-label text-micro font-bold text-status-failed"
             title={failing.map((s) => s.title ?? s.url).join(", ")}
           >
-            <AlertTriangle className="h-3 w-3" aria-hidden />
+            <Icon name="warning" className="text-xs" />
             {failing.length}
           </span>
         )}
@@ -148,7 +148,7 @@ export function TopBar({ title, onOpenCommand }: TopBarProps) {
           className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface"
           aria-label="Toggle theme"
         >
-          {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+          {theme === "dark" ? <Icon name="light_mode" className="text-base" /> : <Icon name="dark_mode" className="text-base" />}
         </button>
       </div>
     </header>

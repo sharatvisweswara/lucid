@@ -1,3 +1,4 @@
+import { Icon } from "@/components/ui/icon";
 import { cn, formatRelativeTime } from "@/lib/utils";
 import {
   resolveSourceKind,
@@ -15,8 +16,7 @@ interface SourceIconProps {
 export function SourceIcon({ sourceName, streamKind, size = "sm", className }: SourceIconProps) {
   const kind = resolveSourceKind(sourceName, streamKind);
   const config = SOURCE_KIND_REGISTRY[kind];
-  const Icon = config.icon;
-  const dim = size === "sm" ? "h-4 w-4" : "h-5 w-5";
+  const iconSize = size === "sm" ? "text-base" : "text-xl";
   const box = size === "sm" ? "h-6 w-6" : "h-7 w-7";
 
   return (
@@ -29,7 +29,7 @@ export function SourceIcon({ sourceName, streamKind, size = "sm", className }: S
       )}
       title={config.label}
     >
-      <Icon className={dim} aria-hidden />
+      <Icon name={config.icon} className={iconSize} />
     </span>
   );
 }

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { ArrowUpRight, Cable, GitBranch, Mail, Rss, SquareKanban } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
 import { useAddStream } from "@/data/hooks";
 import type { DataClientError } from "@/data/types";
@@ -17,16 +17,16 @@ interface Connector {
   kind: ConnectorKind;
   label: string;
   blurb: string;
-  icon: typeof Rss;
+  icon: string;
   /** RSS connects inline; the rest carry secrets and are configured in Settings. */
   inline: boolean;
 }
 
 const CONNECTORS: Connector[] = [
-  { kind: "rss", label: "RSS Feed", blurb: "Aggregate news & blogs", icon: Rss, inline: true },
-  { kind: "email", label: "IMAP Email", blurb: "Sync your mail archive", icon: Mail, inline: false },
-  { kind: "github", label: "GitHub", blurb: "Monitor code activity", icon: GitBranch, inline: false },
-  { kind: "jira", label: "Jira", blurb: "Track task changes", icon: SquareKanban, inline: false },
+  { kind: "rss", label: "RSS Feed", blurb: "Aggregate news & blogs", icon: "rss_feed", inline: true },
+  { kind: "email", label: "IMAP Email", blurb: "Sync your mail archive", icon: "mail", inline: false },
+  { kind: "github", label: "GitHub", blurb: "Monitor code activity", icon: "account_tree", inline: false },
+  { kind: "jira", label: "Jira", blurb: "Track task changes", icon: "view_kanban", inline: false },
 ];
 
 export function DataStreamsSection({ onIngested }: DataStreamsSectionProps) {
@@ -54,7 +54,7 @@ export function DataStreamsSection({ onIngested }: DataStreamsSectionProps) {
   return (
     <section>
       <div className="mb-3 flex items-center gap-2">
-        <Cable className="h-5 w-5 text-primary" />
+        <Icon name="cable" className="text-xl text-primary" />
         <h3 className="font-display text-title font-semibold text-on-surface">Data Streams</h3>
       </div>
 
@@ -77,7 +77,7 @@ export function DataStreamsSection({ onIngested }: DataStreamsSectionProps) {
               )}
             >
               <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-surface-container-high text-on-surface-variant">
-                <connector.icon className="h-5 w-5" />
+                <Icon name={connector.icon} className="text-xl" />
               </span>
               <span className="font-label text-label-md font-bold text-on-surface">{connector.label}</span>
               <span className="font-label text-micro leading-tight text-on-surface-variant opacity-70">
@@ -125,7 +125,7 @@ export function DataStreamsSection({ onIngested }: DataStreamsSectionProps) {
               className="mt-3 inline-flex items-center gap-1 font-label text-label-md font-semibold text-primary hover:underline"
             >
               Open Settings
-              <ArrowUpRight className="h-4 w-4" />
+              <Icon name="arrow_outward" className="text-base" />
             </Link>
           </div>
         )}

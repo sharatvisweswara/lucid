@@ -1,14 +1,3 @@
-import {
-  GitCompare,
-  HelpCircle,
-  Link2,
-  Quote,
-  Reply,
-  ThumbsDown,
-  ThumbsUp,
-  type LucideIcon,
-} from "lucide-react";
-
 export type LinkType =
   | "same-topic"
   | "supports"
@@ -18,7 +7,7 @@ export type LinkType =
   | "github-jira";
 
 export interface LinkTypeConfig {
-  icon: LucideIcon;
+  icon: string;
   colorClass: string;
   label: string;
   available: boolean;
@@ -26,37 +15,37 @@ export interface LinkTypeConfig {
 
 export const LINK_TYPE_REGISTRY: Record<LinkType, LinkTypeConfig> = {
   "same-topic": {
-    icon: GitCompare,
+    icon: "compare",
     colorClass: "text-on-surface-variant",
     label: "Same topic",
     available: true,
   },
   supports: {
-    icon: ThumbsUp,
+    icon: "thumb_up",
     colorClass: "text-secondary",
     label: "Supports",
     available: false,
   },
   contradicts: {
-    icon: ThumbsDown,
+    icon: "thumb_down",
     colorClass: "text-status-failed",
     label: "Contradicts",
     available: false,
   },
   references: {
-    icon: Quote,
+    icon: "format_quote",
     colorClass: "text-outline",
     label: "References",
     available: false,
   },
   "reply-to": {
-    icon: Reply,
+    icon: "reply",
     colorClass: "text-source-email",
     label: "Reply to",
     available: false,
   },
   "github-jira": {
-    icon: Link2,
+    icon: "link",
     colorClass: "text-source-github",
     label: "GitHub ↔ Jira",
     available: true,
@@ -64,7 +53,7 @@ export const LINK_TYPE_REGISTRY: Record<LinkType, LinkTypeConfig> = {
 };
 
 const FALLBACK: LinkTypeConfig = {
-  icon: HelpCircle,
+  icon: "help",
   colorClass: "text-outline",
   label: "Unknown",
   available: false,

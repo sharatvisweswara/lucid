@@ -1,6 +1,6 @@
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { usePatchSearch } from "@/lib/navigation";
-import { BookOpen } from "lucide-react";
+import { Icon } from "@/components/ui/icon";
 import { useCallback, useMemo } from "react";
 import { LibraryRow } from "@/components/library/LibraryRow";
 import { AppShell } from "@/components/shell/AppShell";
@@ -133,7 +133,7 @@ export function LibraryPage() {
 
       {!isLoading && !isError && items.length === 0 && !filters.source_type && !filters.status && (
         <div className="flex flex-1 flex-col items-center justify-center gap--2 p-8 text-center">
-          <BookOpen className="h-10 w-10 text-muted-foreground" />
+          <Icon name="local_library" className="text-[40px] text-muted-foreground" />
           <p className="text-body text-muted-foreground">No documents in the corpus yet</p>
         </div>
       )}
