@@ -16,8 +16,10 @@ import {
   useUpdateStream,
 } from "@/data/hooks";
 import type { Stream } from "@/data/types";
-import { formatRelativeTime } from "@/lib/utils";
+import { cn, formatRelativeTime } from "@/lib/utils";
 import { getMockErrorInjection, setMockErrorInjection } from "@/data/mock/config";
+import { useTheme } from "@/hooks/useTheme";
+import { BUILTIN_THEMES, DEFAULT_THEME_ID } from "@/theme/theme.registry";
 
 function streamConfigSummary(stream: Stream): string {
   const cfg = stream.config ?? {};
@@ -53,6 +55,7 @@ export function SettingsPage() {
   const reprocess = useReprocessDocument();
 
   const [mockErrors, setMockErrors] = useState(getMockErrorInjection());
+  const { theme, setTheme } = useTheme();
 
   const devStreams = capabilities?.dev_streams ?? false;
 
@@ -62,6 +65,7 @@ export function SettingsPage() {
         <div className="border-b border-border px-3 py-2">
           <TabsList>
             <TabsTrigger value="sources">Sources</TabsTrigger>
+            <TabsTrigger value="appearance">Theme</TabsTrigger>
             <TabsTrigger value="processing">Processing</TabsTrigger>
             <TabsTrigger value="dev">Dev</TabsTrigger>
           </TabsList>
@@ -200,6 +204,103 @@ export function SettingsPage() {
                   ))}
                 </ul>
               )}
+            </div>
+          )}
+
+          {tab === "appearance" && (
+            <div className="mx-auto max-w-3xl space-y-6">
+              <section aria-labelledby="theme-heading" className="space-y-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <h2 id="theme-heading" className="text-title font-semibold">
+                      Theme
+                    </h2>
+                    <p className="text-small text-muted-foreground">
+                      Choose the app palette. Changes apply instantly and are saved.
+                    </p>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setTheme(DEFAULT_THEME_ID)}
+                    disabled={theme === DEFAULT_THEME_ID}
+                  >
+                    Reset to default
+                  </Button>
+                </div>
+
+                <fieldset>
+                  <legend className="sr-only">Theme options</legend>
+                  <ul
+                    role="radiogroup"
+                    aria-labelledby="theme-heading"
+                    className="grid grid-cols-1 gap-3 md:grid-cols-2"
+                  >
+                    {BUILTIN_THEMES.map((candidateTheme) => {
+                      const isActive = candidateTheme.meta.id === theme;
+                      const swatches = [
+                        candidateTheme.tokens.colors.surface.surface,
+                        candidateTheme.tokens.colors.intent.primary,
+                        candidateTheme.tokens.colors.intent.secondary,
+                        candidateTheme.tokens.colors.content.onSurface,
+                      ];
+
+                      return (
+                        <li key={candidateTheme.meta.id}>
+                          <label
+                            htmlFor={`theme-${candidateTheme.meta.id}`}
+                            className={cn(
+                              "group relative flex cursor-pointer rounded-lg border border-border bg-surface-container-low p-3 transition-colors hover:border-outline",
+                              isActive && "border-primary bg-surface-container",
+                            )}
+                          >
+                            <input
+                              id={`theme-${candidateTheme.meta.id}`}
+                              type="radio"
+                              name="theme-selection"
+                              value={candidateTheme.meta.id}
+                              checked={isActive}
+                              onChange={() => setTheme(candidateTheme.meta.id)}
+                              className="peer sr-only"
+                              aria-describedby={`theme-description-${candidateTheme.meta.id}`}
+                            />
+                            <div className="absolute right-3 top-3 flex items-center gap-1 text-micro font-semibold text-primary">
+                              {isActive && (
+                                <>
+                                  <Icon name="check_circle" className="text-sm" aria-hidden="true" />
+                                  <span>Active</span>
+                                </>
+                              )}
+                            </div>
+                            <div className="w-full space-y-3 peer-focus-visible:outline-none peer-focus-visible:ring-2 peer-focus-visible:ring-ring/40 peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-background">
+                              <div>
+                                <p className="pr-14 text-body-dense font-semibold text-on-surface">
+                                  {candidateTheme.meta.name}
+                                </p>
+                                <p
+                                  id={`theme-description-${candidateTheme.meta.id}`}
+                                  className="mt-1 text-small text-muted-foreground"
+                                >
+                                  {candidateTheme.meta.description}
+                                </p>
+                              </div>
+                              <div className="flex items-center gap-2" aria-hidden="true">
+                                {swatches.map((swatch) => (
+                                  <span
+                                    key={swatch}
+                                    className="h-6 w-6 rounded-full border border-outline-variant"
+                                    style={{ backgroundColor: swatch }}
+                                  />
+                                ))}
+                              </div>
+                            </div>
+                          </label>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </fieldset>
+              </section>
             </div>
           )}
 
