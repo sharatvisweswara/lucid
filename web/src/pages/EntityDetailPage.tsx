@@ -1,4 +1,5 @@
 import { Link, useParams } from "@tanstack/react-router";
+import { useMemo } from "react";
 import { AppShell } from "@/components/shell/AppShell";
 import { ItemDetailPane } from "@/components/detail/ItemDetailPane";
 import { DocumentRow } from "@/components/shared/DocumentRow";
@@ -16,6 +17,17 @@ export function EntityDetailPage() {
   );
   const selectedId = useSelectedId();
   const setSelected = useSetSelectedId();
+
+  const connectedByType = useMemo(() => {
+    const list = data?.connected_entities ?? [];
+    const groups = new Map<string, typeof list>();
+    for (const ce of list) {
+      const group = groups.get(ce.entity_type) ?? [];
+      group.push(ce);
+      groups.set(ce.entity_type, group);
+    }
+    return Array.from(groups.entries()).sort(([a], [b]) => a.localeCompare(b));
+  }, [data?.connected_entities]);
 
   if (isLoading) {
     return (
@@ -70,25 +82,33 @@ export function EntityDetailPage() {
           <h3 className="mb-2 text-small font-medium text-muted-foreground">
             Connected entities
           </h3>
-          {connected_entities.length === 0 ? (
+          {connectedByType.length === 0 ? (
             <p className="text-body text-muted-foreground">No connected entities</p>
           ) : (
-            <ul className="space-y-1">
-              {connected_entities.map((ce) => (
-                <li key={ce.entity_id}>
-                  <Link
-                    to="/entities/$entityId"
-                    params={{ entityId: String(ce.entity_id) }}
-                    className="flex justify-between rounded-md border border-border px-3 py-2 hover:bg-muted/50"
-                  >
-                    <span className="text-body-dense">{ce.name}</span>
-                    <span className="text-micro text-muted-foreground">
-                      {ce.shared_document_count} shared
-                    </span>
-                  </Link>
-                </li>
+            <div className="space-y-4">
+              {connectedByType.map(([type, entities]) => (
+                <div key={type}>
+                  <p className="mb-2 font-label text-micro font-bold uppercase tracking-wider text-outline">
+                    {type}
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {entities.map((ce) => (
+                      <Link
+                        key={ce.entity_id}
+                        to="/entities/$entityId"
+                        params={{ entityId: String(ce.entity_id) }}
+                        className="rounded-full border border-transparent bg-surface-container-high px-4 py-1.5 font-label text-caption font-bold text-on-surface transition-all hover:border-secondary"
+                      >
+                        {ce.name}
+                        <span className="ml-1.5 font-normal text-outline">
+                          {ce.shared_document_count}
+                        </span>
+                      </Link>
+                    ))}
+                  </div>
+                </div>
               ))}
-            </ul>
+            </div>
           )}
         </section>
       </div>
