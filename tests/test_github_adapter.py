@@ -1,12 +1,14 @@
 """Tests for the GitHub stream adapter (Stage 3)."""
 
 import uuid
+from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock, patch
 
 import pytest
 
 from hermione.ingest.acquire import AcquiredContent
 from hermione.ingest.streams.github import (
+    _DEFAULT_LOOKBACK_DAYS,
     _pr_to_acquired_content,
     compute_pr_content_hash,
     fetch_prs,
@@ -44,6 +46,11 @@ def _make_pr(
         "milestone": None,
         "created_at": "2024-06-01T10:00:00Z",
     }
+
+
+def _utc_now_iso() -> str:
+    """Return the current UTC time in the same format GitHub uses."""
+    return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
 
 
 # ---------------------------------------------------------------------------
@@ -99,7 +106,8 @@ def test_pr_to_acquired_content_structure():
 
 @pytest.mark.asyncio
 async def test_fetch_prs_returns_prs():
-    fake_page = [_make_pr(number=1), _make_pr(number=2)]
+    now_iso = _utc_now_iso()
+    fake_page = [_make_pr(number=1, updated_at=now_iso), _make_pr(number=2, updated_at=now_iso)]
 
     with patch(
         "hermione.ingest.streams.github._get_prs_page",
@@ -108,16 +116,108 @@ async def test_fetch_prs_returns_prs():
         prs = await fetch_prs("owner/repo", token="fake", cursor=None)
 
     assert len(prs) == 2
-    assert prs[0]["number"] == 1
-    mock_page.assert_called_once()
+    # Descending fetch reversed back to ascending => order is flipped.
+    assert prs[0]["number"] == 2
+    assert prs[1]["number"] == 1
+    # When cursor is None, direction should be "desc" for 7-day look-back.
+    assert mock_page.call_args.kwargs["direction"] == "desc"
 
 
 @pytest.mark.asyncio
 async def test_fetch_prs_respects_cursor():
     """PRs with updated_at older than the cursor must be skipped."""
+    now = datetime.now(timezone.utc)
+    old = (now - timedelta(days=2)).isoformat().replace("+00:00", "Z")
+    new = (now - timedelta(hours=12)).isoformat().replace("+00:00", "Z")
+    cursor = (now - timedelta(days=1)).isoformat().replace("+00:00", "Z")
+
     fake_page = [
-        _make_pr(number=1, updated_at="2024-06-01T10:00:00Z"),  # old
-        _make_pr(number=2, updated_at="2024-06-02T10:00:00Z"),  # new
+        _make_pr(number=1, updated_at=old),
+        _make_pr(number=2, updated_at=new),
+    ]
+
+    with patch(
+        "hermione.ingest.streams.github._get_prs_page",
+        new=AsyncMock(return_value=(fake_page, None)),
+    ) as mock_page:
+        prs = await fetch_prs(
+            "owner/repo",
+            token="fake",
+            cursor=cursor,
+        )
+
+    assert len(prs) == 1
+    assert prs[0]["number"] == 2
+    # We always fetch descending and bound with effective_since.
+    assert mock_page.call_args.kwargs["direction"] == "desc"
+
+
+@pytest.mark.asyncio
+async def test_fetch_prs_limits_to_7_days_without_cursor():
+    """Without a cursor, PRs older than the default look-back are dropped."""
+    now = datetime.now(timezone.utc)
+    recent = now.isoformat().replace("+00:00", "Z")
+    old = (now - timedelta(days=_DEFAULT_LOOKBACK_DAYS + 1)).isoformat().replace("+00:00", "Z")
+
+    fake_page = [
+        _make_pr(number=1, updated_at=recent),
+        _make_pr(number=2, updated_at=old),
+    ]
+
+    with patch(
+        "hermione.ingest.streams.github._get_prs_page",
+        new=AsyncMock(return_value=(fake_page, None)),
+    ):
+        prs = await fetch_prs("owner/repo", token="fake", cursor=None)
+
+    assert len(prs) == 1
+    assert prs[0]["number"] == 1
+
+
+@pytest.mark.asyncio
+async def test_fetch_prs_stops_pagination_on_old_prs():
+    """Pagination stops early when a page contains PRs older than the look-back."""
+    now = datetime.now(timezone.utc)
+    recent = now.isoformat().replace("+00:00", "Z")
+    old = (now - timedelta(days=_DEFAULT_LOOKBACK_DAYS + 1)).isoformat().replace("+00:00", "Z")
+
+    page1 = [_make_pr(number=1, updated_at=recent)]
+    page2 = [_make_pr(number=2, updated_at=old)]
+
+    class FakePage:
+        def __init__(self):
+            self.call_count = 0
+
+        def __call__(self, *args, **kwargs):
+            self.call_count += 1
+            if self.call_count == 1:
+                return (page1, "https://api.github.com/next?page=2")
+            return (page2, None)
+
+    fake = FakePage()
+
+    with patch(
+        "hermione.ingest.streams.github._get_prs_page",
+        new=AsyncMock(side_effect=fake),
+    ):
+        prs = await fetch_prs("owner/repo", token="fake", cursor=None)
+
+    assert len(prs) == 1
+    assert prs[0]["number"] == 1
+
+
+@pytest.mark.asyncio
+async def test_fetch_prs_cursor_older_than_window_is_clamped_to_window():
+    """Long pauses should not backfill beyond the bounded look-back window."""
+    now = datetime.now(timezone.utc)
+    # Newer than look-back window -> included.
+    recent = (now - timedelta(days=1)).isoformat().replace("+00:00", "Z")
+    # Older than look-back window -> excluded, even if cursor is very old.
+    very_old = (now - timedelta(days=_DEFAULT_LOOKBACK_DAYS + 30)).isoformat().replace("+00:00", "Z")
+
+    fake_page = [
+        _make_pr(number=1, updated_at=recent),
+        _make_pr(number=2, updated_at=very_old),
     ]
 
     with patch(
@@ -127,20 +227,48 @@ async def test_fetch_prs_respects_cursor():
         prs = await fetch_prs(
             "owner/repo",
             token="fake",
-            cursor="2024-06-01T12:00:00Z",
+            cursor="2020-01-01T00:00:00Z",
         )
 
     assert len(prs) == 1
-    assert prs[0]["number"] == 2
+    assert prs[0]["number"] == 1
+
+
+@pytest.mark.asyncio
+async def test_fetch_prs_cursor_newer_than_window_uses_cursor_bound():
+    """When cursor is more recent than look-back start, cursor should be the bound."""
+    now = datetime.now(timezone.utc)
+    newer_than_cursor = (now - timedelta(minutes=30)).isoformat().replace("+00:00", "Z")
+    older_than_cursor = (now - timedelta(hours=2)).isoformat().replace("+00:00", "Z")
+    cursor = (now - timedelta(hours=1)).isoformat().replace("+00:00", "Z")
+
+    fake_page = [
+        _make_pr(number=1, updated_at=newer_than_cursor),
+        _make_pr(number=2, updated_at=older_than_cursor),
+    ]
+
+    with patch(
+        "hermione.ingest.streams.github._get_prs_page",
+        new=AsyncMock(return_value=(fake_page, None)),
+    ):
+        prs = await fetch_prs(
+            "owner/repo",
+            token="fake",
+            cursor=cursor,
+        )
+
+    assert len(prs) == 1
+    assert prs[0]["number"] == 1
 
 
 @pytest.mark.asyncio
 async def test_fetch_prs_follows_pagination():
     """If a Link header with 'next' is present, follow it."""
-    page1 = [_make_pr(number=1)]
-    page2 = [_make_pr(number=2)]
+    now_iso = _utc_now_iso()
+    page1 = [_make_pr(number=1, updated_at=now_iso)]
+    page2 = [_make_pr(number=2, updated_at=now_iso)]
 
-    async def _fake_page(repo, token, cursor, page):
+    async def _fake_page(repo, token, cursor, page, direction):  # noqa: ARG001
         if page == 1:
             return (page1, "https://api.github.com/next?page=2")
         return (page2, None)
@@ -152,8 +280,8 @@ async def test_fetch_prs_follows_pagination():
         prs = await fetch_prs("owner/repo", token="fake", cursor=None)
 
     assert len(prs) == 2
-    assert prs[0]["number"] == 1
-    assert prs[1]["number"] == 2
+    assert prs[0]["number"] == 2
+    assert prs[1]["number"] == 1
 
 
 # ---------------------------------------------------------------------------

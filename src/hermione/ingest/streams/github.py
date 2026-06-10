@@ -1,7 +1,7 @@
 """GitHub stream adapter — polls PRs via REST API, produces AcquiredContent."""
 
 import logging
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 
 import httpx
 from sqlalchemy import select
@@ -22,6 +22,7 @@ from hermione.triage.service import write_ledger_entry
 log = logging.getLogger(__name__)
 
 _GITHUB_API_BASE = "https://api.github.com"
+_DEFAULT_LOOKBACK_DAYS = 14
 
 
 def _get_token(stream: Stream) -> str | None:
@@ -85,6 +86,7 @@ async def _get_prs_page(
     token: str,
     cursor: str | None,
     page: int = 1,
+    direction: str = "asc",
 ) -> tuple[list[dict], str | None]:
     """Fetch one page of PRs from the GitHub REST API.
 
@@ -99,7 +101,7 @@ async def _get_prs_page(
     params: dict[str, str | int] = {
         "state": "all",
         "sort": "updated",
-        "direction": "asc",
+        "direction": direction,
         "per_page": 100,
         "page": page,
     }
@@ -125,14 +127,51 @@ async def fetch_prs(
     token: str,
     cursor: str | None = None,
 ) -> list[dict]:
-    """Fetch all PRs updated after the cursor, following pagination."""
+    """Fetch PRs with bounded catch-up window, following pagination.
+
+    We always sort by ``updated`` in descending order and stop once we hit
+    PRs older than the effective lower bound:
+
+    ``effective_since = max(cursor, now - _DEFAULT_LOOKBACK_DAYS)``
+
+    This prevents very old backfills after long pauses while still catching
+    recently updated older PRs.
+    """
     all_prs: list[dict] = []
     page = 1
     next_url: str | None = None
 
+    lookback_start = datetime.now(timezone.utc) - timedelta(days=_DEFAULT_LOOKBACK_DAYS)
+    cursor_dt = (
+        datetime.fromisoformat(cursor.replace("Z", "+00:00"))
+        if cursor
+        else None
+    )
+    effective_since = max(cursor_dt, lookback_start) if cursor_dt else lookback_start
+    direction = "desc"
+
     while True:
-        prs, next_url = await _get_prs_page(repo, token, cursor, page=page)
-        all_prs.extend(prs)
+        prs, next_url = await _get_prs_page(repo, token, cursor, page=page, direction=direction)
+        if not prs:
+            break
+
+        # Descending order: newest first. Filter and stop once we hit PRs
+        # older than the effective lower bound.
+        filtered = [
+            pr
+            for pr in prs
+            if datetime.fromisoformat(pr["updated_at"].replace("Z", "+00:00")) > effective_since
+        ]
+        all_prs.extend(filtered)
+        if len(filtered) < len(prs):
+            log.info(
+                "github fetch_prs: hit PRs older than effective_since=%s on page %d for %s, stopping pagination",
+                effective_since.isoformat(),
+                page,
+                repo,
+            )
+            break
+
         if not next_url:
             break
         page += 1
@@ -141,14 +180,8 @@ async def fetch_prs(
             log.warning("github fetch_prs pagination exceeded 10 pages for %s", repo)
             break
 
-    # Post-filter by cursor after collecting all pages
-    if cursor:
-        cursor_dt = datetime.fromisoformat(cursor.replace("Z", "+00:00"))
-        all_prs = [
-            pr
-            for pr in all_prs
-            if datetime.fromisoformat(pr["updated_at"].replace("Z", "+00:00")) > cursor_dt
-        ]
+    # Return oldest->newest for stable downstream processing.
+    all_prs.reverse()
 
     log.info("github fetch_prs: %d PRs for %s since %s", len(all_prs), repo, cursor)
     return all_prs
