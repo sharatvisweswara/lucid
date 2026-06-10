@@ -48,7 +48,8 @@ export interface Capabilities {
 }
 
 export interface DocumentSummary {
-  content: string;
+  abstract: string | null;
+  summary: string | null;
 }
 
 export interface Document {

@@ -15,7 +15,7 @@ export function InboxRow({ item, selected, onClick, showClassifier }: InboxRowPr
   const { document: doc, archived_at, triage_labels, snippet, classifier_score } = item;
   const isArchived = archived_at !== null;
   const origin = originLabel(doc.source_meta);
-  const snippetText = snippet?.trim();
+  const subtitleText = doc.summary?.summary?.trim() || snippet?.trim() || undefined;
   const showMetaRow =
     doc.status !== "ready" ||
     triage_labels.length > 0 ||
@@ -48,9 +48,9 @@ export function InboxRow({ item, selected, onClick, showClassifier }: InboxRowPr
         {unescapeMarkdown(doc.title ?? "")}
       </h3>
 
-      {snippetText && (
-        <p className="mt-2 line-clamp-2 font-body text-sm leading-relaxed text-on-surface-variant">
-          {snippetText}
+      {subtitleText && (
+        <p className="mt-1.5 line-clamp-1 font-body text-sm leading-relaxed text-on-surface-variant">
+          {subtitleText}
         </p>
       )}
 

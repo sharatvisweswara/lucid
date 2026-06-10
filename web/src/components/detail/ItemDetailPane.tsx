@@ -14,6 +14,7 @@ import {
   useDocument,
   useDocumentEntities,
   useDocumentLinks,
+  useInbox,
   useReprocessDocument,
 } from "@/data/hooks";
 import { resolveLinkType } from "@/lib/registries/linkType";
@@ -40,6 +41,7 @@ export function ItemDetailPane({
   const { data: doc, isLoading, isError, error } = useDocument(documentId);
   const { data: entities = [] } = useDocumentEntities(documentId);
   const { data: links = [] } = useDocumentLinks(documentId);
+  const { data: inboxData } = useInbox("all");
   const archive = useArchiveInboxItem();
   const reprocess = useReprocessDocument();
   const deleteDoc = useDeleteDocument();
@@ -86,7 +88,21 @@ export function ItemDetailPane({
               <button
                 type="button"
                 className="font-label text-micro font-bold tracking-widest text-on-surface-variant transition-colors hover:text-secondary"
-                onClick={() => archive.mutate(doc.id)}
+                onClick={() => {
+                  const items = inboxData?.items ?? [];
+                  const idx = items.findIndex((i) => i.document.id === doc.id);
+                  archive.mutate(doc.id, {
+                    onSuccess: () => {
+                      if (items.length <= 1) {
+                        setSelected(null);
+                      } else if (idx >= items.length - 1) {
+                        setSelected(items[idx - 1]!.document.id);
+                      } else {
+                        setSelected(items[idx + 1]!.document.id);
+                      }
+                    },
+                  });
+                }}
               >
                 ARCHIVE
               </button>
@@ -172,16 +188,14 @@ export function ItemDetailPane({
               )}
             </header>
 
-            <section className="relative overflow-hidden rounded-2xl border border-outline-variant bg-surface-container p-8">
-              <div className="mb-4 flex items-center gap-2 font-label text-micro font-bold uppercase tracking-[0.2em] text-secondary">
-                Automated Intelligence
-              </div>
-              {doc.summary?.content ? (
-                <MarkdownContent content={doc.summary.content} className="text-body-md" />
-              ) : doc.status === "ready" ? (
-                <p className="text-body-md text-on-surface-variant">No summary</p>
-              ) : null}
-            </section>
+            {doc.summary?.abstract && (
+              <section className="relative overflow-hidden rounded-2xl border border-outline-variant bg-surface-container p-8">
+                <div className="mb-4 flex items-center gap-2 font-label text-micro font-bold uppercase tracking-[0.2em] text-secondary">
+                  Automated Intelligence
+                </div>
+                <MarkdownContent content={doc.summary.abstract} className="text-body-md" />
+              </section>
+            )}
 
             {doc.normalized_content ? (
               <section>
