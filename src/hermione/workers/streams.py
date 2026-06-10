@@ -16,18 +16,31 @@ log = logging.getLogger(__name__)
 
 
 def _is_duplicate_queueing_lock(exc: Exception) -> bool:
-    """Return whether an enqueue failure is a queueing-lock duplicate."""
+    """Return whether an enqueue failure is a queueing-lock duplicate.
+
+    When the UniqueViolation is raised inside a PL/pgSQL function (as procrastinate
+    does), psycopg does not populate diag.constraint_name, and "already exists"
+    only appears in diag.message_detail rather than the primary message string.
+    Check all available diag fields so both direct and PL/pgSQL raises are caught.
+    """
     if not isinstance(exc, UniqueViolation):
         return False
 
-    constraint_name = getattr(getattr(exc, "diag", None), "constraint_name", None)
-    if isinstance(constraint_name, str) and constraint_name.startswith(
-        "procrastinate_jobs_queueing_lock_idx"
-    ):
+    diag = getattr(exc, "diag", None)
+
+    constraint_name = getattr(diag, "constraint_name", None) or ""
+    if constraint_name.startswith("procrastinate_jobs_queueing_lock_idx"):
         return True
 
-    message = str(exc).lower()
-    return "queueing_lock" in message and "already exists" in message
+    combined = " ".join(
+        str(p)
+        for p in [
+            str(exc),
+            getattr(diag, "message_primary", None) or "",
+            getattr(diag, "message_detail", None) or "",
+        ]
+    ).lower()
+    return "queueing_lock" in combined
 
 
 @app.periodic(cron="* * * * *")
