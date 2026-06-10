@@ -4,7 +4,7 @@ import {
   SYSTEM_DARK_THEME_ID,
   SYSTEM_LIGHT_THEME_ID,
 } from "./theme.registry";
-import type { ThemeId } from "./theme.types";
+import type { ThemeDefinition, ThemeId } from "./theme.types";
 
 export const THEME_ID_STORAGE_KEY = "hermione-theme-id";
 export const LEGACY_THEME_STORAGE_KEY = "hermione-theme";
@@ -58,8 +58,12 @@ export function resolveStoredThemeIdWithFallback(): ThemeId {
   return readStoredThemeId() ?? resolveSystemThemeId();
 }
 
+export function getThemeDefinition(themeId: ThemeId): ThemeDefinition {
+  return BUILTIN_THEME_BY_ID[themeId];
+}
+
 export function isDarkTheme(themeId: ThemeId): boolean {
-  return BUILTIN_THEME_BY_ID[themeId].meta.appearance === "dark";
+  return getThemeDefinition(themeId).meta.appearance === "dark";
 }
 
 export function applyThemeIdToDocument(themeId: ThemeId): void {

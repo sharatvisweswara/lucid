@@ -12,6 +12,10 @@ export const BUILTIN_THEMES: readonly ThemeDefinition[] = [
       name: "Paper Foundation",
       description: "Current light palette used by the app today.",
       appearance: "light",
+      shell: {
+        railTitle: "System",
+        railSubtitle: "Paper Foundation",
+      },
     },
     tokens: {
       colors: {
@@ -94,6 +98,10 @@ export const BUILTIN_THEMES: readonly ThemeDefinition[] = [
       name: "Amber Midnight",
       description: "Current dark palette used by the app today.",
       appearance: "dark",
+      shell: {
+        railTitle: "Workbench",
+        railSubtitle: "Knowledge Management",
+      },
     },
     tokens: {
       colors: {
@@ -176,6 +184,10 @@ export const BUILTIN_THEMES: readonly ThemeDefinition[] = [
       name: "Sage Ledger",
       description: "A cool light palette for long reading sessions.",
       appearance: "light",
+      shell: {
+        railTitle: "System",
+        railSubtitle: "Paper Foundation",
+      },
     },
     tokens: {
       colors: {

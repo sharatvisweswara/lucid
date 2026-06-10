@@ -49,6 +49,14 @@
   --link-supports: #414659;
   --scrollbar-thumb: #eae1d7;
   --scrollbar-thumb-hover: #c7c6cd;
+  --rail-nav-active-indicator: #9b4241;
+  --rail-nav-active-bg: #f6ece3;
+  --rail-nav-active-fg: #9b4241;
+  --rail-nav-active-border: transparent;
+  --shell-search-bg: #f6ece3;
+  --shell-search-border: #c7c6cd;
+  --shell-execute-bg: #9b4241;
+  --shell-execute-fg: #ffffff;
   --font-label-stack: "Ubuntu Sans", system-ui, sans-serif;
   --shadow-raised: 0 8px 32px rgba(31, 27, 21, 0.12);
   --paper-texture-image: url("https://www.transparenttextures.com/patterns/carbon-fibre.png");
@@ -104,6 +112,14 @@
   --link-supports: #f2ca50;
   --scrollbar-thumb: #4d4635;
   --scrollbar-thumb-hover: #f2ca50;
+  --rail-nav-active-indicator: #f2ca50;
+  --rail-nav-active-bg: color-mix(in srgb, #5a452b 10%, transparent);
+  --rail-nav-active-fg: #f2ca50;
+  --rail-nav-active-border: #f2ca50;
+  --shell-search-bg: #1c1b1a;
+  --shell-search-border: color-mix(in srgb, #4d4635 70%, transparent);
+  --shell-execute-bg: #f2ca50;
+  --shell-execute-fg: #3c2f00;
   --font-label-stack: "Ubuntu Sans", system-ui, sans-serif;
   --shadow-raised: 0 8px 32px rgba(0, 0, 0, 0.45);
   --paper-texture-image: url("https://www.transparenttextures.com/patterns/carbon-fibre.png");
@@ -159,6 +175,14 @@
   --link-supports: #365f6b;
   --scrollbar-thumb: #d5ddd5;
   --scrollbar-thumb-hover: #b9c5b9;
+  --rail-nav-active-indicator: #365f6b;
+  --rail-nav-active-bg: #e5ece5;
+  --rail-nav-active-fg: #365f6b;
+  --rail-nav-active-border: transparent;
+  --shell-search-bg: #e5ece5;
+  --shell-search-border: #b9c5b9;
+  --shell-execute-bg: #365f6b;
+  --shell-execute-fg: #ffffff;
   --font-label-stack: "Ubuntu Sans", system-ui, sans-serif;
   --shadow-raised: 0 8px 32px rgba(26, 33, 26, 0.12);
   --paper-texture-image: url("https://www.transparenttextures.com/patterns/carbon-fibre.png");
@@ -322,11 +346,14 @@
   }
 
   .active-left-border {
-    box-shadow: inset 4px 0 0 0 var(--secondary);
+    box-shadow: inset 4px 0 0 0 var(--rail-nav-active-indicator);
   }
 
-  .dark .active-left-border {
-    box-shadow: inset 4px 0 0 0 var(--primary);
+  .active-nav-item {
+    box-shadow: inset 4px 0 0 0 var(--rail-nav-active-indicator);
+    background: var(--rail-nav-active-bg);
+    color: var(--rail-nav-active-fg);
+    border-right: 4px solid var(--rail-nav-active-border);
   }
 
   .paper-texture {

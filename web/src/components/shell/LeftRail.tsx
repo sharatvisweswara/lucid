@@ -4,7 +4,7 @@ import { Icon } from "@/components/ui/icon";
 import { useCapabilities, useInbox, useStreams } from "@/data/hooks";
 import { useTheme } from "@/hooks/useTheme";
 import { cn } from "@/lib/utils";
-import { isDarkTheme } from "@/theme/theme.runtime";
+import { getThemeDefinition } from "@/theme/theme.runtime";
 
 const BASE_NAV = [
   { to: "/", label: "Inbox", icon: "inbox" },
@@ -13,6 +13,9 @@ const BASE_NAV = [
   { to: "/graph", label: "Graph", icon: "hub" },
   { to: "/settings", label: "Settings", icon: "settings" },
 ] as const;
+
+const DEFAULT_RAIL_TITLE = "System";
+const DEFAULT_RAIL_SUBTITLE = "Paper Foundation";
 
 interface LeftRailProps {
   collapsed: boolean;
@@ -31,7 +34,9 @@ export function LeftRail({
 }: LeftRailProps) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const { theme } = useTheme();
-  const isDark = isDarkTheme(theme);
+  const themeDefinition = getThemeDefinition(theme);
+  const railTitle = themeDefinition.meta.shell?.railTitle ?? DEFAULT_RAIL_TITLE;
+  const railSubtitle = themeDefinition.meta.shell?.railSubtitle ?? DEFAULT_RAIL_SUBTITLE;
   const search = useSearch({ strict: false }) as Record<string, string | undefined>;
   const { data: streams = [] } = useStreams();
   const { data: capabilities } = useCapabilities({ staleTime: Infinity });
@@ -69,9 +74,9 @@ export function LeftRail({
       <div className="mb-4 border-b border-outline-variant p-gutter">
         {!collapsed ? (
           <div>
-            <div className="font-display text-2xl font-bold text-primary">{isDark ? "Workbench" : "System"}</div>
+            <div className="font-display text-2xl font-bold text-primary">{railTitle}</div>
             <div className="font-label text-caption uppercase tracking-widest text-on-surface-variant opacity-70">
-              {isDark ? "Knowledge Management" : "Paper Foundation"}
+              {railSubtitle}
             </div>
           </div>
         ) : (
@@ -95,10 +100,7 @@ export function LeftRail({
                   className={cn(
                     "flex items-center gap-3 rounded-lg px-4 py-2.5 font-label text-label-lg transition-all duration-200",
                     active
-                      ? cn(
-                          "active-left-border bg-surface-container font-bold text-secondary",
-                          isDark && "border-r-4 border-primary bg-secondary-container/10 text-primary",
-                        )
+                      ? "active-nav-item font-bold"
                       : "font-medium text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface",
                     collapsed && "justify-center px-2",
                   )}

@@ -2,11 +2,17 @@ export type ThemeId = "paper-foundation" | "amber-midnight" | "sage-ledger";
 
 export type ThemeAppearance = "light" | "dark";
 
+export interface ThemeShellMetadata {
+  railTitle?: string;
+  railSubtitle?: string;
+}
+
 export interface ThemeMetadata {
   id: ThemeId;
   name: string;
   description: string;
   appearance: ThemeAppearance;
+  shell?: ThemeShellMetadata;
 }
 
 export interface ThemeSurfaceTokens {
