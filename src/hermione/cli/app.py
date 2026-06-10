@@ -1338,7 +1338,7 @@ def instance_up(
         "\nPress Ctrl-C to stop."
     )
 
-    # Step 7 — teardown on SIGINT/SIGTERM
+    # Step 7 — teardown on SIGINT/SIGTERM or unexpected API exit
     def _stop(signum, frame):  # noqa: ANN001
         console.print("\n[yellow]Shutting down ...[/yellow]")
         _terminate_all()
@@ -1349,8 +1349,17 @@ def instance_up(
     signal.signal(signal.SIGINT, _stop)
     signal.signal(signal.SIGTERM, _stop)
 
-    # Block until the API process exits.
-    api_proc.wait()
+    # Block until the API process exits, then always clean up.
+    # Without this finally, an unexpected API exit (crash or reload failure)
+    # leaves the worker and Postgres running as orphans. The next invocation
+    # recreates the Docker container on a new port, which shuts down the old
+    # Postgres while the orphaned worker is still connected.
+    try:
+        api_proc.wait()
+    finally:
+        _terminate_all()
+        with contextlib.suppress(Exception):
+            run_compose(["stop"], instance=instance, db_port=db_port)
 
 
 @app.command("reset")

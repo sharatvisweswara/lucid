@@ -12,3 +12,5 @@ build/
 .mypy_cache/
 web/node_modules/
 web/dist/
+.DS_Store
+.crush.json
