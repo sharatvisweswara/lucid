@@ -64,9 +64,9 @@ def _extract_html_title(raw: bytes) -> str | None:
 
 
 def _normalize_html(raw: bytes) -> NormalizedDocument:
-    text = trafilatura.extract(raw, output_format="txt", include_links=True)
+    text = trafilatura.extract(raw, output_format="markdown", include_links=True)
     if not text:
-        text = trafilatura.extract(raw, output_format="txt")
+        text = trafilatura.extract(raw, output_format="markdown")
     md = _clean_text(text or "")
     return NormalizedDocument(
         markdown=md, canonical_json=None, extracted_title=_extract_html_title(raw)

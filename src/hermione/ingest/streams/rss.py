@@ -181,25 +181,44 @@ async def acquire_rss_entry(entry, feed_meta) -> AcquiredContent:
             log.debug("acquire_rss_entry: article fetch failed for %s, using inline", link)
 
     # Fallback: inline content
-    inline = _inline_content(entry)
+    inline, inline_type = _inline_content(entry)
+    if inline_type == "text/html":
+        raw_bytes = inline.encode()
+        content_type = "text/html"
+    else:
+        # Wrap plain-text paragraphs so the detail pane renders them readably.
+        paragraphs = [p.strip() for p in inline.split("\n\n") if p.strip()]
+        raw_bytes = "\n\n".join(paragraphs).encode() if paragraphs else b""
+        content_type = "text/plain"
     return AcquiredContent(
-        raw_bytes=inline.encode() if inline else b"",
-        content_type="text/plain",
+        raw_bytes=raw_bytes,
+        content_type=content_type,
         title=title,
         meta=meta,
     )
 
 
-def _inline_content(entry) -> str:
-    """Extract best inline text from a feedparser entry."""
+_HTML_CONTENT_TYPES = {"text/html", "html", "xhtml"}
+
+
+def _inline_content(entry) -> tuple[str, str]:
+    """Extract best inline text from a feedparser entry.
+
+    Returns (value, content_type) where content_type is 'text/html' when the
+    feed explicitly marks the content as HTML, and 'text/plain' otherwise.
+    """
     content_items = getattr(entry, "content", []) or []
     if content_items:
-        value = getattr(content_items[0], "value", "") or ""
-        if value.strip():
-            return value
+        item = content_items[0]
+        value = (getattr(item, "value", "") or "").strip()
+        if value:
+            item_type = (getattr(item, "type", "") or "").lower()
+            if item_type in _HTML_CONTENT_TYPES:
+                return value, "text/html"
+            return value, "text/plain"
 
     summary = (getattr(entry, "summary", "") or "").strip()
     if summary:
-        return summary
+        return summary, "text/plain"
 
-    return ""
+    return "", "text/plain"

@@ -200,7 +200,7 @@ export function ItemDetailPane({
             {doc.normalized_content ? (
               <section>
                 <h3 className="mb-6 border-b border-outline-variant pb-3 font-display text-3xl text-on-surface">
-                  Implementation Details
+                  Full Article
                 </h3>
                 <MarkdownContent
                   content={doc.normalized_content}
