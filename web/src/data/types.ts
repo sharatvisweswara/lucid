@@ -172,6 +172,29 @@ export interface AnswerResponse {
   citations: CitedChunk[];
 }
 
+export type IntelligenceMode = "ask" | "search" | "chat";
+
+export interface ChatMessage {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  citations?: CitedChunk[];
+}
+
+export interface ChatResponse {
+  message: ChatMessage;
+}
+
+export interface RecentIntelligenceItem {
+  id: string;
+  mode: IntelligenceMode;
+  /** The query / first user turn — shown as the item title. */
+  query: string;
+  /** One-line preview of the result. */
+  preview: string;
+  updated_at: string;
+}
+
 export interface Stream {
   id: string;
   kind: string;

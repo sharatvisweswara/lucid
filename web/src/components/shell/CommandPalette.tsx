@@ -10,7 +10,7 @@ interface CommandPaletteProps {
 
 const NAV_ITEMS = [
   { label: "Inbox", to: "/", icon: "inbox" },
-  { label: "Ask", to: "/ask", icon: "chat_bubble" },
+  { label: "Intelligence", to: "/intelligence", icon: "auto_awesome" },
   { label: "Library", to: "/library", icon: "local_library" },
   { label: "Graph", to: "/graph", icon: "hub" },
   { label: "Settings", to: "/settings", icon: "settings" },
@@ -62,8 +62,8 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
                 onSelect={() =>
                   run(() =>
                     void navigate({
-                      to: "/ask",
-                      search: { ...search, mode: "results" },
+                      to: "/intelligence",
+                      search: { ...search, mode: "search" },
                     }),
                   )
                 }
@@ -77,8 +77,8 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
                 onSelect={() =>
                   run(() =>
                     void navigate({
-                      to: "/ask",
-                      search: { ...search, mode: "answer" },
+                      to: "/intelligence",
+                      search: { ...search, mode: "ask" },
                     }),
                   )
                 }
@@ -86,6 +86,21 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
               >
                 <Icon name="chat_bubble" className="text-base text-secondary" />
                 Ask a question…
+              </Command.Item>
+              <Command.Item
+                value="chat-action"
+                onSelect={() =>
+                  run(() =>
+                    void navigate({
+                      to: "/intelligence",
+                      search: { ...search, mode: "chat" },
+                    }),
+                  )
+                }
+                className="flex cursor-pointer items-center gap-4 rounded-xl p-4 font-label font-bold text-on-surface aria-selected:bg-surface-container"
+              >
+                <Icon name="forum" className="text-base text-secondary" />
+                Chat with corpus…
               </Command.Item>
             </Command.Group>
           </Command.List>

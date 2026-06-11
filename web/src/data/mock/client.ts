@@ -15,6 +15,7 @@ import type {
 import { mockDelay } from "./config";
 import {
   answerFixtures,
+  chatCitations,
   documentEntities,
   documentLinks,
   documents,
@@ -23,6 +24,7 @@ import {
   inboxMeta,
   libraryDocumentIds,
   quarantineItems,
+  recentIntelligence,
   searchResults,
   snippetFor,
   streamDocumentIds,
@@ -204,6 +206,25 @@ export const mockDataClient: DataClient = {
       answer: fixture.answer.replace("hybrid retrieval", question.split(" ")[0] ?? "hybrid retrieval"),
       citations: clone(fixture.citations),
     };
+  },
+
+  async chat(messages, _sourceType) {
+    await mockDelay();
+    const lastUser = [...messages].reverse().find((m) => m.role === "user");
+    const topic = lastUser?.content.trim() || "that";
+    return {
+      message: {
+        id: `assistant-${messages.length}`,
+        role: "assistant",
+        content: `Here's what the corpus says about **${topic}**: hybrid retrieval combines dense vector search with full-text search, reranked using Reciprocal Rank Fusion [1]. The implementation sits on Postgres with pgvector [2].`,
+        citations: clone(chatCitations),
+      },
+    };
+  },
+
+  async getRecentIntelligence() {
+    await mockDelay();
+    return clone(recentIntelligence);
   },
 
   async getEntities(query, type): Promise<EntityTypeGroup[]> {

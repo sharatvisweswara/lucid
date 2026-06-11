@@ -2,6 +2,8 @@ import type { DataClient } from "../client";
 import type {
   AnswerResponse,
   Capabilities,
+  ChatMessage,
+  ChatResponse,
   Document,
   DocumentLink,
   EntityDetail,
@@ -12,6 +14,7 @@ import type {
   LibraryResponse,
   QuarantineItem,
   QuarantineResponse,
+  RecentIntelligenceItem,
   SearchResult,
   Stream,
   StreamMode,
@@ -141,6 +144,17 @@ export const httpDataClient: DataClient = {
       method: "POST",
       body: JSON.stringify({ question, source_type: sourceType }),
     });
+  },
+
+  chat(messages: ChatMessage[], sourceType?: string): Promise<ChatResponse> {
+    return apiFetch<ChatResponse>("/intelligence/chat", {
+      method: "POST",
+      body: JSON.stringify({ messages, source_type: sourceType }),
+    });
+  },
+
+  getRecentIntelligence(): Promise<RecentIntelligenceItem[]> {
+    return apiFetch<RecentIntelligenceItem[]>("/intelligence/recent");
   },
 
   getEntities(query?: string, type?: string): Promise<EntityTypeGroup[]> {

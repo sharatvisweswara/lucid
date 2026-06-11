@@ -2,16 +2,23 @@ import { Link, useRouterState, useSearch } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { SourceIcon } from "@/components/shared/SourceIcon";
-import { useCapabilities, useInbox, useStreams } from "@/data/hooks";
-import { cn } from "@/lib/utils";
+import { useCapabilities, useInbox, useRecentIntelligence, useStreams } from "@/data/hooks";
+import type { IntelligenceMode } from "@/data/types";
+import { cn, formatRelativeTime } from "@/lib/utils";
 
 const BASE_NAV = [
   { to: "/", label: "Inbox", icon: "inbox" },
-  { to: "/ask", label: "Ask", icon: "chat_bubble" },
+  { to: "/intelligence", label: "Intelligence", icon: "auto_awesome" },
   { to: "/library", label: "Library", icon: "local_library" },
   { to: "/graph", label: "Graph", icon: "hub" },
   { to: "/settings", label: "Settings", icon: "settings" },
 ] as const;
+
+const RECENT_MODE_ICON: Record<IntelligenceMode, string> = {
+  ask: "chat_bubble",
+  search: "search",
+  chat: "forum",
+};
 
 interface LeftRailProps {
   collapsed: boolean;
@@ -33,6 +40,7 @@ export function LeftRail({
   const { data: streams = [] } = useStreams();
   const { data: capabilities } = useCapabilities({ staleTime: Infinity });
   const { data: inbox } = useInbox("all");
+  const { data: recents = [] } = useRecentIntelligence();
   const activeStreams = streams.filter((s) => s.enabled && s.mode === "inbox");
 
   const streamCounts = activeStreams.reduce<Record<string, number>>((acc, stream) => {
@@ -135,38 +143,50 @@ export function LeftRail({
         )}
       </nav>
 
+      {!collapsed && recents.length > 0 && (
+        <div className="border-t border-outline-variant px-4 py-3">
+          <p className="mb-2 px-2 font-label text-micro font-bold uppercase tracking-widest text-outline">
+            Recent Intelligence
+          </p>
+          <ul className="max-h-56 space-y-0.5 overflow-auto">
+            {recents.map((item) => (
+              <li key={item.id}>
+                <Link
+                  to="/intelligence"
+                  search={{ mode: item.mode, q: item.query }}
+                  className="group flex items-center gap-3 rounded-lg px-2 py-2 transition-colors hover:bg-surface-container-high"
+                >
+                  <Icon
+                    name={RECENT_MODE_ICON[item.mode]}
+                    className="shrink-0 text-base text-secondary"
+                  />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-label text-body-sm text-on-surface">
+                      {item.query}
+                    </span>
+                    <span className="block truncate font-label text-caption text-outline">
+                      {formatRelativeTime(item.updated_at)}
+                    </span>
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       <div className="space-y-1 border-t border-outline-variant p-4">
         {!collapsed ? (
-          <>
-            <button
-              type="button"
-              className="flex w-full items-center gap-3 rounded-lg px-4 py-2 text-left font-label text-body-sm text-on-surface-variant transition-colors hover:bg-surface-container-high hover:text-on-surface"
-            >
-              <Icon name="help" className="text-base" />
-              Help
-            </button>
-            <button
-              type="button"
-              onClick={onOpenCommand}
-              className="flex w-full items-center justify-between rounded-full border border-outline-variant bg-surface-container px-3 py-1 font-label text-micro font-bold text-outline transition-colors hover:border-secondary"
-            >
-              <span className="inline-flex items-center gap-2 text-on-surface-variant">
-                <Icon name="keyboard_command_key" className="text-sm" />
-                Open command
-              </span>
-              <span>CMD + K</span>
-            </button>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={onToggleCollapse}
-              aria-label="Collapse sidebar"
-              className="w-full justify-start"
-            >
-              <Icon name="chevron_left" className="text-base" />
-              Collapse
-            </Button>
-          </>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={onToggleCollapse}
+            aria-label="Collapse sidebar"
+            className="w-full justify-start"
+          >
+            <Icon name="chevron_left" className="text-base" />
+            Collapse
+          </Button>
         ) : (
           <div className="space-y-1">
             <Button

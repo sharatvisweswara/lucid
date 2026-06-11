@@ -108,7 +108,7 @@ export function InboxPage() {
     onGoTo: (key) => {
       const routes: Record<string, string> = {
         i: "/",
-        a: "/ask",
+        a: "/intelligence",
         l: "/library",
         g: "/graph",
         s: "/settings",

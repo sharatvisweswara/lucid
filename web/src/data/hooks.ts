@@ -6,6 +6,7 @@ import {
 } from "@tanstack/react-query";
 import { dataClient } from "./index";
 import type {
+  ChatMessage,
   InboxSegment,
   LibraryFilters,
   StreamMode,
@@ -24,6 +25,7 @@ export const queryKeys = {
   processingQueue: ["processingQueue"] as const,
   search: (q: string, sourceType?: string) => ["search", q, sourceType] as const,
   answer: (q: string, sourceType?: string) => ["answer", q, sourceType] as const,
+  recentIntelligence: ["recentIntelligence"] as const,
 };
 
 export function useCapabilities(
@@ -120,6 +122,20 @@ export function useAnswer(question: string, sourceType?: string, enabled = false
     queryKey: queryKeys.answer(question, sourceType),
     queryFn: () => dataClient.answer(question, sourceType),
     enabled: enabled && question.length > 0,
+  });
+}
+
+export function useChat() {
+  return useMutation({
+    mutationFn: ({ messages, sourceType }: { messages: ChatMessage[]; sourceType?: string }) =>
+      dataClient.chat(messages, sourceType),
+  });
+}
+
+export function useRecentIntelligence() {
+  return useQuery({
+    queryKey: queryKeys.recentIntelligence,
+    queryFn: () => dataClient.getRecentIntelligence(),
   });
 }
 

@@ -1,6 +1,8 @@
 import type {
   AnswerResponse,
   Capabilities,
+  ChatMessage,
+  ChatResponse,
   Document,
   DocumentLink,
   EntityDetail,
@@ -12,6 +14,7 @@ import type {
   LibraryResponse,
   QuarantineItem,
   QuarantineResponse,
+  RecentIntelligenceItem,
   SearchResult,
   Stream,
   StreamMode,
@@ -37,6 +40,8 @@ export interface DataClient {
     sourceType?: string,
   ): Promise<SearchResult[]>;
   answer(question: string, sourceType?: string): Promise<AnswerResponse>;
+  chat(messages: ChatMessage[], sourceType?: string): Promise<ChatResponse>;
+  getRecentIntelligence(): Promise<RecentIntelligenceItem[]>;
   getEntities(query?: string, type?: string): Promise<EntityTypeGroup[]>;
   getEntity(id: number): Promise<EntityDetail>;
   getStreams(): Promise<Stream[]>;

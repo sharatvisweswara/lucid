@@ -754,6 +754,49 @@ export const answerFixtures: Record<string, { answer: string; citations: import(
   },
 };
 
+export const chatCitations: import("../../types").CitedChunk[] = [
+  {
+    chunk_id: 101,
+    document_id: DOC_IDS.rssArticle,
+    title: documents[DOC_IDS.rssArticle]!.title,
+    snippet: "Reciprocal rank fusion (RRF) is a simple, effective reranking strategy",
+    section_path: "Key takeaways",
+    page: null,
+  },
+  {
+    chunk_id: 201,
+    document_id: DOC_IDS.entityRich,
+    title: documents[DOC_IDS.entityRich]!.title,
+    snippet: "Hermione uses Postgres with pgvector, Docling for parsing",
+    section_path: null,
+    page: null,
+  },
+];
+
+export const recentIntelligence: import("../../types").RecentIntelligenceItem[] = [
+  {
+    id: "ri-1",
+    mode: "ask",
+    query: "How does hybrid retrieval work?",
+    preview: "Combines vector and full-text search with RRF reranking.",
+    updated_at: hoursAgo(2),
+  },
+  {
+    id: "ri-2",
+    mode: "search",
+    query: "pgvector",
+    preview: "3 documents mention pgvector across the corpus.",
+    updated_at: hoursAgo(5),
+  },
+  {
+    id: "ri-3",
+    mode: "chat",
+    query: "Walk me through the processing pipeline",
+    preview: "Acquire → convert → chunk → embed → summarize → index.",
+    updated_at: daysAgo(1),
+  },
+];
+
 export const QUARANTINE_IDS = {
   emailPromo: 1001,
   emailMaybe: 1002,

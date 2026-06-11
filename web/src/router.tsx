@@ -3,8 +3,9 @@ import {
   createRoute,
   createRouter,
   Outlet,
+  redirect,
 } from "@tanstack/react-router";
-import { AskPage } from "@/pages/AskPage";
+import { IntelligencePage } from "@/pages/IntelligencePage";
 import { EntitiesPage } from "@/pages/EntitiesPage";
 import { EntityDetailPage } from "@/pages/EntityDetailPage";
 import { GraphPage } from "@/pages/GraphPage";
@@ -23,10 +24,19 @@ const indexRoute = createRoute({
   component: InboxPage,
 });
 
-const askRoute = createRoute({
+const intelligenceRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/intelligence",
+  component: IntelligencePage,
+});
+
+// Backwards-compatible alias for the former Ask page.
+const askRedirectRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/ask",
-  component: AskPage,
+  beforeLoad: ({ search }) => {
+    throw redirect({ to: "/intelligence", search });
+  },
 });
 
 const libraryRoute = createRoute({
@@ -73,7 +83,8 @@ const quarantineRoute = createRoute({
 
 const routeTree = rootRoute.addChildren([
   indexRoute,
-  askRoute,
+  intelligenceRoute,
+  askRedirectRoute,
   libraryRoute,
   entitiesRoute,
   graphAliasRoute,
