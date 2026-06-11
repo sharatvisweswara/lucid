@@ -1,6 +1,8 @@
 """FastAPI application factory — mounts all routers under ``/api``."""
 
 import os
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI
@@ -25,6 +27,15 @@ from hermione.api.routers import (
 _WEB_DIST = Path(__file__).resolve().parent.parent.parent.parent / "web" / "dist"
 
 
+@asynccontextmanager
+async def _lifespan(app: FastAPI) -> AsyncGenerator[None]:
+    """Open the procrastinate app on startup so tasks can be deferred."""
+    from hermione.workers import app as worker_app
+
+    async with worker_app.open_async():
+        yield
+
+
 def create_app() -> FastAPI:
     """Build and configure the Hermione HTTP API application.
 
@@ -38,7 +49,7 @@ def create_app() -> FastAPI:
     """
     from hermione.config import settings
 
-    app = FastAPI(title="Hermione API", version="0.1.0")
+    app = FastAPI(title="Hermione API", version="0.1.0", lifespan=_lifespan)
 
     web_dist_exists = _WEB_DIST.is_dir()
 
