@@ -201,8 +201,9 @@ export function SettingsPage() {
                           size="sm"
                           variant="outline"
                           onClick={() => reprocess.mutate(doc.id)}
+                          disabled={reprocess.isPending}
                         >
-                          Retry
+                          {reprocess.isPending ? "Queuing…" : "Retry"}
                         </Button>
                       )}
                     </li>

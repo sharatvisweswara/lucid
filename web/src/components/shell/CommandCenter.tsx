@@ -70,7 +70,7 @@ export function CommandCenter({ open, onOpenChange }: CommandCenterProps) {
 
                 <div className="min-h-0 flex-1 space-y-8 overflow-y-auto pr-1">
                   <QuickNoteSection onIngested={() => onIngested("Note saved.")} />
-                  <AddDocumentsSection onIngested={() => onIngested("Sent to the inbox.")} />
+                  <AddDocumentsSection onIngested={() => onIngested("Queued for processing.")} />
                   <div className="border-t border-outline-variant/30 pt-4">
                     <DataStreamsSection onSelectConnector={(kind) => setView(kind)} />
                   </div>

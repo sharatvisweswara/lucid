@@ -260,11 +260,7 @@ export const httpDataClient: DataClient = {
     });
   },
 
-  async getProcessingQueue(): Promise<Document[]> {
-    const [processing, failed] = await Promise.all([
-      apiFetch<LibraryResponse>("/library?status=processing"),
-      apiFetch<LibraryResponse>("/library?status=failed"),
-    ]);
-    return [...processing.items, ...failed.items];
+  getProcessingQueue(): Promise<Document[]> {
+    return apiFetch<Document[]>("/processing-queue");
   },
 };

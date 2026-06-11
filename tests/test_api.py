@@ -212,12 +212,13 @@ async def test_document_detail_not_found(client):
     assert resp.json()["error"]["code"] == "not_found"
 
 
-@pytest.mark.usefixtures("_mock_ai")
 async def test_reprocess_document(client):
     doc_id = await _seed_document(title="Reprocess me", source_name="note")
-    resp = await client.post(f"/api/documents/{doc_id}/reprocess")
-    assert resp.status_code == 200, resp.text
-    assert resp.json()["status"] == "ready"
+    with patch("hermione.api.routers.documents.reprocess_document_by_id") as mock_task:
+        mock_task.defer_async = AsyncMock()
+        resp = await client.post(f"/api/documents/{doc_id}/reprocess")
+    assert resp.status_code == 202, resp.text
+    assert resp.json()["status"] == "pending"
     assert resp.json()["source_name"] == "note"
 
 
@@ -395,15 +396,20 @@ async def test_admit_nonexistent_ledger(client):
 
 
 async def test_ingest_url_mocked(client):
-    fake = IngestResult(uuid.uuid4(), DocumentStatus.ready)
-    with patch(
-        "hermione.api.routers.ingest._ingest_url", new_callable=AsyncMock, return_value=fake
+    fake_id = uuid.uuid4()
+    with (
+        patch(
+            "hermione.api.routers.ingest.create_pending_url_document",
+            new_callable=AsyncMock,
+            return_value=fake_id,
+        ),
+        patch("hermione.api.routers.ingest.ingest_url_by_id") as mock_task,
     ):
+        mock_task.defer_async = AsyncMock()
         resp = await client.post("/api/ingest/url", json={"url": "https://example.com"})
-    assert resp.status_code == 200
+    assert resp.status_code == 202
     body = resp.json()
-    assert body["status"] == "ready"
-    # IngestResultModel now emits "id" not "document_id"
+    assert body["status"] == "pending"
     assert "id" in body
     assert "document_id" not in body
 
@@ -415,12 +421,22 @@ async def test_ingest_note_and_file(client):
     assert resp.json()["status"] == "ready"
     assert "id" in resp.json()
 
-    resp = await client.post(
-        "/api/ingest/file",
-        files={"file": ("hello.txt", b"file body content", "text/plain")},
-    )
-    assert resp.status_code == 200, resp.text
-    assert resp.json()["status"] == "ready"
+    fake_id = uuid.uuid4()
+    with (
+        patch(
+            "hermione.api.routers.ingest.create_pending_file_document",
+            new_callable=AsyncMock,
+            return_value=fake_id,
+        ),
+        patch("hermione.api.routers.ingest.ingest_document_by_id") as mock_task,
+    ):
+        mock_task.defer_async = AsyncMock()
+        resp = await client.post(
+            "/api/ingest/file",
+            files={"file": ("hello.txt", b"file body content", "text/plain")},
+        )
+    assert resp.status_code == 202, resp.text
+    assert resp.json()["status"] == "pending"
     assert "id" in resp.json()
 
 

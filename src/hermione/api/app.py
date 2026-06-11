@@ -15,6 +15,7 @@ from hermione.api.routers import (
     inbox,
     ingest,
     library,
+    processing,
     quarantine,
     query,
     streams,
@@ -62,6 +63,7 @@ def create_app() -> FastAPI:
         entities,
         streams,
         ingest,
+        processing,
     ):
         app.include_router(module.router, prefix="/api")
 

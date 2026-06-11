@@ -114,7 +114,7 @@ export function ItemDetailPane({
                 onClick={() => reprocess.mutate(doc.id)}
                 disabled={reprocess.isPending}
               >
-                REPROCESS
+                {reprocess.isPending ? "QUEUING…" : "REPROCESS"}
               </button>
             )}
             {mode === "library" && (
@@ -177,7 +177,7 @@ export function ItemDetailPane({
                         onClick={() => reprocess.mutate(doc.id)}
                         disabled={reprocess.isPending}
                       >
-                        Retry
+                        {reprocess.isPending ? "Queuing…" : "Retry"}
                       </Button>
                     </div>
                   )}

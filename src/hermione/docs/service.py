@@ -11,7 +11,6 @@ from hermione.models.knowledge import (
     Document,
     DocumentEntity,
     DocumentStatus,
-    Entity,
     Source,
     Summary,
 )
@@ -263,3 +262,34 @@ async def unarchive_document(document_id: uuid.UUID) -> bool:
         )
         await session.commit()
         return result.scalar_one_or_none() is not None
+
+
+async def query_processing_queue(limit: int = 100) -> list[LibraryRow]:
+    """Return pending, processing, and failed documents ordered by created_at desc."""
+    active_statuses = [DocumentStatus.pending, DocumentStatus.processing, DocumentStatus.failed]
+    async with async_session() as session:
+        stmt = (
+            select(Document, Source.name, Summary.abstract, Summary.summary)
+            .join(Source, Source.id == Document.source_id)
+            .outerjoin(Summary, Summary.document_id == Document.id)
+            .where(Document.status.in_(active_statuses))
+            .order_by(Document.created_at.desc(), Document.id.desc())
+            .limit(limit)
+        )
+        rows = await session.execute(stmt)
+        return [
+            LibraryRow(
+                document_id=doc.id,
+                title=doc.title,
+                status=doc.status.value,
+                content_type=doc.content_type,
+                source_kind=source_name,
+                external_id=doc.external_id,
+                created_at=doc.created_at,
+                updated_at=doc.updated_at,
+                source_meta=doc.source_meta or {},
+                abstract=abstract,
+                summary=summary,
+            )
+            for doc, source_name, abstract, summary in rows
+        ]

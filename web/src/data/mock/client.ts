@@ -460,7 +460,7 @@ export const mockDataClient: DataClient = {
   async getProcessingQueue() {
     await mockDelay();
     return Object.values(store.documents).filter(
-      (d) => d.status === "processing" || d.status === "failed",
+      (d) => d.status === "pending" || d.status === "processing" || d.status === "failed",
     );
   },
 };

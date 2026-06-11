@@ -2,8 +2,10 @@
 
 import hashlib
 import logging
+import mimetypes
 import uuid
 from datetime import UTC, datetime
+from pathlib import Path
 
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -114,7 +116,9 @@ async def _run_pipeline(
 
         result = await summarize(normalized.markdown, title=acquired.title)
         if result.summary or result.abstract:
-            session.add(Summary(document_id=doc_id, abstract=result.abstract, summary=result.summary))
+            session.add(
+                Summary(document_id=doc_id, abstract=result.abstract, summary=result.summary)
+            )
 
         if acquired.content_type != "text/x-note":
             if normalized.extracted_title:
@@ -330,3 +334,137 @@ async def ingest_note(text: str, title: str | None = None) -> IngestResult:
     acquired = acquire_note(text, title=title)
     doc_id, status = await ingest_and_process(acquired, source_name="note", note_text=text)
     return IngestResult(doc_id, status)
+
+
+_FILE_CONTENT_TYPES = {
+    ".pdf": "application/pdf",
+    ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    ".md": "text/markdown",
+    ".txt": "text/plain",
+    ".html": "text/html",
+    ".htm": "text/html",
+}
+
+
+def _content_type_from_filename(filename: str) -> str:
+    """Determine content type from a filename's extension."""
+    ext = Path(filename).suffix.lower()
+    if ext in _FILE_CONTENT_TYPES:
+        return _FILE_CONTENT_TYPES[ext]
+    return mimetypes.guess_type(filename)[0] or "application/octet-stream"
+
+
+async def create_pending_url_document(url: str) -> uuid.UUID:
+    """Create a pending document for a URL and return its ID.
+
+    The URL is stored in source_meta so the background worker can fetch it.
+    """
+    async with async_session() as session:
+        source_id = await _get_or_create_source(session, "url")
+        title = url.rsplit("/", 1)[-1] or url
+        doc = Document(
+            title=title,
+            content_type="text/html",
+            source_id=source_id,
+            source_meta={"url": url},
+            status=DocumentStatus.pending,
+        )
+        session.add(doc)
+        await session.flush()
+        doc_id = doc.id
+        await session.commit()
+    log.info("created pending url document %s for %s", doc_id, url)
+    return doc_id
+
+
+async def create_pending_file_document(
+    raw_bytes: bytes,
+    filename: str,
+) -> uuid.UUID:
+    """Create a pending document from raw file bytes and return its ID."""
+    content_type = _content_type_from_filename(filename)
+    async with async_session() as session:
+        source_id = await _get_or_create_source(session, "file")
+        doc = Document(
+            title=Path(filename).stem,
+            content_type=content_type,
+            raw_content=raw_bytes,
+            source_id=source_id,
+            source_meta={"filename": filename},
+            status=DocumentStatus.pending,
+        )
+        session.add(doc)
+        await session.flush()
+        doc_id = doc.id
+        await session.commit()
+    log.info("created pending file document %s for %s", doc_id, filename)
+    return doc_id
+
+
+async def mark_document_pending(document_id: uuid.UUID) -> bool:
+    """Set a document's status to pending, clearing any prior error.
+
+    Returns False if the document does not exist.
+    """
+    async with async_session() as session:
+        result = await session.execute(
+            update(Document)
+            .where(Document.id == document_id)
+            .values(status=DocumentStatus.pending, error_message=None)
+            .returning(Document.id)
+        )
+        await session.commit()
+        return result.scalar_one_or_none() is not None
+
+
+async def process_url_document(document_id: uuid.UUID) -> None:
+    """Fetch the URL stored in a pending document and run the full pipeline.
+
+    Reads the URL from source_meta, fetches it, updates raw_content and
+    content_type, then runs normalize/chunk/embed/summarize/entities.
+    """
+    async with async_session() as session:
+        doc = await session.get(Document, document_id)
+        if doc is None:
+            log.warning("process_url_document: document %s not found", document_id)
+            return
+        url = (doc.source_meta or {}).get("url")
+        if not url:
+            doc.status = DocumentStatus.failed
+            doc.error_message = "missing url in source_meta"
+            await session.commit()
+            return
+        doc.status = DocumentStatus.processing
+        doc.error_message = None
+        await session.commit()
+
+    acquired = await acquire_url(url)
+
+    async with async_session() as session:
+        doc = await session.get(Document, document_id)
+        if doc is None:
+            return
+        doc.raw_content = acquired.raw_bytes or None
+        doc.content_type = acquired.content_type
+        doc.title = acquired.title
+        await _run_pipeline(session, doc, acquired, None)
+        await session.commit()
+
+
+async def process_file_document(document_id: uuid.UUID) -> None:
+    """Run the pipeline on a pending document using its stored raw_content."""
+    async with async_session() as session:
+        doc = await session.get(Document, document_id)
+        if doc is None:
+            log.warning("process_file_document: document %s not found", document_id)
+            return
+        acquired = AcquiredContent(
+            raw_bytes=doc.raw_content or b"",
+            content_type=doc.content_type,
+            title=doc.title,
+            meta=doc.source_meta or {},
+        )
+        doc.status = DocumentStatus.processing
+        doc.error_message = None
+        await _run_pipeline(session, doc, acquired, None)
+        await session.commit()

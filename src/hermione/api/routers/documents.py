@@ -12,7 +12,8 @@ from hermione.api.schemas import (
 )
 from hermione.docs.service import delete_document, get_document
 from hermione.graph.service import get_document_entities, get_document_links
-from hermione.ingest.service import reprocess_document
+from hermione.ingest.service import mark_document_pending
+from hermione.workers.pipeline import reprocess_document_by_id
 
 router = APIRouter()
 
@@ -24,7 +25,9 @@ def _doc_model(doc) -> DocumentDetailModel:
         title=doc.title,
         status=doc.status,
         content_type=doc.content_type,
-        summary=DocumentSummary(abstract=doc.abstract, summary=doc.summary) if (doc.abstract or doc.summary) else None,
+        summary=DocumentSummary(abstract=doc.abstract, summary=doc.summary)
+        if (doc.abstract or doc.summary)
+        else None,
         normalized_content=doc.normalized_content,
         error_message=doc.error_message,
         source_name=doc.source_kind,
@@ -58,13 +61,18 @@ async def document_links(document_id: str) -> list[DocumentLinkModel]:
     return [DocumentLinkModel.model_validate(r) for r in results]
 
 
-@router.post("/documents/{document_id}/reprocess", response_model=DocumentDetailModel)
+@router.post(
+    "/documents/{document_id}/reprocess",
+    response_model=DocumentDetailModel,
+    status_code=202,
+)
 async def reprocess(document_id: str) -> DocumentDetailModel:
-    """Re-run the processing pipeline for a document and return its updated record."""
+    """Queue a reprocess job and return the document in its pending state."""
     doc_uuid = parse_uuid(document_id)
-    result = await reprocess_document(doc_uuid)
-    if result is None:
+    found = await mark_document_pending(doc_uuid)
+    if not found:
         raise APIError("not_found", f"document {document_id} not found", 404)
+    await reprocess_document_by_id.defer_async(document_id=document_id)
     updated = await get_document(doc_uuid)
     if updated is None:  # pragma: no cover - deleted concurrently
         raise APIError("not_found", f"document {document_id} not found", 404)
