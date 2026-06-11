@@ -78,7 +78,7 @@ async def search(
                     title=doc.title,
                     score=score,
                     best_chunk=best_chunk,
-                    summary=doc.summary.content if doc.summary else "",
+                    summary=(doc.summary.summary or doc.summary.abstract or "") if doc.summary else "",
                     source_meta=doc.source_meta or {},
                 )
             )
@@ -121,7 +121,7 @@ async def _expand_with_related(
                     title=doc.title,
                     score=adjusted_score,
                     best_chunk="",
-                    summary=doc.summary.content if doc.summary else "",
+                    summary=(doc.summary.summary or doc.summary.abstract or "") if doc.summary else "",
                     source_meta=doc.source_meta or {},
                 )
             )
