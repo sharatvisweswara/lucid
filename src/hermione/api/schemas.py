@@ -57,14 +57,11 @@ class AnswerRequest(BaseModel):
 
 
 class Citation(BaseModel):
-    """A source chunk backing a generated answer (matches TypeScript ``CitedChunk``)."""
+    """A document-level source backing a generated answer (matches TypeScript ``CitedChunk``)."""
 
-    chunk_id: int
     document_id: uuid.UUID
     title: str
-    snippet: str
-    section_path: str | None = None
-    page: int | None = None
+    summary: str
 
 
 class AnswerResponse(BaseModel):
@@ -98,6 +95,7 @@ class EntityDocumentModel(BaseModel):
     title: str
     mention_count: int
     source_meta: dict = Field(default_factory=dict)
+    url: str | None = None
 
 
 class ConnectedEntityModel(BaseModel):
@@ -169,6 +167,7 @@ class LibraryDocumentModel(BaseModel):
     content_type: str
     source_name: str
     source_meta: dict = Field(default_factory=dict)
+    url: str | None = None
     external_id: str | None = None
     created_at: datetime
     updated_at: datetime
@@ -199,6 +198,7 @@ class DocumentDetailModel(BaseModel):
     error_message: str | None = None
     source_name: str
     source_meta: dict = Field(default_factory=dict)
+    url: str | None = None
     external_id: str | None = None
     created_at: datetime
     updated_at: datetime
@@ -219,6 +219,7 @@ class InboxDocumentModel(BaseModel):
     content_type: str
     source_name: str
     source_meta: dict = Field(default_factory=dict)
+    url: str | None = None
     external_id: str | None = None
     stream_id: str | None = None
     # Fields not surfaced by the feed query.

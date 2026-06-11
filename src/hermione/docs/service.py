@@ -38,6 +38,7 @@ class LibraryRow:
     created_at: datetime
     updated_at: datetime
     source_meta: dict = field(default_factory=dict)
+    url: str | None = None
     abstract: str | None = None
     summary: str | None = None
 
@@ -59,6 +60,7 @@ class DocumentDetail:
     created_at: datetime
     updated_at: datetime
     source_meta: dict = field(default_factory=dict)
+    url: str | None = None
 
 
 async def get_document(document_id: uuid.UUID) -> DocumentDetail | None:
@@ -86,6 +88,7 @@ async def get_document(document_id: uuid.UUID) -> DocumentDetail | None:
             created_at=doc.created_at,
             updated_at=doc.updated_at,
             source_meta=doc.source_meta or {},
+            url=doc.url,
         )
 
 
@@ -140,6 +143,7 @@ async def query_library(
                 created_at=doc.created_at,
                 updated_at=doc.updated_at,
                 source_meta=doc.source_meta or {},
+                url=doc.url,
                 abstract=abstract,
                 summary=summary,
             )
@@ -288,6 +292,7 @@ async def query_processing_queue(limit: int = 100) -> list[LibraryRow]:
                 created_at=doc.created_at,
                 updated_at=doc.updated_at,
                 source_meta=doc.source_meta or {},
+                url=doc.url,
                 abstract=abstract,
                 summary=summary,
             )

@@ -28,13 +28,10 @@ async def answer(body: AnswerRequest) -> AnswerResponse:
     result = await _answer(body.question, limit=body.limit, source_type=body.source_type)
     citations = [
         Citation(
-            chunk_id=c.chunk_id,
-            document_id=c.document_id,
-            title=c.title,
-            snippet=c.content,
-            section_path=c.section_path,
-            page=c.page,
+            document_id=s.document_id,
+            title=s.title,
+            summary=s.summary,
         )
-        for c in result.sources
+        for s in result.sources
     ]
     return AnswerResponse(answer=result.text, citations=citations)

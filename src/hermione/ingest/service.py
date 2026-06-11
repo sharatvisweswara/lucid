@@ -22,6 +22,21 @@ from hermione.models.knowledge import Chunk, Document, DocumentStatus, Source, S
 log = logging.getLogger(__name__)
 
 
+def _url_from_meta(meta: dict) -> str | None:
+    """Return the first URL-like value from known meta keys, or None.
+
+    Checks keys ``url``, ``original_link``, and ``link`` in that order.
+    Returns None if the result doesn't start with ``http://`` or ``https://``.
+    """
+    raw = meta.get("url") or meta.get("original_link") or meta.get("link")
+    if not raw:
+        return None
+    value = str(raw).strip()
+    if value.startswith("http://") or value.startswith("https://"):
+        return value
+    return None
+
+
 def compute_content_hash(*, title: str, body: str, state: str) -> str:
     """Return a deterministic SHA-256 hex digest over meaningful content fields.
 
@@ -176,6 +191,7 @@ async def ingest_and_process(
             raw_content=acquired.raw_bytes or None,
             source_id=source_id,
             source_meta=acquired.meta,
+            url=_url_from_meta(acquired.meta),
             status=DocumentStatus.processing,
         )
         session.add(doc)
@@ -237,6 +253,7 @@ async def reprocess_document_from_stream(
         doc.error_message = None
         doc.raw_content = acquired.raw_bytes or None
         doc.source_meta = acquired.meta
+        doc.url = _url_from_meta(acquired.meta)
         doc.content_type = acquired.content_type
         doc.title = acquired.title
         doc.updated_at = datetime.now(UTC)  # type: ignore[misc]
@@ -293,6 +310,7 @@ async def reprocess_document(
 
         doc.status = DocumentStatus.processing
         doc.error_message = None
+        doc.url = _url_from_meta(doc.source_meta or {})
 
         await _run_pipeline(session, doc, acquired, note_text)
 
@@ -367,6 +385,7 @@ async def create_pending_url_document(url: str) -> uuid.UUID:
             content_type="text/html",
             source_id=source_id,
             source_meta={"url": url},
+            url=url,
             status=DocumentStatus.pending,
         )
         session.add(doc)
@@ -447,6 +466,7 @@ async def process_url_document(document_id: uuid.UUID) -> None:
         doc.raw_content = acquired.raw_bytes or None
         doc.content_type = acquired.content_type
         doc.title = acquired.title
+        doc.url = _url_from_meta(acquired.meta)
         await _run_pipeline(session, doc, acquired, None)
         await session.commit()
 

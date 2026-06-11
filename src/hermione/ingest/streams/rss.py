@@ -165,6 +165,7 @@ async def acquire_rss_entry(entry, feed_meta) -> AcquiredContent:
         "published": published,
         "updated": updated,
         "original_link": link,
+        "url": link,
         "categories": categories,
     }
 

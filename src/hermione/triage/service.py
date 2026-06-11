@@ -50,6 +50,7 @@ class FeedItem:
     created_at: datetime | None
     archived_at: datetime | None = None
     doc_summary: str | None = None
+    url: str | None = None
 
 
 def _origin_from_meta(source_meta: dict | None) -> str | None:
@@ -277,6 +278,7 @@ async def get_inbox_feed(
                     external_id=doc.external_id,
                     source_name=source_name,
                     source_meta=doc.source_meta or {},
+                    url=doc.url,
                     stream_kind=stream_kind.value,
                     origin=_origin_from_meta(doc.source_meta),
                     stream_id=doc.stream_id,

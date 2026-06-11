@@ -18,7 +18,7 @@ export function CitationList({ citations, selectedId, onSelect }: CitationListPr
       </h3>
       <ul>
         {citations.map((c, i) => (
-          <li key={c.chunk_id} className="border-t border-outline-variant">
+          <li key={c.document_id} className="border-t border-outline-variant">
             <button
               type="button"
               className={cn(
@@ -30,16 +30,12 @@ export function CitationList({ citations, selectedId, onSelect }: CitationListPr
               <div className="flex items-baseline gap-1.5">
                 <span className="text-body-sm font-medium text-secondary">[{i + 1}]</span>
                 <span className="text-body font-medium text-on-surface">{c.title}</span>
-                {(c.section_path || c.page) && (
-                  <span className="text-body-sm text-on-surface-variant">
-                    {c.section_path}
-                    {c.page ? ` · p.${c.page}` : ""}
-                  </span>
-                )}
               </div>
-              <p className="mt-0.5 line-clamp-2 text-body-sm text-on-surface-variant">
-                {c.snippet}
-              </p>
+              {c.summary && (
+                <p className="mt-0.5 line-clamp-2 text-body-sm text-on-surface-variant">
+                  {c.summary}
+                </p>
+              )}
             </button>
           </li>
         ))}

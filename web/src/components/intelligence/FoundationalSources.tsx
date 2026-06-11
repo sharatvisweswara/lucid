@@ -23,7 +23,7 @@ export function FoundationalSources({ citations, selectedId, onSelect }: Foundat
       <div className="grid gap-3 sm:grid-cols-2">
         {citations.map((c, i) => (
           <button
-            key={c.chunk_id}
+            key={c.document_id}
             type="button"
             onClick={() => onSelect(c)}
             className={cn(
@@ -38,15 +38,11 @@ export function FoundationalSources({ citations, selectedId, onSelect }: Foundat
               <span className="block truncate font-display text-body font-bold text-on-surface group-hover:text-primary">
                 {c.title}
               </span>
-              {(c.section_path || c.page) && (
-                <span className="block truncate font-label text-caption text-outline">
-                  {c.section_path}
-                  {c.page ? ` · p.${c.page}` : ""}
+              {c.summary && (
+                <span className="mt-1 line-clamp-3 block text-body-sm text-on-surface-variant">
+                  {c.summary}
                 </span>
               )}
-              <span className="mt-1 line-clamp-2 block text-body-sm text-on-surface-variant">
-                {c.snippet}
-              </span>
             </span>
           </button>
         ))}

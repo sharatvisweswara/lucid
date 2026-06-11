@@ -105,6 +105,7 @@ class Document(Base):
     error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
     source_id: Mapped[int] = mapped_column(ForeignKey("sources.id"), nullable=False)
     source_meta: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    url: Mapped[str | None] = mapped_column(Text, nullable=True)
     stream_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("streams.id", ondelete="SET NULL"), nullable=True
     )

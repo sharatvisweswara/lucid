@@ -87,7 +87,7 @@ export function IntelligencePage() {
 
   const onCitation = (chunk: CitedChunk) => {
     setSelected(chunk.document_id);
-    patchSearch({ selected: chunk.document_id, chunk: String(chunk.chunk_id) });
+    patchSearch({ selected: chunk.document_id });
   };
 
   const submit = () => {

@@ -85,9 +85,15 @@ async def ingest_stream_item(
             return existing_id
 
         if url:
+            from sqlalchemy import or_
+
             url_result = await session.execute(
                 select(Document.id).where(
-                    Document.source_meta["url"].as_string() == url,
+                    or_(
+                        Document.url == url,
+                        Document.source_meta["url"].as_string() == url,
+                        Document.source_meta["original_link"].as_string() == url,
+                    )
                 )
             )
             existing_id = url_result.scalar_one_or_none()

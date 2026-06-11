@@ -77,7 +77,7 @@ export function ItemDetailPane({
   const origin = originLabel(doc.source_meta);
   const visibleEntities = showAllEntities ? entities : entities.slice(0, ENTITY_CHIP_LIMIT);
   const sourceUrl =
-    typeof doc.source_meta.url === "string" ? doc.source_meta.url : undefined;
+    doc.url && /^https?:\/\//.test(doc.url) ? doc.url : undefined;
 
   return (
     <TooltipProvider>

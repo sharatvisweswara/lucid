@@ -32,6 +32,7 @@ def _doc_model(doc) -> DocumentDetailModel:
         error_message=doc.error_message,
         source_name=doc.source_kind,
         source_meta=doc.source_meta or {},
+        url=doc.url,
         external_id=doc.external_id,
         created_at=doc.created_at,
         updated_at=doc.updated_at,

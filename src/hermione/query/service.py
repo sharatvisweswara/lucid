@@ -10,7 +10,7 @@ from sqlalchemy.orm import joinedload
 
 from hermione.db import async_session
 from hermione.embed import embed_query
-from hermione.models.knowledge import Chunk, Document, DocumentStatus
+from hermione.models.knowledge import Chunk, Document, DocumentStatus, Summary
 
 log = logging.getLogger(__name__)
 
@@ -162,11 +162,21 @@ async def search_chunks(
 
 
 @dataclass
+class DocumentSource:
+    """A document-level source backing a generated answer."""
+
+    document_id: uuid.UUID
+    title: str
+    summary: str
+    source_meta: dict = field(default_factory=dict)
+
+
+@dataclass
 class AnswerResult:
     """An LLM-generated answer backed by retrieved sources."""
 
     text: str
-    sources: list[ChunkResult]
+    sources: list[DocumentSource]
 
 
 async def answer(
@@ -184,13 +194,32 @@ async def answer(
     context = [(c.title, c.content) for c in chunks]
     response = await llm_answer(question, context)
 
-    # One citation per document — keep first (best-scored) chunk per document_id.
-    seen: set[uuid.UUID] = set()
-    sources = []
+    # Deduplicate to one entry per document, then load document-level summary.
+    seen_ids: list[uuid.UUID] = []
     for c in chunks:
-        if c.document_id not in seen:
-            seen.add(c.document_id)
-            sources.append(c)
+        if c.document_id not in seen_ids:
+            seen_ids.append(c.document_id)
+
+    sources: list[DocumentSource] = []
+    async with async_session() as session:
+        for doc_id in seen_ids:
+            row = await session.execute(
+                select(Document)
+                .options(joinedload(Document.summary))
+                .where(Document.id == doc_id)
+            )
+            doc = row.scalar_one()
+            summary_text = ""
+            if doc.summary:
+                summary_text = doc.summary.summary or doc.summary.abstract or ""
+            sources.append(
+                DocumentSource(
+                    document_id=doc_id,
+                    title=doc.title,
+                    summary=summary_text,
+                    source_meta=doc.source_meta or {},
+                )
+            )
 
     return AnswerResult(text=response, sources=sources)
 

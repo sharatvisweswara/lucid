@@ -61,6 +61,7 @@ export interface Document {
   summary: DocumentSummary | null;
   source_name: string;
   source_meta: Record<string, unknown>;
+  url: string | null;
   stream_id: string | null;
   stream_kind: string | null;
   external_id: string | null;
@@ -111,6 +112,7 @@ export interface EntityDocument {
   title: string;
   mention_count: number;
   source_meta: Record<string, unknown>;
+  url: string | null;
 }
 
 export interface ConnectedEntity {
@@ -159,12 +161,9 @@ export interface SearchResult {
 }
 
 export interface CitedChunk {
-  chunk_id: number;
   document_id: string;
   title: string;
-  snippet: string;
-  section_path: string | null;
-  page: number | null;
+  summary: string;
 }
 
 export interface AnswerResponse {

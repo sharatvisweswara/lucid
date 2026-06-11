@@ -44,6 +44,7 @@ def _to_inbox_item(item: FeedItem) -> InboxItemModel:
             content_type="",
             source_name=item.source_name or "",
             source_meta=item.source_meta or {},
+            url=item.url,
             stream_id=str(item.stream_id) if item.stream_id else None,
             stream_kind=item.stream_kind,
             external_id=item.external_id,

@@ -58,6 +58,7 @@ async def get_library(
                 content_type=r.content_type,
                 source_name=r.source_kind,
                 source_meta=r.source_meta,
+                url=r.url,
                 external_id=r.external_id,
                 created_at=r.created_at,
                 updated_at=r.updated_at,
