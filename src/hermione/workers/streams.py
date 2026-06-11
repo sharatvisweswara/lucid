@@ -24,8 +24,12 @@ def _is_duplicate_queueing_lock(exc: Exception) -> bool:
     does not populate diag.constraint_name, so procrastinate leaves both fields None.
     In that case we inspect the original psycopg exception via __context__.
     """
+    from procrastinate.exceptions import AlreadyEnqueued
     from procrastinate.exceptions import UniqueViolation as ProcUniqueViolation
     from psycopg.errors import UniqueViolation as PsycopgUniqueViolation
+
+    if isinstance(exc, AlreadyEnqueued):
+        return True
 
     if not isinstance(exc, ProcUniqueViolation):
         return False
