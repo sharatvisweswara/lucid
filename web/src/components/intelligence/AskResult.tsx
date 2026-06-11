@@ -2,7 +2,7 @@ import { Icon } from "@/components/ui/icon";
 import { MarkdownContent } from "@/components/shared/MarkdownContent";
 import { useAnswer } from "@/data/hooks";
 import type { CitedChunk } from "@/data/types";
-import { CitationList } from "./CitationList";
+import { FoundationalSources } from "./FoundationalSources";
 
 interface AskResultProps {
   question: string;
@@ -31,7 +31,7 @@ export function AskResult({ question, selectedId, onSelectCitation }: AskResultP
   return (
     <div className="space-y-4 p-4">
       <MarkdownContent content={data.answer} className="text-body-md" />
-      <CitationList
+      <FoundationalSources
         citations={data.citations}
         selectedId={selectedId}
         onSelect={onSelectCitation}
