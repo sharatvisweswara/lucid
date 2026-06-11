@@ -1,0 +1,82 @@
+{
+  "schema_version": "1.0",
+  "iteration": 2,
+  "verdict": "approve",
+  "summary": "All 9 round-1 findings are fixed in the updated plan. One new LOW finding: migration backfill does not apply the http(s) scheme filter that _url_from_meta enforces for new ingests, so pre-existing rows with non-http URLs in source_meta will be stored verbatim. Frontend guard catches this at render time; no security or crash risk in the single-user context.",
+  "prior_findings": [
+    {
+      "id": "EC-1",
+      "title": "Stream dedup NULL-url wildcard match",
+      "round1_severity": "CRITICAL",
+      "verdict": "FIXED",
+      "evidence": "README.md Phase 2 step 6: 'The OR Document.url == url clause MUST remain inside the if url: guard to prevent url IS NULL matching all null-url documents.'"
+    },
+    {
+      "id": "EC-2",
+      "title": "process_url_document does not set doc.url",
+      "round1_severity": "CRITICAL",
+      "verdict": "FIXED",
+      "evidence": "README.md Phase 1 step 3: 'set doc.url = url in block 2 (alongside doc.raw_content = acquired.raw_bytes lines 447-449)'"
+    },
+    {
+      "id": "EC-3",
+      "title": "_url_from_meta stores whitespace-only url",
+      "round1_severity": "HIGH",
+      "verdict": "FIXED",
+      "evidence": "README.md Phase 1 _url_from_meta helper: strips values, requires startswith(('http://', 'https://')). Four unit tests mandated."
+    },
+    {
+      "id": "EC-4",
+      "title": "reprocess_document never sets doc.url",
+      "round1_severity": "HIGH",
+      "verdict": "FIXED",
+      "evidence": "README.md Phase 1 step 5: 'reprocess_document (generic API reprocess): add doc.url = _url_from_meta(doc.source_meta or {}) before the pipeline call'"
+    },
+    {
+      "id": "EC-5",
+      "title": "InboxDocumentModel missing url field",
+      "round1_severity": "HIGH",
+      "verdict": "FIXED",
+      "evidence": "README.md Phase 2 step 2 adds url to InboxDocumentModel; Phase 2 step 5 wires _url_from_meta in inbox router."
+    },
+    {
+      "id": "EC-6",
+      "title": "Migration backfill with source_meta IS NULL",
+      "round1_severity": "LOW",
+      "verdict": "NOT_APPLICABLE",
+      "evidence": "Confirmed non-issue in round 1. COALESCE on NULL JSONB returns NULL correctly."
+    },
+    {
+      "id": "EC-7",
+      "title": "RSS original_link meta key collision",
+      "round1_severity": "LOW",
+      "verdict": "NOT_APPLICABLE",
+      "evidence": "Confirmed non-issue in round 1. _url_from_meta handles both keys in priority order."
+    },
+    {
+      "id": "EC-8",
+      "title": "ingest_and_process silently stores url=NULL if kwarg omitted",
+      "round1_severity": "MEDIUM",
+      "verdict": "FIXED",
+      "evidence": "README.md Phase 1 step 1 adds url kwarg; TDD plan requires RED test before implementation."
+    },
+    {
+      "id": "EC-9",
+      "title": "RSS fallback documents show no URL in frontend until Phase 3",
+      "round1_severity": "MEDIUM",
+      "verdict": "FIXED",
+      "evidence": "README.md Phase 3 step 2 switches ItemDetailPane.tsx to doc.url with scheme guard; Phase 3 step 3 moves mock fixture value from source_meta.link into url."
+    }
+  ],
+  "new_findings": [
+    {
+      "id": "NEW-1",
+      "title": "Migration backfill stores non-http URLs verbatim",
+      "severity": "LOW",
+      "file": "migrations (to be written)",
+      "description": "The Phase 0 migration UPDATE uses COALESCE(source_meta->>'url', ...) with no scheme check. Existing rows with relative paths or non-http scheme values in source_meta will be stored in the url column. _url_from_meta rejects these for new ingests, creating inconsistency between backfilled and newly-ingested rows. Frontend ItemDetailPane.tsx guards against non-http hrefs, so no render bug. Silent data inconsistency only.",
+      "fix": "Apply a LIKE 'http%' filter to each CASE branch in the backfill UPDATE so only http(s) values are stored.",
+      "test_stub": "# Migration test (if the project has migration tests)\ndef test_backfill_ignores_relative_url(migrated_db):\n    # seed a row with source_meta->>'url' = '/relative/path'\n    # run migration\n    # assert doc.url IS NULL for that row"
+    }
+  ]
+}

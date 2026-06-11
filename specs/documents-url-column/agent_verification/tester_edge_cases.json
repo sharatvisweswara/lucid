@@ -1,0 +1,77 @@
+{
+  "schema_version": "1.0",
+  "feature": "documents-url-column",
+  "produced_by": "tester-stage-3-round-1",
+  "edge_cases": [
+    {
+      "id": "EC-1",
+      "title": "Stream dedup null-url wildcard match",
+      "surface": "src/hermione/streams/service.py:87-95",
+      "expected": "When acquired.meta has no url key, the url dedup SELECT is skipped entirely. No existing null-url document is matched.",
+      "test_stub": "async def test_ingest_stream_item_no_url_in_meta():\n    stream = await _make_stream(url='https://no-url.example.com/rss')\n    no_url_acquired = AcquiredContent(raw_bytes=b'x', content_type='text/plain', title='t', meta={})\n    doc_uuid = uuid.uuid4()\n    with patch('hermione.streams.service.ingest_and_process', new=AsyncMock(return_value=(doc_uuid, DocumentStatus.ready))) as mock:\n        await ingest_stream_item(no_url_acquired, 'rss', stream.id, 'entry-x')\n    mock.assert_called_once()",
+      "severity": "CRITICAL",
+      "layer": "unit",
+      "source": "design"
+    },
+    {
+      "id": "EC-2",
+      "title": "process_url_document missing doc.url assignment",
+      "surface": "src/hermione/ingest/service.py:420-451",
+      "expected": "After process_url_document runs, doc.url equals the url read from source_meta.",
+      "test_stub": "async def test_process_url_document_sets_url(_mock_ai):\n    doc_id = await create_pending_url_document('https://example.com/a')\n    fake = AcquiredContent(raw_bytes=b'<html/>', content_type='text/html', title='A', meta={'url': 'https://example.com/a'})\n    with patch('hermione.ingest.service.acquire_url', new=AsyncMock(return_value=fake)):\n        await process_url_document(doc_id)\n    async with async_session() as s:\n        doc = await s.get(Document, doc_id)\n        assert doc.url == 'https://example.com/a'",
+      "severity": "CRITICAL",
+      "layer": "unit",
+      "source": "design"
+    },
+    {
+      "id": "EC-3",
+      "title": "_url_from_meta whitespace-only url stored as junk value",
+      "surface": "src/hermione/ingest/service.py (_url_from_meta helper)",
+      "expected": "_url_from_meta({'url': '   '}) returns None",
+      "test_stub": "def test_url_from_meta_whitespace_only():\n    assert _url_from_meta({'url': '   '}) is None",
+      "severity": "HIGH",
+      "layer": "unit",
+      "source": "design"
+    },
+    {
+      "id": "EC-4",
+      "title": "reprocess_document non-stream path never sets doc.url",
+      "surface": "src/hermione/ingest/service.py:252-302",
+      "expected": "After reprocess_document, doc.url is populated from source_meta if it was NULL.",
+      "test_stub": "async def test_reprocess_document_restores_url(_mock_ai):\n    # seed doc with url=None, source_meta={'url':'https://x.com'}\n    # call reprocess_document\n    # assert doc.url == 'https://x.com'",
+      "severity": "HIGH",
+      "layer": "unit",
+      "source": "design"
+    },
+    {
+      "id": "EC-5",
+      "title": "InboxDocumentModel missing url field causes frontend type mismatch",
+      "surface": "src/hermione/api/schemas.py:210-228, src/hermione/api/routers/inbox.py:30-58",
+      "expected": "GET /inbox items have document.url field (null or string)",
+      "test_stub": "async def test_inbox_document_has_url_field(client):\n    resp = await client.get('/api/inbox')\n    for item in resp.json()['items']:\n        assert 'url' in item['document']",
+      "severity": "HIGH",
+      "layer": "integration",
+      "source": "design"
+    },
+    {
+      "id": "EC-8",
+      "title": "ingest_and_process Document constructor silently omits url if kwarg forgotten",
+      "surface": "src/hermione/ingest/service.py:173-180",
+      "expected": "doc.url equals meta['url'] after ingest_and_process with url in meta",
+      "test_stub": "async def test_ingest_and_process_sets_url_from_meta(_mock_ai):\n    acquired = AcquiredContent(raw_bytes=b'hello', content_type='text/plain', title='t', meta={'url': 'https://example.com'})\n    doc_id, _ = await ingest_and_process(acquired, source_name='url')\n    async with async_session() as s:\n        doc = await s.get(Document, doc_id)\n        assert doc.url == 'https://example.com'",
+      "severity": "MEDIUM",
+      "layer": "unit",
+      "source": "design"
+    },
+    {
+      "id": "EC-9",
+      "title": "RSS fallback documents have no URL in frontend until Phase 3",
+      "surface": "web/src/components/detail/ItemDetailPane.tsx:80",
+      "expected": "URL link renders when doc.url is set, regardless of source_meta.url presence",
+      "test_stub": "// it('renders url link from doc.url even when source_meta.url absent', ...)",
+      "severity": "MEDIUM",
+      "layer": "unit",
+      "source": "design"
+    }
+  ]
+}

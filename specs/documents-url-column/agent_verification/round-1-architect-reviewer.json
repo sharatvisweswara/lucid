@@ -1,0 +1,78 @@
+{
+  "verdict": "needs_revision",
+  "summary": "The plan correctly covers the happy path for all major ingest routes. Three issues require fixes before code is written: the legacy dedup fallback is incomplete for RSS `original_link` rows, `process_url_document` has a split-session structure that makes the planned `doc.url` assignment silently wrong unless placed in the right block, and `reprocess_document` (the generic reprocess path) is an uncalled-out ingest caller that never sets `doc.url`. The remaining findings are warnings or low-severity gaps.",
+  "findings": [
+    {
+      "id": "R1-C1",
+      "severity": "CRITICAL",
+      "title": "Legacy dedup fallback misses `original_link` rows",
+      "file": "src/hermione/streams/service.py",
+      "line": 88,
+      "description": "The dedup `url` variable at line 74 is `acquired.meta.get('url') or acquired.meta.get('original_link')`. For an RSS fallback entry this resolves to the `original_link` value. Old (pre-migration) rows for those entries have `source_meta['original_link']` set but NOT `source_meta['url']`. The proposed legacy OR clause `Document.source_meta['url'].as_string() == url` will not match them — so a duplicate is ingested every poll until the old row goes through a post-migration reprocess that sets `Document.url`. The plan claims the dual-check 'keeps old rows covered' but that claim is false for the `original_link` case.",
+      "fix": "Extend the legacy OR clause to also check `Document.source_meta['original_link'].as_string() == url`. Since the `url` variable already coalesces both keys, this is safe: `or_(Document.url == url, Document.source_meta['url'].as_string() == url, Document.source_meta['original_link'].as_string() == url)`. The partial index can stay as-is because this is only a query, not an index column."
+    },
+    {
+      "id": "R1-C2",
+      "severity": "CRITICAL",
+      "title": "`process_url_document` split-session means `doc.url = url` assignment must go in block 2, not block 1",
+      "file": "src/hermione/ingest/service.py",
+      "line": 443,
+      "description": "`process_url_document` opens two separate async sessions. Block 1 (lines 427-439) reads and validates the URL, sets status=processing, and commits. Block 2 (lines 443-451) opens a new session, re-fetches the doc, updates raw_content/content_type/title, and runs the pipeline. The plan says 'set `doc.url = url` in `process_url_document` where url is read from source_meta'. If that assignment is placed in block 1, it is committed there and then re-fetched correctly in block 2. If placed in block 2, it works too. But if a developer follows the pattern of only touching `doc` in the block where `_run_pipeline` is called (block 2) and reads the `url` from `source_meta` in that same block, it's fine — but the plan is ambiguous enough that someone might add it only to block 1 and then the `source_meta` in block 2 already has the URL so `doc.url` just needs to be set once in block 2. The plan needs to be explicit: set `doc.url = url` in block 2, alongside the other field assignments at lines 447-449.",
+      "fix": "State explicitly in the plan that `doc.url = url` (where url = `(doc.source_meta or {}).get('url')`) is added in the second session block at lines 447-449, not in block 1."
+    },
+    {
+      "id": "R1-H1",
+      "severity": "HIGH",
+      "title": "`reprocess_document` is an uncovered ingest caller that never sets `doc.url`",
+      "file": "src/hermione/ingest/service.py",
+      "line": 252,
+      "description": "`reprocess_document` (lines 252-302) re-runs the pipeline for ANY document via the reprocess API endpoint (`/documents/:id/reprocess`). It reconstructs `AcquiredContent` from `doc.source_meta` and calls `_run_pipeline` but never touches `doc.url`. For documents already migrated with `doc.url` set this is fine — the column is preserved. But for pre-migration documents (url=NULL) that are reprocessed via the API after Phase 1 ships, `doc.url` remains NULL because `_run_pipeline` does not know about the `url` column. The plan lists `reprocess_document_from_stream` but not `reprocess_document`.",
+      "fix": "Add `doc.url = _url_from_meta(doc.source_meta or {})` in `reprocess_document` alongside the existing `doc.status = DocumentStatus.processing` assignment. This brings previously-NULL pre-migration rows up to date on first reprocess."
+    },
+    {
+      "id": "R1-H2",
+      "severity": "HIGH",
+      "title": "RSS full-fetch path overwrites `meta['url']` with `original_link` value unexpectedly",
+      "file": "src/hermione/ingest/streams/rss.py",
+      "line": 175,
+      "description": "`acquire_url(link)` returns `meta={'url': link}`. Then `acquired.meta.update(meta)` is called where the local `meta` dict has `'original_link': link` but no `'url'` key — so `meta['url'] == link` is preserved. The plan relies on this. BUT if a future RSS entry has a redirect (acquire_url fetches `https://canonical.example.com` but `link` is `https://rss.example.com/short`), then `meta['url']` will be the canonical URL from `acquire_url`, not the RSS `link`. `_url_from_meta` will return the canonical URL. The dedup variable at `streams/service.py:74` uses `acquired.meta.get('url') or acquired.meta.get('original_link')` and will also get the canonical URL. So dedup is consistent. This is not a bug, but the plan describes it as 'full-fetch path returns meta[\"url\"]' without noting the redirect nuance. The comment in the plan is technically correct; flagging so the implementation author doesn't add a redundant assignment that breaks this.",
+      "fix": "No code change needed. Add a comment in `_url_from_meta` or the RSS section noting that for RSS full-fetch, `meta['url']` is the canonical URL from acquire_url, not necessarily the RSS entry link."
+    },
+    {
+      "id": "R1-M1",
+      "severity": "MEDIUM",
+      "title": "The inbox path reads `source_meta` for `url` but `FeedItem` has no `url` field — plan proposes a short-term workaround that leaks into the API schema permanently",
+      "file": "src/hermione/api/routers/inbox.py",
+      "line": 30,
+      "description": "Phase 2, step 5 proposes setting `url` in `InboxDocumentModel` by reading `item.source_meta.get('url') or item.source_meta.get('original_link')` directly in the router. This is the same extraction logic that `_url_from_meta` encapsulates. The plan explicitly defers adding a `url` field to `FeedItem` — that's fine. But the proposed approach means the router contains ad-hoc JSON extraction that duplicates `_url_from_meta`. More importantly, the inbox path will miss `source_meta['link']` (the third fallback key). The `FeedItem.source_meta` is populated by the `get_inbox_feed` query, so all three keys are present if the document was ingested that way.",
+      "fix": "Use `_url_from_meta(item.source_meta or {})` in `_to_inbox_item` (import from `ingest/service.py` or extract `_url_from_meta` to a shared utility). This handles all three keys consistently and keeps the router free of extraction logic."
+    },
+    {
+      "id": "R1-M2",
+      "severity": "MEDIUM",
+      "title": "Dedup OR clause correctness with `NULL` url on Document",
+      "file": "src/hermione/streams/service.py",
+      "line": 88,
+      "description": "The proposed query `Document.url == url` where `url` is a non-None Python string is safe — SQL `= :param` on a NULL column returns NULL (not TRUE), so NULL rows are correctly excluded. The plan asserts this is correct. Confirmed: no issue here. Logging this as verified-safe.",
+      "fix": "No change needed. Verified correct."
+    },
+    {
+      "id": "R1-L1",
+      "severity": "LOW",
+      "title": "`retitle_documents` in `docs/service.py` reads `source_meta.get('url')` as title hint — should prefer the new column",
+      "file": "src/hermione/docs/service.py",
+      "line": 217,
+      "description": "`retitle_documents` builds a hint for `derive_title` using `meta.get('filename') or meta.get('url') or row.title`. After migration the `url` column is available on the Document row. The query at line 200 already selects `Document.source_meta` but not `Document.url`. This is a cosmetic miss — the existing `source_meta['url']` lookup will continue to work for most documents — but after migration the column is the authoritative source.",
+      "fix": "Low priority. Add `Document.url` to the query in `retitle_documents` and prefer it over `source_meta.get('url')` in the hint. Can be deferred to a follow-up PR."
+    },
+    {
+      "id": "R1-L2",
+      "severity": "LOW",
+      "title": "Mock fixtures at `source_meta: { link: '...' }` (rssArticle) will not have `url` set by the plan's mock update",
+      "file": "web/src/data/mock/fixtures/index.ts",
+      "line": 193,
+      "description": "The `rssArticle` fixture has `source_meta: { feed_title: 'Hacker News', link: 'https://example.com/hybrid-rag' }` — a `link` key, not `url` or `original_link`. The plan says to 'move `https://example.com/hybrid-rag` out of `source_meta.link` into `url`', which is correct. But the plan should also add `url: 'https://example.com/hybrid-rag'` to the TypeScript fixture object (not just remove it from source_meta) to match the new `Document.url` field.",
+      "fix": "Add `url: 'https://example.com/hybrid-rag'` to the rssArticle fixture and to other URL-bearing fixtures (manualUrl, entityRich, noSummary, githubPR, jiraIssue). The plan already states this — just confirming the fixture list is complete."
+    }
+  ]
+}

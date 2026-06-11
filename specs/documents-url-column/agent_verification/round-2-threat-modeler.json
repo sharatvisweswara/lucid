@@ -1,0 +1,58 @@
+{
+  "reviewer": "threat-modeler",
+  "schema_version": "1.0",
+  "iteration": 2,
+  "status": "ok",
+  "verdict": "approve",
+  "summary": "Two round-1 findings fixed (HIGH #2 javascript: URL, LOW deployment ordering). Two round-1 findings deferred with documented rationale appropriate for single-user local tool (HIGH #1 SSRF, MEDIUM dedup hijack). The relative-URL backfill finding is partially fixed — _url_from_meta guards new writes but the Phase 0 migration SQL backfill has no scheme filter, leaving pre-existing non-HTTP source_meta values in the column. One new medium finding: migration backfill stores non-HTTP URLs verbatim, violating the column's implicit contract for future consumers. No new criticals; no blockers.",
+  "findings": [
+    {
+      "severity": "high",
+      "category": "security",
+      "file": "src/hermione/ingest/acquire.py",
+      "line": null,
+      "finding": "ROUND-1 HIGH #1 — NOT_FIXED (deferred). acquire_url still has no SSRF guard. The fixes doc explicitly defers this as predating the current change. Deferral is reasonable for a single-user local tool, but remains a live issue if the service is ever exposed through a reverse proxy or tunnel.",
+      "suggested_fix": "Call _assert_public(url) inside acquire_url or process_url_document. Change IngestUrlRequest.url to AnyHttpUrl to reject non-HTTP schemes at the API boundary."
+    },
+    {
+      "severity": "high",
+      "category": "security",
+      "file": "web/src/components/detail/ItemDetailPane.tsx",
+      "line": null,
+      "finding": "ROUND-1 HIGH #2 — FIXED. _url_from_meta now requires http:// or https:// scheme, blocking javascript: URLs at the write path. Frontend ItemDetailPane.tsx adds /^https?:\\/\\//.test(doc.url) guard before assigning href. Defense-in-depth at both layers.",
+      "suggested_fix": null
+    },
+    {
+      "severity": "medium",
+      "category": "security",
+      "file": "src/hermione/streams/service.py",
+      "line": null,
+      "finding": "ROUND-1 MEDIUM — NOT_FIXED (deferred). The dedup OR Document.url == url clause still allows a feed to match and overwrite a manually-ingested document with the same URL. Deferred as known design limitation of single-user context.",
+      "suggested_fix": "Before transferring stream tags to a matched document, check that the matched document's stream_id is NULL. If it belongs to another stream, ingest as new rather than hijacking."
+    },
+    {
+      "severity": "medium",
+      "category": "security",
+      "file": "architecture",
+      "line": null,
+      "finding": "ROUND-1 MEDIUM — PARTIALLY FIXED. _url_from_meta guards new writes with http/https scheme check. However the Phase 0 migration backfill SQL (README.md Phase 0 step 1) uses raw COALESCE with no scheme filter. Existing rows with javascript:, relative, or data: values in source_meta will be promoted verbatim into Document.url. The column's implicit contract is violated for pre-migration rows.",
+      "suggested_fix": "Add scheme filter to migration SQL: only write values matching LIKE 'http://%' OR LIKE 'https://%' per source_meta key."
+    },
+    {
+      "severity": "low",
+      "category": "architecture",
+      "file": "src/hermione/streams/service.py",
+      "line": null,
+      "finding": "ROUND-1 LOW — FIXED. Dedup query now covers Document.url == url, source_meta['url'].as_string() == url, and source_meta['original_link'].as_string() == url. Pre-migration rows with either key are matched. Deployment window gap eliminated.",
+      "suggested_fix": null
+    },
+    {
+      "severity": "medium",
+      "category": "data_loss",
+      "file": "migrations/versions",
+      "line": null,
+      "finding": "NEW FINDING. The Phase 0 migration backfill is a raw SQL UPDATE: COALESCE(source_meta->>'url', source_meta->>'original_link', source_meta->>'link'). No scheme validation is applied. Any pre-existing source_meta values that are relative paths, javascript: URIs, data: URIs, or other non-HTTP strings will be stored in Document.url. The partial index includes them. The API returns them verbatim. While the frontend regex guard catches them at render time, future consumers of the column (MCP server, CLI, exports, analytics) that skip the frontend guard will process bad values — violating the column's implicit contract that non-null url is always a valid HTTP(S) URL.",
+      "suggested_fix": "Add a scheme filter to the migration backfill SQL so only values starting with http:// or https:// are written. Use CASE WHEN source_meta->>'url' LIKE 'http://%' OR source_meta->>'url' LIKE 'https://%' THEN source_meta->>'url' END per key, wrapping in NULLIF to skip non-matching values."
+    }
+  ]
+}

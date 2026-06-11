@@ -14,3 +14,6 @@ web/node_modules/
 web/dist/
 .DS_Store
 .crush.json
+.claude/worktrees/
+node_modules/
+specs/.tlmforge_active_feature

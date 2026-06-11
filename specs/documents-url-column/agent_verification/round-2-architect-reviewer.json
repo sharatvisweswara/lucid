@@ -1,0 +1,65 @@
+{
+  "verdict": "approve",
+  "iteration": 2,
+  "summary": "All three critical and high findings from round 1 are fixed in the updated plan. The two deferred low-severity findings are acceptably deferred with rationale. No new critical issues found.",
+  "prior_findings": [
+    {
+      "id": "R1-C1",
+      "title": "Legacy dedup fallback misses `original_link` rows",
+      "verdict": "FIXED",
+      "evidence": "README.md Phase 2 step 6 now shows a three-clause OR: `Document.url == url`, `Document.source_meta['url'].as_string() == url`, `Document.source_meta['original_link'].as_string() == url`. The `original_link` case is covered. README.md line 138-144."
+    },
+    {
+      "id": "R1-C2",
+      "title": "`process_url_document` split-session means `doc.url` assignment must go in block 2",
+      "verdict": "FIXED",
+      "evidence": "README.md Phase 1 step 3 now explicitly states: 'set `doc.url = url` in block 2 (alongside `doc.raw_content = acquired.raw_bytes` lines 447–449), not in block 1'. README.md line 93."
+    },
+    {
+      "id": "R1-H1",
+      "title": "`reprocess_document` is an uncovered ingest caller that never sets `doc.url`",
+      "verdict": "FIXED",
+      "evidence": "README.md Phase 1 step 5 now lists `reprocess_document` (generic API reprocess) with explicit instruction: 'add `doc.url = _url_from_meta(doc.source_meta or {})` before the pipeline call'. README.md line 94-95. Test added: 'seed doc with url=None, source_meta={\"url\": \"https://...\"}, call reprocess_document, assert doc.url is set'. README.md line 121."
+    },
+    {
+      "id": "R1-H2",
+      "title": "RSS full-fetch path overwrites `meta['url']` with `original_link` value",
+      "verdict": "FIXED",
+      "evidence": "This was a documentation-only concern. The plan's risk audit section (README.md line 187) now explicitly notes the RSS original_link handling. The _url_from_meta helper docstring at line 99-103 also covers the priority order."
+    },
+    {
+      "id": "R1-M1",
+      "title": "Inbox path ad-hoc extraction duplicates `_url_from_meta`",
+      "verdict": "FIXED",
+      "evidence": "README.md Phase 2 step 5 now reads: 'using `_url_from_meta(item.source_meta or {})` — import the helper from `ingest/service.py` (covers all three keys including `link`)'. README.md line 134."
+    },
+    {
+      "id": "R1-M2",
+      "title": "Dedup OR clause correctness with NULL url on Document",
+      "verdict": "FIXED",
+      "evidence": "No change needed. Plan now also makes the guard explicit: 'The `OR Document.url == url` clause MUST remain inside the `if url:` guard'. README.md line 145."
+    },
+    {
+      "id": "R1-L1",
+      "title": "`retitle_documents` should prefer `Document.url` column",
+      "verdict": "NOT_FIXED",
+      "evidence": "Explicitly deferred per round-1-fixes.md with rationale: 'Non-blocking; source_meta[\"url\"] still present and retitle_documents is a utility function.' Acceptable deferral — the existing path still works."
+    },
+    {
+      "id": "R1-L2",
+      "title": "Mock rssArticle fixture missing `url` field",
+      "verdict": "FIXED",
+      "evidence": "README.md Phase 3 step 3 now explicitly says: 'move `https://example.com/hybrid-rag` out of `source_meta.link` into `url`'. The concern was about completeness of fixture list; the plan confirms the rssArticle case is handled."
+    }
+  ],
+  "new_findings": [
+    {
+      "id": "R2-W1",
+      "severity": "WARNING",
+      "title": "Circular import risk: `inbox.py` importing `_url_from_meta` from `ingest/service.py`",
+      "file": "src/hermione/api/routers/inbox.py",
+      "description": "`inbox.py` currently imports from `hermione.triage.service` and `hermione.docs.service`. The plan adds an import of `_url_from_meta` from `hermione.ingest.service`. `ingest/service.py` is a large module with many dependencies (acquire_url, docling, etc.). Check that `hermione.ingest.service` does not already import anything from `hermione.api.*` — if it does, this creates a circular import at module load time. The plan acknowledges this with '(import from ingest/service.py or move to a shared util)' — the 'move to shared util' escape hatch is the right call if a circular import exists.",
+      "fix": "Before implementing Phase 2 step 5, verify import graph with `python -c 'from hermione.api.routers.inbox import router'` after adding the import. If a circular import occurs, extract `_url_from_meta` to `hermione.ingest.utils` or `hermione.models.utils`. The plan already acknowledges this option; it just needs to be a deliberate check during implementation."
+    }
+  ]
+}
