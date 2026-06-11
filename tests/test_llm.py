@@ -18,18 +18,20 @@ def _reset_client():
 async def test_summarize(mock_get_client):
     client = AsyncMock()
     choice = MagicMock()
-    choice.message.content = "## Summary\n\nA test summary.\n\n- Key point 1\n- Key point 2"
+    choice.message.content = '{"summary": "A test summary."}'
     resp = MagicMock()
     resp.choices = [choice]
     client.chat.completions.create = AsyncMock(return_value=resp)
     mock_get_client.return_value = client
 
-    result = await summarize("Some document text.", title="Test Doc")
+    # >= _SHORT_SKIP so a summary is produced; < _ABSTRACT_MIN so it is summary-only.
+    text = "word " * 100
+    result = await summarize(text, title="Test Doc")
 
-    assert "summary" in result.lower()
+    assert result.summary == "A test summary."
+    assert result.abstract is None
     client.chat.completions.create.assert_awaited_once()
     call_kwargs = client.chat.completions.create.call_args.kwargs
-    assert call_kwargs["messages"][0]["content"].startswith("Summarize")
     assert "Test Doc" in call_kwargs["messages"][0]["content"]
 
 
@@ -52,15 +54,17 @@ async def test_summarize_truncates_long_input(mock_get_client):
 
 
 @patch("hermione.llm._get_client")
-async def test_summarize_removes_known_preamble(mock_get_client):
+async def test_summarize_falls_back_to_raw_when_not_json(mock_get_client):
+    """A non-JSON response is used verbatim as the summary."""
     client = AsyncMock()
     choice = MagicMock()
-    choice.message.content = "Here is a concise summary.\n\nReal summary text."
+    choice.message.content = "Real summary text."
     resp = MagicMock()
     resp.choices = [choice]
     client.chat.completions.create = AsyncMock(return_value=resp)
     mock_get_client.return_value = client
 
-    result = await summarize("Some document text.")
+    result = await summarize("word " * 100)
 
-    assert result == "Real summary text."
+    assert result.summary == "Real summary text."
+    assert result.abstract is None

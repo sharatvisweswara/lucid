@@ -5,6 +5,7 @@ These test the upsert/reprocess path, ledger extensions, and content-hash gating
 
 import uuid
 from datetime import UTC, datetime
+from unittest.mock import AsyncMock, patch
 
 import pytest
 from sqlalchemy import select
@@ -15,6 +16,7 @@ from hermione.ingest.service import (
     ingest_and_process,
     reprocess_document_from_stream,
 )
+from hermione.llm import SummaryResult
 from hermione.models.knowledge import (
     Chunk,
     Document,
@@ -34,6 +36,22 @@ from hermione.triage.service import (
 # ---------------------------------------------------------------------------
 # helpers
 # ---------------------------------------------------------------------------
+
+
+@pytest.fixture(autouse=True)
+def _mock_summarize():
+    """Force a deterministic summary so a Summary row is always written.
+
+    The real ``summarize`` skips short documents (the test fixtures here are
+    only a few bytes), which would otherwise leave no summary to assert on.
+    Embeddings still hit the real service.
+    """
+    with patch(
+        "hermione.ingest.service.summarize",
+        new_callable=AsyncMock,
+        return_value=SummaryResult(summary="Test summary.", abstract=None),
+    ):
+        yield
 
 
 _ACQUIRED_V1 = AcquiredContent(

@@ -12,7 +12,7 @@ from httpx import ASGITransport, AsyncClient
 
 from hermione.api.app import app
 from hermione.db import async_session
-from hermione.ingest.service import IngestResult
+from hermione.llm import SummaryResult
 from hermione.models.knowledge import (
     Document,
     DocumentEntity,
@@ -42,7 +42,9 @@ def _mock_ai():
         patch("hermione.ingest.service.summarize", new_callable=AsyncMock) as summarize,
     ):
         embed.side_effect = lambda texts: [[0.1] * 768 for _ in texts]
-        summarize.side_effect = lambda *a, **k: "## Summary\n\nA summary."
+        summarize.side_effect = lambda *a, **k: SummaryResult(
+            summary="A summary.", abstract="A summary."
+        )
         yield
 
 
@@ -259,21 +261,27 @@ async def test_entities(client):
         await session.commit()
         e1_id = e1.id
 
+    # /api/entities returns groups by type; Alice (person) + Acme (organization) → 2 groups
     resp = await client.get("/api/entities")
     assert resp.status_code == 200
-    assert len(resp.json()) == 2
+    groups = resp.json()
+    assert len(groups) == 2
+    names = {e["name"] for g in groups for e in g["entities"]}
+    assert names == {"Alice", "Acme"}
 
     resp = await client.get("/api/entities", params={"query": "Ali"})
-    assert [e["name"] for e in resp.json()] == ["Alice"]
+    assert [e["name"] for g in resp.json() for e in g["entities"]] == ["Alice"]
 
     resp = await client.get(f"/api/entities/{e1_id}")
     assert resp.status_code == 200
     detail = resp.json()
     assert detail["entity"]["name"] == "Alice"
     assert len(detail["documents"]) == 1
-    assert [c["name"] for c in detail["connected_entities"]] == ["Acme"]
+    # connected_entities is grouped by type as well
+    connected = [e for g in detail["connected_entities"] for e in g["entities"]]
+    assert [c["name"] for c in connected] == ["Acme"]
     # ConnectedEntity now uses shared_document_count (was co_occurrence_count)
-    assert detail["connected_entities"][0]["shared_document_count"] == 1
+    assert connected[0]["shared_document_count"] == 1
 
     assert (await client.get("/api/entities/999999")).status_code == 404
 

@@ -8,6 +8,7 @@ from sqlalchemy import select
 from hermione.db import async_session
 from hermione.ingest.acquire import acquire_note
 from hermione.ingest.service import ingest_and_process
+from hermione.llm import SummaryResult
 from hermione.models.knowledge import Chunk, Document, DocumentStatus, Summary
 
 
@@ -15,8 +16,8 @@ def _fake_embeddings(texts: list[str]) -> list[list[float]]:
     return [[0.1] * 768 for _ in texts]
 
 
-def _fake_summary(*_args, **_kwargs) -> str:
-    return "## Summary\n\nTest summary.\n\n- Point 1"
+def _fake_summary(*_args, **_kwargs) -> SummaryResult:
+    return SummaryResult(summary="Test summary.", abstract="Test summary.\n\n- Point 1")
 
 
 @pytest.fixture
@@ -57,7 +58,7 @@ async def test_ingest_note_pipeline():
         summary = (
             await session.execute(select(Summary).where(Summary.document_id == doc_id))
         ).scalar_one()
-        assert summary.content == note_text  # short notes use the note itself as summary
+        assert summary.summary == "Test summary."
 
 
 @pytest.mark.usefixtures("_mock_ai")

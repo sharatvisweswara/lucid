@@ -9,7 +9,7 @@ from __future__ import annotations
 import os
 import socket
 from pathlib import Path
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 import httpx
 import pytest
@@ -132,17 +132,16 @@ def test_compose_env_sets_required_keys():
 
 
 def test_wait_for_postgres_succeeds_immediately():
-    """Simulate Postgres accepting on first probe."""
-    with patch("socket.create_connection") as mock_conn:
-        mock_conn.return_value.__enter__ = MagicMock(return_value=MagicMock())
-        mock_conn.return_value.__exit__ = MagicMock(return_value=False)
+    """Simulate Postgres accepting a real psycopg connection on first probe."""
+    with patch("psycopg.connect") as mock_conn:
         wait_for_postgres("postgresql+psycopg://u:p@127.0.0.1:5555/db")
-    mock_conn.assert_called_once_with(("127.0.0.1", 5555), timeout=1.0)
+    # The SQLAlchemy driver prefix is stripped before handing the URL to psycopg.
+    mock_conn.assert_called_once_with("postgresql://u:p@127.0.0.1:5555/db", connect_timeout=2)
 
 
 def test_wait_for_postgres_times_out():
     with (
-        patch("socket.create_connection", side_effect=OSError("refused")),
+        patch("psycopg.connect", side_effect=OSError("refused")),
         patch("time.sleep"),
     ):
         import pytest
@@ -156,13 +155,11 @@ def test_wait_for_postgres_times_out():
 
 def test_wait_for_postgres_parses_url():
     """Verify that the host and port are correctly parsed from the URL."""
-    with patch("socket.create_connection") as mock_conn:
-        ctx = MagicMock()
-        ctx.__enter__ = MagicMock(return_value=MagicMock())
-        ctx.__exit__ = MagicMock(return_value=False)
-        mock_conn.return_value = ctx
+    with patch("psycopg.connect") as mock_conn:
         wait_for_postgres("postgresql+psycopg://hermione:hermione@127.0.0.1:12345/hermione")
-        mock_conn.assert_called_once_with(("127.0.0.1", 12345), timeout=1.0)
+        mock_conn.assert_called_once_with(
+            "postgresql://hermione:hermione@127.0.0.1:12345/hermione", connect_timeout=2
+        )
 
 
 # ---------------------------------------------------------------------------

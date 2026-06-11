@@ -17,6 +17,7 @@ from hermione.graph.service import (
 )
 from hermione.ingest.acquire import acquire_note
 from hermione.ingest.service import ingest_and_process
+from hermione.llm import SummaryResult
 from hermione.models.knowledge import Document, DocumentStatus, Link, Source
 
 
@@ -83,8 +84,8 @@ async def test_upsert_entities_deduplicates_by_name_type():
 
     # Only one entity row for this unique name
     results = await get_entities(query=name)
-    topic_results = [r for r in results if r.entity_type == "topic"]
-    assert len(topic_results) == 1, f"Expected 1 entity, got {topic_results}"
+    topic_entities = [e for g in results if g.entity_type == "topic" for e in g.entities]
+    assert len(topic_entities) == 1, f"Expected 1 entity, got {topic_entities}"
 
 
 async def test_upsert_entities_cross_document_sharing():
@@ -102,7 +103,8 @@ async def test_upsert_entities_cross_document_sharing():
 
     # One entity row
     results = await get_entities(query=name)
-    assert len([r for r in results if r.name == name]) == 1
+    matched = [e for g in results for e in g.entities if e.name == name]
+    assert len(matched) == 1
 
     # Two document-entity links for this entity
     docs = await get_entity_documents(entity_id)
@@ -227,7 +229,8 @@ async def test_get_entities_filters_by_type():
 
     persons = await get_entities(query=person_name, entity_type="person")
     assert len(persons) == 1
-    assert persons[0].name == person_name
+    assert persons[0].entity_type == "person"
+    assert [e.name for e in persons[0].entities] == [person_name]
 
 
 async def test_get_entities_filters_by_name_query():
@@ -246,8 +249,10 @@ async def test_get_entities_filters_by_name_query():
         )
         await session.commit()
 
+    # all three are topics → one group containing three entities
     results = await get_entities(query=suffix)
-    assert len(results) == 3
+    entities = [e for g in results for e in g.entities]
+    assert len(entities) == 3
 
 
 async def test_get_document_entities():
@@ -330,7 +335,7 @@ def _mock_ai_with_entities():
         patch("hermione.ingest.service.extract_entities", new_callable=AsyncMock) as mock_ent,
     ):
         mock_embed.side_effect = _fake_embeddings
-        mock_sum.return_value = "Test summary."
+        mock_sum.return_value = SummaryResult(summary="Test summary.", abstract=None)
         mock_ent.return_value = [
             {"name": _unique("Python"), "type": "topic", "description": "Programming language"},
             {"name": _unique("SQLAlchemy"), "type": "product", "description": "ORM library"},
@@ -365,7 +370,7 @@ async def test_ingest_entity_failure_does_not_fail_document():
             patch("hermione.ingest.service.summarize", new_callable=AsyncMock) as mock_sum,
         ):
             mock_emb.side_effect = _fake_embeddings
-            mock_sum.return_value = "Summary."
+            mock_sum.return_value = SummaryResult(summary="Summary.", abstract=None)
             acquired = acquire_note("Some content", title="Note")
             doc_id, status = await ingest_and_process(
                 acquired, source_name="note", note_text="Some content"
