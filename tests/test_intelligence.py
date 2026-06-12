@@ -221,8 +221,8 @@ async def test_post_chat_no_user_message(client):
 async def test_answer_records_session(client):
     """POST /api/answer fires a background task that records an ask session."""
     with (
-        patch("hermione.query.service.search", new_callable=AsyncMock),
-        patch("hermione.query.service.answer", new_callable=AsyncMock) as mock_answer,
+        patch("hermione.api.routers.query._search", new_callable=AsyncMock),
+        patch("hermione.api.routers.query._answer", new_callable=AsyncMock) as mock_answer,
     ):
         from hermione.query.service import AnswerResult
         mock_answer.return_value = AnswerResult(
@@ -252,7 +252,7 @@ async def test_answer_records_session(client):
 
 async def test_search_records_session(client):
     """POST /api/search fires a background task that records a search session."""
-    with patch("hermione.query.service.search", new_callable=AsyncMock) as mock_search:
+    with patch("hermione.api.routers.query._search", new_callable=AsyncMock) as mock_search:
         mock_search.return_value = []
         resp = await client.post(
             "/api/search", json={"query": "hybrid retrieval"}

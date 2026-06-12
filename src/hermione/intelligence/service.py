@@ -3,7 +3,7 @@
 import logging
 import uuid
 
-from sqlalchemy import select
+from sqlalchemy import select, text as _text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from hermione.db import async_session
@@ -47,8 +47,6 @@ async def record_session(mode: str, query: str, preview: str) -> None:
     Exceptions are caught and logged at WARNING level — this function is called
     from FastAPI ``BackgroundTasks`` and must never propagate.
     """
-    from sqlalchemy import text as _text
-
     normalised = query.strip().lower()[:_QUERY_MAX_LEN]
     try:
         async with async_session() as session:

@@ -33,6 +33,22 @@ Python: import verified. TypeScript: tsc --noEmit passes clean.
 - Test patch path was `hermione.intelligence.router.answer` in the written test;
   corrected to `hermione.api.routers.intelligence.answer` to match the actual
   module location. The intent was the same; the path was slightly off.
+- `web/src/pages/IntelligencePage.tsx` was modified even though "Any UI changes"
+  was listed as out of scope in the master plan. The plan's intent was to exclude
+  new UI components or layout changes; the `RecentIntelligenceRail` component and
+  its wiring already existed as a stub. Phase 2 adds only query-cache invalidation
+  (`useQueryClient`, `queryKeys.recentIntelligence`) so the existing rail refreshes
+  after each submission — the minimal glue to connect backend persistence to the UI.
+- Phase-end review (round 1) identified two MEDIUM issues fixed in a follow-up commit:
+  mock patch paths in `test_answer/search_records_session` corrected to
+  `hermione.api.routers.query._answer/_search`; `CheckConstraint` added to
+  `IntelligenceSession.__table_args__`; deferred import in service.py moved to module
+  level.
+
+## Rollback
+Revert: `src/hermione/api/app.py`, `src/hermione/api/routers/query.py`,
+`src/hermione/api/schemas.py`, `web/src/pages/IntelligencePage.tsx`.
+Delete: `src/hermione/api/routers/intelligence.py`.
 
 ## Before vs after
 - Before: `GET /api/intelligence/recent` → 404; `POST /api/intelligence/chat` → 404

@@ -6,6 +6,7 @@ from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
     BigInteger,
     Boolean,
+    CheckConstraint,
     DateTime,
     Float,
     ForeignKey,
@@ -318,6 +319,7 @@ class IntelligenceSession(Base):
     updated_at: Mapped[datetime] = mapped_column(_ts, server_default=func.now(), onupdate=func.now())
 
     __table_args__ = (
+        CheckConstraint("mode in ('ask', 'search', 'chat')", name="ck_intelligence_sessions_mode"),
         UniqueConstraint("mode", "query", name="uq_intelligence_sessions_mode_query"),
         Index("ix_intelligence_sessions_updated_at", "updated_at"),
     )
