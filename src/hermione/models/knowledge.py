@@ -303,3 +303,21 @@ class StreamTriageLedger(Base):
         Index("ix_triage_ledger_stream_disposition", "stream_id", "disposition"),
         Index("ix_triage_ledger_content_hash", "content_hash"),
     )
+
+
+class IntelligenceSession(Base):
+    """A persisted Intelligence page session (Ask / Search / Chat query)."""
+
+    __tablename__ = "intelligence_sessions"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    mode: Mapped[str] = mapped_column(String(16), nullable=False)
+    query: Mapped[str] = mapped_column(Text, nullable=False)
+    preview: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    created_at: Mapped[datetime] = mapped_column(_ts, server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(_ts, server_default=func.now(), onupdate=func.now())
+
+    __table_args__ = (
+        UniqueConstraint("mode", "query", name="uq_intelligence_sessions_mode_query"),
+        Index("ix_intelligence_sessions_updated_at", "updated_at"),
+    )
