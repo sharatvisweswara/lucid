@@ -112,6 +112,19 @@ async def fetch_feed(
     return result.entries, new_etag, new_last_modified, False
 
 
+async def resolve_feed_title(url: str, fallback: str | None = None) -> str:
+    """Return the feed title for an RSS URL, or a fallback when unavailable."""
+    try:
+        result = await _parse_feed(url, etag=None, last_modified=None, timeout=30.0)
+        title = (getattr(result.feed, "title", "") or "").strip()
+        if title:
+            return title
+    except Exception:
+        pass
+
+    return (fallback or url).strip() or url
+
+
 def rss_entry_external_id(entry) -> str | None:
     """Derive a stable external_id for a feedparser entry.
 

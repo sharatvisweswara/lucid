@@ -13,6 +13,7 @@ from hermione.api.schemas import (
     StreamModel,
     StreamUpdateRequest,
 )
+from hermione.ingest.streams.rss import resolve_feed_title
 from hermione.models.knowledge import Stream, StreamKind, StreamMode
 from hermione.streams.service import (
     create_stream,
@@ -77,11 +78,14 @@ async def create(body: StreamCreateRequest) -> StreamModel:
         raise APIError(
             "invalid_mode", f"unknown mode {body.mode!r}; valid: inbox, capture", 400
         ) from None
+    title = body.title
+    if kind == StreamKind.rss and not title:
+        title = await resolve_feed_title(body.url, fallback=body.url)
     try:
         stream = await create_stream(
             kind=kind,
             url=body.url,
-            title=body.title,
+            title=title,
             config=body.config,
             poll_interval_seconds=body.poll_interval_seconds,
             mode=mode,
@@ -110,7 +114,11 @@ async def create_email(body: EmailStreamCreateRequest) -> StreamModel:
     try:
         mode = StreamMode(body.mode) if body.mode else None
     except ValueError:
-        raise APIError("invalid_mode", f"unknown mode {body.mode!r}; valid: inbox, capture", 400) from None
+        raise APIError(
+            "invalid_mode",
+            f"unknown mode {body.mode!r}; valid: inbox, capture",
+            400,
+        ) from None
 
     secret_ref = f"hermione:imap:{body.host}"
     keyring.set_password(secret_ref, body.username, body.password)
@@ -156,7 +164,11 @@ async def create_github(body: GithubStreamCreateRequest) -> StreamModel:
     try:
         mode = StreamMode(body.mode) if body.mode else None
     except ValueError:
-        raise APIError("invalid_mode", f"unknown mode {body.mode!r}; valid: inbox, capture", 400) from None
+        raise APIError(
+            "invalid_mode",
+            f"unknown mode {body.mode!r}; valid: inbox, capture",
+            400,
+        ) from None
 
     secret_ref = f"hermione:github:{owner_repo.replace('/', ':')}"
     keyring.set_password(secret_ref, "token", body.token)
@@ -184,8 +196,9 @@ async def create_github(body: GithubStreamCreateRequest) -> StreamModel:
 @router.post("/streams/jira", response_model=StreamModel)
 async def create_jira(body: JiraStreamCreateRequest) -> StreamModel:
     """Create a Jira stream. API token is written to the OS keyring, never the database."""
-    import keyring
     from urllib.parse import urlparse
+
+    import keyring
 
     try:
         site_host = urlparse(body.site_url).hostname or body.site_url
@@ -195,7 +208,11 @@ async def create_jira(body: JiraStreamCreateRequest) -> StreamModel:
     try:
         mode = StreamMode(body.mode) if body.mode else None
     except ValueError:
-        raise APIError("invalid_mode", f"unknown mode {body.mode!r}; valid: inbox, capture", 400) from None
+        raise APIError(
+            "invalid_mode",
+            f"unknown mode {body.mode!r}; valid: inbox, capture",
+            400,
+        ) from None
 
     secret_ref = f"hermione:jira:{site_host}"
     keyring.set_password(secret_ref, "token", body.token)

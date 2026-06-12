@@ -7,7 +7,12 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from hermione.ingest.acquire import AcquiredContent
-from hermione.ingest.streams.rss import acquire_rss_entry, fetch_feed, rss_entry_external_id
+from hermione.ingest.streams.rss import (
+    acquire_rss_entry,
+    fetch_feed,
+    resolve_feed_title,
+    rss_entry_external_id,
+)
 
 
 def _entry(**kwargs) -> SimpleNamespace:
@@ -157,6 +162,29 @@ async def test_fetch_feed_bozo_flag_logged_not_raised():
 
     assert not_modified is False
     assert len(entries) == 1
+
+
+@pytest.mark.asyncio
+async def test_resolve_feed_title_uses_feed_title_and_falls_back():
+    fake_feed = MagicMock()
+    fake_feed.feed = _feed_meta(title="Netflix TechBlog - Medium")
+
+    with patch("hermione.ingest.streams.rss._parse_feed", new=AsyncMock(return_value=fake_feed)):
+        title = await resolve_feed_title("https://netflixtechblog.com/feed")
+
+    assert title == "Netflix TechBlog - Medium"
+
+    fake_missing = MagicMock()
+    fake_missing.feed = _feed_meta(title="")
+
+    with patch(
+        "hermione.ingest.streams.rss._parse_feed", new=AsyncMock(return_value=fake_missing)
+    ):
+        title = await resolve_feed_title(
+            "https://netflixtechblog.com/feed", fallback="https://netflixtechblog.com/feed"
+        )
+
+    assert title == "https://netflixtechblog.com/feed"
 
 
 # ---------------------------------------------------------------------------

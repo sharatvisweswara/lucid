@@ -156,6 +156,23 @@ async def test_streams_crud_and_password_rejection(client):
     assert resp.json() == []
 
 
+async def test_rss_stream_create_resolves_feed_title(client):
+    fake_title = "Netflix TechBlog - Medium"
+    with patch(
+        "hermione.api.routers.streams.resolve_feed_title",
+        new=AsyncMock(return_value=fake_title),
+    ) as mock_resolve:
+        resp = await client.post(
+            "/api/streams",
+            json={"kind": "rss", "url": "https://netflixtechblog.com/feed"},
+        )
+
+    assert resp.status_code == 200, resp.text
+    stream = resp.json()
+    assert stream["title"] == fake_title
+    mock_resolve.assert_awaited_once_with("https://netflixtechblog.com/feed", fallback="https://netflixtechblog.com/feed")
+
+
 async def test_stream_not_found(client):
     resp = await client.patch(f"/api/streams/{uuid.uuid4()}", json={"enabled": True})
     assert resp.status_code == 404
