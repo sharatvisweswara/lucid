@@ -173,6 +173,28 @@ async def _run_pipeline(
             log.exception("entity extraction failed for document %s (non-fatal)", doc_id)
 
 
+async def _clear_document_derivatives(session: AsyncSession, document_id: uuid.UUID) -> None:
+    """Remove derived rows for a document before reprocessing it."""
+    from sqlalchemy import delete as sa_delete
+    from sqlalchemy import or_
+
+    from hermione.graph.service import delete_orphan_entities
+    from hermione.models.knowledge import DocumentEntity, Link
+
+    await session.execute(sa_delete(Chunk).where(Chunk.document_id == document_id))
+    await session.execute(sa_delete(Summary).where(Summary.document_id == document_id))
+    await session.execute(sa_delete(DocumentEntity).where(DocumentEntity.document_id == document_id))
+    await session.execute(
+        sa_delete(Link).where(
+            or_(
+                Link.from_document_id == document_id,
+                Link.to_document_id == document_id,
+            )
+        )
+    )
+    await delete_orphan_entities(session)
+
+
 async def ingest_and_process(
     acquired: AcquiredContent,
     source_name: str,
@@ -219,29 +241,12 @@ async def reprocess_document_from_stream(
 
     Returns (document_id, final_status), or None if the document does not exist.
     """
-    from sqlalchemy import delete as sa_delete
-    from sqlalchemy import or_
-
-    from hermione.models.knowledge import DocumentEntity, Link
-
     async with async_session() as session:
         doc = await session.get(Document, document_id)
         if doc is None:
             return None
 
-        await session.execute(sa_delete(Chunk).where(Chunk.document_id == document_id))
-        await session.execute(sa_delete(Summary).where(Summary.document_id == document_id))
-        await session.execute(
-            sa_delete(DocumentEntity).where(DocumentEntity.document_id == document_id)
-        )
-        await session.execute(
-            sa_delete(Link).where(
-                or_(
-                    Link.from_document_id == document_id,
-                    Link.to_document_id == document_id,
-                )
-            )
-        )
+        await _clear_document_derivatives(session, document_id)
 
         note_text = (
             acquired.raw_bytes.decode("utf-8", errors="replace")
@@ -275,29 +280,12 @@ async def reprocess_document(
     links) and re-runs the pipeline against its stored raw content. Returns
     (document_id, final_status), or None if the document does not exist.
     """
-    from sqlalchemy import delete as sa_delete
-    from sqlalchemy import or_
-
-    from hermione.models.knowledge import DocumentEntity, Link
-
     async with async_session() as session:
         doc = await session.get(Document, document_id)
         if doc is None:
             return None
 
-        await session.execute(sa_delete(Chunk).where(Chunk.document_id == document_id))
-        await session.execute(sa_delete(Summary).where(Summary.document_id == document_id))
-        await session.execute(
-            sa_delete(DocumentEntity).where(DocumentEntity.document_id == document_id)
-        )
-        await session.execute(
-            sa_delete(Link).where(
-                or_(
-                    Link.from_document_id == document_id,
-                    Link.to_document_id == document_id,
-                )
-            )
-        )
+        await _clear_document_derivatives(session, document_id)
 
         # Notes store their source text in normalized_content (raw bytes are empty).
         note_text = doc.normalized_content if doc.content_type == "text/x-note" else None

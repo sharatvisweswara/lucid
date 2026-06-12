@@ -2,7 +2,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from hermione.llm import summarize
+from hermione.llm import _parse_entity_json, extract_entities, summarize
 
 
 @pytest.fixture(autouse=True)
@@ -71,3 +71,37 @@ async def test_summarize_falls_back_to_raw_when_not_json(mock_get_client):
 
     assert result.summary == "Real summary text."
     assert result.abstract is None
+
+
+def test_parse_entity_json_ignores_removed_entity_types():
+    content = """
+    {"entities": [
+        {"name": "OpenAI", "type": "organization", "description": "AI company"},
+        {"name": "GraphQL", "type": "topic", "description": "Query language"},
+        {"name": "role", "type": "concept", "description": "Access control"}
+    ]}
+    """
+
+    result = _parse_entity_json(content)
+
+    assert result == [
+        {"name": "OpenAI", "type": "organization", "description": "AI company"}
+    ]
+
+
+@patch("hermione.llm._get_client")
+async def test_extract_entities_prompt_excludes_topics_and_concepts(mock_get_client):
+    client = AsyncMock()
+    choice = MagicMock()
+    choice.message.content = '{"entities": []}'
+    resp = MagicMock()
+    resp.choices = [choice]
+    client.chat.completions.create = AsyncMock(return_value=resp)
+    mock_get_client.return_value = client
+
+    await extract_entities("OpenAI built a product.", title="Entity Test")
+
+    prompt = client.chat.completions.create.call_args.kwargs["messages"][0]["content"]
+    assert "one of: event, location, organization, person, product, project" in prompt
+    assert "branch names" in prompt
+    assert "field names" in prompt

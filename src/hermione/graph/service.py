@@ -4,6 +4,7 @@ import logging
 import uuid
 from dataclasses import dataclass, field
 
+from sqlalchemy import delete as sa_delete
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
@@ -12,6 +13,18 @@ from hermione.db import async_session
 from hermione.models.knowledge import Document, DocumentEntity, Entity, Link
 
 log = logging.getLogger(__name__)
+
+
+async def delete_orphan_entities(session: AsyncSession) -> int:
+    """Delete entity rows that are no longer linked to any document."""
+    orphan_ids = (
+        select(Entity.id)
+        .outerjoin(DocumentEntity, DocumentEntity.entity_id == Entity.id)
+        .group_by(Entity.id)
+        .having(func.count(DocumentEntity.id) == 0)
+    )
+    result = await session.execute(sa_delete(Entity).where(Entity.id.in_(orphan_ids)))
+    return result.rowcount or 0
 
 
 @dataclass
@@ -213,7 +226,7 @@ async def get_entities(
                 Entity.description,
                 func.count(DocumentEntity.id).label("doc_count"),
             )
-            .outerjoin(DocumentEntity, DocumentEntity.entity_id == Entity.id)
+            .join(DocumentEntity, DocumentEntity.entity_id == Entity.id)
             .group_by(Entity.id)
             .order_by(Entity.entity_type, func.count(DocumentEntity.id).desc())
         )

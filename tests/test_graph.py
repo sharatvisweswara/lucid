@@ -9,6 +9,7 @@ from sqlalchemy import select
 from hermione.db import async_session
 from hermione.graph.service import (
     compute_document_links,
+    delete_orphan_entities,
     get_document_entities,
     get_document_links,
     get_entities,
@@ -16,7 +17,7 @@ from hermione.graph.service import (
     upsert_entities,
 )
 from hermione.ingest.acquire import acquire_note
-from hermione.ingest.service import ingest_and_process
+from hermione.ingest.service import ingest_and_process, reprocess_document
 from hermione.llm import SummaryResult
 from hermione.models.knowledge import Document, DocumentStatus, Link, Source
 
@@ -71,21 +72,21 @@ async def test_upsert_entities_deduplicates_by_name_type():
     name = _unique("Python")
     async with async_session() as session:
         doc_id = await _make_document(session)
-        e = {"name": name, "type": "topic", "description": "Programming language"}
+        e = {"name": name, "type": "product", "description": "Programming language"}
         await upsert_entities(session, doc_id, [e])
         await session.commit()
 
     async with async_session() as session:
         doc_id2 = await _make_document(session, title="Doc 2")
         # Same name with different case — should still deduplicate
-        e2 = {"name": name.upper(), "type": "topic", "description": None}
+        e2 = {"name": name.upper(), "type": "product", "description": None}
         await upsert_entities(session, doc_id2, [e2])
         await session.commit()
 
     # Only one entity row for this unique name
     results = await get_entities(query=name)
-    topic_entities = [e for g in results if g.entity_type == "topic" for e in g.entities]
-    assert len(topic_entities) == 1, f"Expected 1 entity, got {topic_entities}"
+    product_entities = [e for g in results if g.entity_type == "product" for e in g.entities]
+    assert len(product_entities) == 1, f"Expected 1 entity, got {product_entities}"
 
 
 async def test_upsert_entities_cross_document_sharing():
@@ -160,7 +161,7 @@ async def test_compute_document_links_below_threshold():
     async with async_session() as session:
         doc1 = await _make_document(session, "Doc X")
         doc2 = await _make_document(session, "Doc Y")
-        solo = {"name": name, "type": "topic", "description": None}
+        solo = {"name": name, "type": "project", "description": None}
         await upsert_entities(session, doc1, [solo])
         await upsert_entities(session, doc2, [solo])
         links_created = await compute_document_links(session, doc1)
@@ -173,8 +174,8 @@ async def test_compute_document_links_no_duplicates():
     """Re-running compute_document_links doesn't create duplicate links."""
     n1, n2 = _unique("Rust"), _unique("MemSafety")
     shared = [
-        {"name": n1, "type": "topic", "description": None},
-        {"name": n2, "type": "concept", "description": None},
+        {"name": n1, "type": "project", "description": None},
+        {"name": n2, "type": "product", "description": None},
     ]
     async with async_session() as session:
         doc1 = await _make_document(session, "Rust Book")
@@ -214,7 +215,7 @@ async def test_get_entities_returns_for_document():
 async def test_get_entities_filters_by_type():
     """get_entities filters correctly by entity_type."""
     person_name = _unique("Bob")
-    topic_name = _unique("GraphQL")
+    product_name = _unique("GraphQL")
     async with async_session() as session:
         doc_id = await _make_document(session)
         await upsert_entities(
@@ -222,7 +223,7 @@ async def test_get_entities_filters_by_type():
             doc_id,
             [
                 {"name": person_name, "type": "person", "description": None},
-                {"name": topic_name, "type": "topic", "description": None},
+                {"name": product_name, "type": "product", "description": None},
             ],
         )
         await session.commit()
@@ -242,17 +243,38 @@ async def test_get_entities_filters_by_name_query():
             session,
             doc_id,
             [
-                {"name": f"Machine_{suffix}", "type": "topic", "description": None},
-                {"name": f"Deep_{suffix}", "type": "topic", "description": None},
-                {"name": f"SQL_{suffix}", "type": "topic", "description": None},
+                {"name": f"Machine_{suffix}", "type": "product", "description": None},
+                {"name": f"Deep_{suffix}", "type": "product", "description": None},
+                {"name": f"SQL_{suffix}", "type": "product", "description": None},
             ],
         )
         await session.commit()
 
-    # all three are topics → one group containing three entities
+    # all three are products → one group containing three entities
     results = await get_entities(query=suffix)
     entities = [e for g in results for e in g.entities]
     assert len(entities) == 3
+
+
+async def test_get_entities_omits_orphaned_rows():
+    """Entity listings exclude rows no longer linked to any document."""
+    orphan_name = _unique("OrphanedEntity")
+    async with async_session() as session:
+        doc_id = await _make_document(session)
+        await upsert_entities(
+            session,
+            doc_id,
+            [{"name": orphan_name, "type": "organization", "description": None}],
+        )
+        doc = await session.get(Document, doc_id)
+        assert doc is not None
+        await session.delete(doc)
+        await session.flush()
+        await delete_orphan_entities(session)
+        await session.commit()
+
+    results = await get_entities(query=orphan_name)
+    assert results == []
 
 
 async def test_get_document_entities():
@@ -261,8 +283,8 @@ async def test_get_document_entities():
     async with async_session() as session:
         doc1 = await _make_document(session, "Doc 1")
         doc2 = await _make_document(session, "Doc 2")
-        ent1 = {"name": n1, "type": "concept", "description": None}
-        ent2 = {"name": n2, "type": "concept", "description": None}
+        ent1 = {"name": n1, "type": "product", "description": None}
+        ent2 = {"name": n2, "type": "product", "description": None}
         await upsert_entities(session, doc1, [ent1])
         await upsert_entities(session, doc2, [ent2])
         await session.commit()
@@ -281,10 +303,10 @@ async def test_get_entity_documents():
         doc1 = await _make_document(session, "First")
         doc2 = await _make_document(session, "Second")
         entities = await upsert_entities(
-            session, doc1, [{"name": name, "type": "concept", "description": None}]
+            session, doc1, [{"name": name, "type": "project", "description": None}]
         )
         await upsert_entities(
-            session, doc2, [{"name": name, "type": "concept", "description": None}]
+            session, doc2, [{"name": name, "type": "project", "description": None}]
         )
         entity_id = entities[0].id
         await session.commit()
@@ -300,8 +322,8 @@ async def test_get_document_links():
     """get_document_links returns outgoing and incoming links."""
     n1, n2 = _unique("TopicA"), _unique("TopicB")
     shared = [
-        {"name": n1, "type": "topic", "description": None},
-        {"name": n2, "type": "topic", "description": None},
+        {"name": n1, "type": "project", "description": None},
+        {"name": n2, "type": "project", "description": None},
     ]
     async with async_session() as session:
         doc1 = await _make_document(session, "Source Doc")
@@ -337,7 +359,7 @@ def _mock_ai_with_entities():
         mock_embed.side_effect = _fake_embeddings
         mock_sum.return_value = SummaryResult(summary="Test summary.", abstract=None)
         mock_ent.return_value = [
-            {"name": _unique("Python"), "type": "topic", "description": "Programming language"},
+            {"name": _unique("Python"), "type": "project", "description": "Programming language"},
             {"name": _unique("SQLAlchemy"), "type": "product", "description": "ORM library"},
         ]
         yield mock_embed, mock_sum, mock_ent
@@ -356,7 +378,7 @@ async def test_ingest_pipeline_extracts_entities():
     ents = await get_document_entities(doc_id)
     assert len(ents) == 2
     types = {e.entity_type for e in ents}
-    assert "topic" in types
+    assert "project" in types
     assert "product" in types
 
 
@@ -381,3 +403,36 @@ async def test_ingest_entity_failure_does_not_fail_document():
     async with async_session() as session:
         doc = await session.get(Document, doc_id)
         assert doc.status == DocumentStatus.ready
+
+
+async def test_reprocess_document_replaces_document_entities():
+    """Reprocessing removes stale document-entity links before adding new ones."""
+    with (
+        patch("hermione.ingest.service.embed_texts", new_callable=AsyncMock) as mock_embed,
+        patch("hermione.ingest.service.summarize", new_callable=AsyncMock) as mock_sum,
+        patch("hermione.ingest.service.extract_entities", new_callable=AsyncMock) as mock_ent,
+    ):
+        mock_embed.side_effect = _fake_embeddings
+        mock_sum.return_value = SummaryResult(summary="Summary.", abstract=None)
+        mock_ent.return_value = [
+            {"name": _unique("LegacyProject"), "type": "project", "description": None},
+            {"name": _unique("LegacyProduct"), "type": "product", "description": None},
+        ]
+
+        note_text = "Original note content."
+        acquired = acquire_note(note_text, title="Reprocess Note")
+        doc_id, status = await ingest_and_process(acquired, source_name="note", note_text=note_text)
+
+        assert status == DocumentStatus.ready
+        original_names = {e.name for e in await get_document_entities(doc_id)}
+        assert len(original_names) == 2
+
+        mock_ent.return_value = [
+            {"name": _unique("FreshOrg"), "type": "organization", "description": None}
+        ]
+        await reprocess_document(doc_id)
+
+    updated_entities = await get_document_entities(doc_id)
+    updated_names = {e.name for e in updated_entities}
+    assert len(updated_entities) == 1
+    assert updated_names.isdisjoint(original_names)

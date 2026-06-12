@@ -66,8 +66,9 @@ async def answer(question: str, context_chunks: list[tuple[str, str]]) -> str:
 
 
 _VALID_ENTITY_TYPES = frozenset(
-    {"person", "organization", "project", "product", "topic", "concept", "location", "event"}
+    {"person", "organization", "project", "product", "location", "event"}
 )
+_VALID_ENTITY_TYPE_LIST = ", ".join(sorted(_VALID_ENTITY_TYPES))
 
 
 def _parse_entity_json(content: str) -> list[dict]:
@@ -115,7 +116,7 @@ async def extract_entities(text: str, title: str = "") -> list[dict]:
 
     Returns a list of dicts with keys: name, type, description.
     Entity types are one of: person, organization, project, product,
-    topic, concept, location, event.
+    location, event.
 
     Uses the LLM to extract entities and parses the JSON response
     defensively — malformed output yields an empty list rather than
@@ -126,11 +127,25 @@ async def extract_entities(text: str, title: str = "") -> list[dict]:
 
     prompt = (
         f"{prefix}"
-        "Extract named entities from the following text. "
+        "Extract stable named entities from the following text. "
         "Return a JSON object with an 'entities' array. "
-        "Each item must have: name (string), type (one of: person, organization, project, "
-        "product, topic, concept, location, event), description (brief string or null). "
-        "Include only significant entities explicitly mentioned. Limit to 20 entities. "
+        f"Each item must have: name (string), type (one of: {_VALID_ENTITY_TYPE_LIST}), "
+        "description (brief string or null). "
+        "Extract only entities explicitly mentioned in the text. "
+        "Keep only named things that would be useful as stable graph nodes or "
+        "search filters across multiple documents. "
+        "Prefer proper nouns and canonical named things. "
+        "Do not infer entities not written in the document. "
+        "Do not include generic topics, abstract concepts, roles without names, "
+        "field names, variable names, class names, API parameters, error codes, "
+        "status values, numbers, dates, percentages, branch names, file names, "
+        "section headings, or boilerplate text. "
+        "Do not include technologies, libraries, tools, or programming languages "
+        "unless the document treats them as a primary named subject. "
+        "Do not include usernames, handles, IDs, or code symbols unless the "
+        "document is specifically about that named account or artifact. "
+        "Prefer fewer, higher-quality entities. It is better to return 3 strong "
+        "entities than 15 weak ones. Limit to 12 entities. "
         "Return ONLY the JSON object, no other text.\n\n"
         'Example: {"entities": [{"name": "OpenAI", "type": "organization", '
         '"description": "AI research company"}]}\n\n'

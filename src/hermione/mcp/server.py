@@ -116,7 +116,7 @@ async def search_entities(query: str = "", entity_type: str = "", limit: int = 2
     """Search for entities in the knowledge base.
 
     entity_type can be one of: person, organization, project, product,
-    topic, concept, location, event.
+    location, event.
     """
     from hermione.graph.service import get_entities
 
