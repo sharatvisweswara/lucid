@@ -24,6 +24,10 @@ and graph exploration is on demand. The app is a three-region shell used across 
 page: a left nav rail, a context-dependent center list, and a right detail pane, with
 a Cmd-K command palette over the top. The interface is information-dense,
 reading-first, and keyboard-driven.
+The inbox view also shows its core shortcuts inline so selection and triage
+commands are discoverable without opening the help dialog.
+When an inbox item is archived, the UI advances selection to the item below it,
+or the one above it if there is no lower item.
 
 ## Stream modes: what reaches the inbox
 

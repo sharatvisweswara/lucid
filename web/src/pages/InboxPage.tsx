@@ -17,6 +17,7 @@ import {
 import { useKeyboardNav } from "@/hooks/useKeyboardNav";
 import { useSelectedId, useSetSelectedId } from "@/hooks/useSelection";
 import { cn } from "@/lib/utils";
+import { selectAdjacentId } from "@/lib/selection";
 
 const TRIAGE_TABS = [
   { value: "all", label: "All" },
@@ -34,6 +35,14 @@ type InboxSearch = {
   stream?: string;
   triage?: string;
 };
+
+function Kbd({ children }: { children: string }) {
+  return (
+    <kbd className="rounded border border-outline-variant bg-surface-container px-1.5 py-0.5 font-mono text-[11px] font-semibold leading-none text-on-surface">
+      {children}
+    </kbd>
+  );
+}
 
 export function InboxPage() {
   const search = useSearch({ strict: false }) as InboxSearch;
@@ -102,7 +111,12 @@ export function InboxPage() {
     onDown: () => moveSelection(1),
     onUp: () => moveSelection(-1),
     onArchive: () => {
-      if (selectedId && !isArchived) archive.mutate(selectedId);
+      if (selectedId && !isArchived) {
+        archive.mutate(selectedId, {
+          onSuccess: () =>
+            setSelected(selectAdjacentId(visibleItems, selectedId, (item) => item.document.id)),
+        });
+      }
       if (selectedId && isArchived) unarchive.mutate(selectedId);
     },
     onGoTo: (key) => {
@@ -167,6 +181,19 @@ export function InboxPage() {
               </button>
             </div>
           </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-outline-variant/60 px-4 py-2 font-label text-caption text-on-surface-variant">
+          <span className="uppercase tracking-widest text-outline">Keyboard</span>
+          <span className="flex items-center gap-1.5">
+            <Kbd>j</Kbd> / <Kbd>k</Kbd> move selection
+          </span>
+          <span className="flex items-center gap-1.5">
+            <Kbd>e</Kbd> archive / unarchive
+          </span>
+          <span className="flex items-center gap-1.5">
+            <Kbd>g</Kbd> then <Kbd>i</Kbd> <Kbd>a</Kbd> <Kbd>l</Kbd> <Kbd>g</Kbd> <Kbd>s</Kbd>{" "}
+            jump sections
+          </span>
         </div>
       </div>
 

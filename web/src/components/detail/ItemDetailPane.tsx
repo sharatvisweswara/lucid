@@ -19,6 +19,7 @@ import {
 } from "@/data/hooks";
 import { resolveLinkType } from "@/lib/registries/linkType";
 import { SOURCE_KIND_REGISTRY, resolveSourceKind } from "@/lib/registries/sourceKind";
+import { selectAdjacentId } from "@/lib/selection";
 import { cn, unescapeMarkdown } from "@/lib/utils";
 import { useSetSelectedId } from "@/hooks/useSelection";
 
@@ -88,16 +89,9 @@ export function ItemDetailPane({
                 className="font-label text-micro font-bold tracking-widest text-on-surface-variant transition-colors hover:text-secondary"
                 onClick={() => {
                   const items = inboxData?.items ?? [];
-                  const idx = items.findIndex((i) => i.document.id === doc.id);
                   archive.mutate(doc.id, {
                     onSuccess: () => {
-                      if (items.length <= 1) {
-                        setSelected(null);
-                      } else if (idx >= items.length - 1) {
-                        setSelected(items[idx - 1]!.document.id);
-                      } else {
-                        setSelected(items[idx + 1]!.document.id);
-                      }
+                      setSelected(selectAdjacentId(items, doc.id, (item) => item.document.id));
                     },
                   });
                 }}
