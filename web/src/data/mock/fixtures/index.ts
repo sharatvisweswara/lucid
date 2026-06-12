@@ -166,7 +166,8 @@ export const documents: Record<string, Document> = {
     normalized_content:
       "Hi,\n\nCan you review the attached roadmap and confirm the timeline for the retrieval workstream?\n\nThanks,\nAlex",
     summary: {
-      content:
+      abstract: null,
+      summary:
         "**Summary**\n\nAlex requests review of the Q2 roadmap and confirmation of the retrieval workstream timeline by end of day.",
     },
     source_name: "email",
@@ -187,7 +188,8 @@ export const documents: Record<string, Document> = {
     normalized_content:
       "# Hybrid retrieval patterns\n\nCombining dense vector search with sparse full-text retrieval improves recall on technical corpora. Reciprocal rank fusion (RRF) is a simple, effective reranking strategy.\n\n## Key takeaways\n\n- Use RRF when you have heterogeneous scoring scales\n- Metadata filters reduce noise before reranking\n- Chunk structure matters more than chunk size alone",
     summary: {
-      content:
+      abstract: null,
+      summary:
         "Article covers hybrid retrieval combining vectors and full-text with RRF reranking for production RAG.",
     },
     source_name: "rss",
@@ -208,7 +210,8 @@ export const documents: Record<string, Document> = {
     normalized_content:
       "Weekly 1:1 to review architecture decisions for the knowledge engine milestone.",
     summary: {
-      content: "Recurring 1:1 with Morgan focused on architecture review for the knowledge engine.",
+      abstract: null,
+      summary: "Recurring 1:1 with Morgan focused on architecture review for the knowledge engine.",
     },
     source_name: "calendar",
     source_meta: {
@@ -248,7 +251,7 @@ export const documents: Record<string, Document> = {
     status: "ready",
     content_type: "text/plain",
     normalized_content: "This is a reminder that invoice #48291 is due in 3 days.",
-    summary: { content: "Payment reminder for invoice #48291, due in 3 days." },
+    summary: { abstract: null, summary:"Payment reminder for invoice #48291, due in 3 days." },
     source_name: "email",
     source_meta: { from: "billing@vendor.io", subject: "Invoice reminder" },
     url: null,
@@ -266,7 +269,7 @@ export const documents: Record<string, Document> = {
     content_type: "text/markdown",
     normalized_content:
       "## Attendees\n\n- Sharat\n- Team\n\n## Decisions\n\n- Mock-first UI phase\n- Three-pane shell\n- Inbox-first mental model",
-    summary: { content: "Kickoff notes: mock-first UI, three-pane shell, inbox-first." },
+    summary: { abstract: null, summary:"Kickoff notes: mock-first UI, three-pane shell, inbox-first." },
     source_name: "note",
     source_meta: {},
     url: null,
@@ -284,7 +287,7 @@ export const documents: Record<string, Document> = {
     content_type: "text/html",
     normalized_content:
       "Docling parses PDF, DOCX, XLSX, HTML, and images into a canonical document representation suitable for downstream AI pipelines.",
-    summary: { content: "Docling converts heterogeneous documents into canonical representations for AI pipelines." },
+    summary: { abstract: null, summary:"Docling converts heterogeneous documents into canonical representations for AI pipelines." },
     source_name: "url",
     source_meta: { url: "https://github.com/docling-project/docling" },
     url: "https://github.com/docling-project/docling",
@@ -302,7 +305,7 @@ export const documents: Record<string, Document> = {
     content_type: "application/pdf",
     normalized_content:
       "# GraphRAG-lite\n\nEntities and typed relationships stored as relational data in Postgres. No separate graph database required.",
-    summary: { content: "Design memo for GraphRAG-lite using Postgres for entities and relationships." },
+    summary: { abstract: null, summary:"Design memo for GraphRAG-lite using Postgres for entities and relationships." },
     source_name: "document",
     source_meta: { filename: "graphrag-lite-memo.pdf", pages: 12 },
     url: null,
@@ -374,7 +377,8 @@ Entities and typed links enable relationship-aware retrieval without a dedicated
 
 ${"Lorem ipsum dolor sit amet. ".repeat(80)}`,
     summary: {
-      content:
+      abstract: null,
+      summary:
         "Overview of personal knowledge engines covering ingestion, processing, retrieval, and graph features.",
     },
     source_name: "url",
@@ -394,7 +398,7 @@ ${"Lorem ipsum dolor sit amet. ".repeat(80)}`,
     content_type: "text/markdown",
     normalized_content:
       "Hermione uses Postgres with pgvector, Docling for parsing, and an MCP server for interoperability. Ollama provides local-first AI.",
-    summary: { content: "Hermione stack: Postgres/pgvector, Docling, MCP, Ollama." },
+    summary: { abstract: null, summary:"Hermione stack: Postgres/pgvector, Docling, MCP, Ollama." },
     source_name: "note",
     source_meta: {},
     url: null,
@@ -428,7 +432,7 @@ ${"Lorem ipsum dolor sit amet. ".repeat(80)}`,
     status: "ready",
     content_type: "text/plain",
     normalized_content: "Shop our biggest sale of the season. Use code SAVE50 at checkout.",
-    summary: { content: "Promotional email offering 50% off with code SAVE50." },
+    summary: { abstract: null, summary:"Promotional email offering 50% off with code SAVE50." },
     source_name: "email",
     source_meta: { from: "deals@retailer.com", subject: "Weekend sale" },
     url: null,
@@ -445,7 +449,7 @@ ${"Lorem ipsum dolor sit amet. ".repeat(80)}`,
     status: "ready",
     content_type: "text/plain",
     normalized_content: "Production deploy v2.4.1 completed successfully.",
-    summary: { content: "Notification that production deploy v2.4.1 completed." },
+    summary: { abstract: null, summary:"Notification that production deploy v2.4.1 completed." },
     source_name: "email",
     source_meta: { from: "ci@company.com", subject: "Deploy notification" },
     url: null,
@@ -464,7 +468,8 @@ ${"Lorem ipsum dolor sit amet. ".repeat(80)}`,
     normalized_content:
       "# feat(retrieval): implement hybrid search endpoint with RRF reranking\n\nAuthor: octocat\nState: open\nURL: https://github.com/hermione-project/hermione/pull/42\n\nImplements the `/api/search` endpoint combining pgvector ANN search with full-text tsvector, reranked via RRF. Closes ENG-123.\n\n## Changes\n- Add `HybridRetriever` class\n- Wire up RRF scoring in `query/service.py`\n- Add integration tests for combined recall",
     summary: {
-      content:
+      abstract: null,
+      summary:
         "PR #42 implements hybrid search combining pgvector and full-text search with RRF reranking. Adds `HybridRetriever`, updates `query/service.py`, and includes integration tests. Closes ENG-123.",
     },
     source_name: "github",
@@ -496,7 +501,8 @@ ${"Lorem ipsum dolor sit amet. ".repeat(80)}`,
     normalized_content:
       "# ENG-123: Implement hybrid retrieval endpoint\n\nType: Story\nStatus: In Progress\nURL: https://myteam.atlassian.net/browse/ENG-123\n\n## Description\n\nBuild the `/api/search` endpoint that combines dense vector search with sparse full-text retrieval, reranked using Reciprocal Rank Fusion (RRF).\n\n## Acceptance criteria\n- Returns top-k results combining pgvector and tsvector\n- RRF reranking applied\n- Metadata filters supported\n- Integration tests pass",
     summary: {
-      content:
+      abstract: null,
+      summary:
         "Story ENG-123 tracks implementation of the hybrid retrieval endpoint combining vector and full-text search with RRF. Acceptance criteria include metadata filters and integration test coverage.",
     },
     source_name: "jira",
@@ -718,7 +724,7 @@ export const searchResults: SearchResult[] = [
     title: documents[DOC_IDS.rssArticle]!.title,
     score: 0.94,
     best_chunk: "Combining dense vector search with sparse full-text retrieval improves recall",
-    summary: documents[DOC_IDS.rssArticle]!.summary!.content,
+    summary: documents[DOC_IDS.rssArticle]!.summary!.summary ?? "",
     source_name: "rss",
     source_meta: documents[DOC_IDS.rssArticle]!.source_meta,
   },
@@ -727,7 +733,7 @@ export const searchResults: SearchResult[] = [
     title: documents[DOC_IDS.longReader]!.title,
     score: 0.88,
     best_chunk: "Hybrid retrieval combines vector search, full-text search, and metadata filtering",
-    summary: documents[DOC_IDS.longReader]!.summary!.content,
+    summary: documents[DOC_IDS.longReader]!.summary!.summary ?? "",
     source_name: "url",
     source_meta: documents[DOC_IDS.longReader]!.source_meta,
   },
@@ -736,7 +742,7 @@ export const searchResults: SearchResult[] = [
     title: documents[DOC_IDS.entityRich]!.title,
     score: 0.81,
     best_chunk: "Hermione uses Postgres with pgvector, Docling for parsing",
-    summary: documents[DOC_IDS.entityRich]!.summary!.content,
+    summary: documents[DOC_IDS.entityRich]!.summary!.summary ?? "",
     source_name: "note",
     source_meta: documents[DOC_IDS.entityRich]!.source_meta,
   },
@@ -861,8 +867,9 @@ export const quarantineItems: QuarantineItem[] = [
 ];
 
 export function snippetFor(doc: Document): string {
-  if (doc.summary?.content) {
-    return doc.summary.content.replace(/[*#]/g, "").slice(0, 120);
+  const summaryText = doc.summary?.summary ?? doc.summary?.abstract;
+  if (summaryText) {
+    return summaryText.replace(/[*#]/g, "").slice(0, 120);
   }
   if (doc.normalized_content) {
     return doc.normalized_content.replace(/\n/g, " ").slice(0, 120);

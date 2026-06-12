@@ -6,6 +6,7 @@ import type {
   Document,
   DocumentLink,
   EntityDetail,
+  EntityResult,
   EntityTypeGroup,
   InboxResponse,
   InboxSegment,
