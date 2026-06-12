@@ -27,7 +27,6 @@ export type DetailMode = "inbox" | "library" | "ask";
 interface ItemDetailPaneProps {
   documentId: string | null;
   mode: DetailMode;
-  scrollToChunkId?: number | null;
 }
 
 const ENTITY_CHIP_LIMIT = 8;
@@ -35,7 +34,6 @@ const ENTITY_CHIP_LIMIT = 8;
 export function ItemDetailPane({
   documentId,
   mode,
-  scrollToChunkId,
 }: ItemDetailPaneProps) {
   const setSelected = useSetSelectedId();
   const { data: doc, isLoading, isError, error } = useDocument(documentId);
@@ -206,11 +204,6 @@ export function ItemDetailPane({
                   content={doc.normalized_content}
                   className="max-w-[70ch] text-body-lg text-on-surface/85"
                 />
-                {scrollToChunkId && (
-                  <p className="mt-2 font-label text-micro text-secondary">
-                    Citation anchor: chunk #{scrollToChunkId}
-                  </p>
-                )}
               </section>
             ) : (
               <p className="text-body-md text-on-surface-variant">No content yet</p>

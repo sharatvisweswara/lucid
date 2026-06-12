@@ -16,7 +16,6 @@ interface AppShellProps {
   title: string;
   children: ReactNode;
   detailMode: DetailMode;
-  scrollToChunkId?: number | null;
   showDetail?: boolean;
 }
 
@@ -40,7 +39,6 @@ export function AppShell({
   title,
   children,
   detailMode,
-  scrollToChunkId,
   showDetail = true,
 }: AppShellProps) {
   const selectedId = useSelectedId();
@@ -166,7 +164,6 @@ export function AppShell({
                 <ItemDetailPane
                   documentId={selectedId}
                   mode={detailMode}
-                  scrollToChunkId={scrollToChunkId}
                 />
               )}
             </aside>
