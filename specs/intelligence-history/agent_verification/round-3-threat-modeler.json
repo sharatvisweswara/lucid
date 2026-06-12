@@ -1,0 +1,21 @@
+{
+  "reviewer": "threat-modeler",
+  "schema_version": "1.0",
+  "iteration": 3,
+  "status": "ok",
+  "verdict": "approve",
+  "summary": "Both round-2 partial findings are now fully fixed. TM2: created_at column is explicitly specified in the Phase 0 schema notes with a 'do not omit' annotation. TM3: the preview PII / no-cascade-delete gap is now explicitly documented in the schema notes with a future-follow-up deferral. No new trust-assumption violations introduced by the round-2 changes.",
+  "finding_verdicts": [
+    {
+      "id": "TM2",
+      "status": "FIXED",
+      "evidence": "README line 89: '`created_at TIMESTAMPTZ NOT NULL DEFAULT now()` — present for future retention cleanup; do not omit.' Column is now part of the normative schema spec."
+    },
+    {
+      "id": "TM3",
+      "status": "FIXED",
+      "evidence": "README lines 95-97: 'Note: `preview` may contain PII extracted from source documents; if a source document is deleted, its preview snippet in this table is not auto-cleaned. Documented for future follow-up; out of scope here.' The cascade-delete gap is named explicitly."
+    }
+  ],
+  "new_findings": []
+}

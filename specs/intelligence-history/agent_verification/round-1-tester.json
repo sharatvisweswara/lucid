@@ -1,0 +1,70 @@
+{
+  "verdict": "needs_revision",
+  "summary": "Five issues need addressing before implementation proceeds: two CRITICAL (empty messages list and no-user-message crash in POST /intelligence/chat), one HIGH timing concern around BackgroundTask assertion in ASGI tests, one HIGH edge case in the first_sentence helper for degenerate inputs, and one HIGH case-sensitivity gap in the (mode, query) upsert key. None block the DB migration phase, but T1 and T2 must be fixed before the chat endpoint ships.",
+  "findings": [
+    {
+      "id": "T1",
+      "severity": "CRITICAL",
+      "location": "src/hermione/api/routers/intelligence.py — POST /intelligence/chat handler",
+      "title": "Empty messages list causes crash or silent garbage response",
+      "description": "When POST /intelligence/chat receives {\"messages\": []}, extracting the last user message will raise IndexError or StopIteration (or pass \"\" to answer()). Neither is handled. FastAPI returns an unstructured 500 or a semantically wrong answer.",
+      "recommendation": "Guard at the top of the handler: filter messages by role=='user'; if the list is empty, raise HTTPException(422). Add test_post_chat_empty_messages asserting 422."
+    },
+    {
+      "id": "T2",
+      "severity": "CRITICAL",
+      "location": "src/hermione/api/routers/intelligence.py — POST /intelligence/chat handler",
+      "title": "Messages list with no user-role entry passes assistant content to answer()",
+      "description": "If all messages have role='assistant', naive extraction of messages[-1] feeds an assistant utterance as the RAG question, producing a nonsensical answer. Same guard as T1 resolves this.",
+      "recommendation": "Filter by role=='user' before extracting last message. Raise 422 if no user message exists. Add test_post_chat_no_user_message asserting 422."
+    },
+    {
+      "id": "T3",
+      "severity": "HIGH",
+      "location": "tests/test_intelligence.py — test_answer_records_session, test_search_records_session",
+      "title": "BackgroundTask execution timing in ASGI test mode is not guaranteed",
+      "description": "Tests that assert a DB row was written after POST /api/answer or /api/search rely on BackgroundTasks completing before the assertion. Starlette's ASGI lifecycle does run them before the coroutine returns in test mode, but this is undocumented. If the behaviour changes or the test runs without the full ASGI stack, the assertion will fail intermittently.",
+      "recommendation": "Write unit tests for record_session/list_recent in isolation. For endpoint integration tests, add a comment explaining the ASGI BackgroundTask model. Add await asyncio.sleep(0) after the client call if rows are not yet visible."
+    },
+    {
+      "id": "T4",
+      "severity": "HIGH",
+      "location": "src/hermione/intelligence/service.py — first_sentence()",
+      "title": "first_sentence returns empty or whitespace-only string for degenerate inputs",
+      "description": "Input starting with '.' produces text[:0] = ''. Whitespace-only input produces a whitespace preview. Both result in blank history rail entries. The spec says 'take up to first period or 120 chars' but doesn't handle these boundary conditions.",
+      "recommendation": "After extracting the candidate, strip whitespace; if empty, fall back to text[:120].strip(). Add parametrized unit tests covering empty string, whitespace-only, leading period, and 200-char no-period inputs."
+    },
+    {
+      "id": "T5",
+      "severity": "HIGH",
+      "location": "src/hermione/intelligence/service.py — record_session()",
+      "title": "Case-sensitive (mode, query) unique key creates phantom duplicates",
+      "description": "Postgres text equality is case-sensitive. 'What is Python?' and 'what is python?' insert as two distinct rows. The upsert deduplication the spec promises does not work across different casings of the same query.",
+      "recommendation": "Normalise query to query.strip().lower()[:500] before the upsert. Document the normalisation. Add test_record_session_case_insensitive_dedup."
+    },
+    {
+      "id": "T6",
+      "severity": "MEDIUM",
+      "location": "src/hermione/intelligence/service.py — record_session()",
+      "title": "DB failure in record_session is silent — mitigation must be verified in tests",
+      "description": "The spec acknowledges this (F1) and plans a try/except + WARNING. The test suite should verify that a DB error does not propagate and that the WARNING is emitted.",
+      "recommendation": "Add test_record_session_db_error: mock the session to raise OperationalError; assert no exception escapes; assert logging.WARNING was called."
+    },
+    {
+      "id": "T7",
+      "severity": "MEDIUM",
+      "location": "src/hermione/api/routers/intelligence.py — GET /intelligence/recent",
+      "title": "preview field column type must be Text (unbounded), not String(N)",
+      "description": "If the migration uses String(255) or similar, a 120-char first_sentence result is fine today, but any future change to preview generation could overflow. The spec implies Text but does not state it explicitly.",
+      "recommendation": "Confirm migration uses Text (not String) for preview column. Assert in test_model_exists that the column type is Text."
+    },
+    {
+      "id": "T8",
+      "severity": "LOW",
+      "location": "src/hermione/intelligence/service.py — record_session()",
+      "title": "mode field accepts any string — no validation or enum constraint",
+      "description": "The three valid modes are 'ask', 'search', 'chat'. Nothing enforces this. A future bug or new caller could store an invalid mode silently.",
+      "recommendation": "Add a CHECK constraint to the migration (mode IN ('ask', 'search', 'chat')) or use a Python Literal type hint on the function parameter. Low priority for a single-user local tool."
+    }
+  ]
+}

@@ -1,0 +1,64 @@
+{
+  "verdict": "approve",
+  "summary": "All eight round-1 findings (T1–T8) are FIXED in the updated plan. Two new LOW findings added: Citation type dependency is undeclared in the schema spec (NEW-1), and the updated_at clock source is unspecified in the upsert (NEW-2). Neither is a blocker for implementation. The plan is ready to proceed.",
+  "finding_verdicts": [
+    {
+      "id": "T1",
+      "status": "FIXED",
+      "evidence": "Phase 2 Step 2 explicitly requires: filter messages by role=='user'; raise HTTPException(status_code=422) if none. test_post_chat_empty_messages added to TDD plan."
+    },
+    {
+      "id": "T2",
+      "status": "FIXED",
+      "evidence": "Same guard as T1 covers all-assistant-role payloads. test_post_chat_no_user_message added to TDD plan."
+    },
+    {
+      "id": "T3",
+      "status": "FIXED",
+      "evidence": "Phase 2 test notes require await asyncio.sleep(0) after client calls plus ASGI lifecycle comment. Phase 1 confirms record_session is session-autonomous."
+    },
+    {
+      "id": "T4",
+      "status": "FIXED",
+      "evidence": "Phase 1 requires .strip() after extraction and fallback to text[:120].strip() if empty. Parametrized test_first_sentence covers all degenerate inputs."
+    },
+    {
+      "id": "T5",
+      "status": "FIXED",
+      "evidence": "Architecture section and Phase 1 both require query.strip().lower()[:500] normalization before upsert. test_record_session_case_insensitive_dedup added."
+    },
+    {
+      "id": "T6",
+      "status": "FIXED",
+      "evidence": "Phase 1 requires try/except Exception wrapping DB block with log.warning. test_record_session_db_error added to TDD plan."
+    },
+    {
+      "id": "T7",
+      "status": "FIXED",
+      "evidence": "Phase 0 schema notes explicitly specify 'preview TEXT NOT NULL DEFAULT ''' — Text type, not String."
+    },
+    {
+      "id": "T8",
+      "status": "FIXED",
+      "evidence": "Phase 0 schema notes require CHECK (mode IN ('ask', 'search', 'chat')) constraint in migration DDL."
+    }
+  ],
+  "new_findings": [
+    {
+      "id": "NEW-1",
+      "severity": "LOW",
+      "title": "Citation type dependency not declared in spec",
+      "location": "src/hermione/api/schemas.py — ChatMessageResponseModel",
+      "description": "ChatMessageResponseModel includes citations: list[Citation] but the spec does not state whether Citation already exists in schemas.py or must be added. If absent, module import fails at startup and all endpoints return 500.",
+      "recommendation": "Phase 2 Step 1 should note whether Citation is pre-existing or new. If new, list its fields alongside the other new models."
+    },
+    {
+      "id": "NEW-2",
+      "severity": "LOW",
+      "title": "updated_at clock source unspecified in upsert",
+      "location": "src/hermione/intelligence/service.py — record_session() upsert set_ dict",
+      "description": "The spec requires updating updated_at on conflict but does not specify SQL func.now() vs Python datetime.utcnow(). Using Python-side time is fine, but a mismatch with the column's timezone expectations could cause subtle display issues.",
+      "recommendation": "State explicitly: prefer set_={\"updated_at\": func.now()} so the DB controls the clock and timezone handling is consistent."
+    }
+  ]
+}

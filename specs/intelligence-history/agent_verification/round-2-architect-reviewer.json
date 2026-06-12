@@ -1,0 +1,61 @@
+{
+  "verdict": "approve",
+  "summary": "All critical and high-severity findings from round 1 are fixed. Two low-severity residues remain (hardcoded migration prefix still in Decisions section; Phase 2 rollback still missing the alembic downgrade note), neither blocks implementation. One new minor gap noted regarding ChatMessageResponseModel.id origin.",
+  "finding_verdicts": [
+    {
+      "id": "A1",
+      "status": "FIXED",
+      "evidence": "Phase 2 Step 3 now explicitly says: 'Update src/hermione/api/routers/__init__.py — add intelligence to imports and __all__.' Listed as a distinct step before the app.py change."
+    },
+    {
+      "id": "A2",
+      "status": "FIXED",
+      "evidence": "Architecture diagram and Phase 1 implementation requirements both state: 'session-autonomous: opens its own async_session(), never accepts a session param.' Test notes include await asyncio.sleep(0) with ASGI lifecycle comment."
+    },
+    {
+      "id": "A3",
+      "status": "FIXED",
+      "evidence": "Phase 1 explicitly requires 'sqlalchemy.dialects.postgresql.insert().on_conflict_do_update(index_elements=[\"mode\", \"query\"], ...)' and 'never ORM merge or two-step select/insert'. Architecture diagram also shows the constraint."
+    },
+    {
+      "id": "A4",
+      "status": "FIXED",
+      "evidence": "Architecture diagram and Phase 2 Step 2 both require filtering messages by role==\"user\" and raising HTTPException(422) if none. test_post_chat_empty_messages and test_post_chat_no_user_message are in the TDD plan."
+    },
+    {
+      "id": "A5",
+      "status": "PARTIALLY",
+      "evidence": "Phase 0 Step 1 correctly says not to use task migrate:new and to pick a fresh hex prefix. However, the Decisions Made section still names the specific prefix c7f2d9e1a4b8, which contradicts the instruction to 'pick a prefix not already used.' Minor documentation inconsistency; does not block implementation."
+    },
+    {
+      "id": "A6",
+      "status": "FIXED",
+      "evidence": "Phase 2 Step 1 enumerates all four new Pydantic models with field names and types: RecentIntelligenceItemModel (id, mode, query, preview, updated_at), ChatMessageModel (role, content), ChatRequest (messages, source_type), ChatResponseModel (message: ChatMessageResponseModel), ChatMessageResponseModel (id, role, content, citations)."
+    },
+    {
+      "id": "A7",
+      "status": "PARTIALLY",
+      "evidence": "The fix summary states the decision was noted in the risk audit, but the updated risk audit (F1, F2, F3) contains no mention of timeout. The decision to defer is defensible; the omission from the stated location is a minor tracking gap."
+    },
+    {
+      "id": "A8",
+      "status": "NOT_FIXED",
+      "evidence": "Phase 2 rollback section still reads: 'Revert app.py, query.py, schemas.py; delete intelligence.py router.' No mention of alembic downgrade -1. The fix summary claimed this was added but the plan text does not contain it."
+    },
+    {
+      "id": "A9",
+      "status": "FIXED",
+      "evidence": "Phase 1 first_sentence spec requires .strip() after extraction and fallback to text[:120].strip() if result is empty. Parametrized test_first_sentence is in the TDD plan. The Decisions Made section still says the pre-fix wording but the implementation spec supersedes it."
+    }
+  ],
+  "new_findings": [
+    {
+      "id": "B1",
+      "severity": "LOW",
+      "location": "specs/intelligence-history/README.md — Phase 2 Step 1, ChatMessageResponseModel",
+      "title": "ChatMessageResponseModel.id origin is unspecified",
+      "description": "The plan defines ChatMessageResponseModel with an id: str field. The answer() service returns an AnswerResult with text and sources — no id. The implementer will need to generate this id (e.g. str(uuid.uuid4())). Not specifying this means it could be omitted or set to a constant, which would be fine functionally but may confuse future frontend code that treats id as stable.",
+      "recommendation": "Add a one-line note: 'id is a fresh uuid4 string generated at response time; it is not persisted.'"
+    }
+  ]
+}

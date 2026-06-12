@@ -1,0 +1,31 @@
+{
+  "reviewer": "threat-modeler",
+  "schema_version": "1.0",
+  "iteration": 2,
+  "status": "ok",
+  "verdict": "needs_revision",
+  "summary": "TM1 is fully fixed: the chat endpoint now explicitly filters role=system messages and the system prompt remains hard-coded server-side. TM4 accepted as documented posture. TM2 is partially fixed: the fixes doc promises a created_at column for future retention cleanup but the Phase 0 schema spec in the README does not include it, so an implementer reading the plan would not add it. TM3 is partially acknowledged via the sensitive-surface inventory but the cascade-on-document-delete gap is not noted. No new trust-assumption violations found.",
+  "finding_verdicts": [
+    {
+      "id": "TM1",
+      "status": "FIXED",
+      "evidence": "Phase 2 Step 2 now requires filtering messages by role==\"user\", raising HTTPException(422) if none remain, and passing only last_user_msg content to answer(). The messages array never reaches the LLM. System prompt stays hard-coded in hermione.llm.answer()."
+    },
+    {
+      "id": "TM2",
+      "status": "PARTIALLY",
+      "evidence": "The fixes doc says created_at is present for future cleanup, but the Phase 0 schema notes in the README list only query TEXT, preview TEXT, mode CHECK, and updated_at. No created_at column appears in the migration spec, model definition instructions, or Pydantic schema. An implementer reading only the README would not add it."
+    },
+    {
+      "id": "TM3",
+      "status": "PARTIALLY",
+      "evidence": "The sensitive-surface inventory now acknowledges the table stores queries and previews as a single-user local tool. However, the specific gap — that preview is a second persistent copy of document PII not subject to document-delete cascades — is not noted anywhere in the plan."
+    },
+    {
+      "id": "TM4",
+      "status": "FIXED",
+      "evidence": "Finding stated no change required; asked only for documentation of the posture. The sensitive-surface inventory now documents the table as having no external exposure. Accepted."
+    }
+  ],
+  "new_findings": []
+}

@@ -1,0 +1,54 @@
+{
+  "reviewer": "threat-modeler",
+  "schema_version": "1.0",
+  "iteration": 1,
+  "status": "ok",
+  "verdict": "needs_revision",
+  "summary": "Three genuine trust-assumption violations found. TM1 (prompt injection via role=system in the chat endpoint) needs an explicit design decision before implementation. TM2 (unbounded query retention with no stated policy) should be acknowledged in the design. TM3 and TM4 are low-severity data-retention and CORS observations that can be deferred.",
+  "findings": [
+    {
+      "id": "TM1",
+      "severity": "medium",
+      "category": "security",
+      "file": "architecture",
+      "line": null,
+      "location": "README.md — POST /intelligence/chat flow; ChatMessageModel schema",
+      "title": "Chat endpoint accepts role=system messages enabling prompt injection",
+      "description": "The design says POST /intelligence/chat accepts a messages list and extracts the last user message for the RAG answer() call. It does not state whether role=system messages are filtered before the prompt is built. Any process on localhost (no auth, CORS is browser-only) can send a crafted system-role message that overrides the RAG system prompt and can instruct the LLM to exfiltrate document content via the response.",
+      "suggested_fix": "The design must explicitly state that the service layer strips or rejects any ChatMessage with role other than 'user' or 'assistant' before building the LLM prompt. The system prompt must be hard-coded server-side and never supplemented by caller-supplied system messages."
+    },
+    {
+      "id": "TM2",
+      "severity": "medium",
+      "category": "data_loss",
+      "file": "architecture",
+      "line": null,
+      "location": "README.md — record_session upsert; intelligence_sessions table design",
+      "title": "Query text is a permanent, unbounded identifier with no retention policy stated",
+      "description": "The upsert key (mode, query) makes every query string a durable row with no expiry. The design has no delete endpoint (explicitly deferred) and no retention policy. Database backups therefore contain a complete, permanent record of all queries the user has ever run. If a backup or the data directory is exfiltrated, the full query history is exposed with no time bound.",
+      "suggested_fix": "State a retention policy in the design, even if it is 'no automatic expiry'. Ensure the schema includes a created_at column so a future cleanup job can filter by age. Note the delete endpoint as a planned follow-on."
+    },
+    {
+      "id": "TM3",
+      "severity": "low",
+      "category": "data_loss",
+      "file": "architecture",
+      "line": null,
+      "location": "README.md — first_sentence helper; preview column in intelligence_sessions",
+      "title": "preview column stores LLM answer snippets that may contain PII from source documents",
+      "description": "The preview field is populated from the first sentence of the LLM answer. If source documents contain PII, the LLM answer and therefore the preview will too. This creates a second, persistent copy of PII outside the documents/chunks tables that will not be cleaned up if the source document is later deleted.",
+      "suggested_fix": "Document this assumption explicitly. If a future cascade-on-document-delete policy is added, intelligence_sessions.preview will need to be cleared or the row deleted."
+    },
+    {
+      "id": "TM4",
+      "severity": "low",
+      "category": "security",
+      "file": "architecture",
+      "line": null,
+      "location": "src/hermione/api/app.py — CORSMiddleware configuration",
+      "title": "Dev-mode CORS with allow_credentials=True extends full API access to any page served from localhost:5173",
+      "description": "In dev mode, any web page served from http://localhost:5173 gets credentialed access to all API endpoints including the new /intelligence/recent endpoint. A different local process binding the same port could read full query history. This is an existing posture, not introduced by this feature, but the new endpoint adds another data surface.",
+      "suggested_fix": "No change required for this feature. Document as a known posture. A future hardening task could add a localhost-only bearer token for dev mode."
+    }
+  ]
+}

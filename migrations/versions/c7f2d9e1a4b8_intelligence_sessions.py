@@ -1,7 +1,7 @@
 """add intelligence_sessions table
 
 Revision ID: c7f2d9e1a4b8
-Revises: a1b2c3d4e5f6
+Revises: a26875d4b1c2
 Create Date: 2026-06-11 00:00:00.000000
 
 """
@@ -13,7 +13,7 @@ from alembic import op
 from sqlalchemy.dialects.postgresql import UUID
 
 revision: str = "c7f2d9e1a4b8"
-down_revision: Union[str, None] = "a1b2c3d4e5f6"
+down_revision: Union[str, None] = "a26875d4b1c2"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

@@ -1,0 +1,78 @@
+{
+  "verdict": "needs_revision",
+  "summary": "The plan is well-scoped and mostly sound for a single-user local tool. Four issues need resolution before coding starts: the router/__init__.py registration gap, the BackgroundTask async session leak risk, a real race condition window on the upsert, and an empty-input path in the chat endpoint that the spec never addresses.",
+  "findings": [
+    {
+      "id": "A1",
+      "severity": "CRITICAL",
+      "location": "specs/intelligence-history/README.md — Phase 2, Step 3; src/hermione/api/routers/__init__.py",
+      "title": "Router registration plan is incomplete — __init__.py must also be updated",
+      "description": "app.py imports routers via `from hermione.api.routers import (capabilities, ..., query, ...)`. Those names resolve through `src/hermione/api/routers/__init__.py`, which has an explicit import list and __all__. The plan says 'Add intelligence import + entry in the router loop in app.py' but does NOT mention updating routers/__init__.py. If only app.py is changed, the import will fail with ImportError at startup because `intelligence` is not exported from the package __init__.py.",
+      "recommendation": "Add `intelligence` to both the import block and `__all__` in `src/hermione/api/routers/__init__.py` as part of Phase 2, Step 3. Explicitly call this out in the phase steps so the implementer doesn't miss it."
+    },
+    {
+      "id": "A2",
+      "severity": "HIGH",
+      "location": "specs/intelligence-history/README.md — Architecture diagram, BackgroundTask hooks; src/hermione/db.py",
+      "title": "BackgroundTask async session lifecycle is ambiguous — risk of session-after-response-close",
+      "description": "FastAPI BackgroundTasks run after the response is sent but within the same event loop iteration. `record_session` must open its own DB session. If the implementer wraps the call with `async with async_session() as session:` inside `record_session`, that is fine. But the plan does not specify whether `record_session` takes a session argument or manages its own. If the caller passes in a request-scoped session (which routers don't currently use, but might), that session could be closed by the time the background task runs. The spec says nothing about this contract.",
+      "recommendation": "Explicitly specify in the plan that `record_session` is session-autonomous: it must call `async_session()` internally and own the session lifetime. Never accept a session parameter. State this in the service module docstring requirement. This matches the pattern used by all other service functions in this codebase (query/service.py, docs/service.py, etc.)."
+    },
+    {
+      "id": "A3",
+      "severity": "HIGH",
+      "location": "specs/intelligence-history/README.md — Architecture diagram, record_session upsert; spec_audit.md F6",
+      "title": "Upsert ON CONFLICT (mode, query) has a real race window under concurrent requests",
+      "description": "spec_audit.md F6 dismisses concurrency as harmless because it's a single-user tool. That's wrong for the specific failure mode here. Two concurrent requests for the same query (e.g., double-tap submit) will both execute the INSERT before either sees the conflict row. Postgres handles this correctly with `ON CONFLICT DO UPDATE` — the second writer will win the update and no data is lost. However, if the implementation uses SQLAlchemy's ORM `merge()` or a two-step select-then-insert instead of a raw `INSERT ... ON CONFLICT`, it will raise `IntegrityError` on the second insert. The spec calls for an upsert but does not specify the implementation must use a single atomic `INSERT ... ON CONFLICT DO UPDATE` statement.",
+      "recommendation": "Explicitly require that `record_session` uses `sqlalchemy.dialects.postgresql.insert(...).on_conflict_do_update(...)` (the psycopg/SQLAlchemy dialect-specific insert), not a two-step ORM operation. Document this in the service spec. The existing `entities` table uses `UniqueConstraint` with the same pattern — reference that as a precedent."
+    },
+    {
+      "id": "A4",
+      "severity": "HIGH",
+      "location": "specs/intelligence-history/README.md — POST /intelligence/chat endpoint",
+      "title": "Empty messages list or no user message in chat request — unhandled",
+      "description": "The chat endpoint plan calls `answer(last_user_msg)` where `last_user_msg` is the last message with `role='user'`. The spec does not specify what happens when: (a) the messages list is empty, (b) there is no message with role='user', or (c) the last user message has an empty string. All three cases will cause an AttributeError or pass an empty string to `answer()`, which returns 'No relevant content found' and then tries to record an empty-string session with mode='chat'. The 500-char truncation in `record_session` won't help if the string is empty — it'll insert a row with `query=''` which is valid but meaningless and will conflict on every subsequent empty chat attempt.",
+      "recommendation": "Add a validation step at the top of the chat handler: if `messages` is empty or no user-role message exists, return HTTP 422 with a clear error. If the last user message text is empty or whitespace-only, also return 422. Add `test_post_chat_empty_messages` and `test_post_chat_no_user_message` to the TDD plan."
+    },
+    {
+      "id": "A5",
+      "severity": "MEDIUM",
+      "location": "specs/intelligence-history/README.md — Phase 0, DB migration",
+      "title": "Migration filename prefix c7f2d9e1a4b8 is hand-crafted, not Alembic-generated",
+      "description": "All existing migration files use Alembic-generated revision IDs (e.g. `f3a9c1d2e8b5`, `41a4ba9c56d9`). The spec pre-assigns `c7f2d9e1a4b8` manually. Alembic's revision chain is tracked by `revision` and `down_revision` fields inside the file, not the filename prefix, so this is not technically wrong. However, if `alembic revision --autogenerate` is used (as suggested by `task migrate:new`), it will generate a different random ID and the plan's filename will be wrong. The implementer may create the file with the wrong name or a duplicate ID conflict.",
+      "recommendation": "Remove the hardcoded migration filename from the spec. Instead say: 'Run `task migrate:new -- \"add intelligence_sessions\"` to generate the file; Alembic assigns the revision ID.' The spec should describe the schema content, not dictate the filename."
+    },
+    {
+      "id": "A6",
+      "severity": "MEDIUM",
+      "location": "specs/intelligence-history/README.md — Phase 2, schemas; src/hermione/api/schemas.py",
+      "title": "RecentIntelligenceItemModel field set is unspecified — TypeScript contract gap",
+      "description": "The schemas.py docstring explicitly states 'Field names and shapes here are canonical — they match the TypeScript types in web/src/data/types.ts exactly.' The plan names `RecentIntelligenceItemModel` but does not define its fields. Without knowing what fields are returned, the TypeScript frontend type cannot be written, and the schema may be implemented inconsistently. At minimum the shape needs: id, mode, query, preview, updated_at.",
+      "recommendation": "Enumerate the fields and their types for all four new Pydantic models in the spec before Phase 2 implementation begins. Match them to the TypeScript types that will need to be written in web/src/data/types.ts."
+    },
+    {
+      "id": "A7",
+      "severity": "MEDIUM",
+      "location": "specs/intelligence-history/README.md — Phase 1, record_session; risk audit F1",
+      "title": "Timeout handling is unspecified — record_session can block the event loop on a slow DB",
+      "description": "BackgroundTasks in FastAPI run on the main async event loop. If the DB is slow or the connection pool is exhausted, `record_session` will suspend but stay on the loop. For a long tail, this delays the next request. The spec acknowledges DB errors but does not specify any timeout for the upsert operation. This is lower priority for a local single-user tool but is a real gap.",
+      "recommendation": "Either: (a) wrap the DB call in `asyncio.wait_for(..., timeout=2.0)` inside `record_session`, catching `asyncio.TimeoutError` and logging it, or (b) explicitly acknowledge in the spec that no timeout is needed for the single-user local context and state why. Don't leave it unmentioned."
+    },
+    {
+      "id": "A8",
+      "severity": "LOW",
+      "location": "specs/intelligence-history/README.md — Phase 2, rollback section",
+      "title": "Phase 2 rollback does not address already-recorded sessions",
+      "description": "Phase 0 rollback says drop the migration file. But if Phase 2 is rolled back after Phase 0 has been applied and sessions have been recorded, the rollback instructions say 'Revert app.py, query.py, schemas.py; delete intelligence.py router' — which leaves the `intelligence_sessions` table in the DB with data. Re-deploying Phase 0 rollback at that point drops all session history. This is acceptable for a local tool but should be stated explicitly.",
+      "recommendation": "Add a note to the Phase 2 rollback: 'If the Phase 0 migration was already applied, roll back Phase 0 separately with `alembic downgrade -1`; this drops the intelligence_sessions table and all session rows.'"
+    },
+    {
+      "id": "A9",
+      "severity": "LOW",
+      "location": "specs/intelligence-history/README.md — Phase 1, first_sentence helper",
+      "title": "first_sentence truncation at first period is fragile for numeric content",
+      "description": "The plan specifies: 'take up to first period or 120 chars, whichever is shorter.' The answer from a RAG system often starts with a decimal number (e.g. 'The rate is 3.14%...'), a URL ('https://...'), or an abbreviated word ('Dr. Smith...'). Splitting on the first period will produce a one-word or empty preview in all these cases.",
+      "recommendation": "Use a sentence boundary that requires the period to be followed by whitespace and an uppercase letter (a simple regex: `r'\\.\\s+[A-Z]'`), or just use the first 120 chars unconditionally for the preview. The 120-char limit is already a reasonable UX bound."
+    }
+  ]
+}
