@@ -6,6 +6,8 @@ import type {
   InboxItem,
   InboxResponse,
   InboxSegment,
+  IntelligenceMode,
+  IntelligenceSession,
   LibraryFilters,
   LibraryResponse,
   QuarantineItem,
@@ -22,9 +24,9 @@ import {
   entityDetails,
   entities,
   inboxMeta,
+  intelligenceSessions,
   libraryDocumentIds,
   quarantineItems,
-  recentIntelligence,
   searchResults,
   snippetFor,
   streamDocumentIds,
@@ -33,6 +35,37 @@ import {
 
 function clone<T>(value: T): T {
   return structuredClone(value);
+}
+
+// In-memory intelligence session store. The mock has no worker, so a created
+// session resolves to "ready" immediately with a canned result.
+let mockSessions: IntelligenceSession[] = clone(intelligenceSessions);
+
+function firstSentence(text: string): string {
+  const i = text.indexOf(". ");
+  return i > 0 ? text.slice(0, i + 1) : text.slice(0, 120);
+}
+
+function buildSessionResult(
+  mode: IntelligenceMode,
+  query: string,
+): { result: IntelligenceSession["result"]; preview: string } {
+  if (mode === "ask") {
+    const fixture = answerFixtures.default!;
+    return {
+      result: { answer: fixture.answer, citations: clone(fixture.citations) },
+      preview: firstSentence(fixture.answer),
+    };
+  }
+  const q = query.toLowerCase();
+  const results = searchResults.filter(
+    (r) =>
+      r.title.toLowerCase().includes(q) || r.best_chunk.toLowerCase().includes(q) || q.length < 3,
+  );
+  return {
+    result: { results: clone(results), count: results.length },
+    preview: `${results.length} result${results.length === 1 ? "" : "s"} found`,
+  };
 }
 
 class MockStore {
@@ -184,28 +217,43 @@ export const mockDataClient: DataClient = {
     delete store.inboxMeta[id];
   },
 
-  async search(query, limit = 10, sourceType) {
+  async createSession(mode, query) {
     await mockDelay();
-    const q = query.toLowerCase();
-    let results = searchResults.filter(
-      (r) =>
-        r.title.toLowerCase().includes(q) ||
-        r.best_chunk.toLowerCase().includes(q) ||
-        q.length < 3,
+    const cleaned = query.trim();
+    const existing = mockSessions.find(
+      (s) => s.mode === mode && s.query.toLowerCase() === cleaned.toLowerCase(),
     );
-    if (sourceType) {
-      results = results.filter((r) => r.source_name === sourceType);
+    if (existing) {
+      existing.updated_at = new Date().toISOString();
+      return clone(existing);
     }
-    return clone(results.slice(0, limit));
+    const { result, preview } = buildSessionResult(mode, cleaned);
+    const session: IntelligenceSession = {
+      id: `sess-${mockSessions.length + 1}`,
+      mode,
+      query: cleaned,
+      preview,
+      status: "ready",
+      result,
+      updated_at: new Date().toISOString(),
+    };
+    mockSessions = [session, ...mockSessions];
+    return clone(session);
   },
 
-  async answer(question, _sourceType) {
+  async getSession(id) {
     await mockDelay();
-    const fixture = answerFixtures.default!;
-    return {
-      answer: fixture.answer.replace("hybrid retrieval", question.split(" ")[0] ?? "hybrid retrieval"),
-      citations: clone(fixture.citations),
-    };
+    const session = mockSessions.find((s) => s.id === id);
+    if (!session) throw new Error("session not found");
+    return clone(session);
+  },
+
+  async redoSession(id) {
+    await mockDelay();
+    const session = mockSessions.find((s) => s.id === id);
+    if (!session) throw new Error("session not found");
+    session.updated_at = new Date().toISOString();
+    return clone(session);
   },
 
   async chat(messages, _sourceType) {
@@ -224,7 +272,19 @@ export const mockDataClient: DataClient = {
 
   async getRecentIntelligence() {
     await mockDelay();
-    return clone(recentIntelligence);
+    return clone(
+      [...mockSessions]
+        .sort((a, b) => b.updated_at.localeCompare(a.updated_at))
+        .slice(0, 20)
+        .map(({ id, mode, query, preview, status, updated_at }) => ({
+          id,
+          mode,
+          query,
+          preview,
+          status,
+          updated_at,
+        })),
+    );
   },
 
   async getEntities(query, type): Promise<EntityTypeGroup[]> {

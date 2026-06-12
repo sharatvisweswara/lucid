@@ -1,5 +1,4 @@
 import type {
-  AnswerResponse,
   Capabilities,
   ChatMessage,
   ChatResponse,
@@ -10,12 +9,13 @@ import type {
   EntityTypeGroup,
   InboxResponse,
   InboxSegment,
+  IntelligenceMode,
+  IntelligenceSession,
   LibraryFilters,
   LibraryResponse,
   QuarantineItem,
   QuarantineResponse,
   RecentIntelligenceItem,
-  SearchResult,
   Stream,
   StreamMode,
 } from "./types";
@@ -34,12 +34,9 @@ export interface DataClient {
   getDocumentLinks(id: string): Promise<DocumentLink[]>;
   reprocessDocument(id: string): Promise<Document>;
   deleteDocument(id: string): Promise<void>;
-  search(
-    query: string,
-    limit?: number,
-    sourceType?: string,
-  ): Promise<SearchResult[]>;
-  answer(question: string, sourceType?: string): Promise<AnswerResponse>;
+  createSession(mode: IntelligenceMode, query: string): Promise<IntelligenceSession>;
+  getSession(id: string): Promise<IntelligenceSession>;
+  redoSession(id: string): Promise<IntelligenceSession>;
   chat(messages: ChatMessage[], sourceType?: string): Promise<ChatResponse>;
   getRecentIntelligence(): Promise<RecentIntelligenceItem[]>;
   getEntities(query?: string, type?: string): Promise<EntityTypeGroup[]>;

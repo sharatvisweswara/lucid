@@ -317,15 +317,25 @@ class IntelligenceSession(Base):
     # via the lower(query) index below.
     query: Mapped[str] = mapped_column(Text, nullable=False)
     preview: Mapped[str] = mapped_column(Text, nullable=False, default="")
-    # For chat sessions: the recorded assistant exchange ({content, citations})
-    # so the history rail can restore a thread without re-running the model.
-    # Null for ask/search sessions.
+    # Job status: pending → processing → ready | failed. A row is created
+    # pending; the worker fills result and flips it to ready (or failed).
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="pending")
+    # The computed payload, written by the worker when status becomes ready.
+    # ask → {answer, citations:[...]}; search → {results:[...], count}.
     result: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    # Failure detail when status is failed.
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(_ts, server_default=func.now())
-    updated_at: Mapped[datetime] = mapped_column(_ts, server_default=func.now(), onupdate=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        _ts, server_default=func.now(), onupdate=func.now()
+    )
 
     __table_args__ = (
-        CheckConstraint("mode in ('ask', 'search', 'chat')", name="ck_intelligence_sessions_mode"),
+        CheckConstraint("mode in ('ask', 'search')", name="ck_intelligence_sessions_mode"),
+        CheckConstraint(
+            "status in ('pending', 'processing', 'ready', 'failed')",
+            name="ck_intelligence_sessions_status",
+        ),
         Index(
             "uq_intelligence_sessions_mode_query_ci",
             "mode",

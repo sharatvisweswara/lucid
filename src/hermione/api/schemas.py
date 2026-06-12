@@ -81,10 +81,30 @@ class RecentIntelligenceItemModel(BaseModel):
     mode: str
     query: str
     preview: str
+    status: str
     updated_at: datetime
-    # Chat-only: the recorded assistant exchange ({content, citations}) used to
-    # restore a thread from history. Null for ask/search sessions.
+
+
+class CreateSessionRequest(BaseModel):
+    """Request body for ``POST /api/intelligence/sessions``."""
+
+    mode: str
+    query: str
+
+
+class IntelligenceSessionModel(BaseModel):
+    """A full intelligence session including its computed result and status."""
+
+    id: uuid.UUID
+    mode: str
+    query: str
+    preview: str
+    status: str
+    # Computed payload, present once status is ready. ask → {answer, citations};
+    # search → {results, count}.
     result: dict | None = None
+    error: str | None = None
+    updated_at: datetime
 
 
 class ChatMessageModel(BaseModel):

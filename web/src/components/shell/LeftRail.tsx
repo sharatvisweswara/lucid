@@ -158,13 +158,22 @@ export function LeftRail({
                 <li key={item.id}>
                   <Link
                     to="/intelligence"
-                    search={{ mode: item.mode, q: item.query }}
+                    search={{ mode: item.mode, session: item.id }}
                     className="group flex items-center gap-3 rounded-lg px-2 py-2 transition-colors hover:bg-surface-container-high"
                   >
-                    <Icon
-                      name={RECENT_MODE_ICON[item.mode]}
-                      className="shrink-0 text-base text-secondary"
-                    />
+                    {item.status === "pending" || item.status === "processing" ? (
+                      <Icon
+                        name="progress_activity"
+                        className="shrink-0 animate-spin text-base text-secondary motion-reduce:animate-none"
+                      />
+                    ) : item.status === "failed" ? (
+                      <Icon name="error" className="shrink-0 text-base text-status-failed" />
+                    ) : (
+                      <Icon
+                        name={RECENT_MODE_ICON[item.mode]}
+                        className="shrink-0 text-base text-secondary"
+                      />
+                    )}
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-label text-body-sm text-on-surface">
                         {item.query}

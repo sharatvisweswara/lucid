@@ -184,22 +184,43 @@ export interface ChatResponse {
   message: ChatMessage;
 }
 
-/** The recorded assistant exchange for a chat session, used to restore a thread. */
-export interface ChatSessionResult {
-  content: string;
+export type IntelligenceStatus = "pending" | "processing" | "ready" | "failed";
+
+/** Stored payload for a ready ask session. */
+export interface AskSessionResult {
+  answer: string;
   citations: CitedChunk[];
+}
+
+/** Stored payload for a ready search session. */
+export interface SearchSessionResult {
+  results: SearchResult[];
+  count: number;
+}
+
+export type IntelligenceSessionResult = AskSessionResult | SearchSessionResult;
+
+/** A full intelligence session: an async ask/search job with status and result. */
+export interface IntelligenceSession {
+  id: string;
+  mode: IntelligenceMode;
+  query: string;
+  preview: string;
+  status: IntelligenceStatus;
+  result?: IntelligenceSessionResult | null;
+  error?: string | null;
+  updated_at: string;
 }
 
 export interface RecentIntelligenceItem {
   id: string;
   mode: IntelligenceMode;
-  /** The query / first user turn — shown as the item title. */
+  /** The query — shown as the item title. */
   query: string;
   /** One-line preview of the result. */
   preview: string;
+  status: IntelligenceStatus;
   updated_at: string;
-  /** Chat-only: the stored exchange so the thread can be restored without re-running the model. */
-  result?: ChatSessionResult | null;
 }
 
 export interface Stream {

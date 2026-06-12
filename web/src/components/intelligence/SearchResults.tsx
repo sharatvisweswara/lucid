@@ -1,12 +1,10 @@
-import { useEffect } from "react";
-import { useQueryClient } from "@tanstack/react-query";
-import { Icon } from "@/components/ui/icon";
 import { SourceIcon } from "@/components/shared/SourceIcon";
-import { queryKeys, useSearch } from "@/data/hooks";
+import type { SearchResult } from "@/data/types";
 import { cn } from "@/lib/utils";
 
 interface SearchResultsProps {
   query: string;
+  results: SearchResult[];
   selectedId: string | null;
   onSelect: (documentId: string) => void;
 }
@@ -28,31 +26,8 @@ function highlight(text: string, term: string) {
   );
 }
 
-export function SearchResults({ query, selectedId, onSelect }: SearchResultsProps) {
-  const { data: results, isLoading, isError } = useSearch(query, undefined, query.length > 0);
-  const qc = useQueryClient();
-
-  // The server records the search session before responding, so once results
-  // arrive the history rail is stale — refresh it.
-  useEffect(() => {
-    if (results) void qc.invalidateQueries({ queryKey: queryKeys.recentIntelligence });
-  }, [results, qc]);
-
-  if (isLoading) {
-    return (
-      <div className="flex items-center justify-center gap-2 p-8 text-on-surface-variant">
-        <Icon name="progress_activity" className="text-xl animate-spin motion-reduce:animate-none" />
-        Searching…
-      </div>
-    );
-  }
-
-  if (isError) {
-    return <div className="p-4 text-body text-status-failed">Search failed</div>;
-  }
-
-  if (!results) return null;
-
+/** Renders a completed search result list with keyword highlighting. */
+export function SearchResults({ query, results, selectedId, onSelect }: SearchResultsProps) {
   if (results.length === 0) {
     return (
       <div className="p-8 text-center text-body-md text-on-surface-variant">

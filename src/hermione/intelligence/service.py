@@ -1,10 +1,16 @@
-"""Intelligence session service — record and list recent sessions."""
+"""Intelligence session service — create, run, and list async sessions.
+
+An intelligence session is an async job: ``create_session`` writes a ``pending``
+row and the caller defers a worker that calls ``mark_processing`` then
+``complete_session`` (or ``fail_session``). Submitting an existing query reuses
+its row rather than re-running — only the worker recomputes, and only when a row
+is newly created or explicitly redone.
+"""
 
 import logging
 import uuid
 
-from sqlalchemy import func, select, text as _text
-from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy import func, select, update
 
 from hermione.db import async_session
 from hermione.models.knowledge import IntelligenceSession
@@ -36,53 +42,109 @@ def first_sentence(text: str) -> str:
     return stripped[:120].strip()
 
 
-async def record_session(
-    mode: str,
-    query: str,
-    preview: str,
-    result: dict | None = None,
-) -> None:
-    """Upsert an intelligence session row.
+async def create_session(mode: str, query: str) -> tuple[IntelligenceSession, bool]:
+    """Find-or-create the session for *(mode, query)*, deduped case-insensitively.
 
     Stores the original-case *query* (stripped + truncated to 500 chars) for
-    display, but dedupes case-insensitively on ``lower(query)`` so "pgvector"
-    and "PGVECTOR" map to the same history entry — the most recent submission
-    wins for the stored casing, preview, and *result*.  Uses a single atomic
-    ``INSERT … ON CONFLICT DO UPDATE`` so concurrent double-submits are safe.
+    display while deduping on ``lower(query)``.
 
-    *result* carries the full assistant exchange for chat sessions so the
-    history rail can restore the thread without re-running the model; it is
-    ``None`` for ask/search sessions.
+    Returns ``(session, should_run)``. ``should_run`` is True only when a worker
+    must (re)compute the result:
 
-    Exceptions are caught and logged at WARNING level — never propagate, since
-    a failed history write must not break the user's query.
+    - new query → insert ``pending``, run
+    - existing ``failed`` → reset to ``pending`` (clear result/error), run
+    - existing ``ready`` / ``pending`` / ``processing`` → reuse as-is, do not run
+
+    Every call bumps ``updated_at`` so the session floats to the top of the
+    recent rail (recency of use). Concurrent inserts of the same new query are
+    resolved by the unique ``lower(query)`` index: the loser re-reads and reuses.
     """
     cleaned = query.strip()[:_QUERY_MAX_LEN]
-    try:
-        async with async_session() as session:
-            stmt = (
-                pg_insert(IntelligenceSession)
-                .values(
-                    id=uuid.uuid4(),
-                    mode=mode,
-                    query=cleaned,
-                    preview=preview,
-                    result=result,
-                )
-                .on_conflict_do_update(
-                    index_elements=[IntelligenceSession.mode, func.lower(IntelligenceSession.query)],
-                    set_={
-                        "query": cleaned,
-                        "preview": preview,
-                        "result": result,
-                        "updated_at": _text("now()"),
-                    },
-                )
-            )
-            await session.execute(stmt)
+    async with async_session() as session:
+        existing = await _find_by_query(session, mode, cleaned)
+        if existing is not None:
+            should_run = existing.status == "failed"
+            if should_run:
+                existing.status = "pending"
+                existing.result = None
+                existing.error = None
+            existing.query = cleaned
+            existing.updated_at = func.now()
             await session.commit()
-    except Exception as e:
-        log.warning("record_session failed (mode=%s, query=%r): %s", mode, cleaned, e)
+            await session.refresh(existing)
+            return existing, should_run
+
+        row = IntelligenceSession(mode=mode, query=cleaned, preview="", status="pending")
+        session.add(row)
+        try:
+            await session.commit()
+        except Exception:
+            # Lost a race to insert the same query — reuse the winner's row.
+            await session.rollback()
+            existing = await _find_by_query(session, mode, cleaned)
+            if existing is None:
+                raise
+            return existing, False
+        await session.refresh(row)
+        return row, True
+
+
+async def _find_by_query(session, mode: str, cleaned: str) -> IntelligenceSession | None:
+    """Look up a session by mode and case-insensitive query."""
+    result = await session.execute(
+        select(IntelligenceSession).where(
+            IntelligenceSession.mode == mode,
+            func.lower(IntelligenceSession.query) == cleaned.lower(),
+        )
+    )
+    return result.scalar_one_or_none()
+
+
+async def get_session(session_id: uuid.UUID) -> IntelligenceSession | None:
+    """Return a single session by id, or ``None`` if it doesn't exist."""
+    async with async_session() as session:
+        return await session.get(IntelligenceSession, session_id)
+
+
+async def mark_processing(session_id: uuid.UUID) -> None:
+    """Flip a session to ``processing`` as the worker starts."""
+    await _set_fields(session_id, status="processing")
+
+
+async def complete_session(session_id: uuid.UUID, result: dict, preview: str) -> None:
+    """Mark a session ``ready`` with its computed *result* and *preview*."""
+    await _set_fields(session_id, status="ready", result=result, preview=preview, error=None)
+
+
+async def fail_session(session_id: uuid.UUID, error: str) -> None:
+    """Mark a session ``failed`` with an *error* message."""
+    await _set_fields(session_id, status="failed", error=error)
+
+
+async def redo_session(session_id: uuid.UUID) -> IntelligenceSession | None:
+    """Reset a session to ``pending`` for re-running; returns it (or ``None``)."""
+    async with async_session() as session:
+        row = await session.get(IntelligenceSession, session_id)
+        if row is None:
+            return None
+        row.status = "pending"
+        row.result = None
+        row.error = None
+        row.updated_at = func.now()
+        await session.commit()
+        await session.refresh(row)
+        return row
+
+
+async def _set_fields(session_id: uuid.UUID, **fields) -> None:
+    """Update *fields* (plus ``updated_at``) on a session by id."""
+    async with async_session() as session:
+        await session.execute(
+            update(IntelligenceSession)
+            .where(IntelligenceSession.id == session_id)
+            .values(updated_at=func.now(), **fields)
+        )
+        await session.commit()
 
 
 async def list_recent(limit: int = 20) -> list[IntelligenceSession]:

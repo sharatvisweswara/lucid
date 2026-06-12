@@ -1,12 +1,10 @@
-"""Tests for the Intelligence service, router, and DB model.
+"""Tests for the Intelligence session service, worker, router, and model.
 
 All DB-touching tests use the shared hermione_test database configured in
 conftest.py. Endpoint tests use the ASGI test client pattern from test_api.py.
 """
 
-import asyncio
-import logging
-from datetime import UTC, datetime
+import uuid as _uuid
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -17,19 +15,29 @@ from hermione.db import async_session
 from hermione.models.knowledge import IntelligenceSession
 
 # ---------------------------------------------------------------------------
-# Phase 0 — model smoke test
+# Model smoke test
 # ---------------------------------------------------------------------------
 
 
 def test_model_exists():
-    """IntelligenceSession model is importable and has the expected table name."""
+    """IntelligenceSession model has the expected columns including status/result."""
     assert IntelligenceSession.__tablename__ == "intelligence_sessions"
     col_names = {c.name for c in IntelligenceSession.__table__.columns}
-    assert col_names >= {"id", "mode", "query", "preview", "created_at", "updated_at"}
+    assert col_names >= {
+        "id",
+        "mode",
+        "query",
+        "preview",
+        "status",
+        "result",
+        "error",
+        "created_at",
+        "updated_at",
+    }
 
 
 # ---------------------------------------------------------------------------
-# Phase 1 — service layer
+# Service layer
 # ---------------------------------------------------------------------------
 
 
@@ -40,99 +48,125 @@ async def client():
         yield c
 
 
-async def test_record_session_insert():
-    """record_session inserts a new row when the (mode, query) pair is new."""
-    from hermione.intelligence.service import record_session
+async def test_create_session_new_runs():
+    """A new query inserts a pending row and signals it should run."""
+    from hermione.intelligence.service import create_session
 
-    await record_session("ask", "How does RRF work?", "Reciprocal Rank Fusion.")
+    session, should_run = await create_session("ask", "How does RRF work?")
 
-    async with async_session() as sess:
-        rows = (await sess.execute(IntelligenceSession.__table__.select())).fetchall()
-
-    assert len(rows) == 1
-    assert rows[0].mode == "ask"
-    assert rows[0].query == "How does RRF work?"  # original casing preserved for display
-    assert rows[0].preview == "Reciprocal Rank Fusion."
+    assert should_run is True
+    assert session.status == "pending"
+    assert session.query == "How does RRF work?"  # original casing preserved
 
 
-async def test_record_session_upsert():
-    """Re-running the same (mode, query) updates preview + updated_at, not a new row."""
-    from hermione.intelligence.service import record_session
+async def test_create_session_reuses_ready_without_running():
+    """Submitting an existing ready query reuses it and does not re-run."""
+    from hermione.intelligence.service import complete_session, create_session
 
-    await record_session("ask", "same query", "first preview")
-    await record_session("ask", "same query", "second preview")
+    first, _ = await create_session("ask", "reuse me")
+    await complete_session(first.id, {"answer": "hi", "citations": []}, "hi")
 
-    async with async_session() as sess:
-        rows = (await sess.execute(IntelligenceSession.__table__.select())).fetchall()
+    second, should_run = await create_session("ask", "reuse me")
 
-    assert len(rows) == 1
-    assert rows[0].preview == "second preview"
-
-
-async def test_record_session_case_insensitive_dedup():
-    """Queries that differ only in case dedupe to one row; latest casing wins."""
-    from hermione.intelligence.service import record_session
-
-    await record_session("search", "pgvector", "first")
-    await record_session("search", "PGVECTOR", "second")
-
-    async with async_session() as sess:
-        rows = (await sess.execute(IntelligenceSession.__table__.select())).fetchall()
-
-    assert len(rows) == 1
-    assert rows[0].query == "PGVECTOR"  # most recent submission wins for display
-    assert rows[0].preview == "second"
+    assert should_run is False
+    assert second.id == first.id
+    assert second.status == "ready"
 
 
-async def test_list_recent_ordering():
-    """list_recent returns sessions ordered by updated_at DESC."""
-    from hermione.intelligence.service import list_recent, record_session
+async def test_create_session_reuses_pending_without_running():
+    """A second submit while pending attaches to the same job, no re-run."""
+    from hermione.intelligence.service import create_session
 
-    await record_session("ask", "first query", "p1")
-    await record_session("search", "second query", "p2")
-    await record_session("chat", "third query", "p3")
+    first, first_run = await create_session("search", "in flight")
+    second, second_run = await create_session("search", "in flight")
+
+    assert first_run is True
+    assert second_run is False
+    assert second.id == first.id
+
+
+async def test_create_session_case_insensitive_dedup_bumps_recency():
+    """Case-only differences dedupe; latest casing wins and recency bumps."""
+    from hermione.intelligence.service import create_session
+
+    first, _ = await create_session("search", "pgvector")
+    second, should_run = await create_session("search", "PGVECTOR")
+
+    assert second.id == first.id
+    assert should_run is False
+    assert second.query == "PGVECTOR"
+    assert second.updated_at >= first.updated_at
+
+
+async def test_create_session_failed_reruns():
+    """Submitting a previously failed query resets it to pending and re-runs."""
+    from hermione.intelligence.service import create_session, fail_session
+
+    first, _ = await create_session("ask", "broke once")
+    await fail_session(first.id, "boom")
+
+    second, should_run = await create_session("ask", "broke once")
+
+    assert second.id == first.id
+    assert should_run is True
+    assert second.status == "pending"
+    assert second.error is None
+
+
+async def test_complete_and_fail_session():
+    """complete_session and fail_session set status, result, and error."""
+    from hermione.intelligence.service import (
+        complete_session,
+        create_session,
+        fail_session,
+        get_session,
+    )
+
+    s, _ = await create_session("ask", "lifecycle")
+    await complete_session(s.id, {"answer": "done", "citations": []}, "done")
+    ready = await get_session(s.id)
+    assert ready.status == "ready"
+    assert ready.result == {"answer": "done", "citations": []}
+    assert ready.preview == "done"
+
+    await fail_session(s.id, "later failure")
+    failed = await get_session(s.id)
+    assert failed.status == "failed"
+    assert failed.error == "later failure"
+
+
+async def test_redo_session_resets_to_pending():
+    """redo_session clears the result and flips status back to pending."""
+    from hermione.intelligence.service import complete_session, create_session, redo_session
+
+    s, _ = await create_session("search", "redo me")
+    await complete_session(s.id, {"results": [], "count": 0}, "0 results found")
+
+    redone = await redo_session(s.id)
+    assert redone.status == "pending"
+    assert redone.result is None
+
+
+async def test_redo_session_missing_returns_none():
+    """redo_session returns None for an unknown id."""
+    from hermione.intelligence.service import redo_session
+
+    assert await redo_session(_uuid.uuid4()) is None
+
+
+async def test_list_recent_ordering_and_limit():
+    """list_recent returns sessions newest-first, respecting the limit."""
+    from hermione.intelligence.service import create_session, list_recent
+
+    await create_session("ask", "first query")
+    await create_session("search", "second query")
+    await create_session("ask", "third query")
 
     rows = await list_recent(limit=20)
-
-    # The last inserted row should be first (latest updated_at).
     assert rows[0].query == "third query"
     assert rows[-1].query == "first query"
 
-
-async def test_list_recent_limit():
-    """list_recent respects the limit parameter."""
-    from hermione.intelligence.service import record_session, list_recent
-
-    for i in range(5):
-        await record_session("ask", f"query {i}", f"preview {i}")
-
-    rows = await list_recent(limit=3)
-    assert len(rows) == 3
-
-
-async def test_record_session_db_error(caplog):
-    """record_session swallows DB errors and logs a WARNING — never raises."""
-    from hermione.intelligence import service as svc
-
-    original = svc.async_session
-
-    class _FailSession:
-        async def __aenter__(self):
-            raise Exception("DB connection refused")
-
-        async def __aexit__(self, *_):
-            pass
-
-    svc.async_session = lambda: _FailSession()
-    try:
-        with caplog.at_level(logging.WARNING, logger="hermione.intelligence.service"):
-            # Must NOT raise.
-            await svc.record_session("ask", "any query", "any preview")
-
-        assert any("DB" in r.message or "record_session" in r.message or "connection" in r.message.lower() for r in caplog.records), \
-            f"Expected a WARNING log, got: {[r.message for r in caplog.records]}"
-    finally:
-        svc.async_session = original
+    assert len(await list_recent(limit=2)) == 2
 
 
 @pytest.mark.parametrize(
@@ -142,168 +176,218 @@ async def test_record_session_db_error(caplog):
         ("   ", ""),
         ("Hello world.", "Hello world."),
         ("First sentence. Second sentence.", "First sentence."),
-        ("A" * 200, "A" * 120),  # No sentence boundary — truncated to 120
-        (". starts with period", ". starts with period"),  # degenerate leading period
+        ("A" * 200, "A" * 120),
+        (". starts with period", ". starts with period"),
     ],
 )
 def test_first_sentence(text, expected):
     """first_sentence handles degenerate and normal inputs."""
     from hermione.intelligence.service import first_sentence
 
-    result = first_sentence(text)
-    assert result == expected, f"got {result!r} for input {text!r}"
+    assert first_sentence(text) == expected
 
 
 # ---------------------------------------------------------------------------
-# Phase 2 — API endpoints
+# Worker
 # ---------------------------------------------------------------------------
 
 
-async def test_get_recent_empty(client):
-    """GET /api/intelligence/recent returns [] when no sessions exist."""
-    resp = await client.get("/api/intelligence/recent")
+async def test_worker_ask_completes_session():
+    """The worker runs an ask session and stores answer + citations."""
+    from hermione.intelligence.service import create_session, get_session
+    from hermione.query.service import AnswerResult, DocumentSource
+    from hermione.workers.intelligence import run_intelligence_session
+
+    s, _ = await create_session("ask", "why embeddings?")
+    doc_id = _uuid.uuid4()
+    with patch("hermione.workers.intelligence._answer", new_callable=AsyncMock) as mock_answer:
+        mock_answer.return_value = AnswerResult(
+            text="Embeddings capture meaning. They power retrieval.",
+            sources=[
+                DocumentSource(document_id=doc_id, title="Embeddings 101", summary="Vectors.")
+            ],
+        )
+        await run_intelligence_session(str(s.id))
+
+    done = await get_session(s.id)
+    assert done.status == "ready"
+    assert done.result["answer"].startswith("Embeddings capture meaning")
+    assert done.result["citations"][0]["document_id"] == str(doc_id)
+    assert done.preview == "Embeddings capture meaning."
+
+
+async def test_worker_search_completes_session():
+    """The worker runs a search session and stores results + count."""
+    from hermione.intelligence.service import create_session, get_session
+    from hermione.query.service import SearchResult
+    from hermione.workers.intelligence import run_intelligence_session
+
+    s, _ = await create_session("search", "hybrid retrieval")
+    with patch("hermione.workers.intelligence._search", new_callable=AsyncMock) as mock_search:
+        mock_search.return_value = [
+            SearchResult(
+                document_id=_uuid.uuid4(),
+                title="Doc",
+                score=0.9,
+                best_chunk="snippet",
+                summary="sum",
+            )
+        ]
+        await run_intelligence_session(str(s.id))
+
+    done = await get_session(s.id)
+    assert done.status == "ready"
+    assert done.result["count"] == 1
+    assert done.preview == "1 result found"
+
+
+async def test_worker_records_failure():
+    """A worker exception marks the session failed with the error text."""
+    from hermione.intelligence.service import create_session, get_session
+    from hermione.workers.intelligence import run_intelligence_session
+
+    s, _ = await create_session("ask", "explodes")
+    with patch("hermione.workers.intelligence._answer", new_callable=AsyncMock) as mock_answer:
+        mock_answer.side_effect = RuntimeError("model offline")
+        await run_intelligence_session(str(s.id))
+
+    done = await get_session(s.id)
+    assert done.status == "failed"
+    assert "model offline" in done.error
+
+
+async def test_worker_missing_session_is_noop():
+    """The worker quietly returns when the session id is unknown."""
+    from hermione.workers.intelligence import run_intelligence_session
+
+    await run_intelligence_session(str(_uuid.uuid4()))  # must not raise
+
+
+# ---------------------------------------------------------------------------
+# API endpoints
+# ---------------------------------------------------------------------------
+
+
+async def test_create_endpoint_new_returns_202_and_defers(client):
+    """POST sessions for a new query returns 202 and defers the worker."""
+    with patch(
+        "hermione.api.routers.intelligence.run_intelligence_session.defer_async",
+        new_callable=AsyncMock,
+    ) as defer:
+        resp = await client.post(
+            "/api/intelligence/sessions", json={"mode": "ask", "query": "new question"}
+        )
+
+    assert resp.status_code == 202
+    body = resp.json()
+    assert body["status"] == "pending"
+    assert body["mode"] == "ask"
+    defer.assert_awaited_once()
+
+
+async def test_create_endpoint_reuse_returns_200_no_defer(client):
+    """Re-submitting a ready query returns 200 and does not defer a worker."""
+    from hermione.intelligence.service import complete_session, create_session
+
+    s, _ = await create_session("ask", "already answered")
+    await complete_session(s.id, {"answer": "a", "citations": []}, "a")
+
+    with patch(
+        "hermione.api.routers.intelligence.run_intelligence_session.defer_async",
+        new_callable=AsyncMock,
+    ) as defer:
+        resp = await client.post(
+            "/api/intelligence/sessions", json={"mode": "ask", "query": "already answered"}
+        )
+
     assert resp.status_code == 200
-    assert resp.json() == []
+    assert resp.json()["status"] == "ready"
+    defer.assert_not_awaited()
 
 
-async def test_get_recent_returns_sessions(client):
-    """GET /api/intelligence/recent returns persisted sessions."""
-    from hermione.intelligence.service import record_session
+async def test_create_endpoint_rejects_bad_mode(client):
+    """POST sessions rejects modes outside ask/search."""
+    resp = await client.post(
+        "/api/intelligence/sessions", json={"mode": "chat", "query": "nope"}
+    )
+    assert resp.status_code == 422
 
-    await record_session("ask", "test question", "A preview sentence.")
 
+async def test_create_endpoint_rejects_empty_query(client):
+    """POST sessions rejects a blank query."""
+    resp = await client.post(
+        "/api/intelligence/sessions", json={"mode": "ask", "query": "   "}
+    )
+    assert resp.status_code == 422
+
+
+async def test_get_session_endpoint(client):
+    """GET sessions/{id} returns the session; 404 for unknown ids."""
+    from hermione.intelligence.service import create_session
+
+    s, _ = await create_session("ask", "fetch me")
+    resp = await client.get(f"/api/intelligence/sessions/{s.id}")
+    assert resp.status_code == 200
+    assert resp.json()["query"] == "fetch me"
+
+    missing = await client.get(f"/api/intelligence/sessions/{_uuid.uuid4()}")
+    assert missing.status_code == 404
+
+
+async def test_redo_endpoint(client):
+    """POST sessions/{id}/redo resets the session and defers the worker."""
+    from hermione.intelligence.service import complete_session, create_session
+
+    s, _ = await create_session("ask", "redo via api")
+    await complete_session(s.id, {"answer": "a", "citations": []}, "a")
+
+    with patch(
+        "hermione.api.routers.intelligence.run_intelligence_session.defer_async",
+        new_callable=AsyncMock,
+    ) as defer:
+        resp = await client.post(f"/api/intelligence/sessions/{s.id}/redo")
+
+    assert resp.status_code == 202
+    assert resp.json()["status"] == "pending"
+    defer.assert_awaited_once()
+
+
+async def test_get_recent_includes_status(client):
+    """GET recent returns sessions with their status."""
+    from hermione.intelligence.service import create_session
+
+    await create_session("ask", "recent question")
     resp = await client.get("/api/intelligence/recent")
     assert resp.status_code == 200
     items = resp.json()
     assert len(items) == 1
-    assert items[0]["mode"] == "ask"
-    assert items[0]["query"] == "test question"
-    assert items[0]["preview"] == "A preview sentence."
-    assert "id" in items[0]
-    assert "updated_at" in items[0]
+    assert items[0]["status"] == "pending"
+    assert items[0]["query"] == "recent question"
 
 
-async def test_post_chat_returns_message(client):
-    """POST /api/intelligence/chat returns a message with role=assistant."""
-    with patch("hermione.api.routers.intelligence.answer") as mock_answer:
+async def test_chat_placeholder_does_not_persist(client):
+    """POST chat answers without creating any intelligence session."""
+    with patch("hermione.api.routers.intelligence.answer", new_callable=AsyncMock) as mock_answer:
         from hermione.query.service import AnswerResult
-        mock_answer.return_value = AnswerResult(
-            text="Because of how embeddings work.",
-            sources=[],
-        )
+
+        mock_answer.return_value = AnswerResult(text="Because of embeddings.", sources=[])
         resp = await client.post(
             "/api/intelligence/chat",
-            json={"messages": [{"role": "user", "content": "Why embeddings?"}]},
+            json={"messages": [{"role": "user", "content": "Why?"}]},
         )
 
     assert resp.status_code == 200
-    body = resp.json()
-    assert body["message"]["role"] == "assistant"
-    assert body["message"]["content"] == "Because of how embeddings work."
-    assert isinstance(body["message"]["citations"], list)
-
-
-async def test_post_chat_persists_result(client):
-    """POST /api/intelligence/chat stores the full exchange so it can be restored."""
-    import uuid as _uuid
-
-    doc_id = _uuid.uuid4()
-    with patch("hermione.api.routers.intelligence.answer") as mock_answer:
-        from hermione.query.service import AnswerResult, DocumentSource
-
-        mock_answer.return_value = AnswerResult(
-            text="Embeddings capture meaning. They power retrieval.",
-            sources=[DocumentSource(document_id=doc_id, title="Embeddings 101", summary="Vectors.")],
-        )
-        resp = await client.post(
-            "/api/intelligence/chat",
-            json={"messages": [{"role": "user", "content": "Why embeddings?"}]},
-        )
-
-    assert resp.status_code == 200
+    assert resp.json()["message"]["content"] == "Because of embeddings."
 
     async with async_session() as sess:
-        rows = (
-            await sess.execute(
-                IntelligenceSession.__table__.select().where(
-                    IntelligenceSession.__table__.c.mode == "chat"
-                )
-            )
-        ).fetchall()
-
-    assert len(rows) == 1
-    result = rows[0].result
-    assert result["content"] == "Embeddings capture meaning. They power retrieval."
-    assert result["citations"][0]["document_id"] == str(doc_id)
-    assert result["citations"][0]["title"] == "Embeddings 101"
+        rows = (await sess.execute(IntelligenceSession.__table__.select())).fetchall()
+    assert rows == []
 
 
-async def test_post_chat_empty_messages(client):
-    """POST /api/intelligence/chat returns 422 when messages list is empty."""
-    resp = await client.post("/api/intelligence/chat", json={"messages": []})
-    assert resp.status_code == 422
-
-
-async def test_post_chat_no_user_message(client):
-    """POST /api/intelligence/chat returns 422 when no role=user message exists."""
+async def test_chat_no_user_message(client):
+    """POST chat returns 422 when there is no user-role message."""
     resp = await client.post(
         "/api/intelligence/chat",
         json={"messages": [{"role": "assistant", "content": "Hello"}]},
     )
     assert resp.status_code == 422
-
-
-async def test_answer_records_session(client):
-    """POST /api/answer records an ask session before responding."""
-    with (
-        patch("hermione.api.routers.query._search", new_callable=AsyncMock),
-        patch("hermione.api.routers.query._answer", new_callable=AsyncMock) as mock_answer,
-    ):
-        from hermione.query.service import AnswerResult
-        mock_answer.return_value = AnswerResult(
-            text="Answer text here. More detail follows.",
-            sources=[],
-        )
-        resp = await client.post(
-            "/api/answer", json={"question": "What is pgvector?"}
-        )
-        # Yield to the event loop so BackgroundTask callbacks run.
-        await asyncio.sleep(0)
-
-    assert resp.status_code == 200
-
-    async with async_session() as sess:
-        rows = (
-            await sess.execute(
-                IntelligenceSession.__table__.select().where(
-                    IntelligenceSession.__table__.c.mode == "ask"
-                )
-            )
-        ).fetchall()
-
-    assert len(rows) == 1
-    assert rows[0].query == "What is pgvector?"
-
-
-async def test_search_records_session(client):
-    """POST /api/search records a search session before responding."""
-    with patch("hermione.api.routers.query._search", new_callable=AsyncMock) as mock_search:
-        mock_search.return_value = []
-        resp = await client.post(
-            "/api/search", json={"query": "hybrid retrieval"}
-        )
-        await asyncio.sleep(0)
-
-    assert resp.status_code == 200
-
-    async with async_session() as sess:
-        rows = (
-            await sess.execute(
-                IntelligenceSession.__table__.select().where(
-                    IntelligenceSession.__table__.c.mode == "search"
-                )
-            )
-        ).fetchall()
-
-    assert len(rows) == 1
-    assert rows[0].query == "hybrid retrieval"

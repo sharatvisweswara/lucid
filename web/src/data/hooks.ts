@@ -8,6 +8,8 @@ import { dataClient } from "./index";
 import type {
   ChatMessage,
   InboxSegment,
+  IntelligenceMode,
+  IntelligenceSession,
   LibraryFilters,
   StreamMode,
 } from "./types";
@@ -23,8 +25,7 @@ export const queryKeys = {
   entity: (id: number) => ["entity", id] as const,
   streams: ["streams"] as const,
   processingQueue: ["processingQueue"] as const,
-  search: (q: string, sourceType?: string) => ["search", q, sourceType] as const,
-  answer: (q: string, sourceType?: string) => ["answer", q, sourceType] as const,
+  intelligenceSession: (id: string) => ["intelligenceSession", id] as const,
   recentIntelligence: ["recentIntelligence"] as const,
 };
 
@@ -109,19 +110,51 @@ export function useProcessingQueue() {
   });
 }
 
-export function useSearch(query: string, sourceType?: string, enabled = true) {
-  return useQuery({
-    queryKey: queryKeys.search(query, sourceType),
-    queryFn: () => dataClient.search(query, 20, sourceType),
-    enabled: enabled && query.length > 0,
+export function useCreateSession() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ mode, query }: { mode: IntelligenceMode; query: string }) =>
+      dataClient.createSession(mode, query),
+    onSuccess: (session) => {
+      qc.setQueryData(queryKeys.intelligenceSession(session.id), session);
+      void qc.invalidateQueries({ queryKey: queryKeys.recentIntelligence });
+    },
   });
 }
 
-export function useAnswer(question: string, sourceType?: string, enabled = false) {
+/**
+ * Fetch a single intelligence session, polling while it computes.
+ *
+ * Polls every 1.5s while the session is pending/processing and stops once it
+ * settles, refreshing the recent rail when it does.
+ */
+export function useIntelligenceSession(id: string | null) {
+  const qc = useQueryClient();
   return useQuery({
-    queryKey: queryKeys.answer(question, sourceType),
-    queryFn: () => dataClient.answer(question, sourceType),
-    enabled: enabled && question.length > 0,
+    queryKey: queryKeys.intelligenceSession(id ?? ""),
+    queryFn: async () => {
+      const session = await dataClient.getSession(id!);
+      if (session.status === "ready" || session.status === "failed") {
+        void qc.invalidateQueries({ queryKey: queryKeys.recentIntelligence });
+      }
+      return session;
+    },
+    enabled: !!id,
+    refetchInterval: (query) => {
+      const status = query.state.data?.status;
+      return status === "pending" || status === "processing" ? 1500 : false;
+    },
+  });
+}
+
+export function useRedoSession() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => dataClient.redoSession(id),
+    onSuccess: (session: IntelligenceSession) => {
+      qc.setQueryData(queryKeys.intelligenceSession(session.id), session);
+      void qc.invalidateQueries({ queryKey: queryKeys.recentIntelligence });
+    },
   });
 }
 

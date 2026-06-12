@@ -779,31 +779,32 @@ export const chatCitations: import("../../types").CitedChunk[] = [
   },
 ];
 
-export const recentIntelligence: import("../../types").RecentIntelligenceItem[] = [
+// Seeded full ask/search sessions. The mock client derives the Recent rail from
+// these and serves them via getSession, so clicking a recent item loads a stored
+// result instead of re-running.
+export const intelligenceSessions: import("../../types").IntelligenceSession[] = [
   {
     id: "ri-1",
     mode: "ask",
     query: "How does hybrid retrieval work?",
     preview: "Combines vector and full-text search with RRF reranking.",
+    status: "ready",
     updated_at: hoursAgo(2),
+    result: {
+      answer: answerFixtures.default!.answer,
+      citations: answerFixtures.default!.citations,
+    },
   },
   {
     id: "ri-2",
     mode: "search",
     query: "pgvector",
-    preview: "3 documents mention pgvector across the corpus.",
+    preview: `${searchResults.length} results found`,
+    status: "ready",
     updated_at: hoursAgo(5),
-  },
-  {
-    id: "ri-3",
-    mode: "chat",
-    query: "Walk me through the processing pipeline",
-    preview: "Acquire → convert → chunk → embed → summarize → index.",
-    updated_at: daysAgo(1),
     result: {
-      content:
-        "The pipeline runs: acquire → convert (Docling) → chunk → embed → summarize → extract entities → index. Each stage writes back to Postgres so the corpus stays queryable [1][2].",
-      citations: chatCitations,
+      results: searchResults,
+      count: searchResults.length,
     },
   },
 ];

@@ -1,6 +1,5 @@
 import type { DataClient } from "../client";
 import type {
-  AnswerResponse,
   Capabilities,
   ChatMessage,
   ChatResponse,
@@ -10,12 +9,13 @@ import type {
   EntityTypeGroup,
   InboxResponse,
   InboxSegment,
+  IntelligenceMode,
+  IntelligenceSession,
   LibraryFilters,
   LibraryResponse,
   QuarantineItem,
   QuarantineResponse,
   RecentIntelligenceItem,
-  SearchResult,
   Stream,
   StreamMode,
 } from "../types";
@@ -132,17 +132,20 @@ export const httpDataClient: DataClient = {
     await apiFetch<unknown>(`/documents/${id}`, { method: "DELETE" });
   },
 
-  search(query: string, limit?: number, sourceType?: string): Promise<SearchResult[]> {
-    return apiFetch<SearchResult[]>("/search", {
+  createSession(mode: IntelligenceMode, query: string): Promise<IntelligenceSession> {
+    return apiFetch<IntelligenceSession>("/intelligence/sessions", {
       method: "POST",
-      body: JSON.stringify({ query, limit, source_type: sourceType }),
+      body: JSON.stringify({ mode, query }),
     });
   },
 
-  answer(question: string, sourceType?: string): Promise<AnswerResponse> {
-    return apiFetch<AnswerResponse>("/answer", {
+  getSession(id: string): Promise<IntelligenceSession> {
+    return apiFetch<IntelligenceSession>(`/intelligence/sessions/${id}`);
+  },
+
+  redoSession(id: string): Promise<IntelligenceSession> {
+    return apiFetch<IntelligenceSession>(`/intelligence/sessions/${id}/redo`, {
       method: "POST",
-      body: JSON.stringify({ question, source_type: sourceType }),
     });
   },
 
