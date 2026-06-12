@@ -4,17 +4,22 @@ import logging
 import uuid
 from dataclasses import dataclass, field
 
-from sqlalchemy import func, select, text
+from sqlalchemy import func, literal_column, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
 from hermione.db import async_session
 from hermione.embed import embed_query
-from hermione.models.knowledge import Chunk, Document, DocumentStatus, Summary
+from hermione.models.knowledge import Chunk, Document, DocumentStatus
 
 log = logging.getLogger(__name__)
 
 _RRF_K = 60
+_CANDIDATE_MULTIPLIER = 5
+_MIN_CANDIDATES = 20
+_MAX_VECTOR_DISTANCE = 0.85
+_MIN_FULLTEXT_RANK = 0.01
+_MIN_NORMALIZED_SCORE = 0.5
 
 
 @dataclass
@@ -48,12 +53,13 @@ async def search(
     query: str,
     limit: int = 10,
     source_type: str | None = None,
-    expand: bool = True,
+    expand: bool = False,
 ) -> list[SearchResult]:
     """Search for documents. Returns one result per document, deduplicated.
 
-    When expand is True, documents related to the top results via entity
-    links are appended at the end (score capped at 0.4) up to the limit.
+    By default this returns only direct matches. When expand is True, documents
+    related to the top results via entity links are appended at the end (score
+    capped at 0.4) up to the limit.
     """
     ranked_chunks = await _ranked_chunks(query, limit * 3, source_type)
 
@@ -69,16 +75,21 @@ async def search(
     async with async_session() as session:
         for doc_id, (_, score, best_chunk) in doc_scores:
             doc = await session.execute(
-                select(Document).options(joinedload(Document.summary)).where(Document.id == doc_id)
+                select(Document)
+                .options(joinedload(Document.summary))
+                .where(Document.id == doc_id)
             )
             doc = doc.scalar_one()
+            summary_text = ""
+            if doc.summary:
+                summary_text = doc.summary.summary or doc.summary.abstract or ""
             results.append(
                 SearchResult(
                     document_id=doc.id,
                     title=doc.title,
                     score=score,
                     best_chunk=best_chunk,
-                    summary=(doc.summary.summary or doc.summary.abstract or "") if doc.summary else "",
+                    summary=summary_text,
                     source_meta=doc.source_meta or {},
                 )
             )
@@ -115,13 +126,16 @@ async def _expand_with_related(
                 continue
             # Cap related-doc scores below direct results
             adjusted_score = min(link_score * 0.4, 0.4)
+            summary_text = ""
+            if doc.summary:
+                summary_text = doc.summary.summary or doc.summary.abstract or ""
             results.append(
                 SearchResult(
                     document_id=doc.id,
                     title=doc.title,
                     score=adjusted_score,
                     best_chunk="",
-                    summary=(doc.summary.summary or doc.summary.abstract or "") if doc.summary else "",
+                    summary=summary_text,
                     source_meta=doc.source_meta or {},
                 )
             )
@@ -230,19 +244,26 @@ async def _ranked_chunks(
     source_type: str | None,
 ) -> list[tuple[int, uuid.UUID, str, float, str | None, str | None, int | None]]:
     """Run hybrid search and return scored chunks as (chunk_id, doc_id, content, score)."""
-    query_embedding = await embed_query(query)
+    cleaned = query.strip()
+    if not cleaned or limit <= 0:
+        return []
+
+    query_embedding = await embed_query(cleaned)
+    candidate_limit = max(limit * _CANDIDATE_MULTIPLIER, _MIN_CANDIDATES)
 
     async with async_session() as session:
-        vector_results = await _vector_search(session, query_embedding, limit, source_type)
-        fts_results = await _fulltext_search(session, query, limit, source_type)
+        vector_results = await _vector_search(
+            session, query_embedding, candidate_limit, source_type
+        )
+        fts_results = await _fulltext_search(session, cleaned, candidate_limit, source_type)
 
     fused = _rrf_fuse(vector_results, fts_results)
     ranked = sorted(fused.items(), key=lambda kv: kv[1], reverse=True)[:limit]
     best = ranked[0][1] if ranked else 1.0
     scored = [(cid, score / best) for cid, score in ranked]
-    scored = [(cid, score) for cid, score in scored if score >= 0.5]
+    scored = [(cid, score) for cid, score in scored if score >= _MIN_NORMALIZED_SCORE]
 
-    all_chunks = {r.id: r for r in vector_results + fts_results}
+    all_chunks = _merge_ranked_chunks(vector_results, fts_results)
     return [
         (
             chunk_id,
@@ -266,6 +287,8 @@ class _RankedChunk:
     section_path: str | None = None
     chunk_type: str | None = None
     page: int | None = None
+    vector_distance: float | None = None
+    text_rank: float | None = None
 
 
 async def _vector_search(
@@ -275,6 +298,7 @@ async def _vector_search(
     source_type: str | None,
 ) -> list[_RankedChunk]:
     """Cosine similarity search over chunk embeddings."""
+    distance = Chunk.embedding.cosine_distance(embedding)
     stmt = (
         select(
             Chunk.id,
@@ -283,9 +307,12 @@ async def _vector_search(
             Chunk.section_path,
             Chunk.chunk_type,
             Chunk.page,
-            Chunk.embedding.cosine_distance(embedding).label("distance"),
+            distance.label("distance"),
         )
-        .where(Chunk.embedding.isnot(None))
+        .where(
+            Chunk.embedding.isnot(None),
+            distance <= _MAX_VECTOR_DISTANCE,
+        )
         .order_by(text("distance"))
         .limit(limit)
     )
@@ -308,6 +335,7 @@ async def _vector_search(
             section_path=row.section_path,
             chunk_type=row.chunk_type,
             page=row.page,
+            vector_distance=float(row.distance),
         )
         for i, row in enumerate(rows)
     ]
@@ -320,9 +348,16 @@ async def _fulltext_search(
     source_type: str | None,
 ) -> list[_RankedChunk]:
     """Postgres full-text search over chunk content."""
-    tsquery = func.plainto_tsquery("english", query)
-    tsvector = func.to_tsvector("english", Chunk.content)
-    rank = func.ts_rank(tsvector, tsquery).label("rank")
+    tsquery = func.websearch_to_tsquery("english", query)
+    chunk_vector = func.to_tsvector("english", func.coalesce(Chunk.content, ""))
+    section_vector = func.to_tsvector("english", func.coalesce(Chunk.section_path, ""))
+    title_vector = func.to_tsvector("english", func.coalesce(Document.title, ""))
+    weighted_vector = (
+        func.setweight(title_vector, literal_column("'A'"))
+        .op("||")(func.setweight(section_vector, literal_column("'B'")))
+        .op("||")(func.setweight(chunk_vector, literal_column("'C'")))
+    )
+    rank = func.ts_rank_cd(weighted_vector, tsquery, 32).label("rank")
 
     stmt = (
         select(
@@ -334,18 +369,26 @@ async def _fulltext_search(
             Chunk.page,
             rank,
         )
-        .where(tsvector.op("@@")(tsquery))
+        .join(Document)
+        .where(
+            or_(
+                chunk_vector.op("@@")(tsquery),
+                section_vector.op("@@")(tsquery),
+                title_vector.op("@@")(tsquery),
+            ),
+            rank >= _MIN_FULLTEXT_RANK,
+        )
         .order_by(text("rank desc"))
         .limit(limit)
     )
 
     if source_type:
-        stmt = stmt.join(Document).where(
+        stmt = stmt.where(
             Document.status == DocumentStatus.ready,
             Document.source.has(name=source_type),
         )
     else:
-        stmt = stmt.join(Document).where(Document.status == DocumentStatus.ready)
+        stmt = stmt.where(Document.status == DocumentStatus.ready)
 
     rows = (await session.execute(stmt)).all()
     return [
@@ -357,6 +400,7 @@ async def _fulltext_search(
             section_path=row.section_path,
             chunk_type=row.chunk_type,
             page=row.page,
+            text_rank=float(row.rank),
         )
         for i, row in enumerate(rows)
     ]
@@ -366,6 +410,38 @@ def _rrf_fuse(*ranked_lists: list[_RankedChunk]) -> dict[int, float]:
     """Reciprocal Rank Fusion across multiple ranked result lists."""
     scores: dict[int, float] = {}
     for ranked in ranked_lists:
+        max_text_rank = max((chunk.text_rank or 0.0 for chunk in ranked), default=0.0)
         for chunk in ranked:
-            scores[chunk.id] = scores.get(chunk.id, 0.0) + 1.0 / (_RRF_K + chunk.rank + 1)
+            quality = _evidence_quality(chunk, max_text_rank)
+            if quality <= 0:
+                continue
+            scores[chunk.id] = scores.get(chunk.id, 0.0) + quality / (
+                _RRF_K + chunk.rank + 1
+            )
     return scores
+
+
+def _evidence_quality(chunk: _RankedChunk, max_text_rank: float) -> float:
+    """Normalize raw evidence into a small multiplier for rank fusion."""
+    if chunk.vector_distance is not None:
+        return max(0.0, 1.0 - (chunk.vector_distance / _MAX_VECTOR_DISTANCE))
+    if chunk.text_rank is not None and max_text_rank > 0:
+        return min(1.0, chunk.text_rank / max_text_rank)
+    return 0.0
+
+
+def _merge_ranked_chunks(*ranked_lists: list[_RankedChunk]) -> dict[int, _RankedChunk]:
+    """Merge vector and full-text evidence for chunks that appear in both lists."""
+    chunks: dict[int, _RankedChunk] = {}
+    for ranked in ranked_lists:
+        for chunk in ranked:
+            existing = chunks.get(chunk.id)
+            if existing is None:
+                chunks[chunk.id] = chunk
+                continue
+            existing.rank = min(existing.rank, chunk.rank)
+            if chunk.vector_distance is not None:
+                existing.vector_distance = chunk.vector_distance
+            if chunk.text_rank is not None:
+                existing.text_rank = chunk.text_rank
+    return chunks

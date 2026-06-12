@@ -131,6 +131,11 @@ class Document(Base):
 
     __table_args__ = (
         Index(
+            "ix_documents_title_fts",
+            text("to_tsvector('english', title)"),
+            postgresql_using="gin",
+        ),
+        Index(
             "uq_documents_stream_external",
             "stream_id",
             "external_id",
@@ -173,7 +178,19 @@ class Chunk(Base):
 
     document: Mapped["Document"] = relationship(back_populates="chunks")
 
-    __table_args__ = (Index("ix_chunks_document_position", "document_id", "position"),)
+    __table_args__ = (
+        Index("ix_chunks_document_position", "document_id", "position"),
+        Index(
+            "ix_chunks_fts",
+            text("to_tsvector('english', content)"),
+            postgresql_using="gin",
+        ),
+        Index(
+            "ix_chunks_section_fts",
+            text("to_tsvector('english', coalesce(section_path, ''))"),
+            postgresql_using="gin",
+        ),
+    )
 
 
 class Link(Base):
