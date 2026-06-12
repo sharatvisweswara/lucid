@@ -97,10 +97,6 @@ export function AppShell({
         e.preventDefault();
         setHelpOpen(true);
       }
-      if (e.key === "c" && !(e.target as HTMLElement).matches("input, textarea, [contenteditable]")) {
-        e.preventDefault();
-        setCommandCenterOpen(true);
-      }
       if (e.key === "Escape") {
         setCommandOpen(false);
         setHelpOpen(false);
