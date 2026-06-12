@@ -12,6 +12,8 @@ from hermione.models.knowledge import (
     DocumentEntity,
     DocumentStatus,
     Source,
+    Stream,
+    StreamKind,
     Summary,
 )
 
@@ -39,6 +41,8 @@ class LibraryRow:
     updated_at: datetime
     source_meta: dict = field(default_factory=dict)
     url: str | None = None
+    stream_id: uuid.UUID | None = None
+    stream_kind: str | None = None
     abstract: str | None = None
     summary: str | None = None
 
@@ -96,6 +100,9 @@ async def query_library(
     source_type: str | None = None,
     status: DocumentStatus | None = None,
     entity: int | None = None,
+    stream_id: uuid.UUID | None = None,
+    stream_kind: StreamKind | None = None,
+    origin: str | None = None,
     created_from: datetime | None = None,
     created_to: datetime | None = None,
     limit: int = 50,
@@ -108,9 +115,10 @@ async def query_library(
     """
     async with async_session() as session:
         stmt = (
-            select(Document, Source.name, Summary.abstract, Summary.summary)
+            select(Document, Source.name, Summary.abstract, Summary.summary, Stream.kind)
             .join(Source, Source.id == Document.source_id)
             .outerjoin(Summary, Summary.document_id == Document.id)
+            .outerjoin(Stream, Stream.id == Document.stream_id)
             .order_by(Document.created_at.desc(), Document.id.desc())
             .limit(limit)
         )
@@ -124,6 +132,14 @@ async def query_library(
             stmt = stmt.where(Document.created_at <= created_to)
         if before is not None:
             stmt = stmt.where(Document.created_at < before)
+        if stream_id is not None:
+            stmt = stmt.where(Document.stream_id == stream_id)
+        if stream_kind is not None:
+            stmt = stmt.where(Stream.kind == stream_kind)
+        if origin == "stream":
+            stmt = stmt.where(Document.stream_id.is_not(None))
+        elif origin == "manual":
+            stmt = stmt.where(Document.stream_id.is_(None))
         if entity is not None:
             stmt = stmt.where(
                 Document.id.in_(
@@ -144,10 +160,12 @@ async def query_library(
                 updated_at=doc.updated_at,
                 source_meta=doc.source_meta or {},
                 url=doc.url,
+                stream_id=doc.stream_id,
+                stream_kind=stream_kind.value if stream_kind is not None else None,
                 abstract=abstract,
                 summary=summary,
             )
-            for doc, source_name, abstract, summary in rows
+            for doc, source_name, abstract, summary, stream_kind in rows
         ]
 
 

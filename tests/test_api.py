@@ -208,6 +208,36 @@ async def test_library_and_document_detail(client):
     assert (await client.get(f"/api/documents/{doc_id}")).status_code == 404
 
 
+async def test_library_stream_filters(client):
+    stream_id = await _seed_stream(kind=StreamKind.rss, mode=StreamMode.inbox)
+    stream_doc_id = await _seed_document(
+        title="Stream document",
+        source_name="rss",
+        stream_id=stream_id,
+        external_id="rss-1",
+    )
+    manual_doc_id = await _seed_document(title="Manual document", source_name="note")
+
+    resp = await client.get("/api/library", params={"stream_id": str(stream_id)})
+    assert resp.status_code == 200, resp.text
+    rows = resp.json()["items"]
+    assert [row["id"] for row in rows] == [str(stream_doc_id)]
+    assert rows[0]["stream_id"] == str(stream_id)
+    assert rows[0]["stream_kind"] == "rss"
+
+    resp = await client.get("/api/library", params={"stream_kind": "rss"})
+    assert resp.status_code == 200, resp.text
+    assert [row["id"] for row in resp.json()["items"]] == [str(stream_doc_id)]
+
+    resp = await client.get("/api/library", params={"origin": "stream"})
+    assert resp.status_code == 200, resp.text
+    assert [row["id"] for row in resp.json()["items"]] == [str(stream_doc_id)]
+
+    resp = await client.get("/api/library", params={"origin": "manual"})
+    assert resp.status_code == 200, resp.text
+    assert [row["id"] for row in resp.json()["items"]] == [str(manual_doc_id)]
+
+
 async def test_document_detail_not_found(client):
     resp = await client.get(f"/api/documents/{uuid.uuid4()}")
     assert resp.status_code == 404

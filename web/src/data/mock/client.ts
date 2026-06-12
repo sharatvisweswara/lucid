@@ -152,6 +152,15 @@ function filterLibrary(filters: LibraryFilters): Document[] {
   if (filters.stream_id) {
     ids = ids.filter((id) => store.documents[id]!.stream_id === filters.stream_id);
   }
+  if (filters.stream_kind) {
+    ids = ids.filter((id) => store.documents[id]!.stream_kind === filters.stream_kind);
+  }
+  if (filters.origin === "stream") {
+    ids = ids.filter((id) => store.documents[id]!.stream_id !== null);
+  }
+  if (filters.origin === "manual") {
+    ids = ids.filter((id) => store.documents[id]!.stream_id === null);
+  }
 
   return ids
     .map((id) => store.documents[id]!)

@@ -92,6 +92,8 @@ export interface LibraryFilters {
   to?: string;
   collection?: string;
   stream_id?: string;
+  stream_kind?: string;
+  origin?: "stream" | "manual";
 }
 
 export interface LibraryResponse {

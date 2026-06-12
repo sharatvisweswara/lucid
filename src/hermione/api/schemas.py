@@ -233,14 +233,14 @@ class LibraryDocumentModel(BaseModel):
     source_name: str
     source_meta: dict = Field(default_factory=dict)
     url: str | None = None
+    stream_id: uuid.UUID | None = None
+    stream_kind: str | None = None
     external_id: str | None = None
     created_at: datetime
     updated_at: datetime
     summary: DocumentSummary | None = None
     # Fields not available in the list view — always null.
     normalized_content: None = None
-    stream_id: None = None
-    stream_kind: None = None
     error_message: None = None
 
 
