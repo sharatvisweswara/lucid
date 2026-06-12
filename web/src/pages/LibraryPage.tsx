@@ -1,12 +1,21 @@
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { usePatchSearch } from "@/lib/navigation";
 import { Icon } from "@/components/ui/icon";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { DocumentRow } from "@/components/shared/DocumentRow";
 import { AppShell } from "@/components/shell/AppShell";
 import { VirtualList } from "@/components/shared/VirtualList";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Button } from "@/components/ui/button";
 import { dataClient } from "@/data";
 import type { DocumentStatus, EntityResult, LibraryFilters } from "@/data/types";
 import { useLibrary, useStreams } from "@/data/hooks";
@@ -15,13 +24,13 @@ import { useSelectedId, useSetSelectedId } from "@/hooks/useSelection";
 
 type LibrarySearch = LibraryFilters & { selected?: string; entity_name?: string };
 
-const SOURCE_TYPES = ["", "document", "url", "note", "email", "rss", "calendar", "github", "jira"];
-const STATUSES: (DocumentStatus | "")[] = ["", "pending", "processing", "ready", "failed"];
-const STREAM_KINDS = ["", "rss", "email", "calendar", "github", "jira"];
+const SOURCE_TYPES = ["document", "url", "note", "email", "rss", "calendar", "github", "jira"];
+const STATUSES: DocumentStatus[] = ["pending", "processing", "ready", "failed"];
+const STREAM_KINDS = ["rss", "email", "calendar", "github", "jira"];
 const ORIGIN_FILTERS = [
-  { value: "", label: "All origins" },
-  { value: "stream", label: "Streams only" },
-  { value: "manual", label: "Manual only" },
+  { value: "all", label: "All" },
+  { value: "stream", label: "Streams" },
+  { value: "manual", label: "Manual" },
 ] as const;
 
 function flattenEntityMatches(groups: { entities: EntityResult[] }[]): EntityResult[] {
@@ -36,12 +45,15 @@ export function LibraryPage() {
   const setSelected = useSetSelectedId();
   const { data: streams = [] } = useStreams();
   const [entityNameInput, setEntityNameInput] = useState(search.entity_name ?? "");
+  const [prevEntityName, setPrevEntityName] = useState(search.entity_name);
+
+  if (search.entity_name !== prevEntityName) {
+    setEntityNameInput(search.entity_name ?? "");
+    setPrevEntityName(search.entity_name);
+  }
+
   const [entityLookupError, setEntityLookupError] = useState<string | null>(null);
   const [isResolvingEntity, setIsResolvingEntity] = useState(false);
-
-  useEffect(() => {
-    setEntityNameInput(search.entity_name ?? "");
-  }, [search.entity_name]);
 
   const filters: LibraryFilters = useMemo(
     () => ({
@@ -57,15 +69,39 @@ export function LibraryPage() {
     [search],
   );
 
+  const hasActiveFilters = Boolean(
+    filters.source_type ||
+      filters.status ||
+      filters.stream_id ||
+      filters.stream_kind ||
+      filters.origin ||
+      filters.entity,
+  );
+
   const { data, isLoading, isError, error } = useLibrary(filters);
-  const items = data?.items ?? [];
+  const items = useMemo(() => data?.items ?? [], [data?.items]);
 
   const setFilter = (key: keyof LibraryFilters, value: string) => {
     setEntityLookupError(null);
     patchSearch({
-      [key]: value || undefined,
+      [key]: value === "all" ? undefined : value || undefined,
       selected: undefined,
     } as Record<string, string | undefined>);
+  };
+
+  const clearFilters = () => {
+    setEntityNameInput("");
+    setEntityLookupError(null);
+    patchSearch({
+      source_type: undefined,
+      status: undefined,
+      entity: undefined,
+      stream_id: undefined,
+      stream_kind: undefined,
+      origin: undefined,
+      entity_name: undefined,
+      selected: undefined,
+    });
   };
 
   const resolveEntityFilter = useCallback(
@@ -152,89 +188,125 @@ export function LibraryPage() {
       title={filterSummary ? `Library — ${filterSummary}` : "Library"}
       detailMode="library"
     >
-      <div className="flex flex-wrap items-center gap-2 border-b border-outline-variant bg-surface-container-low px-4 py-3">
-        <select
-          className="h-8 rounded-md border border-border bg-background px-2 text-small"
-          value={filters.origin ?? ""}
-          onChange={(e) => setFilter("origin", e.target.value)}
-          aria-label="Document origin filter"
+      <div className="flex flex-wrap items-center gap-4 bg-surface-container-low px-4 py-2">
+        <Tabs
+          value={filters.origin ?? "all"}
+          onValueChange={(val) => setFilter("origin", val)}
         >
-          {ORIGIN_FILTERS.map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          ))}
-        </select>
-        <select
-          className="h-8 rounded-md border border-border bg-background px-2 text-small"
-          value={filters.source_type ?? ""}
-          onChange={(e) => setFilter("source_type", e.target.value)}
-          aria-label="Source type filter"
-        >
-          {SOURCE_TYPES.map((t) => (
-            <option key={t} value={t}>
-              {t || "All types"}
-            </option>
-          ))}
-        </select>
-        <select
-          className="h-8 rounded-md border border-border bg-background px-2 text-small"
-          value={filters.stream_kind ?? ""}
-          onChange={(e) => setFilter("stream_kind", e.target.value)}
-          aria-label="Stream kind filter"
-        >
-          {STREAM_KINDS.map((kind) => (
-            <option key={kind} value={kind}>
-              {kind ? `${kind} streams` : "All stream kinds"}
-            </option>
-          ))}
-        </select>
-        <select
-          className="h-8 min-w-48 rounded-md border border-border bg-background px-2 text-small"
-          value={filters.stream_id ?? ""}
-          onChange={(e) => setFilter("stream_id", e.target.value)}
-          aria-label="Specific stream filter"
-        >
-          <option value="">All streams</option>
-          {streams.map((stream) => (
-            <option key={stream.id} value={stream.id}>
-              {stream.title ?? stream.url}
-            </option>
-          ))}
-        </select>
-        <select
-          className="h-8 rounded-md border border-border bg-background px-2 text-small"
-          value={filters.status ?? ""}
-          onChange={(e) => setFilter("status", e.target.value)}
-          aria-label="Status filter"
-        >
-          {STATUSES.map((s) => (
-            <option key={s} value={s}>
-              {s || "All statuses"}
-            </option>
-          ))}
-        </select>
-        <Input
-          className="h-8 w-48"
-          placeholder="Entity name"
-          value={entityNameInput}
-          onChange={(e) => {
-            setEntityNameInput(e.target.value);
-            setEntityLookupError(null);
-          }}
-          onBlur={(e) => void resolveEntityFilter(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") {
-              e.preventDefault();
-              void resolveEntityFilter(entityNameInput);
-            }
-          }}
-        />
-        {isResolvingEntity && (
-          <span className="font-label text-micro uppercase tracking-wide text-outline">
-            Resolving entity…
-          </span>
+          <TabsList>
+            {ORIGIN_FILTERS.map((opt) => (
+              <TabsTrigger key={opt.value} value={opt.value}>
+                {opt.label}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </Tabs>
+
+        <div className="flex items-center gap-2">
+          <Select
+            value={filters.source_type ?? "all"}
+            onValueChange={(val) => setFilter("source_type", val)}
+          >
+            <SelectTrigger className="w-[120px]">
+              <SelectValue placeholder="All types" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All types</SelectItem>
+              {SOURCE_TYPES.map((t) => (
+                <SelectItem key={t} value={t}>
+                  {t}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+
+          <Select
+            value={filters.stream_kind ?? "all"}
+            onValueChange={(val) => setFilter("stream_kind", val)}
+          >
+            <SelectTrigger className="w-[140px]">
+              <SelectValue placeholder="All kinds" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All kinds</SelectItem>
+              {STREAM_KINDS.map((kind) => (
+                <SelectItem key={kind} value={kind}>
+                  {kind} streams
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+
+          <Select
+            value={filters.stream_id ?? "all"}
+            onValueChange={(val) => setFilter("stream_id", val)}
+          >
+            <SelectTrigger className="w-[180px]">
+              <SelectValue placeholder="All streams" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All streams</SelectItem>
+              {streams.map((stream) => (
+                <SelectItem key={stream.id} value={stream.id}>
+                  {stream.title ?? stream.url}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+
+          <Select
+            value={filters.status ?? "all"}
+            onValueChange={(val) => setFilter("status", val)}
+          >
+            <SelectTrigger className="w-[120px]">
+              <SelectValue placeholder="All statuses" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All statuses</SelectItem>
+              {STATUSES.map((s) => (
+                <SelectItem key={s} value={s}>
+                  {s}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+
+        <div className="relative flex-1 min-w-[200px]">
+          <Input
+            className="h-8 rounded-md bg-surface-container-highest pr-8"
+            placeholder="Filter by entity..."
+            value={entityNameInput}
+            onChange={(e) => {
+              setEntityNameInput(e.target.value);
+              setEntityLookupError(null);
+            }}
+            onBlur={(e) => void resolveEntityFilter(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                void resolveEntityFilter(entityNameInput);
+              }
+            }}
+          />
+          {isResolvingEntity && (
+            <div className="absolute right-2 top-1/2 -translate-y-1/2">
+              <Icon name="progress_activity" className="animate-spin text-small text-outline" />
+            </div>
+          )}
+        </div>
+
+        {hasActiveFilters && (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={clearFilters}
+            className="h-8 text-primary hover:bg-primary/5"
+          >
+            Clear
+          </Button>
         )}
+
         {entityLookupError && (
           <span className="font-label text-micro text-status-failed">{entityLookupError}</span>
         )}
@@ -257,12 +329,7 @@ export function LibraryPage() {
       {!isLoading &&
         !isError &&
         items.length === 0 &&
-        !filters.source_type &&
-        !filters.status &&
-        !filters.stream_id &&
-        !filters.stream_kind &&
-        !filters.origin &&
-        !filters.entity && (
+        !hasActiveFilters && (
         <div className="flex flex-1 flex-col items-center justify-center gap--2 p-8 text-center">
           <Icon name="local_library" className="text-[40px] text-muted-foreground" />
           <p className="text-body text-muted-foreground">No documents in the corpus yet</p>
@@ -272,12 +339,7 @@ export function LibraryPage() {
       {!isLoading &&
         !isError &&
         items.length === 0 &&
-        (filters.source_type ||
-          filters.status ||
-          filters.stream_id ||
-          filters.stream_kind ||
-          filters.origin ||
-          filters.entity) && (
+        hasActiveFilters && (
         <div className="flex flex-1 items-center justify-center p-8 text-body text-muted-foreground">
           No documents match these filters
         </div>
