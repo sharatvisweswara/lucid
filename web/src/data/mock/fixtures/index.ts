@@ -723,7 +723,8 @@ export const searchResults: SearchResult[] = [
     document_id: DOC_IDS.rssArticle,
     title: documents[DOC_IDS.rssArticle]!.title,
     score: 0.94,
-    best_chunk: "Combining dense vector search with sparse full-text retrieval improves recall",
+    best_chunk:
+      "Combining **dense vector search** with `sparse full-text retrieval` improves recall",
     summary: documents[DOC_IDS.rssArticle]!.summary!.summary ?? "",
     source_name: "rss",
     source_meta: documents[DOC_IDS.rssArticle]!.source_meta,

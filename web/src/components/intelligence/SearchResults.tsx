@@ -1,3 +1,5 @@
+import type { Components } from "react-markdown";
+import { MarkdownContent } from "@/components/shared/MarkdownContent";
 import { SourceIcon } from "@/components/shared/SourceIcon";
 import type { SearchResult } from "@/data/types";
 import { cn } from "@/lib/utils";
@@ -9,24 +11,13 @@ interface SearchResultsProps {
   onSelect: (documentId: string) => void;
 }
 
-/** Splits text around case-insensitive matches of `term`, marking the hits. */
-function highlight(text: string, term: string) {
-  const trimmed = term.trim();
-  if (!trimmed) return text;
-  const escaped = trimmed.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const parts = text.split(new RegExp(`(${escaped})`, "ig"));
-  return parts.map((part, i) =>
-    part.toLowerCase() === trimmed.toLowerCase() ? (
-      <mark key={i} className="rounded bg-primary/20 px-0.5 text-primary">
-        {part}
-      </mark>
-    ) : (
-      part
-    ),
-  );
-}
+const snippetMarkdownComponents: Components = {
+  a: ({ children }) => (
+    <span className="text-primary underline decoration-primary/40 underline-offset-2">{children}</span>
+  ),
+};
 
-/** Renders a completed search result list with keyword highlighting. */
+/** Renders a completed search result list. */
 export function SearchResults({ query, results, selectedId, onSelect }: SearchResultsProps) {
   if (results.length === 0) {
     return (
@@ -68,9 +59,11 @@ export function SearchResults({ query, results, selectedId, onSelect }: SearchRe
                     {Math.round(r.score * 100)}% match
                   </span>
                 </div>
-                <p className="mt-1 text-body-md text-on-surface-variant">
-                  …{highlight(r.best_chunk, query)}…
-                </p>
+                <MarkdownContent
+                  content={r.best_chunk}
+                  components={snippetMarkdownComponents}
+                  className="mt-1 text-body-md text-on-surface-variant [&_a]:text-primary [&_code]:text-on-surface [&_li]:my-0 [&_ol]:my-1 [&_p]:my-0 [&_p]:leading-[inherit] [&_ul]:my-1"
+                />
               </div>
             </button>
           </li>
