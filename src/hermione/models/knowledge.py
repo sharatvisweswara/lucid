@@ -321,5 +321,5 @@ class IntelligenceSession(Base):
     __table_args__ = (
         CheckConstraint("mode in ('ask', 'search', 'chat')", name="ck_intelligence_sessions_mode"),
         UniqueConstraint("mode", "query", name="uq_intelligence_sessions_mode_query"),
-        Index("ix_intelligence_sessions_updated_at", "updated_at"),
+        Index("ix_intelligence_sessions_updated_at", text("updated_at DESC")),
     )

@@ -1,0 +1,39 @@
+{
+  "round": 2,
+  "verdict": "approve",
+  "prior_findings": [
+    {
+      "id": "W1",
+      "title": "Wrong mock patch paths in BackgroundTask integration tests",
+      "status": "FIXED",
+      "evidence": "tests/test_intelligence.py:224-225 — patches now target hermione.api.routers.query._answer and hermione.api.routers.query._search"
+    },
+    {
+      "id": "W2",
+      "title": "Deferred local import of sqlalchemy.text inside record_session",
+      "status": "FIXED",
+      "evidence": "src/hermione/intelligence/service.py:6 — import moved to module level alongside other sqlalchemy imports"
+    },
+    {
+      "id": "W3",
+      "title": "IntelligenceSession ORM model missing CheckConstraint",
+      "status": "FIXED",
+      "evidence": "src/hermione/models/knowledge.py:322 — CheckConstraint(\"mode in ('ask', 'search', 'chat')\", name='ck_intelligence_sessions_mode') added to __table_args__"
+    },
+    {
+      "id": "W4",
+      "title": "500ms setTimeout for cache invalidation is a timing heuristic",
+      "status": "ACKNOWLEDGED",
+      "evidence": "No change required; acceptable tradeoff for single-user local tool"
+    },
+    {
+      "id": "W5",
+      "title": "Migration creates DESC index; ORM model declares plain (ASC) index",
+      "status": "NOT_FIXED",
+      "evidence": "src/hermione/models/knowledge.py:324 still uses Index('ix_intelligence_sessions_updated_at', 'updated_at') with no sort order; migration at c7f2d9e1a4b8:49-53 creates index with sa.text('updated_at DESC'). Low severity: no correctness impact, but alembic autogenerate will diverge.",
+      "recommendation": "Update ORM Index to: Index('ix_intelligence_sessions_updated_at', IntelligenceSession.updated_at.desc())"
+    }
+  ],
+  "new_findings": [],
+  "summary": "All critical and medium round-1 findings are fixed. W5 (index sort order mismatch between ORM model and migration) remains unfixed but is warning-level only — no correctness or test coverage impact for a single-user local tool. No new issues found. Feature is ready to ship."
+}

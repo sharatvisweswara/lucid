@@ -1,0 +1,14 @@
+{
+  "verdict": "needs_revision",
+  "verdict_sha": "c91b14b4dd9c295ffb38f7611caabb8ab8996631",
+  "findings": [
+    {
+      "id": "PA1",
+      "severity": "MEDIUM",
+      "promise": "Out of scope: Any UI changes",
+      "status": "PARTIAL",
+      "notes": "web/src/pages/IntelligencePage.tsx was modified (172 diff lines): RecentIntelligenceRail wired in, queryKeys.recentIntelligence cache invalidation added, chunk search param removed, layout restructured. Not acknowledged in phase-2-evidence.md Deviation from plan section. Rollback docs do not cover this file."
+    }
+  ],
+  "summary": "All three phases delivered exactly what was promised at the backend layer. The migration file (c7f2d9e1a4b8_intelligence_sessions.py) is present with correct schema, CHECK constraint, and UNIQUE constraint. The IntelligenceSession model is in knowledge.py. The intelligence service has record_session (atomic upsert with pg_insert), list_recent, and first_sentence with the specified normalisation and error-swallowing behaviour. All 5 Phase 2 schemas are in schemas.py; the intelligence router is registered in __init__.py and app.py; query.py adds BackgroundTasks to both answer and search. All 20 promised tests are present, at the correct layers, and pass on live re-run (20/20). The full 239-test suite is clean with zero regressions. The only issue is scope creep: web/src/pages/IntelligencePage.tsx (explicitly out of scope) was modified to add the history rail UI, and neither the evidence file nor the rollback docs acknowledge this. Acknowledging the deviation in evidence.md and extending the rollback section would unblock approval."
+}
