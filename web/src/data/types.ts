@@ -184,6 +184,12 @@ export interface ChatResponse {
   message: ChatMessage;
 }
 
+/** The recorded assistant exchange for a chat session, used to restore a thread. */
+export interface ChatSessionResult {
+  content: string;
+  citations: CitedChunk[];
+}
+
 export interface RecentIntelligenceItem {
   id: string;
   mode: IntelligenceMode;
@@ -192,6 +198,8 @@ export interface RecentIntelligenceItem {
   /** One-line preview of the result. */
   preview: string;
   updated_at: string;
+  /** Chat-only: the stored exchange so the thread can be restored without re-running the model. */
+  result?: ChatSessionResult | null;
 }
 
 export interface Stream {

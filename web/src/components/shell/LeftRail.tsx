@@ -143,35 +143,41 @@ export function LeftRail({
         )}
       </nav>
 
-      {!collapsed && recents.length > 0 && (
+      {!collapsed && (
         <div className="border-t border-outline-variant px-4 py-3">
           <p className="mb-2 px-2 font-label text-micro font-bold uppercase tracking-widest text-outline">
             Recent Intelligence
           </p>
-          <ul className="max-h-56 space-y-0.5 overflow-auto">
-            {recents.map((item) => (
-              <li key={item.id}>
-                <Link
-                  to="/intelligence"
-                  search={{ mode: item.mode, q: item.query }}
-                  className="group flex items-center gap-3 rounded-lg px-2 py-2 transition-colors hover:bg-surface-container-high"
-                >
-                  <Icon
-                    name={RECENT_MODE_ICON[item.mode]}
-                    className="shrink-0 text-base text-secondary"
-                  />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate font-label text-body-sm text-on-surface">
-                      {item.query}
+          {recents.length === 0 ? (
+            <p className="px-2 font-label text-body-sm italic text-on-surface-variant">
+              No history yet
+            </p>
+          ) : (
+            <ul className="max-h-56 space-y-0.5 overflow-auto">
+              {recents.map((item) => (
+                <li key={item.id}>
+                  <Link
+                    to="/intelligence"
+                    search={{ mode: item.mode, q: item.query }}
+                    className="group flex items-center gap-3 rounded-lg px-2 py-2 transition-colors hover:bg-surface-container-high"
+                  >
+                    <Icon
+                      name={RECENT_MODE_ICON[item.mode]}
+                      className="shrink-0 text-base text-secondary"
+                    />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-label text-body-sm text-on-surface">
+                        {item.query}
+                      </span>
+                      <span className="block truncate font-label text-caption text-outline">
+                        {formatRelativeTime(item.updated_at)}
+                      </span>
                     </span>
-                    <span className="block truncate font-label text-caption text-outline">
-                      {formatRelativeTime(item.updated_at)}
-                    </span>
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       )}
 

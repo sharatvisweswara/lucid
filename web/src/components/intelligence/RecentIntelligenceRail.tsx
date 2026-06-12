@@ -34,8 +34,6 @@ export function RecentIntelligenceRail({
 }: RecentIntelligenceRailProps) {
   const { data: items = [], isLoading } = useRecentIntelligence();
 
-  if (isLoading || items.length === 0) return null;
-
   return (
     <div className="hidden md:flex flex-col h-full w-[220px] shrink-0 overflow-y-auto border-r border-outline-variant bg-surface-container-lowest">
       <div className="flex items-center gap-2 px-3 py-3 sticky top-0 bg-surface-container-lowest z-10">
@@ -44,6 +42,12 @@ export function RecentIntelligenceRail({
           Recent
         </span>
       </div>
+
+      {!isLoading && items.length === 0 && (
+        <p className="px-3 py-2 font-body text-body-sm text-on-surface-variant italic">
+          No history yet
+        </p>
+      )}
 
       <ul className="flex flex-col">
         {items.map((item) => {

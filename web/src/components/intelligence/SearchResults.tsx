@@ -1,6 +1,8 @@
+import { useEffect } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Icon } from "@/components/ui/icon";
 import { SourceIcon } from "@/components/shared/SourceIcon";
-import { useSearch } from "@/data/hooks";
+import { queryKeys, useSearch } from "@/data/hooks";
 import { cn } from "@/lib/utils";
 
 interface SearchResultsProps {
@@ -28,6 +30,13 @@ function highlight(text: string, term: string) {
 
 export function SearchResults({ query, selectedId, onSelect }: SearchResultsProps) {
   const { data: results, isLoading, isError } = useSearch(query, undefined, query.length > 0);
+  const qc = useQueryClient();
+
+  // The server records the search session before responding, so once results
+  // arrive the history rail is stale — refresh it.
+  useEffect(() => {
+    if (results) void qc.invalidateQueries({ queryKey: queryKeys.recentIntelligence });
+  }, [results, qc]);
 
   if (isLoading) {
     return (

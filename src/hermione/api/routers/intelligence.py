@@ -2,7 +2,7 @@
 
 import uuid
 
-from fastapi import APIRouter, BackgroundTasks, HTTPException
+from fastapi import APIRouter, HTTPException
 
 from hermione.api.schemas import (
     ChatMessageResponseModel,
@@ -28,17 +28,20 @@ async def get_recent() -> list[RecentIntelligenceItemModel]:
             query=s.query,
             preview=s.preview,
             updated_at=s.updated_at,
+            result=s.result,
         )
         for s in sessions
     ]
 
 
 @router.post("/intelligence/chat", response_model=ChatResponseModel)
-async def chat(body: ChatRequest, background_tasks: BackgroundTasks) -> ChatResponseModel:
+async def chat(body: ChatRequest) -> ChatResponseModel:
     """Single-turn RAG chat — wraps the answer endpoint and records a session.
 
     Extracts the last user message from *body.messages*.  Returns 422 if the
-    messages list is empty or contains no user-role entries.
+    messages list is empty or contains no user-role entries.  The full assistant
+    exchange is persisted on the session so the history rail can restore the
+    thread without re-running the model.
     """
     user_messages = [m for m in body.messages if m.role == "user"]
     if not user_messages:
@@ -59,6 +62,13 @@ async def chat(body: ChatRequest, background_tasks: BackgroundTasks) -> ChatResp
     )
 
     preview = first_sentence(result.text) or result.text[:120]
-    background_tasks.add_task(record_session, "chat", last_user_msg, preview)
+    # Record synchronously (before responding) so the row is committed by the
+    # time the client invalidates the history rail. The stored result lets the
+    # rail restore this exchange instead of re-querying the model.
+    stored_result = {
+        "content": result.text,
+        "citations": [c.model_dump(mode="json") for c in citations],
+    }
+    await record_session("chat", last_user_msg, preview, result=stored_result)
 
     return ChatResponseModel(message=message)

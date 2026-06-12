@@ -1,6 +1,8 @@
+import { useEffect } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Icon } from "@/components/ui/icon";
 import { MarkdownContent } from "@/components/shared/MarkdownContent";
-import { useAnswer } from "@/data/hooks";
+import { queryKeys, useAnswer } from "@/data/hooks";
 import type { CitedChunk } from "@/data/types";
 import { FoundationalSources } from "./FoundationalSources";
 
@@ -12,6 +14,13 @@ interface AskResultProps {
 
 export function AskResult({ question, selectedId, onSelectCitation }: AskResultProps) {
   const { data, isLoading, isError } = useAnswer(question, undefined, question.length > 0);
+  const qc = useQueryClient();
+
+  // The server records the ask session before responding, so once the answer
+  // arrives the history rail is stale — refresh it.
+  useEffect(() => {
+    if (data) void qc.invalidateQueries({ queryKey: queryKeys.recentIntelligence });
+  }, [data, qc]);
 
   if (isLoading) {
     return (

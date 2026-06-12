@@ -82,6 +82,9 @@ class RecentIntelligenceItemModel(BaseModel):
     query: str
     preview: str
     updated_at: datetime
+    # Chat-only: the recorded assistant exchange ({content, citations}) used to
+    # restore a thread from history. Null for ask/search sessions.
+    result: dict | None = None
 
 
 class ChatMessageModel(BaseModel):

@@ -51,7 +51,7 @@ async def test_record_session_insert():
 
     assert len(rows) == 1
     assert rows[0].mode == "ask"
-    assert rows[0].query == "how does rrf work?"  # normalised to lower-case
+    assert rows[0].query == "How does RRF work?"  # original casing preserved for display
     assert rows[0].preview == "Reciprocal Rank Fusion."
 
 
@@ -70,7 +70,7 @@ async def test_record_session_upsert():
 
 
 async def test_record_session_case_insensitive_dedup():
-    """Queries that differ only in case are treated as the same session."""
+    """Queries that differ only in case dedupe to one row; latest casing wins."""
     from hermione.intelligence.service import record_session
 
     await record_session("search", "pgvector", "first")
@@ -80,7 +80,7 @@ async def test_record_session_case_insensitive_dedup():
         rows = (await sess.execute(IntelligenceSession.__table__.select())).fetchall()
 
     assert len(rows) == 1
-    assert rows[0].query == "pgvector"
+    assert rows[0].query == "PGVECTOR"  # most recent submission wins for display
     assert rows[0].preview == "second"
 
 
@@ -203,6 +203,41 @@ async def test_post_chat_returns_message(client):
     assert isinstance(body["message"]["citations"], list)
 
 
+async def test_post_chat_persists_result(client):
+    """POST /api/intelligence/chat stores the full exchange so it can be restored."""
+    import uuid as _uuid
+
+    doc_id = _uuid.uuid4()
+    with patch("hermione.api.routers.intelligence.answer") as mock_answer:
+        from hermione.query.service import AnswerResult, DocumentSource
+
+        mock_answer.return_value = AnswerResult(
+            text="Embeddings capture meaning. They power retrieval.",
+            sources=[DocumentSource(document_id=doc_id, title="Embeddings 101", summary="Vectors.")],
+        )
+        resp = await client.post(
+            "/api/intelligence/chat",
+            json={"messages": [{"role": "user", "content": "Why embeddings?"}]},
+        )
+
+    assert resp.status_code == 200
+
+    async with async_session() as sess:
+        rows = (
+            await sess.execute(
+                IntelligenceSession.__table__.select().where(
+                    IntelligenceSession.__table__.c.mode == "chat"
+                )
+            )
+        ).fetchall()
+
+    assert len(rows) == 1
+    result = rows[0].result
+    assert result["content"] == "Embeddings capture meaning. They power retrieval."
+    assert result["citations"][0]["document_id"] == str(doc_id)
+    assert result["citations"][0]["title"] == "Embeddings 101"
+
+
 async def test_post_chat_empty_messages(client):
     """POST /api/intelligence/chat returns 422 when messages list is empty."""
     resp = await client.post("/api/intelligence/chat", json={"messages": []})
@@ -219,7 +254,7 @@ async def test_post_chat_no_user_message(client):
 
 
 async def test_answer_records_session(client):
-    """POST /api/answer fires a background task that records an ask session."""
+    """POST /api/answer records an ask session before responding."""
     with (
         patch("hermione.api.routers.query._search", new_callable=AsyncMock),
         patch("hermione.api.routers.query._answer", new_callable=AsyncMock) as mock_answer,
@@ -247,11 +282,11 @@ async def test_answer_records_session(client):
         ).fetchall()
 
     assert len(rows) == 1
-    assert rows[0].query == "what is pgvector?"
+    assert rows[0].query == "What is pgvector?"
 
 
 async def test_search_records_session(client):
-    """POST /api/search fires a background task that records a search session."""
+    """POST /api/search records a search session before responding."""
     with patch("hermione.api.routers.query._search", new_callable=AsyncMock) as mock_search:
         mock_search.return_value = []
         resp = await client.post(

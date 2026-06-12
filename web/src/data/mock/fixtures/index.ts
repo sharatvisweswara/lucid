@@ -800,6 +800,11 @@ export const recentIntelligence: import("../../types").RecentIntelligenceItem[] 
     query: "Walk me through the processing pipeline",
     preview: "Acquire → convert → chunk → embed → summarize → index.",
     updated_at: daysAgo(1),
+    result: {
+      content:
+        "The pipeline runs: acquire → convert (Docling) → chunk → embed → summarize → extract entities → index. Each stage writes back to Postgres so the corpus stays queryable [1][2].",
+      citations: chatCitations,
+    },
   },
 ];
 

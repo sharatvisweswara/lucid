@@ -313,13 +313,24 @@ class IntelligenceSession(Base):
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     mode: Mapped[str] = mapped_column(String(16), nullable=False)
+    # Original-case query for display. Uniqueness is enforced case-insensitively
+    # via the lower(query) index below.
     query: Mapped[str] = mapped_column(Text, nullable=False)
     preview: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    # For chat sessions: the recorded assistant exchange ({content, citations})
+    # so the history rail can restore a thread without re-running the model.
+    # Null for ask/search sessions.
+    result: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
     created_at: Mapped[datetime] = mapped_column(_ts, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(_ts, server_default=func.now(), onupdate=func.now())
 
     __table_args__ = (
         CheckConstraint("mode in ('ask', 'search', 'chat')", name="ck_intelligence_sessions_mode"),
-        UniqueConstraint("mode", "query", name="uq_intelligence_sessions_mode_query"),
+        Index(
+            "uq_intelligence_sessions_mode_query_ci",
+            "mode",
+            text("lower(query)"),
+            unique=True,
+        ),
         Index("ix_intelligence_sessions_updated_at", text("updated_at DESC")),
     )

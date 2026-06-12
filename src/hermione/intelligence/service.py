@@ -3,7 +3,7 @@
 import logging
 import uuid
 
-from sqlalchemy import select, text as _text
+from sqlalchemy import func, select, text as _text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from hermione.db import async_session
@@ -36,18 +36,28 @@ def first_sentence(text: str) -> str:
     return stripped[:120].strip()
 
 
-async def record_session(mode: str, query: str, preview: str) -> None:
+async def record_session(
+    mode: str,
+    query: str,
+    preview: str,
+    result: dict | None = None,
+) -> None:
     """Upsert an intelligence session row.
 
-    Normalises *query* (strip + lower + truncate to 500 chars) before the upsert
-    so that "pgvector" and "PGVECTOR" map to the same history entry.  Uses a
-    single atomic ``INSERT … ON CONFLICT DO UPDATE`` so concurrent double-submits
-    are safe.
+    Stores the original-case *query* (stripped + truncated to 500 chars) for
+    display, but dedupes case-insensitively on ``lower(query)`` so "pgvector"
+    and "PGVECTOR" map to the same history entry — the most recent submission
+    wins for the stored casing, preview, and *result*.  Uses a single atomic
+    ``INSERT … ON CONFLICT DO UPDATE`` so concurrent double-submits are safe.
 
-    Exceptions are caught and logged at WARNING level — this function is called
-    from FastAPI ``BackgroundTasks`` and must never propagate.
+    *result* carries the full assistant exchange for chat sessions so the
+    history rail can restore the thread without re-running the model; it is
+    ``None`` for ask/search sessions.
+
+    Exceptions are caught and logged at WARNING level — never propagate, since
+    a failed history write must not break the user's query.
     """
-    normalised = query.strip().lower()[:_QUERY_MAX_LEN]
+    cleaned = query.strip()[:_QUERY_MAX_LEN]
     try:
         async with async_session() as session:
             stmt = (
@@ -55,13 +65,16 @@ async def record_session(mode: str, query: str, preview: str) -> None:
                 .values(
                     id=uuid.uuid4(),
                     mode=mode,
-                    query=normalised,
+                    query=cleaned,
                     preview=preview,
+                    result=result,
                 )
                 .on_conflict_do_update(
-                    index_elements=["mode", "query"],
+                    index_elements=[IntelligenceSession.mode, func.lower(IntelligenceSession.query)],
                     set_={
+                        "query": cleaned,
                         "preview": preview,
+                        "result": result,
                         "updated_at": _text("now()"),
                     },
                 )
@@ -69,7 +82,7 @@ async def record_session(mode: str, query: str, preview: str) -> None:
             await session.execute(stmt)
             await session.commit()
     except Exception as e:
-        log.warning("record_session failed (mode=%s, query=%r): %s", mode, normalised, e)
+        log.warning("record_session failed (mode=%s, query=%r): %s", mode, cleaned, e)
 
 
 async def list_recent(limit: int = 20) -> list[IntelligenceSession]:

@@ -4,13 +4,12 @@ import { useSearch } from "@tanstack/react-router";
 import { AppShell } from "@/components/shell/AppShell";
 import { AskResult } from "@/components/intelligence/AskResult";
 import { ChatThread } from "@/components/intelligence/ChatThread";
-import { RecentIntelligenceRail } from "@/components/intelligence/RecentIntelligenceRail";
 import { SearchResults } from "@/components/intelligence/SearchResults";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { queryKeys, useChat } from "@/data/hooks";
+import { queryKeys, useChat, useRecentIntelligence } from "@/data/hooks";
 import type { ChatMessage, CitedChunk, IntelligenceMode } from "@/data/types";
 import { usePatchSearch } from "@/lib/navigation";
 import { useSelectedId, useSetSelectedId } from "@/hooks/useSelection";
@@ -47,6 +46,7 @@ export function IntelligencePage() {
   const seededRef = useRef<string | null>(null);
 
   const qc = useQueryClient();
+  const { data: recentItems = [], isLoading: recentsLoading } = useRecentIntelligence();
   const selectedId = useSelectedId();
   const setSelected = useSetSelectedId();
 
@@ -79,14 +79,33 @@ export function IntelligencePage() {
     );
   };
 
-  // Seed a fresh chat thread when a chat query arrives via the URL.
+  // Handle a chat query arriving via the URL (e.g. opening a Recent item).
+  // If a recorded session matches, restore that exchange instead of re-running
+  // the model; otherwise seed a fresh thread. Wait for the history cache to
+  // load first so a restorable session isn't missed and re-queried.
   useEffect(() => {
     if (mode !== "chat" || !submitted || seededRef.current === submitted) return;
+    if (recentsLoading) return;
     seededRef.current = submitted;
+    const restorable = recentItems.find(
+      (it) => it.mode === "chat" && it.query === submitted && it.result,
+    );
+    if (restorable?.result) {
+      setMessages([
+        { id: `user-${idRef.current++}`, role: "user", content: submitted },
+        {
+          id: `assistant-${idRef.current++}`,
+          role: "assistant",
+          content: restorable.result.content,
+          citations: restorable.result.citations,
+        },
+      ]);
+      return;
+    }
     setMessages([]);
     sendChat(submitted, []);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode, submitted]);
+  }, [mode, submitted, recentsLoading, recentItems]);
 
   const onCitation = (chunk: CitedChunk) => {
     setSelected(chunk.document_id);
@@ -100,22 +119,16 @@ export function IntelligencePage() {
       sendChat(text, messages);
       setQuery("");
     } else {
+      // The ask/search session is recorded server-side before the response
+      // returns; AskResult / SearchResults invalidate the history rail once
+      // their query settles, so no timer is needed here.
       patchSearch({ q: text });
-      // The backend records a session in a BackgroundTask after responding.
-      // Delay the invalidation slightly so the task has a chance to commit.
-      setTimeout(() => void qc.invalidateQueries({ queryKey: queryKeys.recentIntelligence }), 500);
     }
   };
 
   return (
     <AppShell title={`Intelligence — ${TITLES[mode]}`} detailMode="ask">
-      <div className="flex min-h-0 flex-1">
-        <RecentIntelligenceRail
-          activeMode={mode}
-          activeQuery={submitted}
-          onSelect={(item) => patchSearch({ mode: item.mode, q: item.query })}
-        />
-        <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex min-h-0 flex-1 flex-col">
           <div className="space-y-3 border-b border-outline-variant p-3">
             <Tabs value={mode} onValueChange={(v) => patchSearch({ mode: v })}>
               <TabsList>
@@ -167,7 +180,6 @@ export function IntelligencePage() {
               onSelectCitation={onCitation}
             />
           )}
-        </div>
       </div>
     </AppShell>
   );
