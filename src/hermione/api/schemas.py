@@ -71,6 +71,48 @@ class AnswerResponse(BaseModel):
     citations: list[Citation]
 
 
+# --- intelligence / history --------------------------------------------------
+
+
+class RecentIntelligenceItemModel(BaseModel):
+    """A single entry in the intelligence history rail (matches TypeScript ``RecentIntelligenceItem``)."""
+
+    id: uuid.UUID
+    mode: str
+    query: str
+    preview: str
+    updated_at: datetime
+
+
+class ChatMessageModel(BaseModel):
+    """A single message in a chat request."""
+
+    role: str
+    content: str
+
+
+class ChatRequest(BaseModel):
+    """Request body for ``POST /api/intelligence/chat``."""
+
+    messages: list[ChatMessageModel]
+    source_type: str | None = None
+
+
+class ChatMessageResponseModel(BaseModel):
+    """An assistant message with optional citations."""
+
+    id: str
+    role: str
+    content: str
+    citations: list[Citation]
+
+
+class ChatResponseModel(BaseModel):
+    """Response from ``POST /api/intelligence/chat``."""
+
+    message: ChatMessageResponseModel
+
+
 # --- entities & graph --------------------------------------------------------
 
 

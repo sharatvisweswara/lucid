@@ -1,14 +1,16 @@
 import { useEffect, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useSearch } from "@tanstack/react-router";
 import { AppShell } from "@/components/shell/AppShell";
 import { AskResult } from "@/components/intelligence/AskResult";
 import { ChatThread } from "@/components/intelligence/ChatThread";
+import { RecentIntelligenceRail } from "@/components/intelligence/RecentIntelligenceRail";
 import { SearchResults } from "@/components/intelligence/SearchResults";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { useChat } from "@/data/hooks";
+import { queryKeys, useChat } from "@/data/hooks";
 import type { ChatMessage, CitedChunk, IntelligenceMode } from "@/data/types";
 import { usePatchSearch } from "@/lib/navigation";
 import { useSelectedId, useSetSelectedId } from "@/hooks/useSelection";
@@ -16,7 +18,6 @@ import { useSelectedId, useSetSelectedId } from "@/hooks/useSelection";
 type IntelligenceSearch = {
   selected?: string;
   q?: string;
-  chunk?: string;
   mode?: IntelligenceMode;
 };
 
@@ -37,7 +38,6 @@ export function IntelligencePage() {
   const patchSearch = usePatchSearch();
   const mode: IntelligenceMode = search.mode ?? "ask";
   const submitted = search.q ?? "";
-  const scrollChunk = search.chunk ? Number(search.chunk) : null;
 
   const [query, setQuery] = useState(submitted);
   const [prevSubmitted, setPrevSubmitted] = useState(submitted);
@@ -46,6 +46,7 @@ export function IntelligencePage() {
   const idRef = useRef(0);
   const seededRef = useRef<string | null>(null);
 
+  const qc = useQueryClient();
   const selectedId = useSelectedId();
   const setSelected = useSetSelectedId();
 
@@ -70,8 +71,10 @@ export function IntelligencePage() {
     chat.mutate(
       { messages: next },
       {
-        onSuccess: (res) =>
-          setMessages((prev) => [...prev, { ...res.message, id: `assistant-${idRef.current++}` }]),
+        onSuccess: (res) => {
+          setMessages((prev) => [...prev, { ...res.message, id: `assistant-${idRef.current++}` }]);
+          void qc.invalidateQueries({ queryKey: queryKeys.recentIntelligence });
+        },
       },
     );
   };
@@ -98,62 +101,74 @@ export function IntelligencePage() {
       setQuery("");
     } else {
       patchSearch({ q: text });
+      // The backend records a session in a BackgroundTask after responding.
+      // Delay the invalidation slightly so the task has a chance to commit.
+      setTimeout(() => void qc.invalidateQueries({ queryKey: queryKeys.recentIntelligence }), 500);
     }
   };
 
   return (
-    <AppShell title={`Intelligence — ${TITLES[mode]}`} detailMode="ask" scrollToChunkId={scrollChunk}>
-      <div className="space-y-3 border-b border-outline-variant p-3">
-        <Tabs value={mode} onValueChange={(v) => patchSearch({ mode: v })}>
-          <TabsList>
-            {MODES.map((m) => (
-              <TabsTrigger key={m.value} value={m.value}>
-                <Icon name={m.icon} className="mr-1.5 text-base" />
-                {m.label}
-              </TabsTrigger>
+    <AppShell title={`Intelligence — ${TITLES[mode]}`} detailMode="ask">
+      <div className="flex min-h-0 flex-1">
+        <RecentIntelligenceRail
+          activeMode={mode}
+          activeQuery={submitted}
+          onSelect={(item) => patchSearch({ mode: item.mode, q: item.query })}
+        />
+        <div className="flex min-w-0 flex-1 flex-col">
+          <div className="space-y-3 border-b border-outline-variant p-3">
+            <Tabs value={mode} onValueChange={(v) => patchSearch({ mode: v })}>
+              <TabsList>
+                {MODES.map((m) => (
+                  <TabsTrigger key={m.value} value={m.value}>
+                    <Icon name={m.icon} className="mr-1.5 text-base" />
+                    {m.label}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+            </Tabs>
+            <div className="flex gap-2">
+              <Input
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder={modeMeta.placeholder}
+                onKeyDown={(e) => e.key === "Enter" && submit()}
+                className="flex-1"
+              />
+              <Button onClick={submit}>
+                <Icon name={mode === "chat" ? "send" : "search"} className="text-base" />
+                {mode === "chat" ? "Send" : "Go"}
+              </Button>
+            </div>
+          </div>
+
+          {mode === "ask" &&
+            (submitted ? (
+              <AskResult question={submitted} selectedId={selectedId} onSelectCitation={onCitation} />
+            ) : (
+              <EmptyHint mode="ask" />
             ))}
-          </TabsList>
-        </Tabs>
-        <div className="flex gap-2">
-          <Input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder={modeMeta.placeholder}
-            onKeyDown={(e) => e.key === "Enter" && submit()}
-            className="flex-1"
-          />
-          <Button onClick={submit}>
-            <Icon name={mode === "chat" ? "send" : "search"} className="text-base" />
-            {mode === "chat" ? "Send" : "Go"}
-          </Button>
+
+          {mode === "search" &&
+            (submitted ? (
+              <SearchResults query={submitted} selectedId={selectedId} onSelect={(id) => {
+                setSelected(id);
+                patchSearch({ selected: id });
+              }} />
+            ) : (
+              <EmptyHint mode="search" />
+            ))}
+
+          {mode === "chat" && (
+            <ChatThread
+              messages={messages}
+              pending={chat.isPending}
+              selectedId={selectedId}
+              onSelectCitation={onCitation}
+            />
+          )}
         </div>
       </div>
-
-      {mode === "ask" &&
-        (submitted ? (
-          <AskResult question={submitted} selectedId={selectedId} onSelectCitation={onCitation} />
-        ) : (
-          <EmptyHint mode="ask" />
-        ))}
-
-      {mode === "search" &&
-        (submitted ? (
-          <SearchResults query={submitted} selectedId={selectedId} onSelect={(id) => {
-            setSelected(id);
-            patchSearch({ selected: id });
-          }} />
-        ) : (
-          <EmptyHint mode="search" />
-        ))}
-
-      {mode === "chat" && (
-        <ChatThread
-          messages={messages}
-          pending={chat.isPending}
-          selectedId={selectedId}
-          onSelectCitation={onCitation}
-        />
-      )}
     </AppShell>
   );
 }

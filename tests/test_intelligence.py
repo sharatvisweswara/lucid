@@ -185,7 +185,7 @@ async def test_get_recent_returns_sessions(client):
 
 async def test_post_chat_returns_message(client):
     """POST /api/intelligence/chat returns a message with role=assistant."""
-    with patch("hermione.intelligence.router.answer") as mock_answer:
+    with patch("hermione.api.routers.intelligence.answer") as mock_answer:
         from hermione.query.service import AnswerResult
         mock_answer.return_value = AnswerResult(
             text="Because of how embeddings work.",
