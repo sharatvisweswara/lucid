@@ -25,6 +25,8 @@ from typing import NamedTuple
 
 import httpx
 
+PUBLIC_LOOPBACK_HOST = "localhost"
+
 # ---------------------------------------------------------------------------
 # Data-root resolution
 # ---------------------------------------------------------------------------
@@ -89,6 +91,11 @@ def compose_project_name(instance: str) -> str:
         A string like ``"hermione-dev"``.
     """
     return f"hermione-{instance}"
+
+
+def public_loopback_url(port: int, scheme: str = "http") -> str:
+    """Return a user-facing loopback URL that works in browsers."""
+    return f"{scheme}://{PUBLIC_LOOPBACK_HOST}:{port}"
 
 
 def compose_env(instance: str, db_port: int) -> dict[str, str]:

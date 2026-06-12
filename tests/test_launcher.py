@@ -23,6 +23,7 @@ from hermione.launcher import (
     compose_env,
     compose_project_name,
     ensure_web_deps,
+    public_loopback_url,
     resolve_data_root,
     wait_for_port,
     wait_for_postgres,
@@ -116,6 +117,11 @@ def test_resolve_data_root_linux_fallback(tmp_path):
 def test_compose_project_name():
     assert compose_project_name("default") == "hermione-default"
     assert compose_project_name("prod") == "hermione-prod"
+
+
+def test_public_loopback_url_uses_localhost():
+    assert public_loopback_url(5173) == "http://localhost:5173"
+    assert public_loopback_url(8000, scheme="https") == "https://localhost:8000"
 
 
 def test_compose_env_sets_required_keys():

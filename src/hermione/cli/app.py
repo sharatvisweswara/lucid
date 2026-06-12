@@ -1193,6 +1193,7 @@ def instance_up(
         ensure_procrastinate_schema,
         ensure_web_deps,
         resolve_data_root,
+        public_loopback_url,
         run_compose,
         run_migrations,
         wait_for_port,
@@ -1279,7 +1280,7 @@ def instance_up(
                     os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
 
     reload_note = " (reload on)" if reload else ""
-    console.print(f"Starting API on http://127.0.0.1:{api_port}{reload_note} ...")
+    console.print(f"Starting API on {public_loopback_url(api_port)}{reload_note} ...")
     api_proc = subprocess.Popen(
         build_api_command(api_port, reload=reload),
         env=child_env,
@@ -1316,7 +1317,7 @@ def instance_up(
             "VITE_API_PROXY_TARGET": f"http://127.0.0.1:{api_port}",
             "VITE_DATA_CLIENT": "http",
         }
-        console.print(f"Starting web UI on http://127.0.0.1:{ui_port} ...")
+        console.print(f"Starting web UI on {public_loopback_url(ui_port)} ...")
         ui_proc = subprocess.Popen(
             ["npm", "run", "dev", "--", "--port", str(ui_port), "--strictPort"],
             cwd=web_dir,
@@ -1326,14 +1327,14 @@ def instance_up(
         procs.append(ui_proc)
         with contextlib.suppress(Exception):
             wait_for_port(ui_port, timeout=60.0)
-            webbrowser.open(f"http://127.0.0.1:{ui_port}")
-        ui_line = f"  UI:   http://127.0.0.1:{ui_port}\n"
+            webbrowser.open(public_loopback_url(ui_port))
+        ui_line = f"  UI:   {public_loopback_url(ui_port)}\n"
 
     console.print(
         f"\n[green bold]Hermione '{instance}' is running.[/green bold]\n"
-        f"  API:  http://127.0.0.1:{api_port}\n"
+        f"  API:  {public_loopback_url(api_port)}\n"
         f"{ui_line}"
-        f"  DB:   127.0.0.1:{db_port}\n"
+        f"  DB:   localhost:{db_port}\n"
         f"  Env:  {env_file}\n"
         "\nPress Ctrl-C to stop."
     )
