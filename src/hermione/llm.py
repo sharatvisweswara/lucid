@@ -286,8 +286,10 @@ async def summarize(text: str, title: str = "") -> SummaryResult:
             "You are a knowledge-base assistant. Summarize the following document in two ways.\n\n"
             'Return a JSON object with exactly two keys: "summary" and "abstract".\n\n'
             '"summary": One sentence, at most 30 words. The single most important idea.\n\n'
-            '"abstract": A short paragraph (3–5 sentences) followed by up to 5 key takeaways '
-            "as a markdown bulleted list.\n\n"
+            '"abstract": Valid Markdown intended to render directly in a reader UI. Start with a short '
+            "abstract paragraph (3-5 sentences). Then add a blank line and 3-5 key takeaways as a "
+            'Markdown bulleted list. Preserve source links as real Markdown links like '
+            '"[label](https://example.com)" when the document includes URLs.\n\n'
             f"{_COMMON_RULES}\n"
             "Output only the JSON object — no markdown fences, no extra text.\n\n"
         )

@@ -39,7 +39,7 @@ async def test_summarize(mock_get_client):
 async def test_summarize_truncates_long_input(mock_get_client):
     client = AsyncMock()
     choice = MagicMock()
-    choice.message.content = "Summary"
+    choice.message.content = '{"summary": "A test summary.", "abstract": "Paragraph.\\n\\n- Point 1"}'
     resp = MagicMock()
     resp.choices = [choice]
     client.chat.completions.create = AsyncMock(return_value=resp)
@@ -51,6 +51,9 @@ async def test_summarize_truncates_long_input(mock_get_client):
     call_kwargs = client.chat.completions.create.call_args.kwargs
     prompt = call_kwargs["messages"][0]["content"]
     assert len(prompt) < 15000
+    assert "Valid Markdown intended to render directly in a reader UI." in prompt
+    assert "Markdown bulleted list" in prompt
+    assert '"[label](https://example.com)"' in prompt
 
 
 @patch("hermione.llm._get_client")
