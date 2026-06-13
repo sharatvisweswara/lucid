@@ -179,11 +179,35 @@ export interface ChatMessage {
   id: string;
   role: "user" | "assistant";
   content: string;
+  status?: "ready" | "failed";
+  error?: string | null;
   citations?: CitedChunk[];
+  tool_trace?: Array<{
+    tool_name: string;
+    arguments: Record<string, unknown>;
+    returned_document_ids: string[];
+  }> | null;
+  created_at?: string | null;
 }
 
 export interface ChatResponse {
   message: ChatMessage;
+}
+
+export interface ChatConversation {
+  id: string;
+  title: string;
+  preview: string;
+  status: "processing" | "ready" | "failed";
+  created_at: string;
+  updated_at: string;
+  messages: ChatMessage[];
+}
+
+export interface SendChatMessageResponse {
+  user_message: ChatMessage;
+  assistant_message: ChatMessage;
+  conversation: ChatConversation;
 }
 
 export type IntelligenceStatus = "pending" | "processing" | "ready" | "failed";

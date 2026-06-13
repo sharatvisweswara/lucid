@@ -1,7 +1,7 @@
 # Architecture
 
-last-updated-commit: 06b61f8cefce7440c6098e05975ac3c8b1e299e9
-verified-at-commit:  06b61f8cefce7440c6098e05975ac3c8b1e299e9
+last-updated-commit: f2e215da273b00686593e96be48ffd995309acc8
+verified-at-commit:  f2e215da273b00686593e96be48ffd995309acc8
 scan_status: PARTIAL
 
 This is a scoped architecture map. It covers the retrieval path touched by the
@@ -17,6 +17,7 @@ fix, and should grow as other areas are modified.
 | Stream service | `src/hermione/streams/`, `src/hermione/api/routers/streams.py`, `src/hermione/models/knowledge.py` | Stream CRUD, titles, polling, and subscription state. |
 | RSS ingest adapter | `src/hermione/ingest/streams/rss.py` | Feed parsing, SSRF guard checks, and entry acquisition. |
 | Web settings / connector UI | `web/src/pages/SettingsPage.tsx`, `web/src/components/shell/command-center/ConnectorConfigView.tsx` | Stream settings and RSS connector creation UI. |
+| Intelligence chat | `src/hermione/chat/`, `src/hermione/api/routers/intelligence.py`, `src/hermione/models/knowledge.py`, `web/src/pages/IntelligencePage.tsx`, `web/src/components/intelligence/ChatThread.tsx`, `web/src/data/` | Durable chat conversations, Agno agent orchestration, and the Intelligence page chat flow. |
 
 ## Query service
 
@@ -51,3 +52,21 @@ downstream document processing.
 The web UI renders stream rows from the API and falls back to `stream.url` when
 `stream.title` is absent. RSS connector creation submits only the feed URL; the
 server now enriches the stream title.
+
+## Intelligence chat
+
+Ask and Search stay modeled as async, deduplicated one-shot jobs in
+`intelligence_sessions`. Chat is a separate shape: append-only conversation
+state with stored user and assistant messages. The HTTP layer stays thin and
+routes chat requests into a dedicated service that owns transcript building,
+conversation persistence, retry behavior, and recent-rail shaping.
+
+The chat runtime is one Agno agent with a small whitelist of corpus tools. Agno
+owns the model loop and tool calling, but Hermione owns the durable product
+state: conversation rows, message rows, citations, and tool traces all live in
+Hermione tables. Tool calls wrap the existing query and graph services rather
+than exposing raw SQL or arbitrary execution.
+
+The web UI still goes through the `DataClient` seam. The Intelligence page uses
+URL state to decide whether it is showing an ask/search session or a chat
+conversation, and the Recent Intelligence rail renders both from one API union.

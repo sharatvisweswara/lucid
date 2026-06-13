@@ -6,11 +6,13 @@ import {
 } from "@tanstack/react-query";
 import { dataClient } from "./index";
 import type {
+  ChatConversation,
   ChatMessage,
   InboxSegment,
   IntelligenceMode,
   IntelligenceSession,
   LibraryFilters,
+  SendChatMessageResponse,
   StreamMode,
 } from "./types";
 
@@ -26,6 +28,7 @@ export const queryKeys = {
   streams: ["streams"] as const,
   processingQueue: ["processingQueue"] as const,
   intelligenceSession: (id: string) => ["intelligenceSession", id] as const,
+  chatConversation: (id: string) => ["chatConversation", id] as const,
   recentIntelligence: ["recentIntelligence"] as const,
 };
 
@@ -162,6 +165,47 @@ export function useChat() {
   return useMutation({
     mutationFn: ({ messages, sourceType }: { messages: ChatMessage[]; sourceType?: string }) =>
       dataClient.chat(messages, sourceType),
+  });
+}
+
+export function useCreateChatConversation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (message: string) => dataClient.createChatConversation(message),
+    onSuccess: (conversation: ChatConversation) => {
+      qc.setQueryData(queryKeys.chatConversation(conversation.id), conversation);
+      void qc.invalidateQueries({ queryKey: queryKeys.recentIntelligence });
+    },
+  });
+}
+
+export function useChatConversation(id: string | null) {
+  return useQuery({
+    queryKey: queryKeys.chatConversation(id ?? ""),
+    queryFn: () => dataClient.getChatConversation(id!),
+    enabled: !!id,
+  });
+}
+
+export function useSendChatMessage(id: string | null) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (message: string) => dataClient.sendChatMessage(id!, message),
+    onSuccess: (result: SendChatMessageResponse) => {
+      qc.setQueryData(queryKeys.chatConversation(result.conversation.id), result.conversation);
+      void qc.invalidateQueries({ queryKey: queryKeys.recentIntelligence });
+    },
+  });
+}
+
+export function useRetryChatMessage(id: string | null) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (messageId: string) => dataClient.retryChatMessage(id!, messageId),
+    onSuccess: (result: SendChatMessageResponse) => {
+      qc.setQueryData(queryKeys.chatConversation(result.conversation.id), result.conversation);
+      void qc.invalidateQueries({ queryKey: queryKeys.recentIntelligence });
+    },
   });
 }
 
@@ -365,4 +409,3 @@ export function useDeleteStream() {
     },
   });
 }
-

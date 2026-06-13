@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { useSearch } from "@tanstack/react-router";
 import { AppShell } from "@/components/shell/AppShell";
 import { AskResult } from "@/components/intelligence/AskResult";
@@ -8,10 +8,17 @@ import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { useChat, useCreateSession, useIntelligenceSession, useRedoSession } from "@/data/hooks";
+import {
+  useChatConversation,
+  useCreateChatConversation,
+  useCreateSession,
+  useIntelligenceSession,
+  useRedoSession,
+  useRetryChatMessage,
+  useSendChatMessage,
+} from "@/data/hooks";
 import type {
   AskSessionResult,
-  ChatMessage,
   CitedChunk,
   IntelligenceMode,
   IntelligenceSession,
@@ -44,17 +51,21 @@ export function IntelligencePage() {
   const patchSearch = usePatchSearch();
   const mode: IntelligenceMode = search.mode ?? "ask";
   const activeSessionId = mode === "chat" ? null : (search.session ?? null);
+  const activeConversationId = mode === "chat" ? (search.session ?? null) : null;
 
   const [query, setQuery] = useState("");
   const [syncedQuery, setSyncedQuery] = useState<string | null>(null);
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [pendingChatText, setPendingChatText] = useState<string | null>(null);
 
   const createSession = useCreateSession();
   const redoSession = useRedoSession();
   const sessionQuery = useIntelligenceSession(activeSessionId);
   const session = sessionQuery.data;
-  const chat = useChat();
-  const idRef = useRef(0);
+  const conversationQuery = useChatConversation(activeConversationId);
+  const createChatConversation = useCreateChatConversation();
+  const sendChatMessage = useSendChatMessage(activeConversationId);
+  const retryChatMessage = useRetryChatMessage(activeConversationId);
+  const conversation = conversationQuery.data;
 
   const selectedId = useSelectedId();
   const setSelected = useSetSelectedId();
@@ -69,19 +80,6 @@ export function IntelligencePage() {
     setQuery(session.query);
   }
 
-  const sendChat = (text: string, base: ChatMessage[]) => {
-    const userMsg: ChatMessage = { id: `user-${idRef.current++}`, role: "user", content: text };
-    const next = [...base, userMsg];
-    setMessages(next);
-    chat.mutate(
-      { messages: next },
-      {
-        onSuccess: (res) =>
-          setMessages((prev) => [...prev, { ...res.message, id: `assistant-${idRef.current++}` }]),
-      },
-    );
-  };
-
   const onCitation = (chunk: CitedChunk) => {
     setSelected(chunk.document_id);
     patchSearch({ selected: chunk.document_id });
@@ -91,7 +89,17 @@ export function IntelligencePage() {
     const text = query.trim();
     if (!text) return;
     if (mode === "chat") {
-      sendChat(text, messages);
+      setPendingChatText(text);
+      if (activeConversationId) {
+        sendChatMessage.mutate(text, {
+          onSettled: () => setPendingChatText(null),
+        });
+      } else {
+        createChatConversation.mutate(text, {
+          onSuccess: (created) => patchSearch({ mode: "chat", session: created.id }),
+          onSettled: () => setPendingChatText(null),
+        });
+      }
       setQuery("");
       return;
     }
@@ -130,19 +138,40 @@ export function IntelligencePage() {
               onKeyDown={(e) => e.key === "Enter" && submit()}
               className="flex-1"
             />
-            <Button onClick={submit} disabled={createSession.isPending}>
+            <Button
+              onClick={submit}
+              disabled={
+                createSession.isPending ||
+                createChatConversation.isPending ||
+                sendChatMessage.isPending ||
+                retryChatMessage.isPending
+              }
+            >
               <Icon name={mode === "chat" ? "send" : "search"} className="text-base" />
               {mode === "chat" ? "Send" : "Go"}
             </Button>
           </div>
         </div>
 
-        {mode === "chat" ? (
+        {mode === "chat" ? activeConversationId && conversationQuery.isLoading ? (
+          <Working />
+        ) : activeConversationId && conversationQuery.isError ? (
+          <div className="p-4 text-body text-status-failed">Couldn't load this conversation.</div>
+        ) : !activeConversationId && !createChatConversation.isPending ? (
+          <EmptyHint mode={mode} />
+        ) : (
           <ChatThread
-            messages={messages}
-            pending={chat.isPending}
+            messages={conversation?.messages ?? []}
+            pending={
+              createChatConversation.isPending ||
+              sendChatMessage.isPending ||
+              retryChatMessage.isPending
+            }
+            pendingUserMessage={pendingChatText}
             selectedId={selectedId}
             onSelectCitation={onCitation}
+            onRetryMessage={(messageId) => retryChatMessage.mutate(messageId)}
+            retryingMessageId={retryChatMessage.variables ?? null}
           />
         ) : createSession.isPending || (activeSessionId && sessionQuery.isLoading) ? (
           <Working />
@@ -250,6 +279,8 @@ function EmptyHint({ mode }: { mode: IntelligenceMode }) {
   const text =
     mode === "ask"
       ? "Ask a question to get a synthesized, source-backed answer."
-      : "Search the corpus for matching documents.";
+      : mode === "search"
+        ? "Search the corpus for matching documents."
+        : "Start a conversation with your corpus. Replies persist and cite the documents they use.";
   return <div className="p-8 text-center text-body-md text-on-surface-variant">{text}</div>;
 }

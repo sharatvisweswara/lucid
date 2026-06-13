@@ -1,5 +1,6 @@
 import type {
   Capabilities,
+  ChatConversation,
   ChatMessage,
   ChatResponse,
   Document,
@@ -16,6 +17,7 @@ import type {
   QuarantineItem,
   QuarantineResponse,
   RecentIntelligenceItem,
+  SendChatMessageResponse,
   Stream,
   StreamMode,
 } from "./types";
@@ -38,6 +40,10 @@ export interface DataClient {
   getSession(id: string): Promise<IntelligenceSession>;
   redoSession(id: string): Promise<IntelligenceSession>;
   chat(messages: ChatMessage[], sourceType?: string): Promise<ChatResponse>;
+  createChatConversation(message: string): Promise<ChatConversation>;
+  getChatConversation(id: string): Promise<ChatConversation>;
+  sendChatMessage(conversationId: string, message: string): Promise<SendChatMessageResponse>;
+  retryChatMessage(conversationId: string, messageId: string): Promise<SendChatMessageResponse>;
   getRecentIntelligence(): Promise<RecentIntelligenceItem[]>;
   getEntities(query?: string, type?: string): Promise<EntityTypeGroup[]>;
   getEntity(id: number): Promise<EntityDetail>;

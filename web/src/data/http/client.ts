@@ -1,6 +1,7 @@
 import type { DataClient } from "../client";
 import type {
   Capabilities,
+  ChatConversation,
   ChatMessage,
   ChatResponse,
   Document,
@@ -17,6 +18,7 @@ import type {
   QuarantineItem,
   QuarantineResponse,
   RecentIntelligenceItem,
+  SendChatMessageResponse,
   Stream,
   StreamMode,
 } from "../types";
@@ -157,6 +159,34 @@ export const httpDataClient: DataClient = {
       method: "POST",
       body: JSON.stringify({ messages, source_type: sourceType }),
     });
+  },
+
+  createChatConversation(message: string): Promise<ChatConversation> {
+    return apiFetch<ChatConversation>("/intelligence/chat/conversations", {
+      method: "POST",
+      body: JSON.stringify({ message }),
+    });
+  },
+
+  getChatConversation(id: string): Promise<ChatConversation> {
+    return apiFetch<ChatConversation>(`/intelligence/chat/conversations/${id}`);
+  },
+
+  sendChatMessage(conversationId: string, message: string): Promise<SendChatMessageResponse> {
+    return apiFetch<SendChatMessageResponse>(
+      `/intelligence/chat/conversations/${conversationId}/messages`,
+      {
+        method: "POST",
+        body: JSON.stringify({ message }),
+      },
+    );
+  },
+
+  retryChatMessage(conversationId: string, messageId: string): Promise<SendChatMessageResponse> {
+    return apiFetch<SendChatMessageResponse>(
+      `/intelligence/chat/conversations/${conversationId}/messages/${messageId}/retry`,
+      { method: "POST" },
+    );
   },
 
   getRecentIntelligence(): Promise<RecentIntelligenceItem[]> {

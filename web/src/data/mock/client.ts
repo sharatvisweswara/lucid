@@ -1,6 +1,8 @@
 import type { DataClient } from "../client";
 import type {
   Capabilities,
+  ChatConversation,
+  ChatMessage,
   Document,
   EntityTypeGroup,
   InboxItem,
@@ -12,6 +14,7 @@ import type {
   LibraryResponse,
   QuarantineItem,
   QuarantineResponse,
+  SendChatMessageResponse,
   StreamMode,
 } from "../types";
 import { mockDelay } from "./config";
@@ -40,6 +43,7 @@ function clone<T>(value: T): T {
 // In-memory intelligence session store. The mock has no worker, so a created
 // session resolves to "ready" immediately with a canned result.
 let mockSessions: IntelligenceSession[] = clone(intelligenceSessions);
+let mockConversations: ChatConversation[] = [];
 
 function firstSentence(text: string): string {
   const i = text.indexOf(". ");
@@ -273,19 +277,110 @@ export const mockDataClient: DataClient = {
       message: {
         id: `assistant-${messages.length}`,
         role: "assistant",
+        status: "ready",
         content: `Here's what the corpus says about **${topic}**: hybrid retrieval combines dense vector search with full-text search, reranked using Reciprocal Rank Fusion [1]. The implementation sits on Postgres with pgvector [2].`,
         citations: clone(chatCitations),
       },
     };
   },
 
+  async createChatConversation(message) {
+    await mockDelay();
+    const now = new Date().toISOString();
+    const conversation: ChatConversation = {
+      id: crypto.randomUUID(),
+      title: message.slice(0, 80),
+      preview: "Here's what the corpus says about your question.",
+      status: "ready",
+      created_at: now,
+      updated_at: now,
+      messages: [
+        {
+          id: crypto.randomUUID(),
+          role: "user",
+          content: message,
+          status: "ready",
+          created_at: now,
+        },
+        {
+          id: crypto.randomUUID(),
+          role: "assistant",
+          content:
+            "Here's what the corpus says about your question: hybrid retrieval combines dense vector search with full-text search, reranked using Reciprocal Rank Fusion.",
+          status: "ready",
+          citations: clone(chatCitations),
+          created_at: now,
+        },
+      ],
+    };
+    mockConversations = [conversation, ...mockConversations];
+    return clone(conversation);
+  },
+
+  async getChatConversation(id) {
+    await mockDelay();
+    const conversation = mockConversations.find((item) => item.id === id);
+    if (!conversation) throw { code: "NOT_FOUND", message: `Conversation ${id} not found` };
+    return clone(conversation);
+  },
+
+  async sendChatMessage(conversationId, message) {
+    await mockDelay();
+    const conversation = mockConversations.find((item) => item.id === conversationId);
+    if (!conversation) throw { code: "NOT_FOUND", message: `Conversation ${conversationId} not found` };
+    const now = new Date().toISOString();
+    const userMessage: ChatMessage = {
+      id: crypto.randomUUID(),
+      role: "user",
+      content: message,
+      status: "ready",
+      created_at: now,
+    };
+    const assistantMessage: ChatMessage = {
+      id: crypto.randomUUID(),
+      role: "assistant",
+      content: `Follow-up answer for **${message}** with corpus citations.`,
+      status: "ready",
+      citations: clone(chatCitations),
+      created_at: now,
+    };
+    conversation.messages = [...conversation.messages, userMessage, assistantMessage];
+    conversation.preview = assistantMessage.content;
+    conversation.updated_at = now;
+    const result: SendChatMessageResponse = {
+      user_message: userMessage,
+      assistant_message: assistantMessage,
+      conversation,
+    };
+    return clone(result);
+  },
+
+  async retryChatMessage(conversationId, messageId) {
+    await mockDelay();
+    const conversation = mockConversations.find((item) => item.id === conversationId);
+    if (!conversation) throw { code: "NOT_FOUND", message: `Conversation ${conversationId} not found` };
+    const index = conversation.messages.findIndex((item) => item.id === messageId);
+    if (index === -1) throw { code: "NOT_FOUND", message: `Message ${messageId} not found` };
+    const target = conversation.messages[index]!;
+    target.status = "ready";
+    target.error = null;
+    target.content = "Retried answer with refreshed corpus evidence.";
+    target.citations = clone(chatCitations);
+    target.created_at = new Date().toISOString();
+    conversation.preview = target.content;
+    conversation.updated_at = target.created_at;
+    return clone({
+      user_message: conversation.messages[index - 1]!,
+      assistant_message: target,
+      conversation,
+    });
+  },
+
   async getRecentIntelligence() {
     await mockDelay();
     return clone(
-      [...mockSessions]
-        .sort((a, b) => b.updated_at.localeCompare(a.updated_at))
-        .slice(0, 20)
-        .map(({ id, mode, query, preview, status, updated_at }) => ({
+      [
+        ...mockSessions.map(({ id, mode, query, preview, status, updated_at }) => ({
           id,
           mode,
           query,
@@ -293,6 +388,17 @@ export const mockDataClient: DataClient = {
           status,
           updated_at,
         })),
+        ...mockConversations.map(({ id, title, preview, status, updated_at }) => ({
+          id,
+          mode: "chat" as const,
+          query: title,
+          preview,
+          status,
+          updated_at,
+        })),
+      ]
+        .sort((a, b) => b.updated_at.localeCompare(a.updated_at))
+        .slice(0, 20)
     );
   },
 

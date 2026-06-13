@@ -361,3 +361,66 @@ class IntelligenceSession(Base):
         ),
         Index("ix_intelligence_sessions_updated_at", text("updated_at DESC")),
     )
+
+
+class ChatConversation(Base):
+    """A durable multi-turn chat conversation for the Intelligence page."""
+
+    __tablename__ = "chat_conversations"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    title: Mapped[str] = mapped_column(Text, nullable=False)
+    preview: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="ready")
+    created_at: Mapped[datetime] = mapped_column(_ts, server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        _ts, server_default=func.now(), onupdate=func.now()
+    )
+
+    messages: Mapped[list["ChatMessage"]] = relationship(
+        back_populates="conversation",
+        cascade="all, delete-orphan",
+        order_by="ChatMessage.position",
+    )
+
+    __table_args__ = (
+        CheckConstraint(
+            "status in ('processing', 'ready', 'failed')",
+            name="ck_chat_conversations_status",
+        ),
+        Index("ix_chat_conversations_updated_at", text("updated_at DESC")),
+    )
+
+
+class ChatMessage(Base):
+    """One message in a durable chat conversation."""
+
+    __tablename__ = "chat_messages"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    conversation_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("chat_conversations.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    position: Mapped[int] = mapped_column(Integer, nullable=False)
+    role: Mapped[str] = mapped_column(String(16), nullable=False)
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="ready")
+    citations: Mapped[list | None] = mapped_column(JSONB, nullable=True)
+    tool_trace: Mapped[list | None] = mapped_column(JSONB, nullable=True)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(_ts, server_default=func.now())
+
+    conversation: Mapped["ChatConversation"] = relationship(back_populates="messages")
+
+    __table_args__ = (
+        CheckConstraint("role in ('user', 'assistant')", name="ck_chat_messages_role"),
+        CheckConstraint("status in ('ready', 'failed')", name="ck_chat_messages_status"),
+        UniqueConstraint(
+            "conversation_id",
+            "position",
+            name="uq_chat_messages_conversation_position",
+        ),
+        Index("ix_chat_messages_conversation_position", "conversation_id", "position"),
+    )

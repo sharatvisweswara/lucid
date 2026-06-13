@@ -12,7 +12,7 @@ from httpx import ASGITransport, AsyncClient
 
 from hermione.api.app import app
 from hermione.db import async_session
-from hermione.models.knowledge import IntelligenceSession
+from hermione.models.knowledge import ChatConversation, IntelligenceSession
 
 # ---------------------------------------------------------------------------
 # Model smoke test
@@ -353,7 +353,7 @@ async def test_redo_endpoint(client):
 
 
 async def test_get_recent_includes_status(client):
-    """GET recent returns sessions with their status."""
+    """GET recent returns ask/search sessions with their status."""
     from hermione.intelligence.service import create_session
 
     await create_session("ask", "recent question")
@@ -365,12 +365,120 @@ async def test_get_recent_includes_status(client):
     assert items[0]["query"] == "recent question"
 
 
-async def test_chat_placeholder_does_not_persist(client):
-    """POST chat answers without creating any intelligence session."""
-    with patch("hermione.api.routers.intelligence.answer", new_callable=AsyncMock) as mock_answer:
-        from hermione.query.service import AnswerResult
+async def test_create_chat_conversation_endpoint(client):
+    """Creating a chat conversation returns stored messages."""
+    from hermione.chat.agent import ChatAgentResult
 
-        mock_answer.return_value = AnswerResult(text="Because of embeddings.", sources=[])
+    with patch("hermione.chat.service.run_chat_turn", new_callable=AsyncMock) as run_chat_turn:
+        run_chat_turn.return_value = ChatAgentResult(
+            content="Because of embeddings.",
+            citation_document_ids=[],
+            tool_trace=[],
+        )
+        resp = await client.post(
+            "/api/intelligence/chat/conversations",
+            json={"message": "Why?"},
+        )
+
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["title"] == "Why?"
+    assert len(body["messages"]) == 2
+    assert body["messages"][1]["content"] == "Because of embeddings."
+
+
+async def test_get_chat_conversation_endpoint(client):
+    """Stored chat conversations can be reloaded by id."""
+    from hermione.chat.agent import ChatAgentResult
+    from hermione.chat.service import create_conversation
+
+    with patch("hermione.chat.service.run_chat_turn", new_callable=AsyncMock) as run_chat_turn:
+        run_chat_turn.return_value = ChatAgentResult(
+            content="Stored answer.",
+            citation_document_ids=[],
+            tool_trace=[],
+        )
+        conversation = await create_conversation("Reload me")
+
+    resp = await client.get(f"/api/intelligence/chat/conversations/{conversation.id}")
+    assert resp.status_code == 200
+    assert resp.json()["id"] == str(conversation.id)
+    assert len(resp.json()["messages"]) == 2
+
+
+async def test_send_chat_message_endpoint(client):
+    """Appending to a chat conversation returns the updated conversation."""
+    from hermione.chat.agent import ChatAgentResult
+    from hermione.chat.service import create_conversation
+
+    with patch("hermione.chat.service.run_chat_turn", new_callable=AsyncMock) as run_chat_turn:
+        run_chat_turn.side_effect = [
+            ChatAgentResult(content="First answer.", citation_document_ids=[], tool_trace=[]),
+            ChatAgentResult(content="Second answer.", citation_document_ids=[], tool_trace=[]),
+        ]
+        conversation = await create_conversation("First")
+        resp = await client.post(
+            f"/api/intelligence/chat/conversations/{conversation.id}/messages",
+            json={"message": "Second"},
+        )
+
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["assistant_message"]["content"] == "Second answer."
+    assert len(body["conversation"]["messages"]) == 4
+
+
+async def test_retry_failed_chat_message_endpoint(client):
+    """Retry replaces a failed assistant message in place."""
+    from hermione.chat.agent import ChatAgentResult
+    from hermione.chat.service import create_conversation
+
+    with patch("hermione.chat.service.run_chat_turn", new_callable=AsyncMock) as run_chat_turn:
+        run_chat_turn.side_effect = [
+            RuntimeError("temporary outage"),
+            ChatAgentResult(content="Recovered answer.", citation_document_ids=[], tool_trace=[]),
+        ]
+        conversation = await create_conversation("Retry me")
+        failed_message = conversation.messages[-1]
+        resp = await client.post(
+            f"/api/intelligence/chat/conversations/{conversation.id}/messages/{failed_message.id}/retry"
+        )
+
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["assistant_message"]["id"] == str(failed_message.id)
+    assert body["assistant_message"]["status"] == "ready"
+    assert body["assistant_message"]["content"] == "Recovered answer."
+
+
+async def test_recent_includes_chat_rows(client):
+    """GET recent includes persisted chat conversations alongside sessions."""
+    from hermione.chat.agent import ChatAgentResult
+    from hermione.chat.service import create_conversation
+
+    with patch("hermione.chat.service.run_chat_turn", new_callable=AsyncMock) as run_chat_turn:
+        run_chat_turn.return_value = ChatAgentResult(
+            content="Chat answer.",
+            citation_document_ids=[],
+            tool_trace=[],
+        )
+        await create_conversation("Recent chat")
+
+    resp = await client.get("/api/intelligence/recent")
+    assert resp.status_code == 200
+    assert any(item["mode"] == "chat" and item["query"] == "Recent chat" for item in resp.json())
+
+
+async def test_chat_wrapper_creates_durable_conversation(client):
+    """Legacy POST /intelligence/chat now runs through durable chat storage."""
+    from hermione.chat.agent import ChatAgentResult
+
+    with patch("hermione.chat.service.run_chat_turn", new_callable=AsyncMock) as run_chat_turn:
+        run_chat_turn.return_value = ChatAgentResult(
+            content="Because of embeddings.",
+            citation_document_ids=[],
+            tool_trace=[],
+        )
         resp = await client.post(
             "/api/intelligence/chat",
             json={"messages": [{"role": "user", "content": "Why?"}]},
@@ -381,7 +489,9 @@ async def test_chat_placeholder_does_not_persist(client):
 
     async with async_session() as sess:
         rows = (await sess.execute(IntelligenceSession.__table__.select())).fetchall()
+        chat_rows = (await sess.execute(ChatConversation.__table__.select())).fetchall()
     assert rows == []
+    assert len(chat_rows) == 1
 
 
 async def test_chat_no_user_message(client):

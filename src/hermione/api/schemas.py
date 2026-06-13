@@ -75,7 +75,7 @@ class AnswerResponse(BaseModel):
 
 
 class RecentIntelligenceItemModel(BaseModel):
-    """A single entry in the intelligence history rail (matches TypeScript ``RecentIntelligenceItem``)."""
+    """A single recent-rail entry (matches TypeScript ``RecentIntelligenceItem``)."""
 
     id: uuid.UUID
     mode: str
@@ -127,7 +127,52 @@ class ChatMessageResponseModel(BaseModel):
     id: str
     role: str
     content: str
-    citations: list[Citation]
+    citations: list[Citation] = Field(default_factory=list)
+
+
+class ChatConversationMessageModel(BaseModel):
+    """A persisted chat message."""
+
+    id: uuid.UUID
+    role: str
+    content: str
+    status: str
+    citations: list[Citation] = Field(default_factory=list)
+    tool_trace: list[dict] | None = None
+    error: str | None = None
+    created_at: datetime | None = None
+
+
+class ChatConversationModel(BaseModel):
+    """A durable chat conversation with all messages."""
+
+    id: uuid.UUID
+    title: str
+    preview: str
+    status: str
+    created_at: datetime
+    updated_at: datetime
+    messages: list[ChatConversationMessageModel]
+
+
+class CreateChatConversationRequest(BaseModel):
+    """Request body for creating a conversation from its first user message."""
+
+    message: str
+
+
+class SendChatMessageRequest(BaseModel):
+    """Request body for appending a chat message."""
+
+    message: str
+
+
+class SendChatMessageResponseModel(BaseModel):
+    """Append/retry response for a chat message."""
+
+    user_message: ChatConversationMessageModel
+    assistant_message: ChatConversationMessageModel
+    conversation: ChatConversationModel
 
 
 class ChatResponseModel(BaseModel):

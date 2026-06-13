@@ -1,0 +1,288 @@
+"""Agno-backed agent wrapper for Hermione chat."""
+
+import logging
+from collections.abc import AsyncIterator
+from dataclasses import dataclass
+from time import perf_counter
+
+from hermione.chat.prompts import INSTRUCTIONS
+from hermione.chat.tools import ToolEvidenceCollector, build_tools
+from hermione.config import settings
+
+_TRANSCRIPT_MESSAGES = 12
+_TRANSCRIPT_CHAR_BUDGET = 6000
+_MODEL_TIMEOUT_SECONDS = 300.0
+_THINKING_MODELS = ("qwen", "deepseek")
+
+log = logging.getLogger(__name__)
+
+
+@dataclass
+class ChatAgentMessage:
+    role: str
+    content: str
+
+
+@dataclass
+class ChatAgentResult:
+    content: str
+    citation_document_ids: list[str]
+    tool_trace: list[dict]
+
+
+def _is_openrouter() -> bool:
+    return "openrouter.ai" in settings.llm_base_url.lower()
+
+
+def _is_ollama() -> bool:
+    base = settings.llm_base_url.lower()
+    return "11434" in base or "ollama" in base
+
+
+def _build_model():
+    if _is_openrouter():
+        try:
+            from agno.models.openrouter import OpenRouter
+        except ImportError as exc:
+            raise RuntimeError(
+                "Agno OpenRouter support is unavailable. Reinstall project dependencies."
+            ) from exc
+
+        return OpenRouter(id=settings.llm_model, api_key=settings.llm_api_key)
+
+    try:
+        from agno.models.openai.like import OpenAILike
+    except ImportError as exc:
+        raise RuntimeError(
+            "Agno is not installed. Add the 'agno' dependency before using chat."
+        ) from exc
+
+    # Hermione already treats Ollama as an OpenAI-compatible endpoint at /v1.
+    # Using OpenAILike avoids Agno's separate `ollama` Python dependency.
+    return OpenAILike(
+        id=settings.llm_model,
+        api_key=settings.llm_api_key,
+        base_url=settings.llm_base_url,
+        timeout=_MODEL_TIMEOUT_SECONDS,
+        max_retries=0,
+    )
+
+
+def _has_thinking_mode(model: str) -> bool:
+    return any(prefix in model.lower() for prefix in _THINKING_MODELS)
+
+
+def _render_transcript(messages: list[ChatAgentMessage]) -> str:
+    lines: list[str] = []
+    used = 0
+    for message in messages[-_TRANSCRIPT_MESSAGES:]:
+        role = "User" if message.role == "user" else "Assistant"
+        content = message.content.strip()
+        if not content:
+            continue
+        block = f"{role}: {content}"
+        remaining = _TRANSCRIPT_CHAR_BUDGET - used
+        if remaining <= 0:
+            break
+        if len(block) > remaining:
+            block = block[: remaining - 1].rstrip() + "…"
+        lines.append(block)
+        used += len(block) + 1
+    return "\n".join(lines)
+
+
+def _build_run_prompt(transcript: str, message: str) -> str:
+    prefix = "/no_think\n" if _has_thinking_mode(settings.llm_model) else ""
+    if transcript:
+        return (
+            f"{prefix}Conversation so far:\n"
+            f"{transcript}\n\n"
+            "New user message:\n"
+            f"{message}\n"
+        )
+    return f"{prefix}User message:\n{message}\n"
+
+
+def _tool_name(tool_execution) -> str:
+    if tool_execution is None:
+        return "unknown"
+    return getattr(tool_execution, "tool_name", None) or getattr(tool_execution, "name", "unknown")
+
+
+def _tool_args(tool_execution):
+    if tool_execution is None:
+        return None
+    return getattr(tool_execution, "tool_args", None)
+
+
+async def _run_with_event_logging(
+    agent,
+    *,
+    prompt: str,
+    conversation_id: str,
+) -> str:
+    from agno.agent import RunEvent
+
+    started_at = perf_counter()
+    accumulated_content: list[str] = []
+    completed_content: str | None = None
+
+    response_stream: AsyncIterator = agent.arun(
+        prompt,
+        user_id="local-user",
+        session_id=conversation_id,
+        stream=True,
+        stream_events=True,
+    )
+    try:
+        async for event in response_stream:
+            event_name = getattr(event, "event", "")
+
+            if event_name == RunEvent.run_started.value:
+                log.info(
+                    "chat run %s started model=%s provider=%s",
+                    conversation_id,
+                    getattr(event, "model", None),
+                    getattr(event, "model_provider", None),
+                )
+            elif event_name == RunEvent.model_request_started.value:
+                log.info(
+                    "chat run %s model request started model=%s provider=%s timeout=%.1fs",
+                    conversation_id,
+                    getattr(event, "model", None),
+                    getattr(event, "model_provider", None),
+                    _MODEL_TIMEOUT_SECONDS,
+                )
+            elif event_name == RunEvent.model_request_completed.value:
+                log.info(
+                    "chat run %s model request completed tokens=%s elapsed=%.2fs",
+                    conversation_id,
+                    getattr(event, "total_tokens", None),
+                    perf_counter() - started_at,
+                )
+            elif event_name == RunEvent.tool_call_started.value:
+                log.info(
+                    "chat run %s tool started tool=%s args=%s",
+                    conversation_id,
+                    _tool_name(getattr(event, "tool", None)),
+                    _tool_args(getattr(event, "tool", None)),
+                )
+            elif event_name == RunEvent.tool_call_completed.value:
+                log.info(
+                    "chat run %s tool completed tool=%s",
+                    conversation_id,
+                    _tool_name(getattr(event, "tool", None)),
+                )
+            elif event_name == RunEvent.tool_call_error.value:
+                log.error(
+                    "chat run %s tool failed tool=%s",
+                    conversation_id,
+                    _tool_name(getattr(event, "tool", None)),
+                )
+            elif event_name == RunEvent.reasoning_started.value:
+                log.info("chat run %s reasoning started", conversation_id)
+            elif event_name == RunEvent.reasoning_completed.value:
+                log.info("chat run %s reasoning completed", conversation_id)
+            elif event_name == RunEvent.run_content.value:
+                chunk = getattr(event, "content", None)
+                if isinstance(chunk, str) and chunk:
+                    accumulated_content.append(chunk)
+            elif event_name == RunEvent.run_completed.value:
+                content = getattr(event, "content", None)
+                if isinstance(content, str) and content.strip():
+                    completed_content = content.strip()
+                metrics = getattr(event, "metrics", None)
+                log.info(
+                    "chat run %s completed elapsed=%.2fs input_tokens=%s "
+                    "output_tokens=%s total_tokens=%s",
+                    conversation_id,
+                    perf_counter() - started_at,
+                    getattr(metrics, "input_tokens", None),
+                    getattr(metrics, "output_tokens", None),
+                    getattr(metrics, "total_tokens", None),
+                )
+            elif event_name == RunEvent.run_error.value:
+                log.error(
+                    "chat run %s failed error=%s type=%s",
+                    conversation_id,
+                    getattr(event, "content", None),
+                    getattr(event, "error_type", None),
+                )
+    except Exception as exc:
+        log.exception(
+            "chat run %s model stream failed after %.2fs error=%s type=%s",
+            conversation_id,
+            perf_counter() - started_at,
+            exc,
+            type(exc).__name__,
+        )
+        raise
+
+    if completed_content:
+        return completed_content
+
+    if accumulated_content:
+        return "".join(accumulated_content).strip()
+
+    raise RuntimeError("Chat agent returned an empty response.")
+
+
+async def run_chat_turn(
+    *,
+    conversation_id: str,
+    messages: list[ChatAgentMessage],
+) -> ChatAgentResult:
+    """Run one agent turn against the recent transcript."""
+
+    if not messages or messages[-1].role != "user":
+        raise ValueError("The final transcript message must be a user message.")
+
+    collector = ToolEvidenceCollector()
+    prompt = _build_run_prompt(_render_transcript(messages[:-1]), messages[-1].content)
+    prompt_chars = len(prompt)
+    log.info(
+        "chat run %s preparing agent prompt_chars=%d transcript_messages=%d model=%s base_url=%s",
+        conversation_id,
+        prompt_chars,
+        len(messages),
+        settings.llm_model,
+        settings.llm_base_url,
+    )
+
+    try:
+        from agno.agent import Agent
+    except ImportError as exc:
+        log.exception("chat run %s failed before dispatch: agno import failed", conversation_id)
+        raise RuntimeError(
+            "Agno is not installed. Add the 'agno' dependency before using chat."
+        ) from exc
+
+    agent = Agent(
+        model=_build_model(),
+        tools=build_tools(collector),
+        instructions=INSTRUCTIONS,
+        markdown=True,
+    )
+    log.info("chat run %s dispatching agent", conversation_id)
+    try:
+        content = await _run_with_event_logging(
+            agent,
+            prompt=prompt,
+            conversation_id=conversation_id,
+        )
+    except Exception:
+        log.exception("chat run %s dispatch failed", conversation_id)
+        raise
+    log.info(
+        "chat run %s finished content_chars=%d tool_calls=%d citations=%d",
+        conversation_id,
+        len(content),
+        len(collector.tool_trace),
+        len(collector.document_ids),
+    )
+
+    return ChatAgentResult(
+        content=content,
+        citation_document_ids=[str(document_id) for document_id in collector.document_ids],
+        tool_trace=collector.tool_trace,
+    )

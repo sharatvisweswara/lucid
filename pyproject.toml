@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "Private, local-first knowledge engine"
 requires-python = ">=3.13"
 dependencies = [
+    "agno>=1.8",
     "sqlalchemy[asyncio]>=2.0",
     "psycopg[binary]>=3.1",
     "alembic>=1.15",
