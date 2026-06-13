@@ -1,5 +1,67 @@
 # Agentic Chat with Agno - Implementation Plan
 
+## Status Update (2026-06-12)
+
+This plan is mostly implemented.
+
+### Completed
+
+- Added durable `chat_conversations` and `chat_messages` tables.
+- Added an Alembic merge migration so chat migrations do not leave the repo on
+  multiple heads.
+- Added a dedicated `src/hermione/chat/` package for prompt construction, tool
+  wiring, Agno orchestration, and conversation persistence.
+- Replaced the single-turn chat placeholder with durable chat conversation
+  endpoints.
+- Kept `POST /api/intelligence/chat` as a compatibility wrapper that now creates
+  a durable conversation from the last user turn.
+- Added safe corpus tools for retrieval, document search, document open, and
+  related-document lookup.
+- Captured citations from tool evidence instead of trusting model-formatted
+  citation output.
+- Updated `GET /api/intelligence/recent` to include chat rows alongside ask and
+  search sessions.
+- Updated frontend types, hooks, HTTP client, and mock client for persistent
+  chat conversations.
+- Wired the Intelligence page Chat tab to create, reload, append, and retry
+  persisted conversations.
+- Added failed assistant UI state with retry support.
+- Added backend and frontend tests for the shipped chat flow.
+
+### Additional Work Completed During Integration
+
+- Added the `agno` dependency and locked supporting packages in `uv.lock`.
+- Switched the Ollama path to Agno `OpenAILike` instead of Agno's separate
+  Ollama adapter, because Hermione already talks to Ollama through the
+  OpenAI-compatible `/v1` surface and this avoids an extra Python dependency.
+- Surfaced underlying provider/model errors directly in failed assistant
+  messages instead of hiding them behind a generic placeholder.
+- Added chat run logging for model request lifecycle, tool calls, reasoning
+  phases, and transport failures.
+- Ensured API logging is initialized in the FastAPI app factory so chat logs
+  appear during normal dev-server runs.
+- Standardized local Ollama defaults on `127.0.0.1` and aligned the Vite dev
+  server to bind to `127.0.0.1` too.
+- Switched the default local model to `qwen3.5:4b` after validating that
+  `gemma4:12b-mlx` was correct but too slow for this synchronous chat path.
+- Added `/no_think` prompt prefixing for thinking-style local models in chat,
+  matching the rest of Hermione's existing LLM path.
+- Raised the local model timeout and disabled silent OpenAI SDK retries so hangs
+  fail visibly in logs instead of stalling with no explanation.
+
+### Recommended Follow-Up
+
+- Add a real streaming chat endpoint and UI so users can see tool progress and
+  partial assistant output instead of waiting on a full synchronous turn.
+- Split chat-model settings from the rest of `settings.llm_model` so ingestion,
+  extraction, and chat can use different local models cleanly.
+- Add a compact user-visible progress state for agent phases such as
+  "planning", "calling tool", and "finalizing answer".
+- Add one real end-to-end smoke test against a local Ollama instance with a
+  tool-capable model.
+- Decide whether long-running chat turns should move to background jobs once
+  usage data confirms the latency tradeoff.
+
 ## Goal
 
 Replace the current single-turn chat placeholder with a durable agentic chat
@@ -19,7 +81,7 @@ Ask and Search stay as async one-shot intelligence sessions. Chat gets its own
 conversation model because multi-turn state is a different shape from cached
 query results.
 
-## Current State
+## Original Starting State
 
 - `POST /api/intelligence/chat` exists, but it is a single-turn RAG placeholder.
   It answers the last user message through `hermione.query.service.answer()` and
@@ -118,7 +180,8 @@ Add `agno` to Python dependencies.
 Build one small factory that maps existing Hermione settings to Agno models:
 
 - If explicitly configured for OpenRouter, use `agno.models.openrouter.OpenRouter`.
-- If using a local Ollama host, use `agno.models.ollama.Ollama`.
+- If using a local Ollama host, still use `agno.models.openai.like.OpenAILike`
+  against Hermione's existing OpenAI-compatible Ollama `/v1` endpoint.
 - Otherwise use `agno.models.openai.like.OpenAILike` with
   `settings.llm_model`, `settings.llm_base_url`, and `settings.llm_api_key`.
 
@@ -289,8 +352,9 @@ Failure behavior:
 
 - If the agent fails, keep the user message.
 - Insert a failed assistant message with a human-readable error.
-- Return 502 or 500 depending on error type, using the existing API error envelope.
-- The UI should show the failed assistant bubble with a Retry action.
+- Return the conversation payload with the assistant message marked
+  `status="failed"` so the UI can render the failed bubble and Retry action in
+  place.
 
 Retry behavior:
 
@@ -441,17 +505,17 @@ Validation commands:
 
 ## Suggested Build Order
 
-1. Add `agno` dependency and the Agno model factory.
-2. Add chat conversation/message tables, ORM models, migration, and model tests.
-3. Add chat service CRUD without Agno; prove persistence and API shape.
-4. Add Agno agent wrapper with mocked tests.
-5. Add safe corpus tools and evidence-to-citation capture.
-6. Wire real chat route to the service.
-7. Update `GET /api/intelligence/recent` to include chat conversations.
-8. Update frontend types, data client, mock client, and hooks.
-9. Wire `IntelligencePage` Chat mode to persisted conversations.
-10. Add UI tests and a manual live check with a local Ollama model.
-11. Add streaming SSE only after the non-streaming flow is stable.
+- [x] Add `agno` dependency and the Agno model factory.
+- [x] Add chat conversation/message tables, ORM models, migration, and model tests.
+- [x] Add chat service CRUD without Agno; prove persistence and API shape.
+- [x] Add Agno agent wrapper with mocked tests.
+- [x] Add safe corpus tools and evidence-to-citation capture.
+- [x] Wire real chat route to the service.
+- [x] Update `GET /api/intelligence/recent` to include chat conversations.
+- [x] Update frontend types, data client, mock client, and hooks.
+- [x] Wire `IntelligencePage` Chat mode to persisted conversations.
+- [x] Add UI tests and a manual live check with a local Ollama model.
+- [ ] Add streaming SSE only after the non-streaming flow is stable.
 
 ## Acceptance Criteria
 
@@ -468,6 +532,15 @@ Validation commands:
   filesystem tools.
 - Tool outputs are capped so a large document cannot flood the model context.
 - Failed assistant messages can be retried without duplicating the user message.
+
+## Outcome Notes
+
+- The non-streaming chat flow is implemented and working with local Ollama.
+- Real-world testing showed that tool-capable local models vary sharply in
+  latency and tool support, so model selection is now part of the product
+  behavior, not just an infra detail.
+- The biggest remaining product gap is not correctness. It is user feedback
+  during long-running local model turns.
 
 ## Deferred Questions
 
