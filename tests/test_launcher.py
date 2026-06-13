@@ -1,38 +1,34 @@
-"""Unit tests for hermione.launcher helper functions.
-
-All tests run without a live Docker daemon or Ollama process — external
-boundaries are mocked at the socket / httpx level.
-"""
+"""Unit tests for hermione.launcher helper functions."""
 
 from __future__ import annotations
 
 import os
 import socket
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import httpx
+import psycopg
 import pytest
 
 from hermione.launcher import (
     allocate_free_port,
     build_api_command,
+    build_database_url,
     build_instance_env,
     build_worker_command,
     check_ollama,
-    compose_env,
-    compose_project_name,
+    delete_pgdata,
+    ensure_database,
     ensure_web_deps,
     public_loopback_url,
     resolve_data_root,
+    resolve_pgdata,
+    start_postgres,
+    stop_postgres,
     wait_for_port,
-    wait_for_postgres,
     write_instance_env,
 )
-
-# ---------------------------------------------------------------------------
-# Port allocation
-# ---------------------------------------------------------------------------
 
 
 def test_allocate_free_port_returns_int():
@@ -42,22 +38,15 @@ def test_allocate_free_port_returns_int():
 
 
 def test_allocate_free_port_is_available():
-    """Verify that the returned port is at least immediately bindable."""
     port = allocate_free_port()
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
         s.bind(("127.0.0.1", port))
 
 
 def test_allocate_free_port_returns_different_ports():
-    """Two consecutive calls should return different ports."""
     p1 = allocate_free_port()
     p2 = allocate_free_port()
     assert p1 != p2
-
-
-# ---------------------------------------------------------------------------
-# Data-root resolution
-# ---------------------------------------------------------------------------
 
 
 def test_resolve_data_root_creates_directory(tmp_path):
@@ -109,14 +98,15 @@ def test_resolve_data_root_linux_fallback(tmp_path):
     assert root.is_dir()
 
 
-# ---------------------------------------------------------------------------
-# Compose helpers
-# ---------------------------------------------------------------------------
+def test_resolve_pgdata(tmp_path):
+    data_root = tmp_path / "hermione-dev"
+    fake_home = tmp_path / "home"
+    with patch("platform.system", return_value="Darwin"), patch(
+        "hermione.launcher.Path.home", return_value=fake_home
+    ):
+        pgdata = resolve_pgdata(data_root)
 
-
-def test_compose_project_name():
-    assert compose_project_name("default") == "hermione-default"
-    assert compose_project_name("prod") == "hermione-prod"
+    assert pgdata == fake_home / "Library" / "Caches" / "Hermione" / "hermione-dev" / "pgdata"
 
 
 def test_public_loopback_url_uses_localhost():
@@ -124,57 +114,57 @@ def test_public_loopback_url_uses_localhost():
     assert public_loopback_url(8000, scheme="https") == "https://localhost:8000"
 
 
-def test_compose_env_sets_required_keys():
-    env = compose_env("dev", 54321)
-    assert env["COMPOSE_PROJECT_NAME"] == "hermione-dev"
-    assert env["HERMIONE_DB_PORT"] == "54321"
-    # Should inherit the current environment too
-    assert "PATH" in env
+def test_build_database_url_converts_to_sqlalchemy_psycopg():
+    server = MagicMock()
+    server.get_uri.return_value = "postgresql://postgres:@/hermione?host=/tmp/pg"
+
+    db_url = build_database_url(server, "hermione")
+
+    assert db_url == "postgresql+psycopg://postgres:@/hermione?host=/tmp/pg"
+    server.get_uri.assert_called_once_with("hermione")
 
 
-# ---------------------------------------------------------------------------
-# wait_for_postgres
-# ---------------------------------------------------------------------------
+def test_ensure_database_creates_when_missing():
+    conn = MagicMock()
+    select_result = MagicMock()
+    select_result.fetchone.return_value = None
+    create_result = MagicMock()
+    conn.execute.side_effect = [select_result, create_result]
+    ctx = MagicMock()
+    ctx.__enter__.return_value = conn
+    ctx.__exit__.return_value = False
+    server = MagicMock()
+    server.get_uri.return_value = "postgresql://postgres:@/postgres?host=/tmp/pg"
+
+    with patch("psycopg.connect", return_value=ctx) as connect:
+        ensure_database(server, "hermione")
+
+    connect.assert_called_once_with(
+        "postgresql://postgres:@/postgres?host=/tmp/pg",
+        autocommit=True,
+    )
+    assert conn.execute.call_count == 2
 
 
-def test_wait_for_postgres_succeeds_immediately():
-    """Simulate Postgres accepting a real psycopg connection on first probe."""
-    with patch("psycopg.connect") as mock_conn:
-        wait_for_postgres("postgresql+psycopg://u:p@127.0.0.1:5555/db")
-    # The SQLAlchemy driver prefix is stripped before handing the URL to psycopg.
-    mock_conn.assert_called_once_with("postgresql://u:p@127.0.0.1:5555/db", connect_timeout=2)
+def test_ensure_database_skips_when_present():
+    conn = MagicMock()
+    conn.execute.return_value.fetchone.return_value = (1,)
+    ctx = MagicMock()
+    ctx.__enter__.return_value = conn
+    ctx.__exit__.return_value = False
+    server = MagicMock()
+    server.get_uri.return_value = "postgresql://postgres:@/postgres?host=/tmp/pg"
 
+    with patch("psycopg.connect", return_value=ctx):
+        ensure_database(server, "hermione")
 
-def test_wait_for_postgres_times_out():
-    with (
-        patch("psycopg.connect", side_effect=OSError("refused")),
-        patch("time.sleep"),
-    ):
-        import pytest
-
-        with pytest.raises(TimeoutError, match="5555"):
-            wait_for_postgres(
-                "postgresql+psycopg://u:p@127.0.0.1:5555/db",
-                timeout=0.0,
-            )
-
-
-def test_wait_for_postgres_parses_url():
-    """Verify that the host and port are correctly parsed from the URL."""
-    with patch("psycopg.connect") as mock_conn:
-        wait_for_postgres("postgresql+psycopg://hermione:hermione@127.0.0.1:12345/hermione")
-        mock_conn.assert_called_once_with(
-            "postgresql://hermione:hermione@127.0.0.1:12345/hermione", connect_timeout=2
-        )
-
-
-# ---------------------------------------------------------------------------
-# Ollama preflight
-# ---------------------------------------------------------------------------
+    conn.execute.assert_called_once_with(
+        "select 1 from pg_database where datname = %s",
+        ("hermione",),
+    )
 
 
 def _ollama_tags_response(model_names: list[str]) -> httpx.Response:
-    """Build a fake /api/tags response with the given model names."""
     import json
 
     body = json.dumps({"models": [{"name": m} for m in model_names]})
@@ -198,7 +188,6 @@ def test_check_ollama_not_running():
 
 
 def test_check_ollama_missing_embed_model():
-    # Only the LLM is present
     with patch("httpx.get", return_value=_ollama_tags_response(["qwen3.5:4b"])):
         result = check_ollama()
     assert result.ok is False
@@ -229,22 +218,18 @@ def test_check_ollama_timeout():
 
 
 def test_check_ollama_latest_suffix_normalisation():
-    """nomic-embed-text:latest should match the bare model name nomic-embed-text."""
     models = ["nomic-embed-text:latest", "qwen3.5:4b"]
     with patch("httpx.get", return_value=_ollama_tags_response(models)):
         result = check_ollama()
     assert result.ok is True
 
 
-# ---------------------------------------------------------------------------
-# build_instance_env / write_instance_env
-# ---------------------------------------------------------------------------
-
-
 def test_build_instance_env_contains_required_keys():
-    env = build_instance_env(db_port=54321, api_port=9000, instance="dev")
-    assert "DATABASE_URL" in env
-    assert "54321" in env["DATABASE_URL"]
+    env = build_instance_env(
+        db_url="postgresql+psycopg://postgres:@/hermione?host=/tmp/hermione",
+        api_port=9000,
+    )
+    assert env["DATABASE_URL"].endswith("host=/tmp/hermione")
     assert env["HERMIONE_API_PORT"] == "9000"
     assert "CORS_ORIGINS" in env
     assert "VITE_API_PROXY_TARGET" in env
@@ -290,32 +275,28 @@ def test_build_worker_command_reload_uses_watchfiles():
 
 
 def test_wait_for_port_returns_when_listening():
-    """wait_for_port returns promptly once something accepts on the port."""
     srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     srv.bind(("127.0.0.1", 0))
     srv.listen(1)
     port = srv.getsockname()[1]
     try:
-        wait_for_port(port, timeout=2.0)  # should not raise
+        wait_for_port(port, timeout=2.0)
     finally:
         srv.close()
 
 
 def test_wait_for_port_times_out():
-    """wait_for_port raises TimeoutError when nothing is listening."""
     port = allocate_free_port()
     with pytest.raises(TimeoutError):
         wait_for_port(port, timeout=0.5, interval=0.1)
 
 
 def test_ensure_web_deps_missing_dir(tmp_path):
-    """A missing web directory raises FileNotFoundError."""
     with pytest.raises(FileNotFoundError):
         ensure_web_deps(tmp_path / "does-not-exist")
 
 
 def test_ensure_web_deps_present_is_noop(tmp_path):
-    """Existing node_modules means no install runs."""
     (tmp_path / "node_modules").mkdir()
     with patch("hermione.launcher.subprocess.run") as run:
         assert ensure_web_deps(tmp_path) is False
@@ -323,7 +304,6 @@ def test_ensure_web_deps_present_is_noop(tmp_path):
 
 
 def test_ensure_web_deps_installs_when_absent(tmp_path):
-    """Absent node_modules triggers `npm install` in the web directory."""
     with patch("hermione.launcher.subprocess.run") as run:
         assert ensure_web_deps(tmp_path) is True
         run.assert_called_once()
@@ -332,21 +312,38 @@ def test_ensure_web_deps_installs_when_absent(tmp_path):
         assert run.call_args.kwargs["cwd"] == tmp_path
 
 
-def test_generated_env_file_loads_through_real_settings(tmp_path):
-    """The env file the launcher writes must load through the real Settings.
+def test_delete_pgdata_returns_false_when_missing(tmp_path):
+    assert delete_pgdata(tmp_path / "missing") is False
 
-    Regression guard for two e2e-only failures the mocks missed: CORS_ORIGINS
-    is a ``list[str]`` field that pydantic parses as JSON (a comma-separated
-    value crashes), and the file carries orchestration keys (HERMIONE_API_PORT,
-    VITE_API_PROXY_TARGET) that aren't Settings fields (Settings must ignore
-    extras). Both alembic and the API/worker subprocesses load this same file
-    via HERMIONE_ENV_FILE, so a parse failure here breaks ``hermione up``.
-    """
+
+def test_generated_env_file_loads_through_real_settings(tmp_path):
     from hermione.config import Settings
 
-    env_vars = build_instance_env(db_port=54321, api_port=9000, instance="dev")
+    env_vars = build_instance_env(
+        db_url="postgresql+psycopg://postgres:@/hermione?host=/tmp/hermione",
+        api_port=9000,
+    )
     env_path = write_instance_env(tmp_path, env_vars)
 
     settings = Settings(_env_file=str(env_path))
     assert "http://127.0.0.1:5173" in settings.cors_origins
-    assert "54321" in settings.database_url
+    assert "host=/tmp/hermione" in settings.database_url
+
+
+def test_pgembed_smoke_start_database_and_vector_extension(tmp_path):
+    pgdata = tmp_path / "pgdata"
+    postgres = start_postgres(pgdata)
+    try:
+        ensure_database(postgres, "hermione")
+        db_url = build_database_url(postgres, "hermione")
+        raw_url = db_url.replace("postgresql+psycopg://", "postgresql://", 1)
+        with psycopg.connect(raw_url) as conn:
+            conn.execute("create extension if not exists vector")
+            conn.commit()
+            assert conn.execute("select current_database()").fetchone() == ("hermione",)
+            assert conn.execute(
+                "select extname from pg_extension where extname = 'vector'"
+            ).fetchone() == ("vector",)
+    finally:
+        stop_postgres(postgres)
+        delete_pgdata(pgdata)

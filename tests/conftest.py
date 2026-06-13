@@ -3,21 +3,28 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from hermione.config import settings
+from hermione.launcher import build_database_url, ensure_database, start_postgres, stop_postgres
 from hermione.models.knowledge import Base
-
-_TEST_DB_URL = settings.database_url.rsplit("/", 1)[0] + "/hermione_test"
 
 
 @pytest.fixture(autouse=True, scope="session")
-async def _setup_test_db():
-    """Create a separate test database, run tables, tear down after."""
-    admin_engine = create_async_engine(settings.database_url, isolation_level="AUTOCOMMIT")
+async def _setup_test_db(tmp_path_factory):
+    """Start an embedded Postgres, create a test database, and wire app sessions to it."""
+    original_database_url = settings.database_url
+    pgdata = tmp_path_factory.mktemp("hermione-test-db") / "pgdata"
+    postgres = start_postgres(pgdata)
+    ensure_database(postgres, "hermione_test")
+
+    admin_url = build_database_url(postgres, "postgres")
+    test_db_url = build_database_url(postgres, "hermione_test")
+
+    admin_engine = create_async_engine(admin_url, isolation_level="AUTOCOMMIT")
     async with admin_engine.connect() as conn:
         await conn.execute(text("drop database if exists hermione_test"))
         await conn.execute(text("create database hermione_test"))
     await admin_engine.dispose()
 
-    test_engine = create_async_engine(_TEST_DB_URL)
+    test_engine = create_async_engine(test_db_url)
     async with test_engine.begin() as conn:
         await conn.execute(text("create extension if not exists vector"))
         await conn.run_sync(Base.metadata.create_all)
@@ -26,19 +33,22 @@ async def _setup_test_db():
     # patch the app's session factory to use the test database
     import hermione.db as db_mod
 
-    db_mod.engine = create_async_engine(_TEST_DB_URL)
+    settings.database_url = test_db_url
+    db_mod.engine = create_async_engine(test_db_url)
     db_mod._factory = db_mod.async_sessionmaker(
         db_mod.engine, class_=db_mod.AsyncSession, expire_on_commit=False
     )
 
     yield
 
+    settings.database_url = original_database_url
     await db_mod.engine.dispose()
 
-    admin_engine = create_async_engine(settings.database_url, isolation_level="AUTOCOMMIT")
+    admin_engine = create_async_engine(admin_url, isolation_level="AUTOCOMMIT")
     async with admin_engine.connect() as conn:
         await conn.execute(text("drop database if exists hermione_test"))
     await admin_engine.dispose()
+    stop_postgres(postgres)
 
 
 @pytest.fixture(autouse=True)

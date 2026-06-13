@@ -27,32 +27,16 @@ tasks:
       - task: lint
       - task: test
 
-  db:up:
-    desc: Start the database
-    cmds:
-      - docker compose up -d
-
-  db:down:
-    desc: Stop the database
-    cmds:
-      - docker compose down
-
   db:reset:
-    desc: Reset the database (destroy, recreate, migrate)
+    desc: Reset the embedded database for a named instance. INSTANCE=default
+    vars:
+      INSTANCE: '{{.INSTANCE | default "default"}}'
     prompt: This will delete all database data. Continue?
     cmds:
-      - docker compose down -v
-      - docker compose up -d
-      - sleep 2
-      - task: migrate
-
-  db:logs:
-    desc: Tail database logs
-    cmds:
-      - docker compose logs -f db
+      - uv run hermione reset --instance {{.INSTANCE}}
 
   migrate:
-    desc: Apply all pending migrations
+    desc: Apply all pending migrations to DATABASE_URL
     cmds:
       - uv run alembic upgrade head
 

@@ -4,7 +4,6 @@
 
 - Python 3.13+
 - [uv](https://docs.astral.sh/uv/) — package manager
-- [Docker](https://docs.docker.com/get-docker/) — for Postgres
 - [Ollama](https://ollama.com/) — for local AI models
 
 ## Setup
@@ -30,27 +29,10 @@ This runs `uv sync`, creates a virtualenv, and installs all dependencies.
 cp .env.example .env
 ```
 
-The defaults work for local development — no changes needed unless you're using non-default ports or credentials.
+You only need this for manual runs such as `task api` against an external
+`DATABASE_URL`. The normal local flow does not require editing `.env`.
 
-**4. Start the database**
-
-```sh
-task db:up
-```
-
-Starts Postgres 17 + pgvector via Docker Compose on port 19432. Data is persisted in the `hermione-pgdata` Docker volume.
-
-Default connection string: `postgresql+psycopg://hermione:hermione@localhost:19432/hermione`
-
-**5. Apply migrations**
-
-```sh
-task migrate
-```
-
-Runs `alembic upgrade head` to bring the schema up to date.
-
-**6. Pull Ollama models**
+**4. Pull Ollama models**
 
 ```sh
 ollama pull nomic-embed-text
@@ -59,7 +41,18 @@ ollama pull gemma3:4b
 
 `nomic-embed-text` is used for embeddings; `gemma3:4b` is the default LLM.
 
-**7. Verify**
+**5. Start Hermione**
+
+```sh
+task up
+```
+
+This starts an embedded Postgres per instance, runs migrations, ensures the
+worker schema, and launches the API plus background worker.
+
+Use `task up:dev` to also start the Vite UI with reload enabled.
+
+**6. Verify**
 
 ```sh
 task test
@@ -73,10 +66,11 @@ task test
 | `task test` | Run tests |
 | `task check` | Lint + test |
 | `task format` | Format code |
-| `task db:up` | Start database |
-| `task db:down` | Stop database |
-| `task db:reset` | Destroy and recreate database |
-| `task migrate` | Apply migrations |
+| `task up` | Start the default instance (embedded Postgres + API + worker) |
+| `task up:dev` | Start the default instance with the Vite UI attached |
+| `task reset INSTANCE=dev` | Destroy an instance's embedded database |
+| `task db:reset INSTANCE=dev` | Backward-compatible reset alias |
+| `task migrate` | Apply migrations to the current `DATABASE_URL` |
 | `task migrate:new -- "description"` | Create new migration |
 | `task cli` | Run the Hermione CLI |
 | `task mcp` | Run the MCP server |

@@ -23,6 +23,9 @@ _env_file = os.environ.get("HERMIONE_ENV_FILE", ".env")
 class Settings(BaseSettings):
     """Application settings, loaded from environment variables and .env file."""
 
+    # Fallback for manual runs that do not go through ``hermione up``.
+    # The managed runtime writes a per-instance env file with the embedded
+    # Postgres socket URL and points child processes at that file.
     database_url: str = "postgresql+psycopg://hermione:hermione@localhost:19432/hermione"
     hermione_log_level: str = "INFO"
 

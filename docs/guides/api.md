@@ -18,8 +18,10 @@ uv run hermione-api
 uv run uvicorn hermione.api.app:app --host 127.0.0.1 --port 8000
 ```
 
-The database must be up (`task db:up`) and migrated (`task migrate`). Interactive
-API docs are served at `http://127.0.0.1:8000/docs`.
+For the normal local flow, use `task up` and let Hermione manage its embedded
+Postgres and API together. `task api` is the manual path: it expects a running
+Postgres and a valid `DATABASE_URL`, then serves interactive API docs at
+`http://127.0.0.1:8000/docs`.
 
 CORS is enabled for the Vite dev server origins (`http://localhost:5173` and
 `http://127.0.0.1:5173`).
@@ -71,18 +73,23 @@ All paths are prefixed with `/api`.
 
 ## Running the web UI in HTTP mode
 
-By default the dev server uses mock data. To point it at the live backend:
+By default the dev server uses mock data. The simplest live-backend flow is:
 
 ```bash
-# 1. Start the database and apply any pending migrations
-task db:up
-task migrate
+task up:dev
+```
 
-# 2. Start the API server (serves /api on port 8000)
+That starts the embedded Postgres, API, worker, and Vite dev server together,
+with the UI pointed at the dynamically allocated API port.
+
+For a manual fixed-port API flow instead:
+
+```bash
+# 1. Start a Postgres yourself and export DATABASE_URL
+task migrate
 task api
 
-# 3. In a second terminal, start the Vite dev server with HTTP mode enabled.
-#    The proxy in vite.config.ts forwards /api/* → http://127.0.0.1:8000.
+# 2. In a second terminal, start the Vite dev server in HTTP mode.
 cd web
 VITE_DATA_CLIENT=http npm run dev
 ```

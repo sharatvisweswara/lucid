@@ -1,7 +1,7 @@
 # Architecture
 
-last-updated-commit: 9bad6e31f57b35e754b77234fe7c426199d370f2
-verified-at-commit:  9bad6e31f57b35e754b77234fe7c426199d370f2
+last-updated-commit: 67e37f554eccdf3778f6755e1bf1bdd860f4f606
+verified-at-commit:  67e37f554eccdf3778f6755e1bf1bdd860f4f606
 scan_status: PARTIAL
 
 This is a scoped architecture map. It covers the retrieval path touched by the
@@ -18,6 +18,7 @@ fix, and should grow as other areas are modified.
 | RSS ingest adapter | `src/hermione/ingest/streams/rss.py` | Feed parsing, SSRF guard checks, and entry acquisition. |
 | Web settings / connector UI | `web/src/pages/SettingsPage.tsx`, `web/src/components/shell/command-center/ConnectorConfigView.tsx` | Stream settings and RSS connector creation UI. |
 | Intelligence chat | `src/hermione/chat/`, `src/hermione/api/routers/intelligence.py`, `src/hermione/models/knowledge.py`, `web/src/pages/IntelligencePage.tsx`, `web/src/components/intelligence/ChatThread.tsx`, `web/src/data/` | Durable chat conversations, Agno agent orchestration, and the Intelligence page chat flow. |
+| Instance launcher | `src/hermione/launcher.py`, `src/hermione/cli/app.py`, `tests/conftest.py`, `tests/test_launcher.py`, `Taskfile.yml`, `docs/guides/dev-setup.md`, `docs/guides/api.md` | Local runtime boot, embedded Postgres lifecycle, per-instance env generation, and test database bootstrapping. |
 
 ## Query service
 
@@ -79,3 +80,19 @@ or failure event. Only the final assistant message is stored; pre-answer
 thinking and tool progress remain transient UI state. The web chat view keeps
 that transient state outside the durable conversation cache and collapses the
 activity panel as soon as assistant text begins streaming.
+
+## Instance launcher
+
+Hermione's local runtime now owns its Postgres process directly instead of
+delegating to Docker Compose. `hermione up` resolves an instance data root,
+starts one embedded `pgembed` Postgres under a per-instance cache path without
+spaces, creates the application database if needed, writes a per-instance
+`.env`, runs Alembic, and then launches the API and worker against that
+generated `DATABASE_URL`.
+
+The important boundary stays simple: the rest of the app only sees a normal
+SQLAlchemy URL, even though on macOS and Linux it points at a Unix socket. Test
+setup mirrors the same shape. The session fixture boots one temporary embedded
+server, creates `hermione_test`, enables `vector`, and patches the shared DB
+session factory so unit and service tests no longer depend on an external Docker
+database.

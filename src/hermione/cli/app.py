@@ -1163,20 +1163,7 @@ def instance_up(
         False, "--reload", help="Restart the API and worker on source changes (dev)."
     ),
 ) -> None:
-    """Start a named Hermione instance (Postgres, API server, and worker).
-
-    Each instance gets its own data root, Docker Compose project, and
-    dynamically allocated ports so multiple instances can run side-by-side
-    without port conflicts. With ``--ui`` the Vite dev server is started too,
-    on its own allocated port and pointed at this instance's API. With
-    ``--reload`` the API and worker restart when sources under ``src/hermione``
-    change (the Vite UI hot-reloads regardless).
-
-    Steps: resolve data root, allocate ports, start Postgres, wait and run
-    migrations, run Ollama preflight, start API + worker (+ UI), and on Ctrl-C
-    stop all children and the compose project (volumes are never touched on
-    normal shutdown).
-    """
+    """Start a named Hermione instance (embedded Postgres, API server, and worker)."""
     import contextlib
     import os
     import signal
@@ -1187,48 +1174,53 @@ def instance_up(
     from hermione.launcher import (
         allocate_free_port,
         build_api_command,
+        build_database_url,
         build_instance_env,
         build_worker_command,
         check_ollama,
+        ensure_database,
         ensure_procrastinate_schema,
         ensure_web_deps,
-        resolve_data_root,
         public_loopback_url,
-        run_compose,
+        resolve_data_root,
+        resolve_pgdata,
         run_migrations,
+        start_postgres,
+        stop_postgres,
         wait_for_port,
-        wait_for_postgres,
         write_instance_env,
     )
 
     # Step 1 — data root
     data_root = resolve_data_root(instance)
+    pgdata = resolve_pgdata(data_root)
     console.print(f"[dim]Data root: {data_root}[/dim]")
 
     # Step 2 — ports
-    db_port = allocate_free_port()
     api_port = allocate_free_port()
     ui_port = allocate_free_port() if ui else None
-    console.print(f"[dim]Postgres port: {db_port}  API port: {api_port}[/dim]")
+    console.print(f"[dim]PGDATA: {pgdata}  API port: {api_port}[/dim]")
 
     # Step 3 — Postgres
     console.print(f"Starting Postgres for instance [bold]{instance}[/bold] ...")
+    postgres = None
     try:
-        run_compose(["up", "-d"], instance=instance, db_port=db_port)
-    except subprocess.CalledProcessError as exc:
-        console.print(f"[red]docker compose up failed: {exc}[/red]")
+        postgres = start_postgres(pgdata)
+    except Exception as exc:
+        console.print(f"[red]Embedded Postgres start failed: {exc}[/red]")
         raise typer.Exit(1) from None
 
-    # Step 4 — wait + migrate
-    db_url = f"postgresql+psycopg://hermione:hermione@127.0.0.1:{db_port}/hermione"
-    console.print("Waiting for Postgres ...")
+    # Step 4 — create DB + migrate
+    console.print("Preparing database ...")
     try:
-        wait_for_postgres(db_url)
-    except TimeoutError as exc:
+        ensure_database(postgres)
+    except Exception as exc:
         console.print(f"[red]{exc}[/red]")
+        stop_postgres(postgres)
         raise typer.Exit(1) from None
 
-    env_vars = build_instance_env(db_port=db_port, api_port=api_port, instance=instance)
+    db_url = build_database_url(postgres, "hermione")
+    env_vars = build_instance_env(db_url=db_url, api_port=api_port)
     env_file = write_instance_env(data_root, env_vars)
 
     console.print("Running migrations ...")
@@ -1236,6 +1228,7 @@ def instance_up(
         run_migrations(db_url, env_file)
     except subprocess.CalledProcessError as exc:
         console.print(f"[red]Migrations failed: {exc}[/red]")
+        stop_postgres(postgres)
         raise typer.Exit(1) from None
 
     console.print("Ensuring worker (procrastinate) schema ...")
@@ -1252,6 +1245,7 @@ def instance_up(
     )
     if not result.ok:
         console.print(f"[red]{result.message}[/red]")
+        stop_postgres(postgres)
         raise typer.Exit(1) from None
     console.print("[green]Ollama OK.[/green]")
 
@@ -1307,7 +1301,7 @@ def instance_up(
             console.print(f"[red]Could not prepare web UI: {exc}[/red]")
             _terminate_all()
             with contextlib.suppress(Exception):
-                run_compose(["stop"], instance=instance, db_port=db_port)
+                stop_postgres(postgres)
             raise typer.Exit(1) from None
 
         # Point the UI at the real instance API. Without VITE_DATA_CLIENT=http the
@@ -1334,7 +1328,7 @@ def instance_up(
         f"\n[green bold]Hermione '{instance}' is running.[/green bold]\n"
         f"  API:  {public_loopback_url(api_port)}\n"
         f"{ui_line}"
-        f"  DB:   localhost:{db_port}\n"
+        f"  DB:   {db_url}\n"
         f"  Env:  {env_file}\n"
         "\nPress Ctrl-C to stop."
     )
@@ -1344,7 +1338,7 @@ def instance_up(
         console.print("\n[yellow]Shutting down ...[/yellow]")
         _terminate_all()
         with contextlib.suppress(Exception):
-            run_compose(["stop"], instance=instance, db_port=db_port)
+            stop_postgres(postgres)
         raise SystemExit(0)
 
     signal.signal(signal.SIGINT, _stop)
@@ -1352,15 +1346,13 @@ def instance_up(
 
     # Block until the API process exits, then always clean up.
     # Without this finally, an unexpected API exit (crash or reload failure)
-    # leaves the worker and Postgres running as orphans. The next invocation
-    # recreates the Docker container on a new port, which shuts down the old
-    # Postgres while the orphaned worker is still connected.
+    # leaves the worker and embedded Postgres running as orphans.
     try:
         api_proc.wait()
     finally:
         _terminate_all()
         with contextlib.suppress(Exception):
-            run_compose(["stop"], instance=instance, db_port=db_port)
+            stop_postgres(postgres)
 
 
 @app.command("reset")
@@ -1369,33 +1361,24 @@ def instance_reset(
         ..., "--instance", "-i", help="Instance name to reset (required)."
     ),
 ) -> None:
-    """Destroy the Postgres volume for a named instance.
+    """Destroy the embedded Postgres data directory for a named instance."""
+    from hermione.launcher import delete_pgdata, resolve_data_root, resolve_pgdata
 
-    Runs ``docker compose down -v`` scoped to the named instance only.
-    This permanently deletes all data in that instance's Postgres volume.
-    The operation requires explicit confirmation and never touches any other
-    instance's data.
-    """
-    import subprocess
-
-    from hermione.launcher import compose_project_name, run_compose
-
-    project = compose_project_name(instance)
+    data_root = resolve_data_root(instance)
+    pgdata = resolve_pgdata(data_root)
     confirmed = typer.confirm(
         f"This will permanently delete all data for instance '{instance}' "
-        f"(Compose project: {project}). Continue?"
+        f"(PGDATA: {pgdata}). Continue?"
     )
     if not confirmed:
         console.print("[yellow]Aborted.[/yellow]")
         raise typer.Exit(0)
 
     console.print(f"Destroying instance [bold]{instance}[/bold] ...")
-    try:
-        # db_port=0 is fine for down -v — the port var is not used when tearing down.
-        run_compose(["down", "-v"], instance=instance, db_port=0)
-    except subprocess.CalledProcessError as exc:
-        console.print(f"[red]docker compose down -v failed: {exc}[/red]")
-        raise typer.Exit(1) from None
+    delete_pgdata(pgdata)
+    env_file = data_root / ".env"
+    if env_file.exists():
+        env_file.unlink()
 
     console.print(f"[green]Instance '{instance}' has been reset.[/green]")
 
