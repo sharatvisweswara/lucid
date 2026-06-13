@@ -2,13 +2,15 @@
 
 import logging
 import uuid
+from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
 from datetime import datetime
+from typing import Any
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import joinedload
 
-from hermione.chat.agent import ChatAgentMessage, run_chat_turn
+from hermione.chat.agent import ChatAgentMessage, run_chat_turn, stream_chat_turn
 from hermione.db import async_session
 from hermione.models.knowledge import ChatConversation, ChatMessage, Document
 
@@ -64,6 +66,12 @@ class SendMessageResult:
     user_message: StoredChatMessage
     assistant_message: StoredChatMessage
     conversation: StoredConversation
+
+
+@dataclass
+class StreamMessageEvent:
+    event: str
+    data: dict[str, Any]
 
 
 @dataclass
@@ -139,6 +147,13 @@ def _hydrate_conversation(row: ChatConversation) -> StoredConversation:
         updated_at=row.updated_at,
         messages=[_hydrate_message(message) for message in row.messages],
     )
+
+
+@dataclass
+class PreparedTurn:
+    conversation: StoredConversation
+    user_message: StoredChatMessage
+    transcript: list[ChatAgentMessage]
 
 
 async def _load_citations(document_ids: list[str]) -> list[dict]:
@@ -232,14 +247,10 @@ async def list_recent_conversations(limit: int = 20) -> list[RecentConversation]
         ]
 
 
-async def create_conversation(message: str) -> StoredConversation:
-    return (await send_message(None, message)).conversation
-
-
-async def send_message(
+async def _prepare_turn(
     conversation_id: uuid.UUID | None,
     content: str,
-) -> SendMessageResult:
+) -> PreparedTurn:
     cleaned = _clean_message(content)
 
     async with async_session() as session:
@@ -266,6 +277,8 @@ async def send_message(
             status="ready",
         )
         session.add(user_row)
+        conversation.status = "processing"
+        conversation.updated_at = func.now()
         await session.commit()
         await session.refresh(user_row)
 
@@ -274,28 +287,24 @@ async def send_message(
     transcript = [
         ChatAgentMessage(role=message.role, content=message.content) for message in stored.messages
     ]
+    return PreparedTurn(
+        conversation=stored,
+        user_message=_hydrate_message(user_row),
+        transcript=transcript,
+    )
 
-    assistant_status = "ready"
-    assistant_content = ""
-    assistant_error = None
-    tool_trace = None
-    citation_rows: list[dict] | None = None
-    try:
-        agent_result = await run_chat_turn(
-            conversation_id=str(stored.id),
-            messages=transcript,
-        )
-        assistant_content = agent_result.content
-        citation_rows = await _load_citations(agent_result.citation_document_ids)
-        tool_trace = agent_result.tool_trace
-    except Exception as exc:
-        assistant_status = "failed"
-        assistant_error = _public_error_message(exc)
-        assistant_content = assistant_error
-        log.exception("chat conversation %s turn failed", stored.id)
 
+async def _insert_assistant_message(
+    conversation_id: uuid.UUID,
+    *,
+    assistant_content: str,
+    assistant_status: str,
+    assistant_error: str | None,
+    tool_trace: list[dict] | None,
+    citation_rows: list[dict] | None,
+) -> tuple[StoredChatMessage, StoredConversation]:
     async with async_session() as session:
-        conversation = await _load_conversation_in_session(session, stored.id)
+        conversation = await _load_conversation_in_session(session, conversation_id)
         assert conversation is not None
         assistant_row = ChatMessage(
             conversation_id=conversation.id,
@@ -314,12 +323,145 @@ async def send_message(
         await session.commit()
         await session.refresh(assistant_row)
 
-    conversation = await get_conversation(stored.id)
-    assert conversation is not None
+    stored = await get_conversation(conversation_id)
+    assert stored is not None
+    return _hydrate_message(assistant_row), stored
+
+
+async def create_conversation(message: str) -> StoredConversation:
+    return (await send_message(None, message)).conversation
+
+
+async def send_message(
+    conversation_id: uuid.UUID | None,
+    content: str,
+) -> SendMessageResult:
+    prepared = await _prepare_turn(conversation_id, content)
+
+    assistant_status = "ready"
+    assistant_content = ""
+    assistant_error = None
+    tool_trace = None
+    citation_rows: list[dict] | None = None
+    try:
+        agent_result = await run_chat_turn(
+            conversation_id=str(prepared.conversation.id),
+            messages=prepared.transcript,
+        )
+        assistant_content = agent_result.content
+        citation_rows = await _load_citations(agent_result.citation_document_ids)
+        tool_trace = agent_result.tool_trace
+    except Exception as exc:
+        assistant_status = "failed"
+        assistant_error = _public_error_message(exc)
+        assistant_content = assistant_error
+        log.exception("chat conversation %s turn failed", prepared.conversation.id)
+
+    assistant_message, conversation = await _insert_assistant_message(
+        prepared.conversation.id,
+        assistant_content=assistant_content,
+        assistant_status=assistant_status,
+        assistant_error=assistant_error,
+        tool_trace=tool_trace,
+        citation_rows=citation_rows,
+    )
     return SendMessageResult(
-        user_message=_hydrate_message(user_row),
-        assistant_message=_hydrate_message(assistant_row),
+        user_message=prepared.user_message,
+        assistant_message=assistant_message,
         conversation=conversation,
+    )
+
+
+async def stream_message(
+    conversation_id: uuid.UUID | None,
+    content: str,
+) -> AsyncIterator[StreamMessageEvent]:
+    prepared = await _prepare_turn(conversation_id, content)
+    yield StreamMessageEvent(
+        event="message_started",
+        data={
+            "conversation": prepared.conversation,
+            "user_message": prepared.user_message,
+        },
+    )
+
+    assistant_status = "ready"
+    assistant_content = ""
+    assistant_error = None
+    tool_trace = None
+    citation_rows: list[dict] | None = None
+
+    try:
+        async for update in stream_chat_turn(
+            conversation_id=str(prepared.conversation.id),
+            messages=prepared.transcript,
+            allow_thinking=True,
+        ):
+            if update.kind == "thinking_started":
+                yield StreamMessageEvent(event="thinking_started", data={})
+            elif update.kind == "thinking_delta":
+                yield StreamMessageEvent(
+                    event="thinking_delta",
+                    data={"content": update.content or ""},
+                )
+            elif update.kind == "tool_call_started":
+                yield StreamMessageEvent(
+                    event="tool_call_started",
+                    data={
+                        "tool_name": update.tool_name,
+                        "arguments": update.tool_args,
+                    },
+                )
+            elif update.kind == "tool_call_completed":
+                yield StreamMessageEvent(
+                    event="tool_call_completed",
+                    data={
+                        "tool_name": update.tool_name,
+                        "arguments": update.tool_args,
+                        "returned_document_ids": update.returned_document_ids or [],
+                    },
+                )
+            elif update.kind == "tool_call_failed":
+                yield StreamMessageEvent(
+                    event="tool_call_failed",
+                    data={
+                        "tool_name": update.tool_name,
+                        "arguments": update.tool_args,
+                    },
+                )
+            elif update.kind == "assistant_delta":
+                assistant_content += update.content or ""
+                yield StreamMessageEvent(
+                    event="assistant_delta",
+                    data={"content": update.content or ""},
+                )
+            elif update.kind == "completed":
+                assert update.result is not None
+                assistant_content = update.result.content
+                citation_rows = await _load_citations(update.result.citation_document_ids)
+                tool_trace = update.result.tool_trace
+    except Exception as exc:
+        assistant_status = "failed"
+        assistant_error = _public_error_message(exc)
+        assistant_content = assistant_error
+        log.exception("chat conversation %s stream failed", prepared.conversation.id)
+
+    assistant_message, conversation = await _insert_assistant_message(
+        prepared.conversation.id,
+        assistant_content=assistant_content,
+        assistant_status=assistant_status,
+        assistant_error=assistant_error,
+        tool_trace=tool_trace,
+        citation_rows=citation_rows,
+    )
+    terminal_event = "message_completed" if assistant_status == "ready" else "message_failed"
+    yield StreamMessageEvent(
+        event=terminal_event,
+        data={
+            "conversation": conversation,
+            "user_message": prepared.user_message,
+            "assistant_message": assistant_message,
+        },
     )
 
 

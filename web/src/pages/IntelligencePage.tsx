@@ -1,8 +1,13 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSearch } from "@tanstack/react-router";
 import { AppShell } from "@/components/shell/AppShell";
 import { AskResult } from "@/components/intelligence/AskResult";
 import { ChatThread } from "@/components/intelligence/ChatThread";
+import {
+  applyChatStreamEvent,
+  createLiveChatTurn,
+  type LiveChatTurn,
+} from "@/components/intelligence/chatStream";
 import { SearchResults } from "@/components/intelligence/SearchResults";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
@@ -10,16 +15,16 @@ import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   useChatConversation,
-  useCreateChatConversation,
   useCreateSession,
   useIntelligenceSession,
   useRedoSession,
   useRetryChatMessage,
-  useSendChatMessage,
+  useStreamChatMessage,
 } from "@/data/hooks";
 import type {
   AskSessionResult,
   CitedChunk,
+  ChatMessage,
   IntelligenceMode,
   IntelligenceSession,
   SearchSessionResult,
@@ -56,14 +61,21 @@ export function IntelligencePage() {
   const [query, setQuery] = useState("");
   const [syncedQuery, setSyncedQuery] = useState<string | null>(null);
   const [pendingChatText, setPendingChatText] = useState<string | null>(null);
+  const [liveChatTurn, setLiveChatTurn] = useState<LiveChatTurn | null>(null);
+  const [completedAssistantTurn, setCompletedAssistantTurn] = useState<{
+    conversationId: string;
+    message: ChatMessage;
+    turn: LiveChatTurn;
+  } | null>(null);
+  const liveChatTurnRef = useRef<LiveChatTurn | null>(null);
+  const chatScrollRef = useRef<HTMLDivElement | null>(null);
 
   const createSession = useCreateSession();
   const redoSession = useRedoSession();
   const sessionQuery = useIntelligenceSession(activeSessionId);
   const session = sessionQuery.data;
   const conversationQuery = useChatConversation(activeConversationId);
-  const createChatConversation = useCreateChatConversation();
-  const sendChatMessage = useSendChatMessage(activeConversationId);
+  const streamChatMessage = useStreamChatMessage();
   const retryChatMessage = useRetryChatMessage(activeConversationId);
   const conversation = conversationQuery.data;
 
@@ -71,6 +83,35 @@ export function IntelligencePage() {
   const setSelected = useSetSelectedId();
 
   const modeMeta = MODES.find((m) => m.value === mode)!;
+  const conversationMessages = conversation?.messages ?? [];
+  const retainedActivity =
+    completedAssistantTurn &&
+    (!activeConversationId || completedAssistantTurn.conversationId === activeConversationId)
+      ? {
+          messageId: completedAssistantTurn.message.id,
+          turn: completedAssistantTurn.turn,
+        }
+      : null;
+  const visibleChatMessages =
+    retainedActivity &&
+    completedAssistantTurn &&
+    !conversationMessages.some((message) => message.id === retainedActivity.messageId)
+      ? [...conversationMessages, completedAssistantTurn.message]
+      : conversationMessages;
+  const scrollChatToBottom = () => {
+    const node = chatScrollRef.current;
+    if (!node) return;
+    window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => {
+        const currentNode = chatScrollRef.current;
+        if (!currentNode) return;
+        currentNode.scrollTo(0, currentNode.scrollHeight);
+        currentNode
+          .querySelector("[data-chat-end]")
+          ?.scrollIntoView({ block: "end" });
+      });
+    });
+  };
 
   // Mirror the loaded session's query into the input so opening a history item
   // shows its query. Adjusting state during render is React's recommended
@@ -80,9 +121,44 @@ export function IntelligencePage() {
     setQuery(session.query);
   }
 
+  useEffect(() => {
+    if (mode !== "chat") {
+      setCompletedAssistantTurn(null);
+      return;
+    }
+    if (liveChatTurnRef.current || !activeConversationId) return;
+    setCompletedAssistantTurn((current) =>
+      current && current.conversationId !== activeConversationId ? null : current,
+    );
+  }, [mode, activeConversationId]);
+
+  useEffect(() => {
+    if (mode !== "chat") return;
+    scrollChatToBottom();
+  }, [
+    mode,
+    visibleChatMessages.length,
+    pendingChatText,
+    liveChatTurn?.assistantDraft,
+    liveChatTurn?.thinking,
+    liveChatTurn?.toolCalls.length,
+    retainedActivity?.messageId,
+    retryChatMessage.isPending,
+  ]);
+
   const onCitation = (chunk: CitedChunk) => {
     setSelected(chunk.document_id);
     patchSearch({ selected: chunk.document_id });
+  };
+
+  const startNewChat = () => {
+    setQuery("");
+    setPendingChatText(null);
+    setLiveChatTurn(null);
+    liveChatTurnRef.current = null;
+    setCompletedAssistantTurn(null);
+    setSelected(null);
+    patchSearch({ mode: "chat", session: undefined, selected: undefined });
   };
 
   const submit = () => {
@@ -90,16 +166,57 @@ export function IntelligencePage() {
     if (!text) return;
     if (mode === "chat") {
       setPendingChatText(text);
-      if (activeConversationId) {
-        sendChatMessage.mutate(text, {
-          onSettled: () => setPendingChatText(null),
-        });
-      } else {
-        createChatConversation.mutate(text, {
-          onSuccess: (created) => patchSearch({ mode: "chat", session: created.id }),
-          onSettled: () => setPendingChatText(null),
-        });
-      }
+      scrollChatToBottom();
+      const nextLiveTurn = createLiveChatTurn();
+      liveChatTurnRef.current = nextLiveTurn;
+      setLiveChatTurn(nextLiveTurn);
+      setCompletedAssistantTurn(null);
+      streamChatMessage.mutate(
+        {
+          conversationId: activeConversationId,
+          message: text,
+          onEvent: (event) => {
+            if (event.event === "message_started") {
+              setPendingChatText(null);
+              if (!activeConversationId) {
+                patchSearch({ mode: "chat", session: event.data.conversation.id });
+              }
+              scrollChatToBottom();
+              return;
+            }
+            if (event.event === "message_completed" || event.event === "message_failed") {
+              setPendingChatText(null);
+              const finishedTurn = liveChatTurnRef.current;
+              if (finishedTurn && event.data.assistant_message) {
+                setCompletedAssistantTurn({
+                  conversationId: event.data.conversation.id,
+                  message: event.data.assistant_message,
+                  turn: finishedTurn,
+                });
+              }
+              liveChatTurnRef.current = null;
+              setLiveChatTurn(null);
+              scrollChatToBottom();
+              return;
+            }
+            setLiveChatTurn((current) => {
+              const next = applyChatStreamEvent(current ?? createLiveChatTurn(), event);
+              liveChatTurnRef.current = next;
+              return next;
+            });
+            scrollChatToBottom();
+          },
+        },
+        {
+          onError: () => {
+            setPendingChatText(null);
+            liveChatTurnRef.current = null;
+            setLiveChatTurn(null);
+            setCompletedAssistantTurn(null);
+            scrollChatToBottom();
+          },
+        },
+      );
       setQuery("");
       return;
     }
@@ -116,10 +233,33 @@ export function IntelligencePage() {
     patchSearch({ mode: v as IntelligenceMode, session: undefined });
   };
 
+  const composer = (
+    <div className="flex gap-2">
+      <Input
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        placeholder={modeMeta.placeholder}
+        onKeyDown={(e) => e.key === "Enter" && submit()}
+        className="flex-1"
+      />
+      <Button
+        onClick={submit}
+        disabled={
+          createSession.isPending ||
+          streamChatMessage.isPending ||
+          retryChatMessage.isPending
+        }
+      >
+        <Icon name={mode === "chat" ? "send" : "search"} className="text-base" />
+        {mode === "chat" ? "Send" : "Go"}
+      </Button>
+    </div>
+  );
+
   return (
     <AppShell title={`Intelligence — ${TITLES[mode]}`} detailMode="ask">
       <div className="flex min-h-0 flex-1 flex-col">
-        <div className="space-y-3 border-b border-outline-variant p-3">
+        <div className="flex items-center justify-between gap-3 border-b border-outline-variant p-3">
           <Tabs value={mode} onValueChange={switchMode}>
             <TabsList>
               {MODES.map((m) => (
@@ -130,68 +270,74 @@ export function IntelligencePage() {
               ))}
             </TabsList>
           </Tabs>
-          <div className="flex gap-2">
-            <Input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder={modeMeta.placeholder}
-              onKeyDown={(e) => e.key === "Enter" && submit()}
-              className="flex-1"
-            />
-            <Button
-              onClick={submit}
-              disabled={
-                createSession.isPending ||
-                createChatConversation.isPending ||
-                sendChatMessage.isPending ||
-                retryChatMessage.isPending
-              }
-            >
-              <Icon name={mode === "chat" ? "send" : "search"} className="text-base" />
-              {mode === "chat" ? "Send" : "Go"}
+          {mode === "chat" && (
+            <Button variant="outline" size="sm" onClick={startNewChat}>
+              <Icon name="add_comment" className="text-base" />
+              New chat
             </Button>
-          </div>
+          )}
         </div>
 
-        {mode === "chat" ? activeConversationId && conversationQuery.isLoading ? (
-          <Working />
-        ) : activeConversationId && conversationQuery.isError ? (
-          <div className="p-4 text-body text-status-failed">Couldn't load this conversation.</div>
-        ) : !activeConversationId && !createChatConversation.isPending ? (
-          <EmptyHint mode={mode} />
+        {mode === "chat" ? (
+          <>
+            <div className="min-h-0 flex-1">
+              <div ref={chatScrollRef} className="h-full overflow-auto">
+                {activeConversationId &&
+                conversationQuery.isLoading &&
+                !streamChatMessage.isPending &&
+                !liveChatTurn ? (
+                  <Working />
+                ) : activeConversationId && conversationQuery.isError ? (
+                  <div className="p-4 text-body text-status-failed">
+                    Couldn't load this conversation.
+                  </div>
+                ) : !activeConversationId && !streamChatMessage.isPending ? (
+                  <EmptyHint mode={mode} />
+                ) : (
+                  <ChatThread
+                    messages={visibleChatMessages}
+                    pending={retryChatMessage.isPending && !liveChatTurn}
+                    pendingUserMessage={pendingChatText}
+                    streamingTurn={liveChatTurn}
+                    retainedActivity={retainedActivity}
+                    selectedId={selectedId}
+                    onSelectCitation={onCitation}
+                    onRetryMessage={(messageId) => retryChatMessage.mutate(messageId)}
+                    retryingMessageId={retryChatMessage.variables ?? null}
+                  />
+                )}
+              </div>
+            </div>
+            <div className="border-t border-outline-variant p-3">
+              {composer}
+            </div>
+          </>
         ) : (
-          <ChatThread
-            messages={conversation?.messages ?? []}
-            pending={
-              createChatConversation.isPending ||
-              sendChatMessage.isPending ||
-              retryChatMessage.isPending
-            }
-            pendingUserMessage={pendingChatText}
-            selectedId={selectedId}
-            onSelectCitation={onCitation}
-            onRetryMessage={(messageId) => retryChatMessage.mutate(messageId)}
-            retryingMessageId={retryChatMessage.variables ?? null}
-          />
-        ) : createSession.isPending || (activeSessionId && sessionQuery.isLoading) ? (
-          <Working />
-        ) : !activeSessionId ? (
-          <EmptyHint mode={mode} />
-        ) : sessionQuery.isError ? (
-          <div className="p-4 text-body text-status-failed">Couldn't load this session.</div>
-        ) : session ? (
-          <SessionView
-            session={session}
-            selectedId={selectedId}
-            onSelectCitation={onCitation}
-            onSelectResult={(id) => {
-              setSelected(id);
-              patchSearch({ selected: id });
-            }}
-            onRedo={() => redoSession.mutate(session.id)}
-            redoing={redoSession.isPending}
-          />
-        ) : null}
+          <>
+            <div className="border-b border-outline-variant p-3">
+              {composer}
+            </div>
+            {createSession.isPending || (activeSessionId && sessionQuery.isLoading) ? (
+              <Working />
+            ) : !activeSessionId ? (
+              <EmptyHint mode={mode} />
+            ) : sessionQuery.isError ? (
+              <div className="p-4 text-body text-status-failed">Couldn't load this session.</div>
+            ) : session ? (
+              <SessionView
+                session={session}
+                selectedId={selectedId}
+                onSelectCitation={onCitation}
+                onSelectResult={(id) => {
+                  setSelected(id);
+                  patchSearch({ selected: id });
+                }}
+                onRedo={() => redoSession.mutate(session.id)}
+                redoing={redoSession.isPending}
+              />
+            ) : null}
+          </>
+        )}
       </div>
     </AppShell>
   );

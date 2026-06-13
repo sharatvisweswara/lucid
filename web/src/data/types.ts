@@ -210,6 +210,54 @@ export interface SendChatMessageResponse {
   conversation: ChatConversation;
 }
 
+export type ChatStreamEvent =
+  | {
+      event: "message_started";
+      data: {
+        conversation: ChatConversation;
+        user_message: ChatMessage;
+      };
+    }
+  | {
+      event: "thinking_started";
+      data: Record<string, never>;
+    }
+  | {
+      event: "thinking_delta";
+      data: {
+        content: string;
+      };
+    }
+  | {
+      event: "tool_call_started" | "tool_call_failed";
+      data: {
+        tool_name: string | null;
+        arguments: Record<string, unknown> | null;
+      };
+    }
+  | {
+      event: "tool_call_completed";
+      data: {
+        tool_name: string | null;
+        arguments: Record<string, unknown> | null;
+        returned_document_ids: string[];
+      };
+    }
+  | {
+      event: "assistant_delta";
+      data: {
+        content: string;
+      };
+    }
+  | {
+      event: "message_completed" | "message_failed";
+      data: {
+        conversation: ChatConversation;
+        user_message: ChatMessage;
+        assistant_message: ChatMessage;
+      };
+    };
+
 export type IntelligenceStatus = "pending" | "processing" | "ready" | "failed";
 
 /** Stored payload for a ready ask session. */

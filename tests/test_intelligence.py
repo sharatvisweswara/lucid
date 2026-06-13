@@ -4,13 +4,16 @@ All DB-touching tests use the shared hermione_test database configured in
 conftest.py. Endpoint tests use the ASGI test client pattern from test_api.py.
 """
 
+import json
 import uuid as _uuid
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 import pytest
 from httpx import ASGITransport, AsyncClient
 
 from hermione.api.app import app
+from hermione.api.routers.intelligence import _to_chat_message_model
 from hermione.db import async_session
 from hermione.models.knowledge import ChatConversation, IntelligenceSession
 
@@ -34,6 +37,30 @@ def test_model_exists():
         "created_at",
         "updated_at",
     }
+
+
+def test_chat_message_model_accepts_dict_citations():
+    """Router serializer accepts JSONB-style citation dicts as well as dataclasses."""
+    message = SimpleNamespace(
+        id=_uuid.uuid4(),
+        role="assistant",
+        content="Answer",
+        status="ready",
+        citations=[
+            {
+                "document_id": str(_uuid.uuid4()),
+                "title": "Doc",
+                "summary": "Summary",
+            }
+        ],
+        tool_trace=None,
+        error=None,
+        created_at=None,
+    )
+
+    model = _to_chat_message_model(message)
+
+    assert model.citations[0].title == "Doc"
 
 
 # ---------------------------------------------------------------------------
@@ -387,6 +414,79 @@ async def test_create_chat_conversation_endpoint(client):
     assert body["messages"][1]["content"] == "Because of embeddings."
 
 
+async def _read_sse_events(response):
+    events: list[tuple[str, dict]] = []
+    event_name: str | None = None
+    data_lines: list[str] = []
+    async for line in response.aiter_lines():
+        if not line:
+            if event_name is not None:
+                events.append((event_name, json.loads("\n".join(data_lines))))
+            event_name = None
+            data_lines = []
+            continue
+        if line.startswith("event:"):
+            event_name = line.split(":", 1)[1].strip()
+        elif line.startswith("data:"):
+            data_lines.append(line.split(":", 1)[1].strip())
+    if event_name is not None:
+        events.append((event_name, json.loads("\n".join(data_lines))))
+    return events
+
+
+async def test_create_chat_conversation_stream_endpoint(client):
+    """Streaming create endpoint emits live events and stores the final message."""
+    from hermione.chat.agent import ChatAgentResult, ChatAgentStreamUpdate
+
+    async def fake_stream_chat_turn(*, conversation_id, messages, allow_thinking):
+        assert conversation_id
+        assert allow_thinking is True
+        assert messages[-1].content == "Why stream?"
+        yield ChatAgentStreamUpdate(kind="thinking_started")
+        yield ChatAgentStreamUpdate(kind="thinking_delta", content="Checking notes.\n")
+        yield ChatAgentStreamUpdate(
+            kind="tool_call_started",
+            tool_name="retrieve_context",
+            tool_args={"query": "Why stream?", "limit": 8},
+        )
+        yield ChatAgentStreamUpdate(
+            kind="tool_call_completed",
+            tool_name="retrieve_context",
+            tool_args={"query": "Why stream?", "limit": 8},
+            returned_document_ids=[],
+        )
+        yield ChatAgentStreamUpdate(kind="assistant_delta", content="Streaming answer.")
+        yield ChatAgentStreamUpdate(
+            kind="completed",
+            result=ChatAgentResult(
+                content="Streaming answer.",
+                citation_document_ids=[],
+                tool_trace=[],
+            ),
+        )
+
+    with patch("hermione.chat.service.stream_chat_turn", fake_stream_chat_turn):
+        async with client.stream(
+            "POST",
+            "/api/intelligence/chat/conversations/stream",
+            json={"message": "Why stream?"},
+        ) as resp:
+            events = await _read_sse_events(resp)
+
+    assert resp.status_code == 200
+    assert [name for name, _ in events] == [
+        "message_started",
+        "thinking_started",
+        "thinking_delta",
+        "tool_call_started",
+        "tool_call_completed",
+        "assistant_delta",
+        "message_completed",
+    ]
+    assert events[-1][1]["assistant_message"]["content"] == "Streaming answer."
+    assert events[-1][1]["conversation"]["messages"][-1]["content"] == "Streaming answer."
+
+
 async def test_get_chat_conversation_endpoint(client):
     """Stored chat conversations can be reloaded by id."""
     from hermione.chat.agent import ChatAgentResult
@@ -426,6 +526,40 @@ async def test_send_chat_message_endpoint(client):
     body = resp.json()
     assert body["assistant_message"]["content"] == "Second answer."
     assert len(body["conversation"]["messages"]) == 4
+
+
+async def test_send_chat_message_stream_endpoint_failure(client):
+    """Streaming append endpoint emits a failed terminal event when the turn errors."""
+    from hermione.chat.agent import ChatAgentResult
+    from hermione.chat.service import create_conversation
+
+    with patch("hermione.chat.service.run_chat_turn", new_callable=AsyncMock) as run_chat_turn:
+        run_chat_turn.return_value = ChatAgentResult(
+            content="First answer.",
+            citation_document_ids=[],
+            tool_trace=[],
+        )
+        conversation = await create_conversation("First")
+
+    async def failing_stream_chat_turn(*, conversation_id, messages, allow_thinking):
+        assert conversation_id == str(conversation.id)
+        assert allow_thinking is True
+        if False:
+            yield None
+        raise RuntimeError("provider offline")
+
+    with patch("hermione.chat.service.stream_chat_turn", failing_stream_chat_turn):
+        async with client.stream(
+            "POST",
+            f"/api/intelligence/chat/conversations/{conversation.id}/messages/stream",
+            json={"message": "Second"},
+        ) as resp:
+            events = await _read_sse_events(resp)
+
+    assert resp.status_code == 200
+    assert [name for name, _ in events] == ["message_started", "message_failed"]
+    assert events[-1][1]["assistant_message"]["status"] == "failed"
+    assert events[-1][1]["assistant_message"]["content"] == "Chat failed: provider offline"
 
 
 async def test_retry_failed_chat_message_endpoint(client):

@@ -7,6 +7,7 @@ import {
 import { dataClient } from "./index";
 import type {
   ChatConversation,
+  ChatStreamEvent,
   ChatMessage,
   InboxSegment,
   IntelligenceMode,
@@ -195,6 +196,37 @@ export function useSendChatMessage(id: string | null) {
       qc.setQueryData(queryKeys.chatConversation(result.conversation.id), result.conversation);
       void qc.invalidateQueries({ queryKey: queryKeys.recentIntelligence });
     },
+  });
+}
+
+export function useStreamChatMessage() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      conversationId,
+      message,
+      onEvent,
+    }: {
+      conversationId: string | null;
+      message: string;
+      onEvent?: (event: ChatStreamEvent) => void;
+    }) =>
+      dataClient.streamChatMessage(conversationId, message, (event) => {
+        if (event.event === "message_started") {
+          qc.setQueryData(
+            queryKeys.chatConversation(event.data.conversation.id),
+            event.data.conversation,
+          );
+        }
+        if (event.event === "message_completed" || event.event === "message_failed") {
+          qc.setQueryData(
+            queryKeys.chatConversation(event.data.conversation.id),
+            event.data.conversation,
+          );
+          void qc.invalidateQueries({ queryKey: queryKeys.recentIntelligence });
+        }
+        onEvent?.(event);
+      }),
   });
 }
 

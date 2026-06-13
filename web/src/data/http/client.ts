@@ -2,6 +2,7 @@ import type { DataClient } from "../client";
 import type {
   Capabilities,
   ChatConversation,
+  ChatStreamEvent,
   ChatMessage,
   ChatResponse,
   Document,
@@ -30,6 +31,28 @@ interface ApiError {
   message: string;
 }
 
+function buildApiError(code: string, message: string): ApiError {
+  return { code, message };
+}
+
+async function parseApiError(response: Response, path: string): Promise<ApiError> {
+  let body: unknown;
+  try {
+    body = await response.json();
+  } catch {
+    return buildApiError(
+      "parse_error",
+      `Non-JSON response from ${path} (status ${response.status})`,
+    );
+  }
+  const errBody = body as { error?: { code?: string; message?: string } };
+  const apiErr = errBody?.error;
+  return buildApiError(
+    apiErr?.code ?? String(response.status),
+    apiErr?.message ?? response.statusText,
+  );
+}
+
 async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
   let response: Response;
   try {
@@ -41,30 +64,25 @@ async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> 
       ...options,
     });
   } catch (err) {
-    throw { code: "network_error", message: String(err) } satisfies ApiError;
+    throw buildApiError("network_error", String(err));
   }
 
   if (response.status === 204) {
     return undefined as T;
   }
 
+  if (!response.ok) {
+    throw await parseApiError(response, path);
+  }
+
   let body: unknown;
   try {
     body = await response.json();
   } catch {
-    throw {
-      code: "parse_error",
-      message: `Non-JSON response from ${path} (status ${response.status})`,
-    } satisfies ApiError;
-  }
-
-  if (!response.ok) {
-    const errBody = body as { error?: { code?: string; message?: string } };
-    const apiErr = errBody?.error;
-    throw {
-      code: apiErr?.code ?? String(response.status),
-      message: apiErr?.message ?? response.statusText,
-    } satisfies ApiError;
+    throw buildApiError(
+      "parse_error",
+      `Non-JSON response from ${path} (status ${response.status})`,
+    );
   }
 
   return body as T;
@@ -77,6 +95,57 @@ function qs(params: Record<string, string | number | boolean | undefined | null>
   }
   const s = p.toString();
   return s ? `?${s}` : "";
+}
+
+function parseChatStreamFrame(frame: string): ChatStreamEvent | null {
+  let eventName: string | null = null;
+  const dataLines: string[] = [];
+
+  for (const rawLine of frame.split(/\r?\n/)) {
+    if (rawLine.startsWith("event:")) {
+      eventName = rawLine.slice("event:".length).trim();
+    } else if (rawLine.startsWith("data:")) {
+      dataLines.push(rawLine.slice("data:".length).trimStart());
+    }
+  }
+
+  if (!eventName || dataLines.length === 0) return null;
+  return {
+    event: eventName,
+    data: JSON.parse(dataLines.join("\n")),
+  } as ChatStreamEvent;
+}
+
+export async function readChatEventStream(
+  response: Response,
+  onEvent: (event: ChatStreamEvent) => void,
+): Promise<void> {
+  if (!response.body) {
+    throw buildApiError("stream_error", "Streaming response body is unavailable.");
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+
+  while (true) {
+    const { value, done } = await reader.read();
+    buffer += decoder.decode(value ?? new Uint8Array(), { stream: !done });
+
+    let boundary = buffer.indexOf("\n\n");
+    while (boundary !== -1) {
+      const frame = buffer.slice(0, boundary);
+      buffer = buffer.slice(boundary + 2);
+      const parsed = parseChatStreamFrame(frame);
+      if (parsed) onEvent(parsed);
+      boundary = buffer.indexOf("\n\n");
+    }
+
+    if (done) break;
+  }
+
+  const trailing = parseChatStreamFrame(buffer.trim());
+  if (trailing) onEvent(trailing);
 }
 
 export const httpDataClient: DataClient = {
@@ -170,6 +239,29 @@ export const httpDataClient: DataClient = {
 
   getChatConversation(id: string): Promise<ChatConversation> {
     return apiFetch<ChatConversation>(`/intelligence/chat/conversations/${id}`);
+  },
+
+  async streamChatMessage(conversationId, message, onEvent) {
+    const path = conversationId
+      ? `/intelligence/chat/conversations/${conversationId}/messages/stream`
+      : "/intelligence/chat/conversations/stream";
+
+    let response: Response;
+    try {
+      response = await fetch(`${BASE_URL}${path}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message }),
+      });
+    } catch (err) {
+      throw buildApiError("network_error", String(err));
+    }
+
+    if (!response.ok) {
+      throw await parseApiError(response, path);
+    }
+
+    await readChatEventStream(response, onEvent);
   },
 
   sendChatMessage(conversationId: string, message: string): Promise<SendChatMessageResponse> {

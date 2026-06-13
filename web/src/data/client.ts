@@ -1,6 +1,7 @@
 import type {
   Capabilities,
   ChatConversation,
+  ChatStreamEvent,
   ChatMessage,
   ChatResponse,
   Document,
@@ -42,6 +43,11 @@ export interface DataClient {
   chat(messages: ChatMessage[], sourceType?: string): Promise<ChatResponse>;
   createChatConversation(message: string): Promise<ChatConversation>;
   getChatConversation(id: string): Promise<ChatConversation>;
+  streamChatMessage(
+    conversationId: string | null,
+    message: string,
+    onEvent: (event: ChatStreamEvent) => void,
+  ): Promise<void>;
   sendChatMessage(conversationId: string, message: string): Promise<SendChatMessageResponse>;
   retryChatMessage(conversationId: string, messageId: string): Promise<SendChatMessageResponse>;
   getRecentIntelligence(): Promise<RecentIntelligenceItem[]>;

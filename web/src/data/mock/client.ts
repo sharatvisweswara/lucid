@@ -324,6 +324,101 @@ export const mockDataClient: DataClient = {
     return clone(conversation);
   },
 
+  async streamChatMessage(conversationId, message, onEvent) {
+    await mockDelay();
+    const now = new Date().toISOString();
+    let conversation = conversationId
+      ? mockConversations.find((item) => item.id === conversationId)
+      : undefined;
+    if (conversationId && !conversation) {
+      throw { code: "NOT_FOUND", message: `Conversation ${conversationId} not found` };
+    }
+
+    const userMessage: ChatMessage = {
+      id: crypto.randomUUID(),
+      role: "user",
+      content: message,
+      status: "ready",
+      created_at: now,
+    };
+
+    if (!conversation) {
+      conversation = {
+        id: crypto.randomUUID(),
+        title: message.slice(0, 80),
+        preview: "",
+        status: "processing",
+        created_at: now,
+        updated_at: now,
+        messages: [userMessage],
+      };
+      mockConversations = [conversation, ...mockConversations];
+    } else {
+      conversation.messages = [...conversation.messages, userMessage];
+      conversation.status = "processing";
+      conversation.updated_at = now;
+    }
+
+    onEvent({
+      event: "message_started",
+      data: {
+        conversation: clone(conversation),
+        user_message: clone(userMessage),
+      },
+    });
+    onEvent({ event: "thinking_started", data: {} });
+    onEvent({
+      event: "thinking_delta",
+      data: { content: "Checking the most relevant notes and summaries.\n" },
+    });
+    onEvent({
+      event: "tool_call_started",
+      data: {
+        tool_name: "retrieve_context",
+        arguments: { query: message, limit: 8 },
+      },
+    });
+    onEvent({
+      event: "tool_call_completed",
+      data: {
+        tool_name: "retrieve_context",
+        arguments: { query: message, limit: 8 },
+        returned_document_ids: chatCitations.map((citation) => citation.document_id),
+      },
+    });
+
+    const parts = [
+      "Here's what the corpus says about ",
+      `**${message}**`,
+      ": hybrid retrieval combines dense vector search with full-text search, reranked using Reciprocal Rank Fusion.",
+    ];
+    for (const content of parts) {
+      onEvent({ event: "assistant_delta", data: { content } });
+    }
+
+    const assistantMessage: ChatMessage = {
+      id: crypto.randomUUID(),
+      role: "assistant",
+      content: parts.join(""),
+      status: "ready",
+      citations: clone(chatCitations),
+      created_at: new Date().toISOString(),
+    };
+    conversation.messages = [...conversation.messages, assistantMessage];
+    conversation.preview = assistantMessage.content;
+    conversation.status = "ready";
+    conversation.updated_at = assistantMessage.created_at!;
+
+    onEvent({
+      event: "message_completed",
+      data: {
+        conversation: clone(conversation),
+        user_message: clone(userMessage),
+        assistant_message: clone(assistantMessage),
+      },
+    });
+  },
+
   async sendChatMessage(conversationId, message) {
     await mockDelay();
     const conversation = mockConversations.find((item) => item.id === conversationId);

@@ -18,4 +18,24 @@ describe("mockDataClient chat conversations", () => {
     expect(result.conversation.messages).toHaveLength(4);
     expect(result.assistant_message.role).toBe("assistant");
   });
+
+  it("streams chat events before committing the final assistant message", async () => {
+    const events: string[] = [];
+
+    await mockDataClient.streamChatMessage(null, "Stream this", (event) => {
+      events.push(event.event);
+    });
+
+    expect(events).toEqual([
+      "message_started",
+      "thinking_started",
+      "thinking_delta",
+      "tool_call_started",
+      "tool_call_completed",
+      "assistant_delta",
+      "assistant_delta",
+      "assistant_delta",
+      "message_completed",
+    ]);
+  });
 });

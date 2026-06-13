@@ -39,7 +39,7 @@ export function FoundationalSources({ citations, selectedId, onSelect }: Foundat
                 {c.title}
               </span>
               {c.summary && (
-                <span className="mt-1 line-clamp-3 block text-body-sm text-on-surface-variant">
+                <span className="mt-1 line-clamp-2 block text-body-sm text-on-surface-variant">
                   {c.summary}
                 </span>
               )}

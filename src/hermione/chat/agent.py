@@ -3,6 +3,7 @@
 import logging
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
+from typing import Any, Literal
 from time import perf_counter
 
 from hermione.chat.prompts import INSTRUCTIONS
@@ -28,6 +29,24 @@ class ChatAgentResult:
     content: str
     citation_document_ids: list[str]
     tool_trace: list[dict]
+
+
+@dataclass
+class ChatAgentStreamUpdate:
+    kind: Literal[
+        "thinking_started",
+        "thinking_delta",
+        "tool_call_started",
+        "tool_call_completed",
+        "tool_call_failed",
+        "assistant_delta",
+        "completed",
+    ]
+    content: str | None = None
+    tool_name: str | None = None
+    tool_args: dict[str, Any] | None = None
+    returned_document_ids: list[str] | None = None
+    result: ChatAgentResult | None = None
 
 
 def _is_openrouter() -> bool:
@@ -91,8 +110,8 @@ def _render_transcript(messages: list[ChatAgentMessage]) -> str:
     return "\n".join(lines)
 
 
-def _build_run_prompt(transcript: str, message: str) -> str:
-    prefix = "/no_think\n" if _has_thinking_mode(settings.llm_model) else ""
+def _build_run_prompt(transcript: str, message: str, *, allow_thinking: bool = False) -> str:
+    prefix = "/no_think\n" if not allow_thinking and _has_thinking_mode(settings.llm_model) else ""
     if transcript:
         return (
             f"{prefix}Conversation so far:\n"
@@ -115,13 +134,59 @@ def _tool_args(tool_execution):
     return getattr(tool_execution, "tool_args", None)
 
 
-async def _run_with_event_logging(
-    agent,
+def _latest_returned_document_ids(
+    collector: ToolEvidenceCollector,
+    tool_name: str,
+) -> list[str]:
+    for item in reversed(collector.tool_trace):
+        if item.get("tool_name") == tool_name:
+            return list(item.get("returned_document_ids", []))
+    return []
+
+
+async def stream_chat_turn(
     *,
-    prompt: str,
     conversation_id: str,
-) -> str:
+    messages: list[ChatAgentMessage],
+    allow_thinking: bool = False,
+) -> AsyncIterator[ChatAgentStreamUpdate]:
+    """Run one agent turn and stream normalized Hermione chat updates."""
+
     from agno.agent import RunEvent
+
+    if not messages or messages[-1].role != "user":
+        raise ValueError("The final transcript message must be a user message.")
+
+    collector = ToolEvidenceCollector()
+    prompt = _build_run_prompt(
+        _render_transcript(messages[:-1]),
+        messages[-1].content,
+        allow_thinking=allow_thinking,
+    )
+    prompt_chars = len(prompt)
+    log.info(
+        "chat run %s preparing agent prompt_chars=%d transcript_messages=%d model=%s base_url=%s",
+        conversation_id,
+        prompt_chars,
+        len(messages),
+        settings.llm_model,
+        settings.llm_base_url,
+    )
+
+    try:
+        from agno.agent import Agent
+    except ImportError as exc:
+        log.exception("chat run %s failed before dispatch: agno import failed", conversation_id)
+        raise RuntimeError(
+            "Agno is not installed. Add the 'agno' dependency before using chat."
+        ) from exc
+
+    agent = Agent(
+        model=_build_model(),
+        tools=build_tools(collector),
+        instructions=INSTRUCTIONS,
+        markdown=True,
+    )
 
     started_at = perf_counter()
     accumulated_content: list[str] = []
@@ -134,6 +199,7 @@ async def _run_with_event_logging(
         stream=True,
         stream_events=True,
     )
+    log.info("chat run %s dispatching agent", conversation_id)
     try:
         async for event in response_stream:
             event_name = getattr(event, "event", "")
@@ -161,32 +227,60 @@ async def _run_with_event_logging(
                     perf_counter() - started_at,
                 )
             elif event_name == RunEvent.tool_call_started.value:
+                tool_name = _tool_name(getattr(event, "tool", None))
+                tool_args = _tool_args(getattr(event, "tool", None))
                 log.info(
                     "chat run %s tool started tool=%s args=%s",
                     conversation_id,
-                    _tool_name(getattr(event, "tool", None)),
-                    _tool_args(getattr(event, "tool", None)),
+                    tool_name,
+                    tool_args,
+                )
+                yield ChatAgentStreamUpdate(
+                    kind="tool_call_started",
+                    tool_name=tool_name,
+                    tool_args=tool_args,
                 )
             elif event_name == RunEvent.tool_call_completed.value:
+                tool_name = _tool_name(getattr(event, "tool", None))
+                tool_args = _tool_args(getattr(event, "tool", None))
                 log.info(
                     "chat run %s tool completed tool=%s",
                     conversation_id,
-                    _tool_name(getattr(event, "tool", None)),
+                    tool_name,
+                )
+                yield ChatAgentStreamUpdate(
+                    kind="tool_call_completed",
+                    tool_name=tool_name,
+                    tool_args=tool_args,
+                    returned_document_ids=_latest_returned_document_ids(collector, tool_name),
                 )
             elif event_name == RunEvent.tool_call_error.value:
+                tool_name = _tool_name(getattr(event, "tool", None))
+                tool_args = _tool_args(getattr(event, "tool", None))
                 log.error(
                     "chat run %s tool failed tool=%s",
                     conversation_id,
-                    _tool_name(getattr(event, "tool", None)),
+                    tool_name,
+                )
+                yield ChatAgentStreamUpdate(
+                    kind="tool_call_failed",
+                    tool_name=tool_name,
+                    tool_args=tool_args,
                 )
             elif event_name == RunEvent.reasoning_started.value:
                 log.info("chat run %s reasoning started", conversation_id)
+                yield ChatAgentStreamUpdate(kind="thinking_started")
+            elif event_name == RunEvent.reasoning_content_delta.value:
+                chunk = getattr(event, "reasoning_content", None)
+                if isinstance(chunk, str) and chunk:
+                    yield ChatAgentStreamUpdate(kind="thinking_delta", content=chunk)
             elif event_name == RunEvent.reasoning_completed.value:
                 log.info("chat run %s reasoning completed", conversation_id)
             elif event_name == RunEvent.run_content.value:
                 chunk = getattr(event, "content", None)
                 if isinstance(chunk, str) and chunk:
                     accumulated_content.append(chunk)
+                    yield ChatAgentStreamUpdate(kind="assistant_delta", content=chunk)
             elif event_name == RunEvent.run_completed.value:
                 content = getattr(event, "content", None)
                 if isinstance(content, str) and content.strip():
@@ -218,13 +312,25 @@ async def _run_with_event_logging(
         )
         raise
 
-    if completed_content:
-        return completed_content
+    content = completed_content or "".join(accumulated_content).strip()
+    if not content:
+        raise RuntimeError("Chat agent returned an empty response.")
 
-    if accumulated_content:
-        return "".join(accumulated_content).strip()
-
-    raise RuntimeError("Chat agent returned an empty response.")
+    log.info(
+        "chat run %s finished content_chars=%d tool_calls=%d citations=%d",
+        conversation_id,
+        len(content),
+        len(collector.tool_trace),
+        len(collector.document_ids),
+    )
+    yield ChatAgentStreamUpdate(
+        kind="completed",
+        result=ChatAgentResult(
+            content=content,
+            citation_document_ids=[str(document_id) for document_id in collector.document_ids],
+            tool_trace=collector.tool_trace,
+        ),
+    )
 
 
 async def run_chat_turn(
@@ -234,55 +340,13 @@ async def run_chat_turn(
 ) -> ChatAgentResult:
     """Run one agent turn against the recent transcript."""
 
-    if not messages or messages[-1].role != "user":
-        raise ValueError("The final transcript message must be a user message.")
+    async for update in stream_chat_turn(
+        conversation_id=conversation_id,
+        messages=messages,
+        allow_thinking=False,
+    ):
+        if update.kind == "completed":
+            assert update.result is not None
+            return update.result
 
-    collector = ToolEvidenceCollector()
-    prompt = _build_run_prompt(_render_transcript(messages[:-1]), messages[-1].content)
-    prompt_chars = len(prompt)
-    log.info(
-        "chat run %s preparing agent prompt_chars=%d transcript_messages=%d model=%s base_url=%s",
-        conversation_id,
-        prompt_chars,
-        len(messages),
-        settings.llm_model,
-        settings.llm_base_url,
-    )
-
-    try:
-        from agno.agent import Agent
-    except ImportError as exc:
-        log.exception("chat run %s failed before dispatch: agno import failed", conversation_id)
-        raise RuntimeError(
-            "Agno is not installed. Add the 'agno' dependency before using chat."
-        ) from exc
-
-    agent = Agent(
-        model=_build_model(),
-        tools=build_tools(collector),
-        instructions=INSTRUCTIONS,
-        markdown=True,
-    )
-    log.info("chat run %s dispatching agent", conversation_id)
-    try:
-        content = await _run_with_event_logging(
-            agent,
-            prompt=prompt,
-            conversation_id=conversation_id,
-        )
-    except Exception:
-        log.exception("chat run %s dispatch failed", conversation_id)
-        raise
-    log.info(
-        "chat run %s finished content_chars=%d tool_calls=%d citations=%d",
-        conversation_id,
-        len(content),
-        len(collector.tool_trace),
-        len(collector.document_ids),
-    )
-
-    return ChatAgentResult(
-        content=content,
-        citation_document_ids=[str(document_id) for document_id in collector.document_ids],
-        tool_trace=collector.tool_trace,
-    )
+    raise RuntimeError("Chat agent returned an empty response.")

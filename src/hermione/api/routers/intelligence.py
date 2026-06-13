@@ -1,8 +1,11 @@
 """Intelligence endpoints — async ask/search sessions and durable chat."""
 
+import json
 import uuid
 
 from fastapi import APIRouter, Response
+from fastapi.encoders import jsonable_encoder
+from fastapi.responses import StreamingResponse
 
 from hermione.api.errors import APIError
 from hermione.api.schemas import (
@@ -28,6 +31,7 @@ from hermione.chat.service import (
     list_recent_conversations,
     retry_message,
     send_message,
+    stream_message,
 )
 from hermione.intelligence.service import (
     create_session,
@@ -56,20 +60,27 @@ def _to_model(s) -> IntelligenceSessionModel:
     )
 
 
+def _to_citation_model(citation) -> Citation:
+    if isinstance(citation, dict):
+        return Citation(
+            document_id=citation["document_id"],
+            title=citation["title"],
+            summary=citation["summary"],
+        )
+    return Citation(
+        document_id=citation.document_id,
+        title=citation.title,
+        summary=citation.summary,
+    )
+
+
 def _to_chat_message_model(message) -> ChatConversationMessageModel:
     return ChatConversationMessageModel(
         id=message.id,
         role=message.role,
         content=message.content,
         status=message.status,
-        citations=[
-            Citation(
-                document_id=citation.document_id,
-                title=citation.title,
-                summary=citation.summary,
-            )
-            for citation in message.citations
-        ],
+        citations=[_to_citation_model(citation) for citation in (message.citations or [])],
         tool_trace=message.tool_trace,
         error=message.error,
         created_at=message.created_at,
@@ -86,6 +97,19 @@ def _to_chat_conversation_model(conversation) -> ChatConversationModel:
         updated_at=conversation.updated_at,
         messages=[_to_chat_message_model(message) for message in conversation.messages],
     )
+
+
+def _sse_frame(event: str, data: dict) -> str:
+    payload = json.dumps(jsonable_encoder(data), separators=(",", ":"))
+    return f"event: {event}\ndata: {payload}\n\n"
+
+
+def _stream_headers() -> dict[str, str]:
+    return {
+        "Cache-Control": "no-cache",
+        "Connection": "keep-alive",
+        "X-Accel-Buffering": "no",
+    }
 
 
 @router.get("/intelligence/recent", response_model=list[RecentIntelligenceItemModel])
@@ -191,6 +215,36 @@ async def get_chat_conversation(conversation_id: uuid.UUID) -> ChatConversationM
     return _to_chat_conversation_model(conversation)
 
 
+@router.post("/intelligence/chat/conversations/stream")
+async def create_chat_conversation_stream(body: CreateChatConversationRequest) -> StreamingResponse:
+    """Create a conversation and stream the assistant turn over SSE."""
+    if not body.message.strip():
+        raise APIError("validation_error", "message must not be empty", 422)
+
+    async def event_stream():
+        async for item in stream_message(None, body.message):
+            if item.event == "message_started":
+                data = {
+                    "conversation": _to_chat_conversation_model(item.data["conversation"]),
+                    "user_message": _to_chat_message_model(item.data["user_message"]),
+                }
+            elif item.event in {"message_completed", "message_failed"}:
+                data = {
+                    "conversation": _to_chat_conversation_model(item.data["conversation"]),
+                    "user_message": _to_chat_message_model(item.data["user_message"]),
+                    "assistant_message": _to_chat_message_model(item.data["assistant_message"]),
+                }
+            else:
+                data = item.data
+            yield _sse_frame(item.event, data)
+
+    return StreamingResponse(
+        event_stream(),
+        media_type="text/event-stream",
+        headers=_stream_headers(),
+    )
+
+
 @router.post(
     "/intelligence/chat/conversations/{conversation_id}/messages",
     response_model=SendChatMessageResponseModel,
@@ -210,6 +264,41 @@ async def post_chat_message(
         user_message=_to_chat_message_model(result.user_message),
         assistant_message=_to_chat_message_model(result.assistant_message),
         conversation=_to_chat_conversation_model(result.conversation),
+    )
+
+
+@router.post("/intelligence/chat/conversations/{conversation_id}/messages/stream")
+async def post_chat_message_stream(
+    conversation_id: uuid.UUID,
+    body: SendChatMessageRequest,
+) -> StreamingResponse:
+    """Append a chat message and stream the assistant turn over SSE."""
+    if not body.message.strip():
+        raise APIError("validation_error", "message must not be empty", 422)
+    if await get_conversation(conversation_id) is None:
+        raise APIError("not_found", str(conversation_id), 404)
+
+    async def event_stream():
+        async for item in stream_message(conversation_id, body.message):
+            if item.event == "message_started":
+                data = {
+                    "conversation": _to_chat_conversation_model(item.data["conversation"]),
+                    "user_message": _to_chat_message_model(item.data["user_message"]),
+                }
+            elif item.event in {"message_completed", "message_failed"}:
+                data = {
+                    "conversation": _to_chat_conversation_model(item.data["conversation"]),
+                    "user_message": _to_chat_message_model(item.data["user_message"]),
+                    "assistant_message": _to_chat_message_model(item.data["assistant_message"]),
+                }
+            else:
+                data = item.data
+            yield _sse_frame(item.event, data)
+
+    return StreamingResponse(
+        event_stream(),
+        media_type="text/event-stream",
+        headers=_stream_headers(),
     )
 
 
@@ -254,13 +343,6 @@ async def chat(body: ChatRequest) -> ChatResponseModel:
         id=str(assistant.id),
         role=assistant.role,
         content=assistant.content,
-        citations=[
-            Citation(
-                document_id=citation.document_id,
-                title=citation.title,
-                summary=citation.summary,
-            )
-            for citation in assistant.citations
-        ],
+        citations=[_to_citation_model(citation) for citation in assistant.citations],
     )
     return ChatResponseModel(message=message)

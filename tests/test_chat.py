@@ -59,6 +59,24 @@ def test_chat_prompt_disables_thinking_for_qwen(monkeypatch):
     assert prompt.startswith("/no_think\nUser message:\nPing\n")
 
 
+def test_chat_stream_prompt_allows_thinking_for_qwen(monkeypatch):
+    from hermione.chat.agent import _build_run_prompt
+
+    monkeypatch.setattr("hermione.chat.agent.settings.llm_model", "qwen3.5:4b")
+    prompt = _build_run_prompt("", "Ping", allow_thinking=True)
+
+    assert prompt == "User message:\nPing\n"
+
+
+def test_chat_prompt_instructions_forbid_meta_reintroductions():
+    from hermione.chat.prompts import INSTRUCTIONS
+
+    assert any("direct continuation" in instruction for instruction in INSTRUCTIONS)
+    assert any("Do not introduce yourself" in instruction for instruction in INSTRUCTIONS)
+    assert any("Just accessed" in instruction for instruction in INSTRUCTIONS)
+    assert any("follow-up" in instruction for instruction in INSTRUCTIONS)
+
+
 async def test_create_conversation_persists_messages_and_citations():
     from hermione.chat.agent import ChatAgentResult
     from hermione.chat.service import create_conversation

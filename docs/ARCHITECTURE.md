@@ -1,7 +1,7 @@
 # Architecture
 
-last-updated-commit: f2e215da273b00686593e96be48ffd995309acc8
-verified-at-commit:  f2e215da273b00686593e96be48ffd995309acc8
+last-updated-commit: 9bad6e31f57b35e754b77234fe7c426199d370f2
+verified-at-commit:  9bad6e31f57b35e754b77234fe7c426199d370f2
 scan_status: PARTIAL
 
 This is a scoped architecture map. It covers the retrieval path touched by the
@@ -70,3 +70,12 @@ than exposing raw SQL or arbitrary execution.
 The web UI still goes through the `DataClient` seam. The Intelligence page uses
 URL state to decide whether it is showing an ask/search session or a chat
 conversation, and the Recent Intelligence rail renders both from one API union.
+
+Chat now also has an SSE turn path for both new and existing conversations.
+The service persists the user message immediately, marks the conversation
+`processing`, then streams a compact Hermione event vocabulary: thinking deltas,
+tool-call lifecycle events, assistant text deltas, and one terminal completion
+or failure event. Only the final assistant message is stored; pre-answer
+thinking and tool progress remain transient UI state. The web chat view keeps
+that transient state outside the durable conversation cache and collapses the
+activity panel as soon as assistant text begins streaming.
