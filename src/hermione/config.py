@@ -27,15 +27,15 @@ class Settings(BaseSettings):
     hermione_log_level: str = "INFO"
 
     # embedding (OpenAI-compatible API — works with Ollama, OpenRouter, etc.)
-    embedding_base_url: str = "http://localhost:11434/v1"
+    embedding_base_url: str = "http://127.0.0.1:11434/v1"
     embedding_api_key: str = "ollama"
     embedding_model: str = "nomic-embed-text"
     embedding_dimensions: int = 768
 
     # llm (OpenAI-compatible API — works with Ollama, OpenRouter, etc.)
-    llm_base_url: str = "http://localhost:11434/v1"
+    llm_base_url: str = "http://127.0.0.1:11434/v1"
     llm_api_key: str = "ollama"
-    llm_model: str = "gemma3:4b"
+    llm_model: str = "qwen3.5:4b"
 
     # chunking
     chunk_size: int = 1500

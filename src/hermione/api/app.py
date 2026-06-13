@@ -23,6 +23,7 @@ from hermione.api.routers import (
     query,
     streams,
 )
+from hermione.logging import setup_logging
 
 # Path to the built web UI assets, relative to the project root.
 _WEB_DIST = Path(__file__).resolve().parent.parent.parent.parent / "web" / "dist"
@@ -50,6 +51,7 @@ def create_app() -> FastAPI:
     """
     from hermione.config import settings
 
+    setup_logging()
     app = FastAPI(title="Hermione API", version="0.1.0", lifespan=_lifespan)
 
     web_dist_exists = _WEB_DIST.is_dir()

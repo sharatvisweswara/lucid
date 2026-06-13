@@ -169,7 +169,7 @@ class OllamaPreflightResult(NamedTuple):
 
 def check_ollama(
     embedding_model: str = "nomic-embed-text",
-    llm_model: str = "gemma3:4b",
+    llm_model: str = "qwen3.5:4b",
     base_url: str = "http://127.0.0.1:11434",
 ) -> OllamaPreflightResult:
     """Check that Ollama is running and both required models are available.
@@ -180,7 +180,7 @@ def check_ollama(
 
     Args:
         embedding_model: Name of the embedding model (default ``nomic-embed-text``).
-        llm_model: Name of the LLM model (default ``gemma3:4b``).
+        llm_model: Name of the LLM model (default ``qwen3.5:4b``).
         base_url: Base URL of the Ollama daemon.
 
     Returns:

@@ -30,7 +30,7 @@ def _load_settings(env_file: str | None, extra_env: dict | None = None):
         database_url: str = "postgresql+psycopg://hermione:hermione@localhost:19432/hermione"
         hermione_log_level: str = "INFO"
         embedding_model: str = "nomic-embed-text"
-        llm_model: str = "gemma3:4b"
+        llm_model: str = "qwen3.5:4b"
         cors_origins: list[str] = [
             "http://localhost:5173",
             "http://127.0.0.1:5173",
