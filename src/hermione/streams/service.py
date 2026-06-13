@@ -13,6 +13,7 @@ from sqlalchemy.exc import IntegrityError
 from hermione.db import async_session, engine
 from hermione.ingest.acquire import AcquiredContent
 from hermione.ingest.service import ingest_and_process
+from hermione.ingest.streams.imap import decode_mail_header
 from hermione.models.knowledge import Document, Stream, StreamKind, StreamMode
 
 log = logging.getLogger(__name__)
@@ -541,7 +542,7 @@ async def _triage_and_ingest(
     result = await triage_email_message(msg, triage_cfg)
 
     message_id_header = (msg.get("Message-ID") or "").strip()
-    subject = (msg.get("Subject") or "").strip()
+    subject = decode_mail_header(msg.get("Subject") or "")
     # Always store subject for display. Also store re-fetch info for quarantined items.
     message_ref: dict = {"subject": subject} if subject else {}
     if result.disposition == TriageDisposition.quarantined and message_id_header:

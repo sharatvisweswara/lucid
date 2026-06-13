@@ -5,6 +5,7 @@ import logging
 import re
 import socket
 import uuid
+from email.header import decode_header
 from email.message import Message
 from ipaddress import IPv4Network, IPv6Network, ip_address, ip_network
 
@@ -28,6 +29,24 @@ _INGESTABLE_ATTACHMENT_TYPES = {
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     "application/msword",
 }
+
+
+def decode_mail_header(value: str) -> str:
+    """Decode RFC 2047 encoded headers into normal Unicode text."""
+    if not value:
+        return ""
+
+    decoded_parts: list[str] = []
+    for part, charset in decode_header(value):
+        if isinstance(part, bytes):
+            if charset:
+                decoded_parts.append(part.decode(charset, errors="replace"))
+            else:
+                decoded_parts.append(part.decode("utf-8", errors="replace"))
+        else:
+            decoded_parts.append(part)
+
+    return "".join(decoded_parts).strip()
 
 
 def _is_private_host(host: str) -> bool:
@@ -234,8 +253,8 @@ async def acquire_email_message(
     """
     msg = email.message_from_bytes(raw_rfc822)
 
-    subject = (msg.get("Subject") or "").strip()
-    from_addr = (msg.get("From") or "").strip()
+    subject = decode_mail_header(msg.get("Subject") or "")
+    from_addr = decode_mail_header(msg.get("From") or "")
     date_str = (msg.get("Date") or "").strip()
     external_id = external_id_for_message(msg, uid, uidvalidity)
 

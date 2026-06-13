@@ -13,6 +13,7 @@ import re
 from dataclasses import dataclass, field
 from email.message import Message
 
+from hermione.ingest.streams.imap import decode_mail_header
 from hermione.models.knowledge import EmailTriageConfig, TriageDisposition
 
 log = logging.getLogger(__name__)
@@ -122,6 +123,22 @@ Example: {"promotional": 0.9, "urgent": 0.0, "needs_reply": 0.0, "informational"
 """
 
 
+def _clean_classifier_json(raw: str) -> str:
+    """Normalize common LLM wrappers around an expected JSON object."""
+    cleaned = raw.strip()
+    if "```" in cleaned:
+        cleaned = re.sub(r"^```(?:json)?\s*\n?", "", cleaned, flags=re.MULTILINE)
+        cleaned = re.sub(r"\n?```\s*$", "", cleaned, flags=re.MULTILINE)
+        cleaned = cleaned.strip()
+    if cleaned.startswith("{") and cleaned.endswith("}"):
+        return cleaned
+    start = cleaned.find("{")
+    end = cleaned.rfind("}")
+    if start != -1 and end != -1 and end > start:
+        return cleaned[start : end + 1]
+    return cleaned
+
+
 def _get_body_text(msg: Message, max_chars: int = 2000) -> str:
     """Extract a short text snippet from the message body for classification."""
     if msg.is_multipart():
@@ -141,8 +158,8 @@ def _get_body_text(msg: Message, max_chars: int = 2000) -> str:
 
 async def _classify(msg: Message) -> TriageScores:
     """Call the LLM to score the message. Returns neutral scores on failure."""
-    subject = (msg.get("Subject") or "").strip()
-    from_header = (msg.get("From") or "").strip()
+    subject = decode_mail_header(msg.get("Subject") or "")
+    from_header = decode_mail_header(msg.get("From") or "")
     body = _get_body_text(msg)
 
     content = f"From: {from_header}\nSubject: {subject}\n\n{body}"
@@ -166,13 +183,19 @@ async def _classify(msg: Message) -> TriageScores:
             temperature=0.0,
             max_tokens=64,
         )
-        raw = (resp.choices[0].message.content or "").strip()
-        # Strip markdown fences
-        if "```" in raw:
-            raw = re.sub(r"^```(?:json)?\s*\n?", "", raw, flags=re.MULTILINE)
-            raw = re.sub(r"\n?```\s*$", "", raw, flags=re.MULTILINE)
-            raw = raw.strip()
-        data = json.loads(raw)
+        raw = resp.choices[0].message.content or ""
+        cleaned = _clean_classifier_json(raw)
+        if not cleaned:
+            log.warning("triage classifier returned empty content; defaulting to neutral scores")
+            return TriageScores()
+        try:
+            data = json.loads(cleaned)
+        except json.JSONDecodeError:
+            log.warning(
+                "triage classifier returned invalid JSON; defaulting to neutral scores: %r",
+                cleaned[:200],
+            )
+            return TriageScores()
         return TriageScores(
             promotional=float(data.get("promotional", 0.0)),
             urgent=float(data.get("urgent", 0.0)),

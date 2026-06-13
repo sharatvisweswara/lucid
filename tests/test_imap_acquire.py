@@ -134,6 +134,26 @@ async def test_acquire_email_sets_meta():
 
 
 @pytest.mark.asyncio
+async def test_acquire_email_decodes_mime_encoded_subject():
+    encoded_subject = (
+        "=?UTF-8?B?U2hpcHBlZDogIlphcmJlZSdzIEtpZHMgU2w=?= "
+        "=?UTF-8?B?ZWVwLi4uIiBhbmQg4oGmMuKBqSBtb3JlIGl0ZW1z?="
+    )
+    raw = _build_email(
+        subject=encoded_subject,
+        text_body="Body text",
+    )
+    result = await acquire_email_message(
+        raw_rfc822=raw,
+        stream_id=uuid.uuid4(),
+        uid=5,
+        uidvalidity=888,
+    )
+    assert result.title == 'Shipped: "Zarbee\'s Kids Sleep..." and ⁦2⁩ more items'
+    assert result.meta.get("subject") == 'Shipped: "Zarbee\'s Kids Sleep..." and ⁦2⁩ more items'
+
+
+@pytest.mark.asyncio
 async def test_acquire_email_empty_body_returns_empty_bytes():
     raw = _build_email(message_id="<empty@example.com>")
     result = await acquire_email_message(
