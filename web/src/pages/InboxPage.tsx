@@ -2,7 +2,6 @@ import { useNavigate, useSearch } from "@tanstack/react-router";
 import { usePatchSearch } from "@/lib/navigation";
 import { Icon } from "@/components/ui/icon";
 import { useCallback, useMemo } from "react";
-import { Link } from "@tanstack/react-router";
 import { InboxRow } from "@/components/inbox/InboxRow";
 import { AppShell } from "@/components/shell/AppShell";
 import { VirtualList } from "@/components/shared/VirtualList";
@@ -136,6 +135,8 @@ export function InboxPage() {
 
   return (
     <AppShell title={title} detailMode="inbox">
+      {({ openCommandCenter }) => (
+        <>
       <div className="sticky top-0 z-10 border-b border-outline-variant bg-surface/80 backdrop-blur-md">
         <div className="flex items-center gap-1 overflow-x-auto px-4 py-2">
           {TRIAGE_TABS.map((tab) => (
@@ -238,11 +239,9 @@ export function InboxPage() {
         <div className="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center">
           <Icon name="inbox" className="text-[40px] text-muted-foreground" />
           <p className="text-body text-muted-foreground">No streams configured yet</p>
-          <Button asChild size="sm">
-            <Link to="/settings">
-              <Icon name="add" className="text-base" />
-              Add a source
-            </Link>
+          <Button size="sm" onClick={openCommandCenter}>
+            <Icon name="add" className="text-base" />
+            Add a source
           </Button>
         </div>
       )}
@@ -271,6 +270,8 @@ export function InboxPage() {
             )}
           />
         </div>
+      )}
+        </>
       )}
     </AppShell>
   );

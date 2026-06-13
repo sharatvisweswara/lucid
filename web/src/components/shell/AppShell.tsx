@@ -14,7 +14,7 @@ const clamp = (value: number, min: number, max: number) =>
 
 interface AppShellProps {
   title: string;
-  children: ReactNode;
+  children: ReactNode | ((controls: { openCommandCenter: () => void }) => ReactNode);
   detailMode: DetailMode;
   showDetail?: boolean;
 }
@@ -108,6 +108,9 @@ export function AppShell({
   }, [selectedId, setSelected]);
 
   const effectiveRailCollapsed = veryNarrow || railCollapsed;
+  const openCommandCenter = () => setCommandCenterOpen(true);
+  const content =
+    typeof children === "function" ? children({ openCommandCenter }) : children;
 
   return (
     <div
@@ -134,11 +137,11 @@ export function AppShell({
       <section className="flex min-w-0 flex-1 flex-col bg-background">
         <TopBar
           title={title}
-          onOpenCommandCenter={() => setCommandCenterOpen(true)}
+          onOpenCommandCenter={openCommandCenter}
         />
         <div className="flex min-h-0 flex-1">
           <main className="flex h-full min-w-0 flex-1 flex-col overflow-hidden border-r border-outline-variant bg-surface-container-lowest">
-            {children}
+            {content}
           </main>
           {showDetail && !detailCollapsed && (
             <ResizeHandle
