@@ -1,0 +1,74 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { Document } from "@/data/types";
+import { ItemDetailPane, type DetailMode } from "./ItemDetailPane";
+
+const mocks = vi.hoisted(() => ({
+  useDocument: vi.fn(),
+  archiveMutate: vi.fn(),
+  reprocessMutate: vi.fn(),
+  deleteMutate: vi.fn(),
+  setSelected: vi.fn(),
+}));
+
+vi.mock("@/data/hooks", () => ({
+  useArchiveInboxItem: () => ({ mutate: mocks.archiveMutate }),
+  useDeleteDocument: () => ({ mutate: mocks.deleteMutate, isPending: false }),
+  useDocument: mocks.useDocument,
+  useDocumentEntities: () => ({ data: [] }),
+  useDocumentLinks: () => ({ data: [] }),
+  useInbox: () => ({ data: { items: [] } }),
+  useReprocessDocument: () => ({ mutate: mocks.reprocessMutate, isPending: false }),
+}));
+
+vi.mock("@/hooks/useSelection", () => ({
+  useSetSelectedId: () => mocks.setSelected,
+}));
+
+const baseDoc: Document = {
+  id: "doc-1",
+  title: "Detail pane test document",
+  status: "ready",
+  content_type: "text/markdown",
+  normalized_content: null,
+  summary: null,
+  source_name: "note",
+  source_meta: {},
+  url: null,
+  stream_id: null,
+  stream_kind: null,
+  external_id: null,
+  error_message: null,
+  created_at: "2026-06-12T00:00:00Z",
+  updated_at: "2026-06-12T00:00:00Z",
+};
+
+function renderPane(mode: DetailMode): string {
+  return renderToStaticMarkup(<ItemDetailPane documentId={baseDoc.id} mode={mode} />);
+}
+
+describe("ItemDetailPane actions", () => {
+  beforeEach(() => {
+    mocks.useDocument.mockReturnValue({
+      data: baseDoc,
+      isLoading: false,
+      isError: false,
+      error: null,
+    });
+  });
+
+  it.each<DetailMode>(["inbox", "library", "ask"])(
+    "shows reprocess in %s mode",
+    (mode) => {
+      const html = renderPane(mode);
+
+      expect(html).toContain("REPROCESS");
+    },
+  );
+
+  it("does not render a delete action in library mode", () => {
+    const html = renderPane("library");
+
+    expect(html).not.toContain("DELETE");
+  });
+});

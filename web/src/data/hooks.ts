@@ -278,7 +278,8 @@ export function useReprocessDocument() {
     mutationFn: (id: string) => dataClient.reprocessDocument(id),
     onSuccess: (_data, id) => {
       void qc.invalidateQueries({ queryKey: queryKeys.document(id) });
-      void qc.invalidateQueries({ queryKey: queryKeys.library({}) });
+      void qc.invalidateQueries({ queryKey: ["library"] });
+      void qc.invalidateQueries({ queryKey: ["inbox"] });
       void qc.invalidateQueries({ queryKey: queryKeys.processingQueue });
     },
   });
