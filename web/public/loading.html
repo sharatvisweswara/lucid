@@ -5,21 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Hermione</title>
     <style>
-      :root {
-        --bg: #fff8f3;
-        --fg: #44403c;
-      }
-      @media (prefers-color-scheme: dark) {
-        :root {
-          --bg: #141312;
-          --fg: #cdc6c0;
-        }
-      }
       * { box-sizing: border-box; margin: 0; padding: 0; }
       html, body {
         height: 100%;
-        background: var(--bg);
-        color: var(--fg);
+        background: #F7F6F2;
         font-family: system-ui, sans-serif;
         display: flex;
         align-items: center;
@@ -32,13 +21,14 @@
         gap: 20px;
       }
       .icon {
-        width: 64px;
-        height: 61px;
+        width: 80px;
+        height: 80px;
+        border-radius: 18px;
         animation: pulse 1.8s ease-in-out infinite;
       }
       .label {
         font-size: 14px;
-        opacity: 0.5;
+        color: #6b6560;
         letter-spacing: 0.02em;
       }
       @keyframes pulse {
@@ -49,7 +39,19 @@
   </head>
   <body>
     <div class="wrap">
-      <svg class="icon" xmlns="http://www.w3.org/2000/svg" width="48" height="46" fill="none" viewBox="0 0 48 46"><path fill="#863bff" d="M25.946 44.938c-.664.845-2.021.375-2.021-.698V33.937a2.26 2.26 0 0 0-2.262-2.262H10.287c-.92 0-1.456-1.04-.92-1.788l7.48-10.471c1.07-1.497 0-3.578-1.842-3.578H1.237c-.92 0-1.456-1.04-.92-1.788L10.013.474c.214-.297.556-.474.92-.474h28.894c.92 0 1.456 1.04.92 1.788l-7.48 10.471c-1.07 1.498 0 3.579 1.842 3.579h11.377c.943 0 1.473 1.088.89 1.83L25.947 44.94z"/></svg>
+      <svg class="icon" xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-label="Stylized H icon for Hermione">
+        <defs>
+          <linearGradient id="hgrad" x1="254" y1="146" x2="778" y2="874" gradientUnits="userSpaceOnUse">
+            <stop stop-color="#7A39BB"/>
+            <stop offset=".5" stop-color="#01696F"/>
+            <stop offset="1" stop-color="#0C4E54"/>
+          </linearGradient>
+        </defs>
+        <rect width="1024" height="1024" rx="232" fill="#F7F6F2"/>
+        <path d="M286 230c0-38 31-69 69-69h20c38 0 69 31 69 69v190h136V230c0-38 31-69 69-69h20c38 0 69 31 69 69v564c0 38-31 69-69 69h-20c-38 0-69-31-69-69V604H444v190c0 38-31 69-69 69h-20c-38 0-69-31-69-69V230Z" fill="url(#hgrad)"/>
+        <path d="M402 512h220" stroke="#F7F6F2" stroke-width="54" stroke-linecap="round" opacity=".86"/>
+        <circle cx="724" cy="230" r="18" fill="#D19900"/>
+      </svg>
       <span class="label">Starting…</span>
     </div>
   </body>
