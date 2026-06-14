@@ -1,11 +1,18 @@
-use tauri::{Manager, Url};
-use tauri_plugin_shell::{process::CommandEvent, ShellExt};
+use std::sync::Mutex;
+use tauri::{Manager, RunEvent, Url};
+use tauri_plugin_shell::{
+    process::{CommandChild, CommandEvent},
+    ShellExt,
+};
 
 const READY_PREFIX: &str = "HERMIONE_DESKTOP_READY ";
+
+struct SidecarChild(Mutex<Option<CommandChild>>);
 
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
+        .manage(SidecarChild(Mutex::new(None)))
         .setup(|app| {
             let app_handle = app.handle().clone();
             let window = app
@@ -14,8 +21,9 @@ fn main() {
 
             let (mut rx, child) = app_handle.shell().sidecar("hermione-backend")?.spawn()?;
 
+            *app.state::<SidecarChild>().0.lock().unwrap() = Some(child);
+
             tauri::async_runtime::spawn(async move {
-                let _child = child;
                 while let Some(event) = rx.recv().await {
                     match event {
                         CommandEvent::Stdout(line_bytes) => {
@@ -43,6 +51,19 @@ fn main() {
 
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("error while running Hermione desktop shell");
+        .build(tauri::generate_context!())
+        .expect("error while building Hermione desktop shell")
+        .run(|app_handle, event| {
+            if let RunEvent::ExitRequested { .. } = event {
+                if let Some(child) = app_handle
+                    .state::<SidecarChild>()
+                    .0
+                    .lock()
+                    .unwrap()
+                    .take()
+                {
+                    let _ = child.kill();
+                }
+            }
+        });
 }
