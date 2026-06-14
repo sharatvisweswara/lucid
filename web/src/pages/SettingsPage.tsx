@@ -5,7 +5,6 @@ import { SourceIcon } from "@/components/shared/SourceIcon";
 import { StatusMarker } from "@/components/shared/StatusMarker";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   useCapabilities,
   useDeleteStream,
@@ -64,23 +63,40 @@ export function SettingsPage() {
 
   const devStreams = capabilities?.dev_streams ?? false;
 
+  const sections = [
+    { id: "sources", label: "Sources" },
+    { id: "appearance", label: "Theme" },
+    { id: "processing", label: "Processing" },
+    { id: "dev", label: "Dev" },
+  ] as const;
+
   return (
     <AppShell title="Settings" detailMode="library" showDetail={false}>
-      <Tabs value={tab} onValueChange={setTab} className="flex h-full flex-col font-label">
-        <div className="border-b border-border px-3 py-2">
-          <TabsList>
-            <TabsTrigger value="sources">Sources</TabsTrigger>
-            <TabsTrigger value="appearance">Theme</TabsTrigger>
-            <TabsTrigger value="processing">Processing</TabsTrigger>
-            <TabsTrigger value="dev">Dev</TabsTrigger>
-          </TabsList>
-        </div>
+      <div className="flex h-full font-label">
+        {/* Sidebar nav */}
+        <nav className="flex w-44 shrink-0 flex-col gap-0.5 border-r border-border p-3">
+          {sections.map((s) => (
+            <button
+              key={s.id}
+              onClick={() => setTab(s.id)}
+              className={cn(
+                "rounded-md px-3 py-2 text-left text-body-dense transition-colors",
+                tab === s.id
+                  ? "bg-surface-container font-semibold text-on-surface"
+                  : "text-muted-foreground hover:bg-surface-container-low hover:text-on-surface",
+              )}
+            >
+              {s.label}
+            </button>
+          ))}
+        </nav>
 
-        <div className="flex-1 overflow-auto p-4">
+        {/* Content */}
+        <div className="flex-1 overflow-auto p-6">
           {tab === "sources" && (
-            <div className="mx-auto max-w-2xl space-y-6">
+            <div className="max-w-2xl space-y-6">
               <section>
-                <h2 className="mb-3 text-title font-semibold">Subscriptions</h2>
+                <h2 className="mb-4 text-heading font-semibold">Subscriptions</h2>
                 {streamsLoading ? (
                   <Icon name="progress_activity" className="text-xl animate-spin motion-reduce:animate-none" />
                 ) : (
@@ -178,8 +194,8 @@ export function SettingsPage() {
           )}
 
           {tab === "processing" && (
-            <div className="mx-auto max-w-2xl">
-              <h2 className="mb-3 text-title font-semibold">Processing queue</h2>
+            <div className="max-w-2xl">
+              <h2 className="mb-4 text-heading font-semibold">Processing queue</h2>
               {queue.length === 0 ? (
                 <p className="text-body text-muted-foreground">No items processing or failed</p>
               ) : (
@@ -214,11 +230,11 @@ export function SettingsPage() {
           )}
 
           {tab === "appearance" && (
-            <div className="mx-auto max-w-3xl space-y-6">
+            <div className="max-w-3xl space-y-6">
               <section aria-labelledby="theme-heading" className="space-y-6">
                 <div className="flex items-start justify-between gap-3">
                   <div>
-                    <h2 id="theme-heading" className="text-title font-semibold">
+                    <h2 id="theme-heading" className="text-heading font-semibold">
                       Theme
                     </h2>
                     <p className="text-small text-muted-foreground">
@@ -337,8 +353,8 @@ export function SettingsPage() {
           )}
 
           {tab === "dev" && (
-            <div className="mx-auto max-w-2xl space-y-4">
-              <h2 className="text-title font-semibold">Phase 1 dev tools</h2>
+            <div className="max-w-2xl space-y-4">
+              <h2 className="mb-4 text-heading font-semibold">Phase 1 dev tools</h2>
               <div className="flex items-center justify-between rounded-md border border-border p-3">
                 <div>
                   <p className="text-body-dense font-medium">Simulate fetch errors</p>
@@ -361,7 +377,7 @@ export function SettingsPage() {
             </div>
           )}
         </div>
-      </Tabs>
+      </div>
     </AppShell>
   );
 }
