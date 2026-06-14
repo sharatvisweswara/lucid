@@ -125,7 +125,7 @@ Update:
 Suggested task shape:
 
 - `task up` remains the main path.
-- `task reset INSTANCE=dev` remains destructive.
+- `task db:reset INSTANCE=dev` remains destructive.
 - `task db:up`, `task db:down`, `task db:reset`, and `task db:logs` should either be removed or changed to call the new Hermione commands. Avoid keeping Docker-shaped names if they no longer describe the system.
 
 ### 8. Update tests

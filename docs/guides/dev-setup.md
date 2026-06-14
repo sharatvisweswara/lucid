@@ -68,10 +68,9 @@ task test
 | `task format` | Format code |
 | `task up` | Start the default instance (embedded Postgres + API + worker) |
 | `task up:dev` | Start the default instance with the Vite UI attached |
-| `task reset INSTANCE=dev` | Destroy an instance's embedded database |
-| `task db:reset INSTANCE=dev` | Backward-compatible reset alias |
-| `task migrate` | Apply migrations to the current `DATABASE_URL` |
-| `task migrate:new -- "description"` | Create new migration |
+| `task db:reset INSTANCE=dev` | Destroy an instance's embedded database |
+| `task db:migrate` | Apply migrations to the current `DATABASE_URL` |
+| `task db:migrate:new -- "description"` | Create new migration |
 | `task cli` | Run the Hermione CLI |
 | `task mcp` | Run the MCP server |
 

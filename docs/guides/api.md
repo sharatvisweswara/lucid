@@ -86,7 +86,7 @@ For a manual fixed-port API flow instead:
 
 ```bash
 # 1. Start a Postgres yourself and export DATABASE_URL
-task migrate
+task db:migrate
 task api
 
 # 2. In a second terminal, start the Vite dev server in HTTP mode.

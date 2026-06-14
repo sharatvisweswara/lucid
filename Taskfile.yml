@@ -27,6 +27,16 @@ tasks:
       - task: lint
       - task: test
 
+  db:migrate:
+    desc: Apply all pending migrations to DATABASE_URL
+    cmds:
+      - uv run alembic upgrade head
+
+  db:migrate:new:
+    desc: Create a new migration
+    cmds:
+      - uv run alembic revision --autogenerate -m "{{.CLI_ARGS}}"
+
   db:reset:
     desc: Reset the embedded database for a named instance. INSTANCE=default
     vars:
@@ -34,16 +44,6 @@ tasks:
     prompt: This will delete all database data. Continue?
     cmds:
       - uv run hermione reset --instance {{.INSTANCE}}
-
-  migrate:
-    desc: Apply all pending migrations to DATABASE_URL
-    cmds:
-      - uv run alembic upgrade head
-
-  migrate:new:
-    desc: Create a new migration
-    cmds:
-      - uv run alembic revision --autogenerate -m "{{.CLI_ARGS}}"
 
   cli:
     desc: Run the Hermione CLI
@@ -83,6 +83,24 @@ tasks:
     cmds:
       - npm run build
 
+  desktop:dev:
+    desc: Run the Tauri desktop app in dev mode (builds UI, copies sidecar, launches Tauri)
+    dir: web
+    cmds:
+      - npm run tauri:dev
+
+  desktop:build:
+    desc: Build the Tauri desktop app bundle
+    dir: web
+    cmds:
+      - npm run tauri:build
+
+  desktop:sidecar:
+    desc: Copy the hermione-backend binary into src-tauri/binaries as a versioned sidecar
+    dir: web
+    cmds:
+      - npm run tauri:sidecar
+
   up:
     desc: Start a named instance (Postgres, API, worker). INSTANCE=default
     vars:
@@ -96,13 +114,3 @@ tasks:
       INSTANCE: '{{.INSTANCE | default "default"}}'
     cmds:
       - uv run hermione up --instance {{.INSTANCE}} --ui --reload
-
-  reset:
-    desc: Destroy the Postgres volume for a named instance. INSTANCE=<name> (required)
-    vars:
-      INSTANCE: '{{.INSTANCE}}'
-    preconditions:
-      - sh: '[ -n "{{.INSTANCE}}" ]'
-        msg: "Set INSTANCE=<name> to identify which instance to reset."
-    cmds:
-      - uv run hermione reset --instance {{.INSTANCE}}

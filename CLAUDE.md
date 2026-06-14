@@ -59,13 +59,15 @@ All common commands are in `Taskfile.yml` and run via `task <name>`. Key ones:
 | Run tests | `task test` |
 | Lint + test | `task check` |
 | Format code | `task format` |
-| Start database | `task db:up` |
-| Apply migrations | `task migrate` |
-| New migration | `task migrate:new -- "description"` |
+| Apply migrations | `task db:migrate` |
+| New migration | `task db:migrate:new -- "description"` |
 | Reset database | `task db:reset` |
 | Run CLI | `task cli` |
 | Run MCP server | `task mcp` |
 | Run HTTP API | `task api` |
+| Start instance | `task up` |
+| Start instance (dev) | `task up:dev` |
+| Run desktop app | `task desktop:dev` |
 
 ## Documentation
 
