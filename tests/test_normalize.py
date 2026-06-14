@@ -1,4 +1,11 @@
-from hermione.ingest.normalize import NormalizedDocument, _clean_text, normalize
+from unittest.mock import MagicMock, patch
+
+from hermione.ingest.normalize import (
+    NormalizedDocument,
+    _clean_text,
+    _disable_model_progress_bars,
+    normalize,
+)
 
 
 def test_normalize_plain_text():
@@ -65,3 +72,16 @@ def test_clean_text_collapses_excess_newlines():
     text = "Paragraph one.\n\n\n\n\nParagraph two."
     result = _clean_text(text)
     assert result == "Paragraph one.\n\nParagraph two."
+
+
+def test_disable_model_progress_bars_sets_env_and_transformers_hook(monkeypatch):
+    monkeypatch.delenv("TQDM_DISABLE", raising=False)
+    monkeypatch.delenv("HF_HUB_DISABLE_PROGRESS_BARS", raising=False)
+    disable = MagicMock()
+
+    with patch("transformers.utils.logging.disable_progress_bar", disable):
+        _disable_model_progress_bars()
+
+    assert disable.call_count == 1
+    assert __import__("os").environ["TQDM_DISABLE"] == "1"
+    assert __import__("os").environ["HF_HUB_DISABLE_PROGRESS_BARS"] == "1"

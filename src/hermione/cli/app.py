@@ -1172,6 +1172,7 @@ def instance_up(
     from pathlib import Path
 
     from hermione.launcher import (
+        add_quiet_progress_env,
         allocate_free_port,
         build_api_command,
         build_database_url,
@@ -1250,7 +1251,7 @@ def instance_up(
     console.print("[green]Ollama OK.[/green]")
 
     # Step 6 — start child processes
-    child_env = os.environ.copy()
+    child_env = add_quiet_progress_env(os.environ.copy())
     child_env["HERMIONE_ENV_FILE"] = str(env_file)
     child_env["DATABASE_URL"] = db_url
     child_env["HERMIONE_API_PORT"] = str(api_port)
@@ -1353,6 +1354,23 @@ def instance_up(
         _terminate_all()
         with contextlib.suppress(Exception):
             stop_postgres(postgres)
+
+
+@app.command("desktop-backend")
+def desktop_backend(
+    instance: str = typer.Option("desktop", "--instance", "-i", help="Instance name."),
+    reload: bool = typer.Option(
+        False, "--reload", help="Restart the API and worker on source changes (dev)."
+    ),
+) -> None:
+    """Run the backend sidecar used by the Tauri desktop shell."""
+    from hermione.launcher import run_desktop_backend
+
+    try:
+        run_desktop_backend(instance=instance, reload=reload)
+    except Exception as exc:
+        console.print(f"[red]Desktop backend failed: {exc}[/red]")
+        raise typer.Exit(1) from None
 
 
 @app.command("reset")

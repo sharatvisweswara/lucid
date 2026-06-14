@@ -1,7 +1,7 @@
 # Architecture
 
-last-updated-commit: 67e37f554eccdf3778f6755e1bf1bdd860f4f606
-verified-at-commit:  67e37f554eccdf3778f6755e1bf1bdd860f4f606
+last-updated-commit: a76bc92471b191395c850c9ab64b2767acf60bcf
+verified-at-commit:  a76bc92471b191395c850c9ab64b2767acf60bcf
 scan_status: PARTIAL
 
 This is a scoped architecture map. It covers the retrieval path touched by the
@@ -19,6 +19,7 @@ fix, and should grow as other areas are modified.
 | Web settings / connector UI | `web/src/pages/SettingsPage.tsx`, `web/src/components/shell/command-center/ConnectorConfigView.tsx` | Stream settings and RSS connector creation UI. |
 | Intelligence chat | `src/hermione/chat/`, `src/hermione/api/routers/intelligence.py`, `src/hermione/models/knowledge.py`, `web/src/pages/IntelligencePage.tsx`, `web/src/components/intelligence/ChatThread.tsx`, `web/src/data/` | Durable chat conversations, Agno agent orchestration, and the Intelligence page chat flow. |
 | Instance launcher | `src/hermione/launcher.py`, `src/hermione/cli/app.py`, `tests/conftest.py`, `tests/test_launcher.py`, `Taskfile.yml`, `docs/guides/dev-setup.md`, `docs/guides/api.md` | Local runtime boot, embedded Postgres lifecycle, per-instance env generation, and test database bootstrapping. |
+| Desktop shell | `src-tauri/`, `web/`, `src/hermione/launcher.py`, `src/hermione/cli/app.py` | Tauri desktop window that loads the built web UI and delegates backend lifecycle to the existing Hermione launcher sidecar. |
 
 ## Query service
 
@@ -96,3 +97,15 @@ setup mirrors the same shape. The session fixture boots one temporary embedded
 server, creates `hermione_test`, enables `vector`, and patches the shared DB
 session factory so unit and service tests no longer depend on an external Docker
 database.
+
+## Desktop shell
+
+The desktop app is a thin Tauri shell around the existing web UI. Tauri owns the
+native window and app lifecycle, while Hermione's Python launcher remains the
+single backend orchestrator for embedded Postgres, migrations, the FastAPI API,
+and background workers.
+
+The sidecar boundary is intentionally one command: start the backend and report
+the API URL. The web bundle talks to that local API through the same HTTP data
+client it already uses in development, so desktop packaging does not create a
+second API adapter or a second database lifecycle.

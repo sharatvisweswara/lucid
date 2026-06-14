@@ -12,6 +12,7 @@ import psycopg
 import pytest
 
 from hermione.launcher import (
+    add_quiet_progress_env,
     allocate_free_port,
     build_api_command,
     build_database_url,
@@ -19,6 +20,7 @@ from hermione.launcher import (
     build_worker_command,
     check_ollama,
     delete_pgdata,
+    desktop_ready_line,
     ensure_database,
     ensure_web_deps,
     public_loopback_url,
@@ -236,6 +238,21 @@ def test_build_instance_env_contains_required_keys():
     assert "9000" in env["VITE_API_PROXY_TARGET"]
 
 
+def test_build_instance_env_desktop_adds_tauri_dev_origin():
+    env = build_instance_env(
+        db_url="postgresql+psycopg://postgres:@/hermione?host=/tmp/hermione",
+        api_port=9000,
+        desktop=True,
+    )
+    assert "http://tauri.localhost" in env["CORS_ORIGINS"]
+
+
+def test_desktop_ready_line_is_machine_readable():
+    assert desktop_ready_line("http://localhost:9000") == (
+        "HERMIONE_DESKTOP_READY http://localhost:9000"
+    )
+
+
 def test_write_instance_env_creates_file(tmp_path):
     env_vars = {"DATABASE_URL": "postgresql://x", "HERMIONE_API_PORT": "8888"}
     env_path = write_instance_env(tmp_path, env_vars)
@@ -248,6 +265,19 @@ def test_write_instance_env_creates_file(tmp_path):
 def test_write_instance_env_ends_with_newline(tmp_path):
     env_path = write_instance_env(tmp_path, {"FOO": "bar"})
     assert env_path.read_text().endswith("\n")
+
+
+def test_add_quiet_progress_env_disables_noisy_progress_bars():
+    env = add_quiet_progress_env({"PATH": "/bin"})
+    assert env["PATH"] == "/bin"
+    assert env["TQDM_DISABLE"] == "1"
+    assert env["HF_HUB_DISABLE_PROGRESS_BARS"] == "1"
+
+
+def test_add_quiet_progress_env_preserves_explicit_values():
+    env = add_quiet_progress_env({"TQDM_DISABLE": "0", "HF_HUB_DISABLE_PROGRESS_BARS": "0"})
+    assert env["TQDM_DISABLE"] == "0"
+    assert env["HF_HUB_DISABLE_PROGRESS_BARS"] == "0"
 
 
 def test_build_api_command_default_has_no_reload():

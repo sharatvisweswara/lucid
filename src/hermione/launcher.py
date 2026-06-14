@@ -189,12 +189,15 @@ def check_ollama(
     return OllamaPreflightResult(ok=True, message="")
 
 
-def build_instance_env(*, db_url: str, api_port: int) -> dict[str, str]:
+def build_instance_env(*, db_url: str, api_port: int, desktop: bool = False) -> dict[str, str]:
     """Build the key/value pairs for the per-instance ``.env`` file."""
+    cors_origins = ["http://127.0.0.1:5173", "http://localhost:5173"]
+    if desktop:
+        cors_origins.append("http://tauri.localhost")
     return {
         "DATABASE_URL": db_url,
         "HERMIONE_API_PORT": str(api_port),
-        "CORS_ORIGINS": '["http://127.0.0.1:5173","http://localhost:5173"]',
+        "CORS_ORIGINS": "[" + ",".join(f'"{origin}"' for origin in cors_origins) + "]",
         "VITE_API_PROXY_TARGET": f"http://127.0.0.1:{api_port}",
     }
 
@@ -205,6 +208,15 @@ def write_instance_env(data_root: Path, env_vars: dict[str, str]) -> Path:
     lines = [f"{k}={v}\n" for k, v in env_vars.items()]
     env_path.write_text("".join(lines), encoding="utf-8")
     return env_path
+
+
+def add_quiet_progress_env(env: dict[str, str]) -> dict[str, str]:
+    """Return env vars with noisy ML progress bars disabled for pipe-safe workers."""
+    return {
+        **env,
+        "TQDM_DISABLE": env.get("TQDM_DISABLE", "1"),
+        "HF_HUB_DISABLE_PROGRESS_BARS": env.get("HF_HUB_DISABLE_PROGRESS_BARS", "1"),
+    }
 
 
 def wait_for_port(
@@ -291,6 +303,11 @@ def build_worker_command(*, reload: bool = False) -> list[str]:
     return ["uv", "run", "hermione", "worker", "run"]
 
 
+def desktop_ready_line(api_url: str) -> str:
+    """Return the machine-readable readiness line consumed by the Tauri shell."""
+    return f"HERMIONE_DESKTOP_READY {api_url}"
+
+
 def run_migrations(db_url: str, env_file: Path, cwd: Path | None = None) -> None:
     """Run ``uv run alembic upgrade head`` with the given DATABASE_URL."""
     env = os.environ.copy()
@@ -302,3 +319,88 @@ def run_migrations(db_url: str, env_file: Path, cwd: Path | None = None) -> None
         cwd=cwd,
         check=True,
     )
+
+
+def run_desktop_backend(instance: str = "default", *, reload: bool = False) -> None:
+    """Run the backend-only Hermione runtime for the Tauri sidecar.
+
+    This intentionally mirrors the backend half of ``hermione up``. Tauri owns
+    the native window; this function owns embedded Postgres, migrations, API,
+    worker, and teardown.
+    """
+    import contextlib
+    import signal
+
+    data_root = resolve_data_root(instance)
+    pgdata = resolve_pgdata(data_root)
+    api_port = allocate_free_port()
+    api_url = public_loopback_url(api_port)
+
+    postgres = start_postgres(pgdata)
+    procs: list[subprocess.Popen] = []
+
+    def _terminate_all() -> None:
+        for proc in procs:
+            with contextlib.suppress(Exception):
+                os.killpg(os.getpgid(proc.pid), signal.SIGTERM)
+        for proc in procs:
+            with contextlib.suppress(Exception):
+                proc.wait(timeout=10)
+        for proc in procs:
+            if proc.poll() is None:
+                with contextlib.suppress(Exception):
+                    os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
+
+    try:
+        ensure_database(postgres)
+        db_url = build_database_url(postgres, "hermione")
+        env_vars = build_instance_env(db_url=db_url, api_port=api_port, desktop=True)
+        env_file = write_instance_env(data_root, env_vars)
+        run_migrations(db_url, env_file)
+        ensure_procrastinate_schema(db_url)
+
+        from hermione.config import settings
+
+        result = check_ollama(
+            embedding_model=settings.embedding_model,
+            llm_model=settings.llm_model,
+        )
+        if not result.ok:
+            raise RuntimeError(result.message)
+
+        child_env = add_quiet_progress_env(os.environ.copy())
+        child_env["HERMIONE_ENV_FILE"] = str(env_file)
+        child_env["DATABASE_URL"] = db_url
+        child_env["HERMIONE_API_PORT"] = str(api_port)
+        child_env["CORS_ORIGINS"] = env_vars["CORS_ORIGINS"]
+
+        api_proc = subprocess.Popen(
+            build_api_command(api_port, reload=reload),
+            env=child_env,
+            start_new_session=True,
+        )
+        procs.append(api_proc)
+
+        worker_proc = subprocess.Popen(
+            build_worker_command(reload=reload),
+            env=child_env,
+            start_new_session=True,
+        )
+        procs.append(worker_proc)
+
+        wait_for_port(api_port, timeout=60.0)
+        print(desktop_ready_line(api_url), flush=True)
+
+        def _stop(signum, frame):  # noqa: ANN001
+            _terminate_all()
+            with contextlib.suppress(Exception):
+                stop_postgres(postgres)
+            raise SystemExit(0)
+
+        signal.signal(signal.SIGINT, _stop)
+        signal.signal(signal.SIGTERM, _stop)
+        api_proc.wait()
+    finally:
+        _terminate_all()
+        with contextlib.suppress(Exception):
+            stop_postgres(postgres)

@@ -17,3 +17,10 @@ web/dist/
 .claude/worktrees/
 node_modules/
 specs/.tlmforge_active_feature
+.playwright-cli/
+
+# Tauri generated artifacts
+src-tauri/target/
+src-tauri/sidecars/*/target/
+src-tauri/binaries/
+src-tauri/gen/

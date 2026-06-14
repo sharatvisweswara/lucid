@@ -1,6 +1,7 @@
 """Normalize raw content to a canonical form with optional structured JSON."""
 
 import logging
+import os
 import re
 from dataclasses import dataclass
 from tempfile import NamedTemporaryFile
@@ -82,12 +83,26 @@ def _make_converter():
     )
     from docling.document_converter import DocumentConverter, PdfFormatOption
 
+    _disable_model_progress_bars()
+
     # MPS doesn't support float64 used by the layout model; force CPU for PDF.
     pdf_options = PdfPipelineOptions()
     pdf_options.accelerator_options = AcceleratorOptions(device=AcceleratorDevice.CPU)
     return DocumentConverter(
         format_options={InputFormat.PDF: PdfFormatOption(pipeline_options=pdf_options)}
     )
+
+
+def _disable_model_progress_bars() -> None:
+    """Disable ML progress bars that can crash when stderr is a closed pipe."""
+    os.environ.setdefault("TQDM_DISABLE", "1")
+    os.environ.setdefault("HF_HUB_DISABLE_PROGRESS_BARS", "1")
+    try:
+        from transformers.utils import logging as transformers_logging
+
+        transformers_logging.disable_progress_bar()
+    except Exception:
+        log.debug("could not disable transformers progress bars", exc_info=True)
 
 
 def _normalize_text(raw: bytes, content_type: str) -> NormalizedDocument:

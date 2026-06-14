@@ -6,10 +6,14 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -p tsconfig.app.json --noEmit && vite build",
+    "build:desktop": "VITE_DATA_CLIENT=http npm run build",
     "test": "vitest run --config vitest.config.ts",
     "test:watch": "vitest --config vitest.config.ts",
     "lint": "eslint .",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "tauri:sidecar": "node ../src-tauri/scripts/prepare-sidecar.mjs",
+    "tauri:dev": "npm run build:desktop && npm run tauri:sidecar && cd .. && web/node_modules/.bin/tauri dev --config src-tauri/tauri.conf.json",
+    "tauri:build": "npm run build:desktop && npm run tauri:sidecar && cd .. && web/node_modules/.bin/tauri build --config src-tauri/tauri.conf.json"
   },
   "dependencies": {
     "@material/material-color-utilities": "^0.4.0",
@@ -55,6 +59,7 @@
     "typescript": "~6.0.2",
     "typescript-eslint": "^8.59.2",
     "vite": "^8.0.12",
-    "vitest": "^3.2.4"
+    "vitest": "^3.2.4",
+    "@tauri-apps/cli": "^2.0.0"
   }
 }

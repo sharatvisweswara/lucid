@@ -9,3 +9,9 @@
 - Surprise: rank-only RRF was not the whole problem; direct search also mixed in graph-expanded documents, which made search feel like related-item discovery.
 - Pattern that worked: keep candidate retrieval broad, but apply simple evidence gates before fusion so weak nearest neighbors do not become "best available" results.
 - Pitfall avoided: do not add a separate search service before tuning the Postgres path with real eval queries.
+
+## tauri-shell — 2026-06-14
+
+- Surprise: loading Tauri's asset protocol would break the existing same-origin `/api` assumption; lesson: let the backend serve the built UI and have Tauri navigate there after readiness.
+- Pattern that worked: keep Python as the single backend lifecycle owner and make the sidecar boundary one ready-line contract.
+- Pitfall avoided: do not check in `src-tauri/target`, prepared sidecar binaries, or generated Tauri schemas; they are reproducible artifacts.

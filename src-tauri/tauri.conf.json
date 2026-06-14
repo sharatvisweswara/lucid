@@ -1,0 +1,30 @@
+{
+  "$schema": "../web/node_modules/@tauri-apps/cli/config.schema.json",
+  "productName": "Hermione",
+  "version": "0.1.0",
+  "identifier": "dev.hermione.desktop",
+  "build": {
+    "frontendDist": "../web/dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "Hermione",
+        "label": "main",
+        "width": 1440,
+        "height": 980,
+        "minWidth": 960,
+        "minHeight": 700,
+        "resizable": true
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["app"],
+    "externalBin": ["binaries/hermione-backend"]
+  }
+}
