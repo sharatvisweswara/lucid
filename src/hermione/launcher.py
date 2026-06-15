@@ -362,6 +362,19 @@ def run_desktop_backend(instance: str = "default", *, reload: bool = False) -> N
         t = threading.Thread(target=stop_postgres, args=(postgres,), daemon=True)
         t.start()
         t.join(timeout=5.0)
+        if t.is_alive():
+            # Graceful stop timed out — kill the postmaster directly so the
+            # postgres process and all its backends don't survive as orphans.
+            with contextlib.suppress(Exception):
+                from pgembed.utils import PostmasterInfo
+
+                info = PostmasterInfo.read_from_pgdata(pgdata)
+                if info is not None and info.is_running():
+                    info.process.terminate()
+                    with contextlib.suppress(Exception):
+                        info.process.wait(timeout=2)
+                    if info.process.is_running():
+                        info.process.kill()
 
     try:
         ensure_database(postgres)
