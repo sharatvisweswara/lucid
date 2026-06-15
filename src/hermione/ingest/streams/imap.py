@@ -391,13 +391,13 @@ def extract_attachments(
     msg: Message,
     max_bytes: int = 10 * 1024 * 1024,
 ) -> list[tuple[bytes, str, str]]:
-    """Extract ingestable attachments (PDF, DOCX) from an email message.
+    """Extract ingestable attachments (PDF, DOC, DOCX) from an email message.
 
     Returns list of (data, filename, mime_type). Skips oversized attachments.
     """
     results = []
     for part in msg.walk():
-        cd = part.get("Content-Disposition", "")
+        cd = part.get("Content-Disposition", "").lower()
         if "attachment" not in cd:
             continue
 

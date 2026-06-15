@@ -17,7 +17,7 @@ from hermione.ingest.acquire import AcquiredContent, acquire_file, acquire_note,
 from hermione.ingest.chunk import chunk_document, chunk_text
 from hermione.ingest.normalize import normalize, normalize_email_html
 from hermione.llm import clean_email_markdown, derive_title, extract_entities, summarize
-from hermione.models.knowledge import Chunk, Document, DocumentStatus, Source, Summary
+from hermione.models.knowledge import Chunk, Document, DocumentStatus, Link, Source, Summary
 
 log = logging.getLogger(__name__)
 
@@ -48,7 +48,7 @@ def compute_content_hash(*, title: str, body: str, state: str) -> str:
 
 
 def _should_clean_email(acquired: AcquiredContent, source_name: str = "") -> bool:
-    return source_name == "email" or "email_body_source" in acquired.meta
+    return "email_body_source" in acquired.meta
 
 
 async def update_document_source_meta(
@@ -335,9 +335,15 @@ async def reprocess_document(
 class IngestResult:
     """Result of an ingestion operation."""
 
-    def __init__(self, doc_id: uuid.UUID, status: DocumentStatus):
+    def __init__(
+        self,
+        doc_id: uuid.UUID,
+        status: DocumentStatus,
+        attachment_ids: list[uuid.UUID] | None = None,
+    ):
         self.doc_id = doc_id
         self.status = status
+        self.attachment_ids = attachment_ids or []
 
     @property
     def failed(self) -> bool:
@@ -352,9 +358,10 @@ async def ingest_eml_file(path: str) -> IngestResult:
     p = Path(path).expanduser().resolve()
     if not p.is_file():
         raise FileNotFoundError(f"File not found: {p}")
+    raw_rfc822 = p.read_bytes()
 
     acquired = await acquire_email_message(
-        raw_rfc822=p.read_bytes(),
+        raw_rfc822=raw_rfc822,
         stream_id=uuid.UUID(int=0),
         uid=0,
         uidvalidity=0,
@@ -364,7 +371,82 @@ async def ingest_eml_file(path: str) -> IngestResult:
     acquired.meta["eml_import"] = True
 
     doc_id, status = await ingest_and_process(acquired, source_name="email")
-    return IngestResult(doc_id, status)
+    attachment_ids = await ingest_email_attachments(
+        raw_rfc822,
+        parent_document_id=doc_id,
+        parent_meta=acquired.meta,
+    )
+    return IngestResult(doc_id, status, attachment_ids=attachment_ids)
+
+
+async def ingest_email_attachments(
+    raw_rfc822: bytes,
+    *,
+    parent_document_id: uuid.UUID,
+    parent_meta: dict,
+    source_name: str = "email",
+) -> list[uuid.UUID]:
+    """Ingest qualifying email attachments as documents linked to the parent email."""
+    import email as _email
+
+    from hermione.config import settings
+    from hermione.ingest.streams.imap import extract_attachments
+
+    msg = _email.message_from_bytes(raw_rfc822)
+    max_bytes = settings.imap_max_attachment_size_mb * 1024 * 1024
+    attachments = extract_attachments(msg, max_bytes=max_bytes)
+    attachment_ids: list[uuid.UUID] = []
+
+    for index, (data, filename, mime_type) in enumerate(attachments):
+        attachment_meta = {
+            "filename": filename,
+            "email_attachment": True,
+            "attachment_index": index,
+            "parent_email_document_id": str(parent_document_id),
+        }
+        for key in ("external_id", "subject", "from", "date", "path"):
+            if parent_meta.get(key):
+                attachment_meta[f"parent_email_{key}"] = parent_meta[key]
+
+        acquired = AcquiredContent(
+            raw_bytes=data,
+            content_type=mime_type,
+            title=Path(filename).stem or filename,
+            meta=attachment_meta,
+        )
+        attachment_id, _status = await ingest_and_process(acquired, source_name=source_name)
+        await _link_email_attachment(parent_document_id, attachment_id, filename)
+        attachment_ids.append(attachment_id)
+
+    return attachment_ids
+
+
+async def _link_email_attachment(
+    parent_document_id: uuid.UUID,
+    attachment_document_id: uuid.UUID,
+    filename: str,
+) -> None:
+    async with async_session() as session:
+        existing = (
+            await session.execute(
+                select(Link).where(
+                    Link.from_document_id == parent_document_id,
+                    Link.to_document_id == attachment_document_id,
+                    Link.link_type == "attachment",
+                )
+            )
+        ).scalar_one_or_none()
+        if existing is None:
+            session.add(
+                Link(
+                    from_document_id=parent_document_id,
+                    to_document_id=attachment_document_id,
+                    link_type="attachment",
+                    score=1.0,
+                    evidence=f"Email attachment: {filename}",
+                )
+            )
+            await session.commit()
 
 
 async def ingest_url(url: str) -> IngestResult:

@@ -96,10 +96,17 @@ def ingest_eml(
         for path in paths:
             try:
                 result = await ingest_eml_file(path)
-                rows.append((path, str(result.doc_id), result.status.value))
+                rows.append(
+                    (
+                        path,
+                        str(result.doc_id),
+                        result.status.value,
+                        str(len(result.attachment_ids)),
+                    )
+                )
                 had_failure = had_failure or result.failed
             except Exception as exc:
-                rows.append((path, "-", f"failed: {exc}"))
+                rows.append((path, "-", f"failed: {exc}", "-"))
                 had_failure = True
         return rows, had_failure
 
@@ -109,8 +116,9 @@ def ingest_eml(
     table.add_column("File", style="bold")
     table.add_column("Document", style="dim")
     table.add_column("Status", style="cyan")
-    for path, doc_id, status in rows:
-        table.add_row(path, doc_id, status)
+    table.add_column("Attachments", justify="right")
+    for path, doc_id, status, attachments in rows:
+        table.add_row(path, doc_id, status, attachments)
     console.print(table)
 
     if had_failure:

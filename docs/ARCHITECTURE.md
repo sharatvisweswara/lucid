@@ -62,6 +62,12 @@ then the pipeline runs a single LLM cleanup pass before chunking so boilerplate
 footers, tracking links, and unreadable fragments do not become the canonical
 reader text.
 
+Email attachments are not stored as opaque blobs on the parent message. Supported
+PDF, DOC, and DOCX attachments are ingested as normal documents through the same
+pipeline, tagged with parent-email metadata, and connected back to the email with
+a typed `attachment` link. This keeps the core user flow simple: the email is
+readable, and each useful attachment is searchable as first-class corpus content.
+
 ## Web settings / connector UI
 
 The web UI renders stream rows from the API and falls back to `stream.url` when

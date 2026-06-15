@@ -141,6 +141,7 @@ async def ingest_email_message(
 
     import keyring
 
+    from hermione.ingest.service import ingest_email_attachments
     from hermione.ingest.streams.imap import acquire_email_message, connect_imap
     from hermione.streams.service import (
         disable_stream_immediately,
@@ -206,7 +207,12 @@ async def ingest_email_message(
         )
         external_id: str = acquired.meta["external_id"]
 
-        await ingest_stream_item(acquired, "email", sid, external_id)
+        doc_id = await ingest_stream_item(acquired, "email", sid, external_id)
+        await ingest_email_attachments(
+            bytes(raw_rfc822),
+            parent_document_id=doc_id,
+            parent_meta=acquired.meta,
+        )
 
     except Exception:
         log.exception("ingest_email_message: ingest failed for uid=%d stream=%s", uid, stream_id)

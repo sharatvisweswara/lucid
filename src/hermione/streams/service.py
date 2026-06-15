@@ -12,7 +12,7 @@ from sqlalchemy.exc import IntegrityError
 
 from hermione.db import async_session, engine
 from hermione.ingest.acquire import AcquiredContent
-from hermione.ingest.service import ingest_and_process
+from hermione.ingest.service import ingest_and_process, ingest_email_attachments
 from hermione.ingest.streams.imap import decode_mail_header
 from hermione.models.knowledge import Document, Stream, StreamKind, StreamMode
 
@@ -40,6 +40,7 @@ async def stream_poll_lock(stream_id: uuid.UUID):
         finally:
             if acquired:
                 await conn.execute(text("SELECT pg_advisory_unlock(:k)"), {"k": lock_key})
+
 
 # Strips anything after AUTH/LOGIN/PLAIN keywords (to remove credentials from error strings)
 _AUTH_PATTERN = re.compile(r"(?i)\b(auth|login|plain)\b.*", re.DOTALL)
@@ -568,6 +569,11 @@ async def _triage_and_ingest(
         acquired = await acquire_email_message(raw_rfc822, stream.id, uid, uidvalidity)
         try:
             doc_id = await ingest_stream_item(acquired, "email", stream.id, external_id)
+            await ingest_email_attachments(
+                raw_rfc822,
+                parent_document_id=doc_id,
+                parent_meta=acquired.meta,
+            )
             await update_ledger_document_id(ledger_id, doc_id)
         except Exception:
             log.exception(

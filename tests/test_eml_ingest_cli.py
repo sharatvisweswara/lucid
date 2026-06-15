@@ -2,6 +2,7 @@ import uuid
 from email.mime.text import MIMEText
 from unittest.mock import AsyncMock, patch
 
+from sqlalchemy import select
 from typer.testing import CliRunner
 
 from hermione.cli.app import app
@@ -9,7 +10,7 @@ from hermione.db import async_session
 from hermione.ingest.normalize import NormalizedDocument
 from hermione.ingest.service import IngestResult, ingest_eml_file
 from hermione.llm import SummaryResult
-from hermione.models.knowledge import Document, DocumentStatus
+from hermione.models.knowledge import Document, DocumentStatus, Link
 
 runner = CliRunner()
 
@@ -24,6 +25,26 @@ def _write_eml(path, subject: str = "Project Update", body: str = "Email body") 
     msg["From"] = "sender@example.com"
     msg["To"] = "recipient@example.com"
     msg["Message-ID"] = "<local-eml@example.com>"
+    path.write_bytes(msg.as_bytes())
+
+
+def _write_eml_with_pdf_attachment(path) -> None:
+    from email import encoders
+    from email.mime.base import MIMEBase
+    from email.mime.multipart import MIMEMultipart
+
+    msg = MIMEMultipart("mixed")
+    msg["Subject"] = "Project Update"
+    msg["From"] = "sender@example.com"
+    msg["To"] = "recipient@example.com"
+    msg["Message-ID"] = "<local-eml-with-attachment@example.com>"
+    msg.attach(MIMEText("Email body", "plain"))
+
+    part = MIMEBase("application", "pdf")
+    part.set_payload(b"%PDF-1.4 fake attachment")
+    encoders.encode_base64(part)
+    part.add_header("Content-Disposition", "attachment", filename="proposal.pdf")
+    msg.attach(part)
     path.write_bytes(msg.as_bytes())
 
 
@@ -87,6 +108,65 @@ def test_ingest_eml_cli_accepts_multiple_files():
     assert str(first_id) in result.output
     assert str(second_id) in result.output
     assert [call.args[0] for call in mock_ingest.await_args_list] == ["one.eml", "two.eml"]
+
+
+async def test_ingest_eml_file_ingests_pdf_attachment_as_linked_document(tmp_path):
+    eml = tmp_path / "message-with-attachment.eml"
+    _write_eml_with_pdf_attachment(eml)
+    cleaned = "# Project Update\n\nClean local EML body."
+
+    with (
+        patch(
+            "hermione.ingest.service.normalize",
+            side_effect=[
+                NormalizedDocument(markdown="Noisy local EML body", canonical_json=None),
+                NormalizedDocument(markdown="Attachment proposal text", canonical_json=None),
+            ],
+        ),
+        patch(
+            "hermione.ingest.service.clean_email_markdown",
+            new_callable=AsyncMock,
+            return_value=cleaned,
+        ) as mock_clean,
+        patch("hermione.ingest.service.embed_texts", new_callable=AsyncMock) as mock_embed,
+        patch("hermione.ingest.service.summarize", new_callable=AsyncMock) as mock_summarize,
+        patch("hermione.ingest.service.derive_title", new_callable=AsyncMock) as mock_title,
+        patch("hermione.ingest.service.extract_entities", new_callable=AsyncMock) as mock_entities,
+    ):
+        mock_embed.side_effect = _fake_embeddings
+        mock_summarize.return_value = SummaryResult(summary="Test summary.", abstract=None)
+        mock_title.return_value = "Derived Title"
+        mock_entities.return_value = []
+
+        result = await ingest_eml_file(str(eml))
+
+    assert result.status == DocumentStatus.ready
+    assert len(result.attachment_ids) == 1
+    mock_clean.assert_awaited_once()
+
+    attachment_id = result.attachment_ids[0]
+    async with async_session() as session:
+        parent = await session.get(Document, result.doc_id)
+        attachment = await session.get(Document, attachment_id)
+        assert parent is not None
+        assert attachment is not None
+        assert parent.normalized_content == cleaned
+        assert attachment.normalized_content == "Attachment proposal text"
+        assert attachment.source_meta["email_attachment"] is True
+        assert attachment.source_meta["filename"] == "proposal.pdf"
+        assert attachment.source_meta["parent_email_document_id"] == str(parent.id)
+
+        link = (
+            await session.execute(
+                select(Link).where(
+                    Link.from_document_id == parent.id,
+                    Link.to_document_id == attachment.id,
+                    Link.link_type == "attachment",
+                )
+            )
+        ).scalar_one_or_none()
+        assert link is not None
+        assert link.score == 1.0
 
 
 def test_ingest_eml_cli_exits_nonzero_when_any_file_fails():

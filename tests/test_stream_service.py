@@ -1,6 +1,8 @@
 """Tests for stream service — ingest_stream_item, create_stream, record_stream_failure."""
 
 import uuid
+from email import message_from_bytes
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -8,7 +10,14 @@ from sqlalchemy import select
 
 from hermione.db import async_session
 from hermione.ingest.acquire import AcquiredContent
-from hermione.models.knowledge import Document, DocumentStatus, Source, Stream, StreamKind
+from hermione.models.knowledge import (
+    Document,
+    DocumentStatus,
+    Source,
+    Stream,
+    StreamKind,
+    TriageDisposition,
+)
 from hermione.streams.service import (
     create_stream,
     delete_stream,
@@ -117,6 +126,61 @@ async def test_ingest_stream_item_patches_even_on_failed_status():
         doc = await session.get(Document, doc_uuid)
         assert doc.stream_id == stream.id
         assert doc.external_id == external_id
+
+
+@pytest.mark.asyncio
+async def test_triage_and_ingest_processes_email_attachments():
+    from hermione.streams.service import _triage_and_ingest
+
+    stream = await create_stream(kind=StreamKind.email, url="imap://mail.example.com")
+    doc_uuid = uuid.uuid4()
+    raw_rfc822 = b"Subject: Test\n\nBody"
+    acquired = AcquiredContent(
+        raw_bytes=b"Body",
+        content_type="text/plain",
+        title="Test",
+        meta={"external_id": "<msg@example.com>", "email_body_source": "plain"},
+    )
+    triage_result = SimpleNamespace(
+        disposition=TriageDisposition.indexed,
+        decided_by_rule="test",
+        scores={},
+        labels=[],
+        classifier_version="test",
+    )
+
+    with (
+        patch(
+            "hermione.streams.service.ingest_stream_item",
+            new=AsyncMock(return_value=doc_uuid),
+        ) as mock_ingest,
+        patch(
+            "hermione.streams.service.ingest_email_attachments",
+            new=AsyncMock(return_value=[uuid.uuid4()]),
+        ) as mock_attachments,
+    ):
+        await _triage_and_ingest(
+            msg=message_from_bytes(raw_rfc822),
+            raw_rfc822=raw_rfc822,
+            stream=stream,
+            mailbox="INBOX",
+            uid=10,
+            uidvalidity=20,
+            external_id="<msg@example.com>",
+            triage_cfg=None,
+            triage_email_message=AsyncMock(return_value=triage_result),
+            write_ledger_entry=AsyncMock(return_value=123),
+            update_ledger_document_id=AsyncMock(),
+            acquire_email_message=AsyncMock(return_value=acquired),
+            policy_version="test",
+        )
+
+    mock_ingest.assert_awaited_once_with(acquired, "email", stream.id, "<msg@example.com>")
+    mock_attachments.assert_awaited_once_with(
+        raw_rfc822,
+        parent_document_id=doc_uuid,
+        parent_meta=acquired.meta,
+    )
 
 
 @pytest.mark.asyncio
