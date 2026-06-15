@@ -83,6 +83,12 @@ tasks:
     cmds:
       - npm run build
 
+  icons:build:
+    desc: Regenerate browser and Tauri icons from the master SVG
+    dir: web
+    cmds:
+      - npm run icons:build
+
   desktop:dev:
     desc: Run the Tauri desktop app in dev mode (builds UI, copies sidecar, launches Tauri)
     dir: web

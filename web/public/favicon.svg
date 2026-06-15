@@ -8,7 +8,7 @@
     </linearGradient>
 
   </defs>
-  <rect width="1024" height="1024" rx="232" fill="#F7F6F2"/>
+  <rect x="40" y="40" width="944" height="944" rx="304" fill="#F7F6F2"/>
 
   <path d="M286 230c0-38 31-69 69-69h20c38 0 69 31 69 69v190h136V230c0-38 31-69 69-69h20c38 0 69 31 69 69v564c0 38-31 69-69 69h-20c-38 0-69-31-69-69V604H444v190c0 38-31 69-69 69h-20c-38 0-69-31-69-69V230Z" fill="url(#hgrad)"/>
   <path d="M402 512h220" stroke="#F7F6F2" stroke-width="54" stroke-linecap="round" opacity=".86"/>

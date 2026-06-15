@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -p tsconfig.app.json --noEmit && vite build",
+    "icons:build": "node scripts/derive-icons.mjs",
+    "build": "npm run icons:build && tsc -p tsconfig.app.json --noEmit && vite build",
     "build:desktop": "VITE_DATA_CLIENT=http npm run build",
     "test": "vitest run --config vitest.config.ts",
     "test:watch": "vitest --config vitest.config.ts",

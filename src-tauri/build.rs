@@ -1,3 +1,21 @@
 fn main() {
+    println!("cargo:rerun-if-changed=../web/assets/hermione-icon-master.svg");
+    println!("cargo:rerun-if-changed=icons/icon.ico");
+    println!("cargo:rerun-if-changed=icons/icon.icns");
+    println!("cargo:rerun-if-changed=icons/icon.png");
+    println!("cargo:rerun-if-changed=icons/32x32.png");
+    println!("cargo:rerun-if-changed=icons/64x64.png");
+    println!("cargo:rerun-if-changed=icons/128x128.png");
+    println!("cargo:rerun-if-changed=icons/128x128@2x.png");
+    println!("cargo:rerun-if-changed=icons/Square30x30Logo.png");
+    println!("cargo:rerun-if-changed=icons/Square44x44Logo.png");
+    println!("cargo:rerun-if-changed=icons/Square71x71Logo.png");
+    println!("cargo:rerun-if-changed=icons/Square89x89Logo.png");
+    println!("cargo:rerun-if-changed=icons/Square107x107Logo.png");
+    println!("cargo:rerun-if-changed=icons/Square142x142Logo.png");
+    println!("cargo:rerun-if-changed=icons/Square150x150Logo.png");
+    println!("cargo:rerun-if-changed=icons/Square284x284Logo.png");
+    println!("cargo:rerun-if-changed=icons/Square310x310Logo.png");
+    println!("cargo:rerun-if-changed=icons/StoreLogo.png");
     tauri_build::build();
 }
