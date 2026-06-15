@@ -58,9 +58,10 @@ ingest pipeline with email-specific metadata. The CLI can also ingest local
 configuration while reusing the same pipeline. Body selection is based on
 readability, not MIME preference alone: useful HTML can replace empty or stubby
 plain text. Email HTML is normalized into markdown by an email-specific path,
-then the pipeline runs a single LLM cleanup pass before chunking so boilerplate
-footers, tracking links, and unreadable fragments do not become the canonical
-reader text.
+which strips hidden preheaders, Outlook conditional-comment scaffolding, retail
+navigation, footer boilerplate, and common tracking redirects before the pipeline
+runs a single LLM cleanup pass. The deterministic cleanup keeps the fallback
+reader text compact even when the local model returns an empty cleanup.
 
 Email attachments are not stored as opaque blobs on the parent message. Supported
 PDF, DOC, and DOCX attachments are ingested as normal documents through the same

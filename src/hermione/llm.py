@@ -3,6 +3,9 @@
 import json
 import logging
 import re
+from collections.abc import Mapping
+from typing import Any
+from urllib.parse import urlparse
 
 from openai import AsyncOpenAI
 
@@ -11,6 +14,8 @@ from hermione.config import settings
 log = logging.getLogger(__name__)
 
 _client: AsyncOpenAI | None = None
+
+_LLM_PREVIEW_CHARS = 400
 
 
 def _get_client() -> AsyncOpenAI:
@@ -30,6 +35,75 @@ _THINKING_MODELS = ("qwen", "deepseek")
 def _has_thinking_mode(model: str) -> bool:
     """Check if the model defaults to a thinking/reasoning mode."""
     return any(prefix in model.lower() for prefix in _THINKING_MODELS)
+
+
+def _llm_host() -> str:
+    parsed = urlparse(settings.llm_base_url)
+    return parsed.netloc or settings.llm_base_url
+
+
+def _preview(text: str, limit: int = _LLM_PREVIEW_CHARS) -> str:
+    collapsed = re.sub(r"\s+", " ", text).strip()
+    if len(collapsed) <= limit:
+        return collapsed
+    return f"{collapsed[:limit]}..."
+
+
+def _response_text(resp: Any) -> str:
+    choices = getattr(resp, "choices", None) or []
+    if not choices:
+        return ""
+    message = getattr(choices[0], "message", None)
+    return getattr(message, "content", None) or ""
+
+
+def _finish_reason(resp: Any) -> str | None:
+    choices = getattr(resp, "choices", None) or []
+    if not choices:
+        return None
+    reason = getattr(choices[0], "finish_reason", None)
+    return str(reason) if reason is not None else None
+
+
+def _choice_count(resp: Any) -> int:
+    choices = getattr(resp, "choices", None) or []
+    try:
+        return len(choices)
+    except TypeError:
+        return 0
+
+
+def _strip_response_fences(text: str, _language: str = "") -> str:
+    return re.sub(r"^```(?:\w+)?\s*|\s*```$", "", text.strip(), flags=re.DOTALL).strip()
+
+
+def _json_object_text(raw: str) -> str | None:
+    text = _strip_response_fences(raw, "json")
+    start = text.find("{")
+    end = text.rfind("}")
+    if start == -1 or end == -1 or end < start:
+        return None
+    return text[start : end + 1]
+
+
+def _llm_context(**extra: object) -> dict[str, object]:
+    return {
+        "model": settings.llm_model,
+        "llm_host": _llm_host(),
+        **extra,
+    }
+
+
+def _log_llm_warning(event: str, raw: str, **context: object) -> None:
+    log.warning(
+        "llm %s: %s",
+        event,
+        {
+            **_llm_context(**context),
+            "response_chars": len(raw),
+            "response_preview": _preview(raw),
+        },
+    )
 
 
 async def answer(question: str, context_chunks: list[tuple[str, str]]) -> str:
@@ -71,35 +145,52 @@ _VALID_ENTITY_TYPES = frozenset(
 _VALID_ENTITY_TYPE_LIST = ", ".join(sorted(_VALID_ENTITY_TYPES))
 
 
-def _parse_entity_json(content: str) -> list[dict]:
+def _parse_entity_json(
+    content: str,
+    *,
+    context: Mapping[str, object] | None = None,
+) -> list[dict]:
     """Parse LLM entity extraction output defensively. Returns list of entity dicts."""
-    content = content.strip()
-    # Strip markdown code fences
-    if "```" in content:
-        content = re.sub(r"^```(?:json)?\s*\n?", "", content, flags=re.MULTILINE)
-        content = re.sub(r"\n?```\s*$", "", content, flags=re.MULTILINE)
-        content = content.strip()
-    # Find the first JSON object in the response
-    start = content.find("{")
-    end = content.rfind("}")
-    if start == -1 or end == -1:
-        log.warning("no JSON object found in entity extraction response")
+    ctx = dict(context or {})
+    if not content.strip():
+        _log_llm_warning("entity_empty_response", content, **ctx)
+        return []
+    json_text = _json_object_text(content)
+    if json_text is None:
+        _log_llm_warning("entity_no_json_object", content, **ctx)
         return []
     try:
-        data = json.loads(content[start : end + 1])
-    except json.JSONDecodeError:
-        log.warning("failed to parse entity JSON: %r", content[:300])
+        data = json.loads(json_text)
+    except json.JSONDecodeError as exc:
+        _log_llm_warning(
+            "entity_json_decode_failed",
+            content,
+            json_error=str(exc),
+            **ctx,
+        )
+        return []
+    if not isinstance(data, dict):
+        _log_llm_warning("entity_wrong_top_level", content, parsed_type=type(data).__name__, **ctx)
         return []
     entities = data.get("entities", [])
     if not isinstance(entities, list):
+        _log_llm_warning(
+            "entity_entities_not_list",
+            content,
+            parsed_type=type(entities).__name__,
+            **ctx,
+        )
         return []
     result = []
+    filtered = 0
     for e in entities:
         if not isinstance(e, dict):
+            filtered += 1
             continue
         name = str(e.get("name", "")).strip()
         etype = str(e.get("type", "")).strip().lower()
         if not name or etype not in _VALID_ENTITY_TYPES:
+            filtered += 1
             continue
         result.append(
             {
@@ -107,6 +198,11 @@ def _parse_entity_json(content: str) -> list[dict]:
                 "type": etype,
                 "description": str(e["description"]).strip() if e.get("description") else None,
             }
+        )
+    if filtered:
+        log.debug(
+            "llm entity_filtered_items: %s",
+            _llm_context(candidate_count=len(entities), accepted_count=len(result), **ctx),
         )
     return result
 
@@ -160,9 +256,20 @@ async def extract_entities(text: str, title: str = "") -> list[dict]:
         temperature=0.1,
         max_tokens=1024,
     )
-    raw = resp.choices[0].message.content or ""
-    entities = _parse_entity_json(raw)
-    log.debug("extracted %d entities from %r", len(entities), title or text[:40])
+    raw = _response_text(resp)
+    context = {
+        "operation": "extract_entities",
+        "input_chars": len(text),
+        "prompt_chars": len(prompt),
+        "title_chars": len(title),
+        "choice_count": _choice_count(resp),
+        "finish_reason": _finish_reason(resp),
+    }
+    entities = _parse_entity_json(raw, context=context)
+    log.debug(
+        "llm extract_entities_complete: %s",
+        _llm_context(entity_count=len(entities), **context),
+    )
     return entities
 
 
@@ -231,19 +338,39 @@ async def derive_titles(items: list[tuple[str, str]]) -> list[str]:
         temperature=0.1,
         max_tokens=len(items) * 20 + 64,
     )
-    raw = (resp.choices[0].message.content or "").strip()
-    if "```" in raw:
-        raw = re.sub(r"^```(?:json)?\s*\n?", "", raw, flags=re.MULTILINE)
-        raw = re.sub(r"\n?```\s*$", "", raw, flags=re.MULTILINE)
-        raw = raw.strip()
+    raw = _response_text(resp)
+    json_text = _json_object_text(raw)
+    context = {
+        "operation": "derive_titles",
+        "batch_size": len(items),
+        "prompt_chars": len(prompt),
+        "choice_count": _choice_count(resp),
+        "finish_reason": _finish_reason(resp),
+    }
+    if json_text is None:
+        _log_llm_warning("derive_titles_no_json_object", raw, **context)
+        return [hint or "Untitled" for _, hint in items]
     try:
-        data = json.loads(raw)
+        data = json.loads(json_text)
+        if not isinstance(data, dict):
+            _log_llm_warning(
+                "derive_titles_wrong_top_level",
+                raw,
+                parsed_type=type(data).__name__,
+                **context,
+            )
+            return [hint or "Untitled" for _, hint in items]
         return [
             str(data.get(str(i), hint or "Untitled")).strip().strip('"') or hint or "Untitled"
             for i, (_, hint) in enumerate(items)
         ]
-    except json.JSONDecodeError:
-        log.warning("failed to parse derive_titles response: %r", raw[:300])
+    except json.JSONDecodeError as exc:
+        _log_llm_warning(
+            "derive_titles_json_decode_failed",
+            raw,
+            json_error=str(exc),
+            **context,
+        )
         return [hint or "Untitled" for _, hint in items]
 
 
@@ -278,8 +405,20 @@ async def clean_email_markdown(text: str, title: str = "") -> str:
         temperature=0.1,
         max_tokens=4096,
     )
-    cleaned = (resp.choices[0].message.content or "").strip()
-    cleaned = re.sub(r"^```(?:markdown|md)?\s*|\s*```$", "", cleaned, flags=re.DOTALL).strip()
+    raw = _response_text(resp)
+    cleaned = _strip_response_fences(raw, "markdown")
+    if not cleaned:
+        _log_llm_warning(
+            "email_cleanup_empty_response",
+            raw,
+            operation="clean_email_markdown",
+            input_chars=len(text),
+            prompt_chars=len(prompt),
+            title_chars=len(title),
+            choice_count=_choice_count(resp),
+            finish_reason=_finish_reason(resp),
+        )
+        return text.strip()
     return cleaned
 
 
@@ -340,7 +479,7 @@ async def summarize(text: str, title: str = "") -> SummaryResult:
             '"abstract": Valid Markdown intended to render directly in a '
             "reader UI. Start with a short "
             "abstract paragraph (3-5 sentences). Then add a blank line and 3-5 key takeaways as a "
-            'Markdown bulleted list. Preserve source links as real Markdown links like '
+            "Markdown bulleted list. Preserve source links as real Markdown links like "
             '"[label](https://example.com)" when the document includes URLs.\n\n'
             f"{_COMMON_RULES}\n"
             "Output only the JSON object — no markdown fences, no extra text.\n\n"
@@ -366,20 +505,55 @@ async def summarize(text: str, title: str = "") -> SummaryResult:
         temperature=0.3,
         max_tokens=1024,
     )
-    raw = (resp.choices[0].message.content or "").strip()
-    raw = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw, flags=re.DOTALL).strip()
+    raw = _response_text(resp)
+    json_text = _json_object_text(raw)
+    context = {
+        "operation": "summarize",
+        "input_chars": len(text),
+        "prompt_chars": len(prompt),
+        "title_chars": len(title),
+        "needs_abstract": needs_abstract,
+        "choice_count": _choice_count(resp),
+        "finish_reason": _finish_reason(resp),
+    }
 
     try:
-        data = json.loads(raw)
+        if not raw.strip():
+            _log_llm_warning("summarize_empty_response", raw, **context)
+            raise ValueError("empty response")
+        if json_text is None:
+            _log_llm_warning("summarize_no_json_object", raw, **context)
+            raise ValueError("no JSON object")
+        data = json.loads(json_text)
+        if not isinstance(data, dict):
+            _log_llm_warning(
+                "summarize_wrong_top_level",
+                raw,
+                parsed_type=type(data).__name__,
+                **context,
+            )
+            raise ValueError("wrong top-level JSON type")
         summary = str(data.get("summary", "")).strip() or None
         abstract = str(data.get("abstract", "")).strip() or None if needs_abstract else None
-    except (json.JSONDecodeError, AttributeError):
-        log.warning("summarize: failed to parse JSON response, falling back to raw text")
+    except json.JSONDecodeError as exc:
+        _log_llm_warning(
+            "summarize_json_decode_failed",
+            raw,
+            json_error=str(exc),
+            **context,
+        )
         if needs_abstract:
-            abstract = raw or None
+            abstract = raw.strip() or None
             summary = _first_sentence(raw) or None
         else:
-            summary = raw or None
+            summary = raw.strip() or None
+            abstract = None
+    except (AttributeError, ValueError):
+        if needs_abstract:
+            abstract = raw.strip() or None
+            summary = _first_sentence(raw) or None
+        else:
+            summary = raw.strip() or None
             abstract = None
 
     return SummaryResult(summary=summary, abstract=abstract)

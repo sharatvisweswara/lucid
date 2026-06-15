@@ -6,6 +6,7 @@ import re
 from dataclasses import dataclass
 from html import unescape
 from tempfile import NamedTemporaryFile
+from urllib.parse import parse_qs, unquote, urlencode, urlparse, urlunparse
 
 import trafilatura
 
@@ -82,13 +83,28 @@ def normalize_email_html(raw: bytes) -> NormalizedDocument:
     structure first; the later LLM pass handles semantic cleanup.
     """
     try:
+        from lxml import etree
         from lxml import html as lxml_html
 
         root = lxml_html.fromstring(raw)
+        for node in root.xpath("//comment()"):
+            parent = node.getparent()
+            if parent is not None:
+                parent.remove(node)
         for node in root.xpath("//script|//style|//head|//meta|//title"):
             parent = node.getparent()
             if parent is not None:
                 parent.remove(node)
+        for node in list(root.iter()):
+            if not isinstance(node.tag, str) or node.tag is etree.Comment:
+                continue
+            style = (node.get("style") or "").lower()
+            has_hidden_attr = node.get("hidden") is not None
+            aria_hidden = (node.get("aria-hidden") or "").lower() == "true"
+            if has_hidden_attr or aria_hidden or _EMAIL_HIDDEN_STYLE_RE.search(style):
+                parent = node.getparent()
+                if parent is not None:
+                    parent.remove(node)
         bodies = root.xpath("//body")
         body = bodies[0] if bodies else root
         markdown = _render_email_node(body)
@@ -96,7 +112,7 @@ def normalize_email_html(raw: bytes) -> NormalizedDocument:
         log.warning("email html normalization failed, falling back to trafilatura", exc_info=True)
         return _normalize_html(raw)
 
-    md = _clean_markdown(_clean_text(markdown))
+    md = _clean_email_markdown_noise(_clean_markdown(_clean_text(markdown)))
     return NormalizedDocument(
         markdown=md,
         canonical_json=None,
@@ -105,10 +121,10 @@ def normalize_email_html(raw: bytes) -> NormalizedDocument:
 
 
 def _render_email_children(node) -> str:
-    parts = [unescape(node.text or "")]
+    parts = [_clean_email_fragment(unescape(node.text or ""))]
     for child in node:
         parts.append(_render_email_node(child))
-        parts.append(unescape(child.tail or ""))
+        parts.append(_clean_email_fragment(unescape(child.tail or "")))
     return "".join(parts)
 
 
@@ -136,9 +152,93 @@ def _render_email_node(node) -> str:
     if tag == "a":
         href = (node.get("href") or "").strip()
         if href and content and href != content:
-            return f"[{content}]({href})"
+            return _format_email_link(content, href)
         return content or href
     return content
+
+
+_EMAIL_NAV_LABELS = frozenset({"your orders", "your account", "buy again"})
+_EMAIL_INVISIBLE_CHARS = re.compile(
+    r"[\u00ad\u034f\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]"
+)
+_EMAIL_HIDDEN_STYLE_RE = re.compile(
+    r"(?:display\s*:\s*none|visibility\s*:\s*hidden|opacity\s*:\s*0|"
+    r"mso-hide\s*:\s*all)"
+)
+_EMAIL_MARKDOWN_LINK_RE = re.compile(r"\[([^\]]+)\]\(([^)]+)\)")
+_EMAIL_FOOTER_RE = re.compile(
+    r"(?ims)\n+(?:##\s+Buy it again\b|"
+    r"(?:©|\(c\))\s*\d{4}\b|"
+    r"The payment for your invoice\b|"
+    r"By placing your order\b|"
+    r"Unless otherwise noted\b|"
+    r"Confidentiality notice\b|"
+    r"This e-?mail(?: and any attachments)?\b|"
+    r"Unsubscribe\b).*$"
+)
+_TRACKING_QUERY_PREFIXES = ("utm_",)
+_TRACKING_QUERY_NAMES = {
+    "ascsubtag",
+    "h",
+    "k",
+    "m",
+    "qid",
+    "r",
+    "ref",
+    "ref_",
+    "tag",
+    "t",
+}
+
+
+def _clean_email_fragment(text: str) -> str:
+    return _EMAIL_INVISIBLE_CHARS.sub("", text)
+
+
+def _format_email_link(label: str, href: str) -> str:
+    href = href.replace("=3D", "=").replace("&amp;", "&")
+    clean_href = _clean_email_url(href)
+    if not clean_href:
+        return label
+    return f"[{label}]({clean_href})"
+
+
+def _clean_email_url(href: str) -> str:
+    parsed = urlparse(href)
+    if not parsed.scheme or not parsed.netloc:
+        return href
+
+    query = parse_qs(parsed.query, keep_blank_values=True)
+    target = query.get("U", [None])[0]
+    if target:
+        target = unquote(target)
+        if target.startswith("/"):
+            target = f"{parsed.scheme}://{parsed.netloc}{target}"
+        return _clean_email_url(target)
+
+    filtered = {
+        key: values
+        for key, values in query.items()
+        if key.lower() not in _TRACKING_QUERY_NAMES
+        and not key.lower().startswith(_TRACKING_QUERY_PREFIXES)
+    }
+    return urlunparse(parsed._replace(query=urlencode(filtered, doseq=True), fragment=""))
+
+
+def _clean_email_markdown_noise(text: str) -> str:
+    text = _EMAIL_MARKDOWN_LINK_RE.sub(
+        lambda match: _format_email_link(match.group(1), match.group(2)),
+        text,
+    )
+    lines = []
+    for line in text.splitlines():
+        labels = [label.strip().lower() for label in re.findall(r"\[([^\]]+)\]\(", line)]
+        if labels and all(label in _EMAIL_NAV_LABELS for label in labels):
+            continue
+        lines.append(line)
+    text = "\n".join(lines)
+    text = _EMAIL_FOOTER_RE.sub("", text)
+    return _clean_markdown(_clean_text(text))
 
 
 def _make_converter():

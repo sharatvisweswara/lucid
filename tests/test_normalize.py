@@ -68,8 +68,88 @@ def test_normalize_email_html_preserves_message_structure():
     assert "The review is _Friday_." in result.markdown
     assert "- Bring the proposal" in result.markdown
     assert "- Confirm owners" in result.markdown
-    assert "[Read more](https://example.com/path?utm_source=newsletter)" in result.markdown
+    assert "[Read more](https://example.com/path)" in result.markdown
     assert result.canonical_json is None
+
+
+def test_normalize_email_html_strips_outlook_conditional_comments():
+    raw = (
+        b"<html><body>"
+        b"<!--[if mso | IE]><table role='presentation'>"
+        b"<tr><td>Template</td></tr></table><![endif]-->"
+        b"<h1>Thanks for your order</h1>"
+        b"<p>Arriving overnight 4 AM - 8 AM</p>"
+        b"</body></html>"
+    )
+
+    result = normalize_email_html(raw)
+
+    assert "[if mso" not in result.markdown
+    assert "role='presentation'" not in result.markdown
+    assert "Template" not in result.markdown
+    assert "# Thanks for your order" in result.markdown
+    assert "Arriving overnight 4 AM - 8 AM" in result.markdown
+
+
+def test_normalize_email_html_strips_hidden_preheader_noise():
+    raw = (
+        b"<html><body>"
+        b"<div style='display:none;max-height:0;overflow:hidden'>"
+        b"Hidden preview text"
+        b"</div>"
+        b"<p>Ordered: 1 item\xe2\x80\x8b \xe2\x80\x8c \xc2\xad</p>"
+        b"<p>Order # 114-1286668-7228249</p>"
+        b"</body></html>"
+    )
+
+    result = normalize_email_html(raw)
+
+    assert "Hidden preview text" not in result.markdown
+    assert "\u200b" not in result.markdown
+    assert "\u200c" not in result.markdown
+    assert "\u00ad" not in result.markdown
+    assert "Ordered: 1 item" in result.markdown
+    assert "Order # 114-1286668-7228249" in result.markdown
+
+
+def test_normalize_email_html_unwraps_tracking_redirect_links():
+    raw = (
+        b"<html><body>"
+        b"<p><a href='https://www.amazon.com/gp/r.html?C=abc&R=track&T=C"
+        b"&U=%2Fgp%2Fcss%2Forder-details%3ForderID%3D114-1286668-7228249"
+        b"%26ref_%3Dnoise&H=hash'>View or edit order</a></p>"
+        b"</body></html>"
+    )
+
+    result = normalize_email_html(raw)
+
+    assert (
+        "[View or edit order](https://www.amazon.com/gp/css/order-details"
+        "?orderID=114-1286668-7228249)"
+    ) in result.markdown
+    assert "C=abc" not in result.markdown
+    assert "ref_" not in result.markdown
+
+
+def test_normalize_email_html_removes_retail_footer_sections():
+    raw = (
+        b"<html><body>"
+        b"<h2>Thanks for your order</h2>"
+        b"<p>Order # 114-1286668-7228249</p>"
+        b"<h2>Buy it again</h2>"
+        b"<p>Suggested product</p>"
+        b"<p>\xc2\xa92025 Amazon.com, Inc.</p>"
+        b"<p>By placing your order, you agree to conditions of use.</p>"
+        b"</body></html>"
+    )
+
+    result = normalize_email_html(raw)
+
+    assert "Order # 114-1286668-7228249" in result.markdown
+    assert "Buy it again" not in result.markdown
+    assert "Suggested product" not in result.markdown
+    assert "Amazon.com, Inc." not in result.markdown
+    assert "conditions of use" not in result.markdown
 
 
 def test_clean_text_strips_citation_markers():

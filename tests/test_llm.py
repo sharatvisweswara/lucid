@@ -1,8 +1,15 @@
+import logging
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from hermione.llm import _parse_entity_json, clean_email_markdown, extract_entities, summarize
+from hermione.llm import (
+    _parse_entity_json,
+    clean_email_markdown,
+    derive_titles,
+    extract_entities,
+    summarize,
+)
 
 
 @pytest.fixture(autouse=True)
@@ -76,6 +83,27 @@ async def test_summarize_falls_back_to_raw_when_not_json(mock_get_client):
 
 
 @patch("hermione.llm._get_client")
+async def test_summarize_logs_response_diagnostics_on_parse_failure(mock_get_client, caplog):
+    client = AsyncMock()
+    choice = MagicMock()
+    choice.message.content = "I cannot return JSON today."
+    choice.finish_reason = "length"
+    resp = MagicMock()
+    resp.choices = [choice]
+    client.chat.completions.create = AsyncMock(return_value=resp)
+    mock_get_client.return_value = client
+
+    with caplog.at_level(logging.WARNING, logger="hermione.llm"):
+        result = await summarize("word " * 100, title="Bad Summary")
+
+    assert result.summary == "I cannot return JSON today."
+    assert "summarize_no_json_object" in caplog.text
+    assert "finish_reason" in caplog.text
+    assert "length" in caplog.text
+    assert "response_preview" in caplog.text
+
+
+@patch("hermione.llm._get_client")
 async def test_clean_email_markdown_requests_readable_canonical_body(mock_get_client):
     client = AsyncMock()
     choice = MagicMock()
@@ -102,6 +130,42 @@ async def test_clean_email_markdown_requests_readable_canonical_body(mock_get_cl
     assert "Return only Markdown" in prompt
 
 
+@patch("hermione.llm._get_client")
+async def test_clean_email_markdown_falls_back_to_input_when_model_returns_empty(mock_get_client):
+    client = AsyncMock()
+    choice = MagicMock()
+    choice.message.content = ""
+    resp = MagicMock()
+    resp.choices = [choice]
+    client.chat.completions.create = AsyncMock(return_value=resp)
+    mock_get_client.return_value = client
+
+    original = "## Thanks for your order\n\nOrder # 114-1286668-7228249"
+
+    cleaned = await clean_email_markdown(original, title="Ordered: 1 item")
+
+    assert cleaned == original
+
+
+@patch("hermione.llm._get_client")
+async def test_clean_email_markdown_logs_empty_model_response(mock_get_client, caplog):
+    client = AsyncMock()
+    choice = MagicMock()
+    choice.message.content = "```markdown\n\n```"
+    choice.finish_reason = "stop"
+    resp = MagicMock()
+    resp.choices = [choice]
+    client.chat.completions.create = AsyncMock(return_value=resp)
+    mock_get_client.return_value = client
+
+    with caplog.at_level(logging.WARNING, logger="hermione.llm"):
+        cleaned = await clean_email_markdown("Readable fallback", title="Email")
+
+    assert cleaned == "Readable fallback"
+    assert "email_cleanup_empty_response" in caplog.text
+    assert "input_chars" in caplog.text
+
+
 def test_parse_entity_json_ignores_removed_entity_types():
     content = """
     {"entities": [
@@ -113,9 +177,54 @@ def test_parse_entity_json_ignores_removed_entity_types():
 
     result = _parse_entity_json(content)
 
-    assert result == [
-        {"name": "OpenAI", "type": "organization", "description": "AI company"}
-    ]
+    assert result == [{"name": "OpenAI", "type": "organization", "description": "AI company"}]
+
+
+def test_parse_entity_json_logs_no_json_object(caplog):
+    with caplog.at_level(logging.WARNING, logger="hermione.llm"):
+        result = _parse_entity_json(
+            "No structured output.",
+            context={"operation": "extract_entities", "finish_reason": "stop"},
+        )
+
+    assert result == []
+    assert "entity_no_json_object" in caplog.text
+    assert "No structured output" in caplog.text
+
+
+@patch("hermione.llm._get_client")
+async def test_derive_titles_parses_json_inside_chatty_response(mock_get_client):
+    client = AsyncMock()
+    choice = MagicMock()
+    choice.message.content = 'Here is the JSON:\n{"0": "Clean Title"}\nDone.'
+    choice.finish_reason = "stop"
+    resp = MagicMock()
+    resp.choices = [choice]
+    client.chat.completions.create = AsyncMock(return_value=resp)
+    mock_get_client.return_value = client
+
+    result = await derive_titles([("summary", "fallback")])
+
+    assert result == ["Clean Title"]
+
+
+@patch("hermione.llm._get_client")
+async def test_derive_titles_logs_failure_context(mock_get_client, caplog):
+    client = AsyncMock()
+    choice = MagicMock()
+    choice.message.content = "not json"
+    choice.finish_reason = "length"
+    resp = MagicMock()
+    resp.choices = [choice]
+    client.chat.completions.create = AsyncMock(return_value=resp)
+    mock_get_client.return_value = client
+
+    with caplog.at_level(logging.WARNING, logger="hermione.llm"):
+        result = await derive_titles([("summary", "fallback")])
+
+    assert result == ["fallback"]
+    assert "derive_titles_no_json_object" in caplog.text
+    assert "batch_size" in caplog.text
 
 
 @patch("hermione.llm._get_client")
