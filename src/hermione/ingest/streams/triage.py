@@ -162,6 +162,10 @@ async def _classify(msg: Message) -> TriageScores:
     from_header = decode_mail_header(msg.get("From") or "")
     body = _get_body_text(msg)
 
+    if not (subject.strip() or from_header.strip() or body.strip()):
+        log.debug("triage classifier skipped: no meaningful content in message")
+        return TriageScores()
+
     content = f"From: {from_header}\nSubject: {subject}\n\n{body}"
 
     from openai import AsyncOpenAI  # noqa: PLC0415
@@ -186,7 +190,13 @@ async def _classify(msg: Message) -> TriageScores:
         raw = resp.choices[0].message.content or ""
         cleaned = _clean_classifier_json(raw)
         if not cleaned:
-            log.warning("triage classifier returned empty content; defaulting to neutral scores")
+            log.warning(
+                "triage classifier returned empty content; defaulting to neutral scores"
+                " (subject=%r, from=%r, raw=%r)",
+                subject[:80],
+                from_header[:80],
+                raw[:200],
+            )
             return TriageScores()
         try:
             data = json.loads(cleaned)
