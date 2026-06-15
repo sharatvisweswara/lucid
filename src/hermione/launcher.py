@@ -357,22 +357,28 @@ def run_desktop_backend(instance: str = "default", *, reload: bool = False) -> N
                     os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
 
     def _stop_postgres() -> None:
-        # Run postgres cleanup in a daemon thread so a slow shutdown doesn't
-        # block the process from exiting when the graceful-shutdown deadline passes.
+        # Read the postmaster PID now, before server.cleanup() might remove
+        # the pgdata/postmaster.pid file mid-shutdown, leaving us with no PID.
+        postgres_pid: int | None = None
+        with contextlib.suppress(Exception):
+            from pgembed.utils import PostmasterInfo
+
+            info = PostmasterInfo.read_from_pgdata(pgdata)
+            if info is not None:
+                postgres_pid = info.process.pid
+
+        # Run cleanup in a daemon thread so a slow shutdown doesn't block the
+        # process from exiting when the graceful-shutdown deadline passes.
         t = threading.Thread(target=stop_postgres, args=(postgres,), daemon=True)
         t.start()
         t.join(timeout=5.0)
-        if t.is_alive():
+
+        if t.is_alive() and postgres_pid is not None:
             # Graceful stop timed out — SIGKILL the postmaster directly.
             # Do not gate on is_running(): psutil returns False for stopped
             # (T-state) processes, which ignore SIGTERM but still die on SIGKILL.
             with contextlib.suppress(Exception):
-                from pgembed.utils import PostmasterInfo
-
-                info = PostmasterInfo.read_from_pgdata(pgdata)
-                if info is not None:
-                    with contextlib.suppress(Exception):
-                        os.kill(info.process.pid, signal.SIGKILL)
+                os.kill(postgres_pid, signal.SIGKILL)
 
     try:
         ensure_database(postgres)

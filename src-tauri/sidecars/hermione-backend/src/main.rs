@@ -2,11 +2,12 @@ use std::env;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
 use std::sync::atomic::{AtomicI32, Ordering};
+use std::time::Duration;
 
 static CHILD_PID: AtomicI32 = AtomicI32::new(0);
 
 /// Forward a signal to the child process. Installed for SIGTERM and SIGINT so
-/// that when Tauri kills this sidecar, the Python backend (and the uvicorn and
+/// that when the sidecar is killed, the Python backend (and the uvicorn and
 /// worker processes it manages) receive the signal and shut down cleanly.
 extern "C" fn forward_signal(signum: libc::c_int) {
     let pid = CHILD_PID.load(Ordering::SeqCst);
@@ -20,6 +21,25 @@ fn install_signal_forwarding() {
         libc::signal(libc::SIGTERM, forward_signal as *const () as libc::sighandler_t);
         libc::signal(libc::SIGINT, forward_signal as *const () as libc::sighandler_t);
     }
+}
+
+/// Watch for the parent process (Tauri) to exit by polling getppid(). When the
+/// parent dies, getppid() returns 1 (launchd). Send SIGTERM to the child so the
+/// Python backend shuts down cleanly regardless of how Tauri exits.
+///
+/// This is more reliable than hooking into Tauri's exit events, which don't
+/// fire consistently on macOS Cmd+Q.
+fn watch_parent(initial_ppid: libc::pid_t) {
+    std::thread::spawn(move || loop {
+        std::thread::sleep(Duration::from_millis(500));
+        if unsafe { libc::getppid() } != initial_ppid {
+            let pid = CHILD_PID.load(Ordering::SeqCst);
+            if pid > 0 {
+                unsafe { libc::kill(pid, libc::SIGTERM) };
+            }
+            return;
+        }
+    });
 }
 
 fn has_project_files(path: &Path) -> bool {
@@ -51,6 +71,7 @@ fn project_root() -> PathBuf {
 
 fn main() -> ExitCode {
     install_signal_forwarding();
+    watch_parent(unsafe { libc::getppid() });
 
     let root = project_root();
     let mut child = match Command::new("uv")
