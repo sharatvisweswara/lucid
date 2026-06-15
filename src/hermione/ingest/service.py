@@ -15,8 +15,8 @@ from hermione.db import async_session
 from hermione.embed import embed_texts
 from hermione.ingest.acquire import AcquiredContent, acquire_file, acquire_note, acquire_url
 from hermione.ingest.chunk import chunk_document, chunk_text
-from hermione.ingest.normalize import normalize
-from hermione.llm import derive_title, extract_entities, summarize
+from hermione.ingest.normalize import normalize, normalize_email_html
+from hermione.llm import clean_email_markdown, derive_title, extract_entities, summarize
 from hermione.models.knowledge import Chunk, Document, DocumentStatus, Source, Summary
 
 log = logging.getLogger(__name__)
@@ -45,6 +45,10 @@ def compute_content_hash(*, title: str, body: str, state: str) -> str:
     """
     payload = f"{title.strip()}\n{body.strip()}\n{state.strip()}"
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+def _should_clean_email(acquired: AcquiredContent, source_name: str = "") -> bool:
+    return source_name == "email" or "email_body_source" in acquired.meta
 
 
 async def update_document_source_meta(
@@ -86,6 +90,7 @@ async def _run_pipeline(
     doc: Document,
     acquired: AcquiredContent,
     note_text: str | None,
+    source_name: str = "",
 ) -> None:
     """Run the processing pipeline against an already-persisted document row.
 
@@ -97,9 +102,26 @@ async def _run_pipeline(
     doc_id = doc.id
 
     try:
-        normalized = normalize(acquired.raw_bytes, acquired.content_type, note_text=note_text)
+        if _should_clean_email(acquired, source_name) and acquired.content_type in (
+            "text/html",
+            "application/xhtml+xml",
+        ):
+            normalized = normalize_email_html(acquired.raw_bytes)
+        else:
+            normalized = normalize(acquired.raw_bytes, acquired.content_type, note_text=note_text)
         if not normalized.markdown.strip():
             raise ValueError("normalization produced empty content")
+        if _should_clean_email(acquired, source_name):
+            try:
+                cleaned = await clean_email_markdown(normalized.markdown, title=acquired.title)
+                if cleaned.strip():
+                    normalized.markdown = cleaned.strip()
+            except Exception:
+                log.warning(
+                    "document %s: email cleanup failed; using raw markdown",
+                    doc_id,
+                    exc_info=True,
+                )
 
         doc.normalized_content = normalized.markdown
         doc.canonical_json = normalized.canonical_json
@@ -222,7 +244,7 @@ async def ingest_and_process(
         await session.flush()
         doc_id = doc.id
 
-        await _run_pipeline(session, doc, acquired, note_text)
+        await _run_pipeline(session, doc, acquired, note_text, source_name=source_name)
 
         final_status = doc.status
         await session.commit()
@@ -321,6 +343,28 @@ class IngestResult:
     def failed(self) -> bool:
         """Whether processing failed."""
         return self.status == DocumentStatus.failed
+
+
+async def ingest_eml_file(path: str) -> IngestResult:
+    """Ingest a local RFC822/EML email file using the email processing pipeline."""
+    from hermione.ingest.streams.imap import acquire_email_message
+
+    p = Path(path).expanduser().resolve()
+    if not p.is_file():
+        raise FileNotFoundError(f"File not found: {p}")
+
+    acquired = await acquire_email_message(
+        raw_rfc822=p.read_bytes(),
+        stream_id=uuid.UUID(int=0),
+        uid=0,
+        uidvalidity=0,
+    )
+    acquired.meta["filename"] = p.name
+    acquired.meta["path"] = str(p)
+    acquired.meta["eml_import"] = True
+
+    doc_id, status = await ingest_and_process(acquired, source_name="email")
+    return IngestResult(doc_id, status)
 
 
 async def ingest_url(url: str) -> IngestResult:

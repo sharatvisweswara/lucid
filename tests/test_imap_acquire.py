@@ -86,9 +86,9 @@ def test_external_id_fallback_to_uid_uidvalidity():
 
 
 @pytest.mark.asyncio
-async def test_acquire_email_prefers_text_plain():
+async def test_acquire_email_prefers_informative_text_plain():
     raw = _build_email(
-        text_body="Hello plain text",
+        text_body="Hello plain text with the real message and next steps.",
         html_body="<html><body>Hello HTML</body></html>",
     )
     result = await acquire_email_message(
@@ -99,6 +99,27 @@ async def test_acquire_email_prefers_text_plain():
     )
     assert b"Hello plain text" in result.raw_bytes
     assert result.content_type == "text/plain"
+    assert result.meta["email_body_source"] == "plain"
+
+
+@pytest.mark.asyncio
+async def test_acquire_email_prefers_html_over_plain_stub():
+    raw = _build_email(
+        text_body="View this email in your browser.",
+        html_body=(
+            "<html><body><h1>Quarterly planning</h1>"
+            "<p>The launch review moved to Friday at 10am.</p></body></html>"
+        ),
+    )
+    result = await acquire_email_message(
+        raw_rfc822=raw,
+        stream_id=uuid.uuid4(),
+        uid=1,
+        uidvalidity=999,
+    )
+    assert b"Quarterly planning" in result.raw_bytes
+    assert result.content_type == "text/html"
+    assert result.meta["email_body_source"] == "html"
 
 
 @pytest.mark.asyncio

@@ -4,6 +4,7 @@ import logging
 import os
 import re
 from dataclasses import dataclass
+from html import unescape
 from tempfile import NamedTemporaryFile
 
 import trafilatura
@@ -72,6 +73,72 @@ def _normalize_html(raw: bytes) -> NormalizedDocument:
     return NormalizedDocument(
         markdown=md, canonical_json=None, extracted_title=_extract_html_title(raw)
     )
+
+
+def normalize_email_html(raw: bytes) -> NormalizedDocument:
+    """Convert an email HTML body to simple Markdown without article extraction.
+
+    Web extractors often treat email as boilerplate. This path keeps the body
+    structure first; the later LLM pass handles semantic cleanup.
+    """
+    try:
+        from lxml import html as lxml_html
+
+        root = lxml_html.fromstring(raw)
+        for node in root.xpath("//script|//style|//head|//meta|//title"):
+            parent = node.getparent()
+            if parent is not None:
+                parent.remove(node)
+        bodies = root.xpath("//body")
+        body = bodies[0] if bodies else root
+        markdown = _render_email_node(body)
+    except Exception:
+        log.warning("email html normalization failed, falling back to trafilatura", exc_info=True)
+        return _normalize_html(raw)
+
+    md = _clean_markdown(_clean_text(markdown))
+    return NormalizedDocument(
+        markdown=md,
+        canonical_json=None,
+        extracted_title=_extract_h1(md) or _extract_html_title(raw),
+    )
+
+
+def _render_email_children(node) -> str:
+    parts = [unescape(node.text or "")]
+    for child in node:
+        parts.append(_render_email_node(child))
+        parts.append(unescape(child.tail or ""))
+    return "".join(parts)
+
+
+def _render_email_node(node) -> str:
+    tag = str(getattr(node, "tag", "")).lower()
+    content = _render_email_children(node).strip()
+    if not content and tag != "br":
+        return ""
+
+    if tag in {"h1", "h2", "h3", "h4", "h5", "h6"}:
+        level = int(tag[1])
+        return f"\n\n{'#' * level} {content}\n\n"
+    if tag in {"p", "div", "section", "article", "header", "footer", "table", "tr"}:
+        return f"\n\n{content}\n\n"
+    if tag == "br":
+        return "\n"
+    if tag == "li":
+        return f"\n- {content}"
+    if tag in {"ul", "ol"}:
+        return f"\n{content}\n"
+    if tag in {"strong", "b"}:
+        return f"**{content}**"
+    if tag in {"em", "i"}:
+        return f"_{content}_"
+    if tag == "a":
+        href = (node.get("href") or "").strip()
+        if href and content and href != content:
+            return f"[{content}]({href})"
+        return content or href
+    return content
 
 
 def _make_converter():
@@ -147,12 +214,19 @@ _CITATION_NOISE = re.compile(
 )
 _EXCESS_WHITESPACE = re.compile(r"[ \t]+")
 _EXCESS_NEWLINES = re.compile(r"\n{3,}")
+_SPACE_AROUND_NEWLINES = re.compile(r" *\n *")
 
 
 def _clean_text(text: str) -> str:
     """Remove citation markers and other extraction noise."""
     text = _CITATION_NOISE.sub("", text)
     text = _EXCESS_WHITESPACE.sub(" ", text)
+    text = _EXCESS_NEWLINES.sub("\n\n", text)
+    return text.strip()
+
+
+def _clean_markdown(text: str) -> str:
+    text = _SPACE_AROUND_NEWLINES.sub("\n", text)
     text = _EXCESS_NEWLINES.sub("\n\n", text)
     return text.strip()
 

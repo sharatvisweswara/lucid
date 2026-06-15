@@ -1,6 +1,7 @@
 """IMAP email acquire adapter."""
 
 import email
+import html
 import logging
 import re
 import socket
@@ -249,7 +250,7 @@ async def acquire_email_message(
 ) -> AcquiredContent:
     """Convert raw RFC822 bytes to AcquiredContent.
 
-    Body preference: text/plain > text/html > empty bytes.
+    Body preference: the most useful readable body.
     """
     msg = email.message_from_bytes(raw_rfc822)
 
@@ -274,7 +275,8 @@ async def acquire_email_message(
         "external_id": external_id,
     }
 
-    body_bytes, content_type = _extract_best_body(msg)
+    body_bytes, content_type, body_source = _extract_best_body(msg)
+    meta["email_body_source"] = body_source
 
     return AcquiredContent(
         raw_bytes=body_bytes,
@@ -284,11 +286,64 @@ async def acquire_email_message(
     )
 
 
-def _extract_best_body(msg: Message) -> tuple[bytes, str]:
-    """Walk a MIME message and return (body_bytes, content_type).
+_PLAIN_STUB_RE = re.compile(
+    r"("
+    r"view (this )?(email|message) in (your )?browser|"
+    r"open (this )?(email|message) in (your )?browser|"
+    r"does not support html|"
+    r"enable html|"
+    r"html version|"
+    r"this message contains html|"
+    r"click here to view"
+    r")",
+    re.IGNORECASE,
+)
+_TAG_RE = re.compile(r"<[^>]+>")
+_WHITESPACE_RE = re.compile(r"\s+")
 
-    Prefers text/plain over text/html; ignores attachment parts.
-    Returns (b'', 'text/plain') when no text body is found.
+
+def _decode_part_payload(part: Message) -> bytes | None:
+    payload = part.get_payload(decode=True)
+    if not payload:
+        raw_payload = part.get_payload()
+        if isinstance(raw_payload, str) and raw_payload:
+            return raw_payload.encode("utf-8")
+        return None
+    charset = part.get_content_charset() or "utf-8"
+    try:
+        text = payload.decode(charset, errors="replace")
+    except LookupError:
+        text = payload.decode("utf-8", errors="replace")
+    return text.encode("utf-8")
+
+
+def _readability_text(body: bytes, content_type: str) -> str:
+    text = body.decode("utf-8", errors="replace")
+    if content_type == "text/html":
+        text = _TAG_RE.sub(" ", text)
+        text = html.unescape(text)
+    return _WHITESPACE_RE.sub(" ", text).strip()
+
+
+def _body_score(body: bytes, content_type: str) -> int:
+    text = _readability_text(body, content_type)
+    if not text:
+        return 0
+    score = len(text)
+    if content_type == "text/plain" and _is_plain_stub(text):
+        score = min(score, 20)
+    return score
+
+
+def _is_plain_stub(text: str) -> bool:
+    return bool(_PLAIN_STUB_RE.search(text))
+
+
+def _extract_best_body(msg: Message) -> tuple[bytes, str, str]:
+    """Walk a MIME message and return (body_bytes, content_type, source).
+
+    Strong plain text still wins, but HTML beats empty or stubby plain text.
+    Attachment parts are ignored. Returns empty plain text when no body exists.
     """
     plain: bytes | None = None
     html: bytes | None = None
@@ -300,27 +355,36 @@ def _extract_best_body(msg: Message) -> tuple[bytes, str]:
             if "attachment" in cd:
                 continue
             if ct == "text/plain" and plain is None:
-                payload = part.get_payload(decode=True)
+                payload = _decode_part_payload(part)
                 if payload:
                     plain = payload
             elif ct == "text/html" and html is None:
-                payload = part.get_payload(decode=True)
+                payload = _decode_part_payload(part)
                 if payload:
                     html = payload
     else:
         ct = msg.get_content_type()
-        payload = msg.get_payload(decode=True)
+        payload = _decode_part_payload(msg)
         if payload:
             if ct == "text/plain":
                 plain = payload
             elif ct == "text/html":
                 html = payload
 
+    if plain is not None and html is not None:
+        plain_score = _body_score(plain, "text/plain")
+        html_score = _body_score(html, "text/html")
+        plain_text = _readability_text(plain, "text/plain")
+        if (_is_plain_stub(plain_text) and html_score > plain_score) or html_score > max(
+            plain_score * 2, plain_score + 80
+        ):
+            return html, "text/html", "html"
+        return plain, "text/plain", "plain"
     if plain is not None:
-        return plain, "text/plain"
+        return plain, "text/plain", "plain"
     if html is not None:
-        return html, "text/html"
-    return b"", "text/plain"
+        return html, "text/html", "html"
+    return b"", "text/plain", "empty"
 
 
 def extract_attachments(

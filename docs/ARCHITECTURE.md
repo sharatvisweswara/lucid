@@ -16,6 +16,7 @@ fix, and should grow as other areas are modified.
 | Knowledge schema | `src/hermione/models/knowledge.py`, `migrations/versions/` | Documents, chunks, summaries, embeddings, and retrieval indexes. |
 | Stream service | `src/hermione/streams/`, `src/hermione/api/routers/streams.py`, `src/hermione/models/knowledge.py` | Stream CRUD, titles, polling, and subscription state. |
 | RSS ingest adapter | `src/hermione/ingest/streams/rss.py` | Feed parsing, SSRF guard checks, and entry acquisition. |
+| Email ingest normalization | `src/hermione/ingest/streams/imap.py`, `src/hermione/ingest/normalize.py`, `src/hermione/ingest/service.py`, `src/hermione/llm.py`, `src/hermione/cli/app.py` | IMAP/local EML MIME body selection, email HTML-to-markdown normalization, and LLM cleanup before chunking. |
 | Web settings / connector UI | `web/src/pages/SettingsPage.tsx`, `web/src/components/shell/command-center/ConnectorConfigView.tsx` | Stream settings and RSS connector creation UI. |
 | Intelligence chat | `src/hermione/chat/`, `src/hermione/api/routers/intelligence.py`, `src/hermione/models/knowledge.py`, `web/src/pages/IntelligencePage.tsx`, `web/src/components/intelligence/ChatThread.tsx`, `web/src/data/` | Durable chat conversations, Agno agent orchestration, and the Intelligence page chat flow. |
 | Instance launcher | `src/hermione/launcher.py`, `src/hermione/cli/app.py`, `tests/conftest.py`, `tests/test_launcher.py`, `Taskfile.yml`, `docs/guides/dev-setup.md`, `docs/guides/api.md` | Local runtime boot, embedded Postgres lifecycle, per-instance env generation, and test database bootstrapping. |
@@ -48,6 +49,18 @@ omits one, so all clients persist the same label.
 The RSS adapter handles feed parsing, SSRF guard checks for direct fetches, and
 entry acquisition. It also captures `feed_title` in per-item metadata for
 downstream document processing.
+
+## Email ingest normalization
+
+The IMAP adapter parses raw RFC822 messages and emits one body into the shared
+ingest pipeline with email-specific metadata. The CLI can also ingest local
+`.eml` files directly through `hermione ingest eml <file...>`, bypassing mailbox
+configuration while reusing the same pipeline. Body selection is based on
+readability, not MIME preference alone: useful HTML can replace empty or stubby
+plain text. Email HTML is normalized into markdown by an email-specific path,
+then the pipeline runs a single LLM cleanup pass before chunking so boilerplate
+footers, tracking links, and unreadable fragments do not become the canonical
+reader text.
 
 ## Web settings / connector UI
 

@@ -2,7 +2,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from hermione.llm import _parse_entity_json, extract_entities, summarize
+from hermione.llm import _parse_entity_json, clean_email_markdown, extract_entities, summarize
 
 
 @pytest.fixture(autouse=True)
@@ -73,6 +73,33 @@ async def test_summarize_falls_back_to_raw_when_not_json(mock_get_client):
 
     assert result.summary == "Real summary text."
     assert result.abstract is None
+
+
+@patch("hermione.llm._get_client")
+async def test_clean_email_markdown_requests_readable_canonical_body(mock_get_client):
+    client = AsyncMock()
+    choice = MagicMock()
+    choice.message.content = (
+        "# Launch Review\n\nThe launch review moved to Friday.\n\n- Owner: Ada"
+    )
+    resp = MagicMock()
+    resp.choices = [choice]
+    client.chat.completions.create = AsyncMock(return_value=resp)
+    mock_get_client.return_value = client
+
+    cleaned = await clean_email_markdown(
+        "# Launch Review\n\nThe launch review moved to Friday.\n\n"
+        "CONFIDENTIALITY NOTICE: do not read this.\n\n"
+        "[Click here](https://example.com/path?utm_source=x&tracking_id=y)",
+        title="Launch Review",
+    )
+
+    assert cleaned == "# Launch Review\n\nThe launch review moved to Friday.\n\n- Owner: Ada"
+    call_kwargs = client.chat.completions.create.call_args.kwargs
+    prompt = call_kwargs["messages"][0]["content"]
+    assert "Remove confidentiality notices" in prompt
+    assert "tracking parameters" in prompt
+    assert "Return only Markdown" in prompt
 
 
 def test_parse_entity_json_ignores_removed_entity_types():

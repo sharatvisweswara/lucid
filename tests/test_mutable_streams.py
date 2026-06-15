@@ -39,17 +39,34 @@ from hermione.triage.service import (
 
 
 @pytest.fixture(autouse=True)
-def _mock_summarize():
-    """Force a deterministic summary so a Summary row is always written.
+def _mock_ai_services():
+    """Force deterministic AI service outputs.
 
     The real ``summarize`` skips short documents (the test fixtures here are
-    only a few bytes), which would otherwise leave no summary to assert on.
-    Embeddings still hit the real service.
+    only a few bytes), which would otherwise leave no summary to assert on. The
+    other AI calls are outside this test module's concern and should stay local.
     """
-    with patch(
-        "hermione.ingest.service.summarize",
-        new_callable=AsyncMock,
-        return_value=SummaryResult(summary="Test summary.", abstract=None),
+    with (
+        patch(
+            "hermione.ingest.service.summarize",
+            new_callable=AsyncMock,
+            return_value=SummaryResult(summary="Test summary.", abstract=None),
+        ),
+        patch(
+            "hermione.ingest.service.embed_texts",
+            new_callable=AsyncMock,
+            return_value=[[0.1] * 768],
+        ),
+        patch(
+            "hermione.ingest.service.derive_title",
+            new_callable=AsyncMock,
+            return_value="Test Article",
+        ),
+        patch(
+            "hermione.ingest.service.extract_entities",
+            new_callable=AsyncMock,
+            return_value=[],
+        ),
     ):
         yield
 

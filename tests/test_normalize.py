@@ -5,6 +5,7 @@ from hermione.ingest.normalize import (
     _clean_text,
     _disable_model_progress_bars,
     normalize,
+    normalize_email_html,
 )
 
 
@@ -48,6 +49,26 @@ def test_normalize_html_returns_no_canonical_json():
     raw = b"<html><body><p>Hello world</p></body></html>"
     result = normalize(raw, "text/html")
     assert isinstance(result, NormalizedDocument)
+    assert result.canonical_json is None
+
+
+def test_normalize_email_html_preserves_message_structure():
+    raw = (
+        b"<html><body><h1>Project Update</h1><p>Hello <strong>Ada</strong>,</p>"
+        b"<p>The review is <em>Friday</em>.</p>"
+        b"<ul><li>Bring the proposal</li><li>Confirm owners</li></ul>"
+        b"<p><a href='https://example.com/path?utm_source=newsletter'>Read more</a></p>"
+        b"</body></html>"
+    )
+
+    result = normalize_email_html(raw)
+
+    assert result.markdown.startswith("# Project Update")
+    assert "Hello **Ada**," in result.markdown
+    assert "The review is _Friday_." in result.markdown
+    assert "- Bring the proposal" in result.markdown
+    assert "- Confirm owners" in result.markdown
+    assert "[Read more](https://example.com/path?utm_source=newsletter)" in result.markdown
     assert result.canonical_json is None
 
 

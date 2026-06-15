@@ -247,6 +247,42 @@ async def derive_titles(items: list[tuple[str, str]]) -> list[str]:
         return [hint or "Untitled" for _, hint in items]
 
 
+async def clean_email_markdown(text: str, title: str = "") -> str:
+    """Rewrite extracted email markdown into a concise, readable canonical body."""
+    client = _get_client()
+    prefix = "/no_think\n" if _has_thinking_mode(settings.llm_model) else ""
+    prompt = (
+        f"{prefix}"
+        "You clean email bodies for a private knowledge base.\n\n"
+        "Goal: produce a clean, readable Markdown version of the important parts "
+        "of the email.\n\n"
+        "Rules:\n"
+        "- Preserve sender-stated facts, requests, dates, decisions, action items, "
+        "and important links.\n"
+        "- Remove confidentiality notices, legal disclaimers, unsubscribe blocks, "
+        "tracking pixels, "
+        "image placeholders, social footers, repeated navigation, and quoted boilerplate.\n"
+        "- Shorten links by removing obvious tracking parameters when the base URL "
+        "remains meaningful.\n"
+        "- Keep useful links as Markdown links with human labels.\n"
+        "- Do not summarize away concrete details. Do not invent context.\n"
+        "- Return only Markdown. No preamble, no code fence.\n\n"
+    )
+    if title:
+        prompt += f"Subject: {title}\n\n"
+    prompt += f"Email markdown:\n{text[:12000]}"
+
+    resp = await client.chat.completions.create(
+        model=settings.llm_model,
+        messages=[{"role": "user", "content": prompt}],
+        temperature=0.1,
+        max_tokens=4096,
+    )
+    cleaned = (resp.choices[0].message.content or "").strip()
+    cleaned = re.sub(r"^```(?:markdown|md)?\s*|\s*```$", "", cleaned, flags=re.DOTALL).strip()
+    return cleaned
+
+
 class SummaryResult:
     """Holds both the one-sentence summary and the full abstract.
 

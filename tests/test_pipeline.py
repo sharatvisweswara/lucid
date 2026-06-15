@@ -6,7 +6,8 @@ import pytest
 from sqlalchemy import select
 
 from hermione.db import async_session
-from hermione.ingest.acquire import acquire_note
+from hermione.ingest.acquire import AcquiredContent, acquire_note
+from hermione.ingest.normalize import NormalizedDocument
 from hermione.ingest.service import ingest_and_process
 from hermione.llm import SummaryResult
 from hermione.models.knowledge import Chunk, Document, DocumentStatus, Summary
@@ -25,10 +26,12 @@ def _mock_ai():
     with (
         patch("hermione.ingest.service.embed_texts", new_callable=AsyncMock) as mock_embed,
         patch("hermione.ingest.service.summarize", new_callable=AsyncMock) as mock_summarize,
+        patch("hermione.ingest.service.extract_entities", new_callable=AsyncMock) as mock_entities,
     ):
         mock_embed.side_effect = _fake_embeddings
         mock_summarize.side_effect = _fake_summary
-        yield mock_embed, mock_summarize
+        mock_entities.return_value = []
+        yield mock_embed, mock_summarize, mock_entities
 
 
 @pytest.mark.usefixtures("_mock_ai")
@@ -88,3 +91,79 @@ async def test_ingest_with_broken_embedding():
         doc = await session.get(Document, doc_id)
         assert doc.status == DocumentStatus.failed
         assert "Ollama not running" in doc.error_message
+
+
+async def test_email_pipeline_cleans_markdown_before_chunking():
+    acquired = AcquiredContent(
+        raw_bytes=b"<html><body><p>Noisy email</p></body></html>",
+        content_type="text/html",
+        title="Noisy Email",
+        meta={"email_body_source": "html"},
+    )
+    cleaned = "# Noisy Email\n\nClean body only."
+
+    with (
+        patch(
+            "hermione.ingest.service.normalize_email_html",
+            return_value=NormalizedDocument(
+                markdown="# Noisy Email\n\nClean body.\n\nCONFIDENTIALITY NOTICE",
+                canonical_json=None,
+            ),
+        ),
+        patch(
+            "hermione.ingest.service.clean_email_markdown",
+            new_callable=AsyncMock,
+            return_value=cleaned,
+        ) as mock_clean,
+        patch("hermione.ingest.service.embed_texts", new_callable=AsyncMock) as mock_embed,
+        patch("hermione.ingest.service.summarize", new_callable=AsyncMock) as mock_summarize,
+        patch("hermione.ingest.service.derive_title", new_callable=AsyncMock) as mock_title,
+        patch("hermione.ingest.service.extract_entities", new_callable=AsyncMock) as mock_entities,
+    ):
+        mock_embed.side_effect = _fake_embeddings
+        mock_summarize.side_effect = _fake_summary
+        mock_title.return_value = "Noisy Email"
+        mock_entities.return_value = []
+
+        doc_id, status = await ingest_and_process(acquired, source_name="email")
+
+    assert status == DocumentStatus.ready
+    mock_clean.assert_awaited_once()
+    assert mock_embed.call_args.args[0] == [cleaned]
+    assert mock_summarize.call_args.args[0] == cleaned
+
+    async with async_session() as session:
+        doc = await session.get(Document, doc_id)
+        assert doc.normalized_content == cleaned
+
+
+async def test_non_email_pipeline_does_not_clean_markdown():
+    acquired = AcquiredContent(
+        raw_bytes=b"# Feed Item\n\nBody",
+        content_type="text/markdown",
+        title="Feed Item",
+        meta={},
+    )
+
+    with (
+        patch(
+            "hermione.ingest.service.normalize",
+            return_value=NormalizedDocument(markdown="# Feed Item\n\nBody", canonical_json=None),
+        ),
+        patch(
+            "hermione.ingest.service.clean_email_markdown", new_callable=AsyncMock
+        ) as mock_clean,
+        patch("hermione.ingest.service.embed_texts", new_callable=AsyncMock) as mock_embed,
+        patch("hermione.ingest.service.summarize", new_callable=AsyncMock) as mock_summarize,
+        patch("hermione.ingest.service.derive_title", new_callable=AsyncMock) as mock_title,
+        patch("hermione.ingest.service.extract_entities", new_callable=AsyncMock) as mock_entities,
+    ):
+        mock_embed.side_effect = _fake_embeddings
+        mock_summarize.side_effect = _fake_summary
+        mock_title.return_value = "Feed Item"
+        mock_entities.return_value = []
+
+        _, status = await ingest_and_process(acquired, source_name="rss")
+
+    assert status == DocumentStatus.ready
+    mock_clean.assert_not_awaited()

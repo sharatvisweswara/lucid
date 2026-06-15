@@ -1,11 +1,14 @@
 """Tests for content-hash gating and metadata-only updates (Stage 2)."""
 
+from unittest.mock import AsyncMock, patch
+
 import pytest
 from sqlalchemy import select
 
 from hermione.db import async_session
 from hermione.ingest.acquire import AcquiredContent
 from hermione.ingest.service import compute_content_hash, update_document_source_meta
+from hermione.llm import SummaryResult
 from hermione.models.knowledge import (
     Chunk,
     Document,
@@ -16,6 +19,38 @@ from hermione.models.knowledge import (
 )
 from hermione.streams.service import create_stream, upsert_stream_item
 from hermione.triage.service import write_ledger_entry
+
+
+def _fake_embeddings(texts: list[str]) -> list[list[float]]:
+    return [[0.1] * 768 for _ in texts]
+
+
+@pytest.fixture(autouse=True)
+def _mock_ai_services():
+    with (
+        patch(
+            "hermione.ingest.service.summarize",
+            new_callable=AsyncMock,
+            return_value=SummaryResult(summary="Test summary.", abstract=None),
+        ),
+        patch(
+            "hermione.ingest.service.embed_texts",
+            new_callable=AsyncMock,
+            side_effect=_fake_embeddings,
+        ),
+        patch(
+            "hermione.ingest.service.derive_title",
+            new_callable=AsyncMock,
+            return_value="Doc",
+        ),
+        patch(
+            "hermione.ingest.service.extract_entities",
+            new_callable=AsyncMock,
+            return_value=[],
+        ),
+    ):
+        yield
+
 
 # ---------------------------------------------------------------------------
 # compute_content_hash

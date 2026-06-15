@@ -1,4 +1,5 @@
 import asyncio
+from typing import Annotated
 
 import typer
 from rich.console import Console
@@ -80,6 +81,40 @@ def ingest_note(
         console.print(f"[red]Document {result.doc_id} failed to process.[/red]")
         raise typer.Exit(1) from None
     console.print(f"Document [green]{result.doc_id}[/green] ingested.")
+
+
+@ingest_app.command("eml")
+def ingest_eml(
+    paths: Annotated[list[str], typer.Argument(help="One or more .eml files to ingest.")],
+) -> None:
+    """Ingest local .eml files without configuring an email account."""
+    from hermione.ingest.service import ingest_eml_file
+
+    async def _ingest_all():
+        rows = []
+        had_failure = False
+        for path in paths:
+            try:
+                result = await ingest_eml_file(path)
+                rows.append((path, str(result.doc_id), result.status.value))
+                had_failure = had_failure or result.failed
+            except Exception as exc:
+                rows.append((path, "-", f"failed: {exc}"))
+                had_failure = True
+        return rows, had_failure
+
+    rows, had_failure = asyncio.run(_ingest_all())
+
+    table = Table(show_header=True)
+    table.add_column("File", style="bold")
+    table.add_column("Document", style="dim")
+    table.add_column("Status", style="cyan")
+    for path, doc_id, status in rows:
+        table.add_row(path, doc_id, status)
+    console.print(table)
+
+    if had_failure:
+        raise typer.Exit(1) from None
 
 
 @docs_app.command("list")
