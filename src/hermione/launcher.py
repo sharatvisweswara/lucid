@@ -363,18 +363,16 @@ def run_desktop_backend(instance: str = "default", *, reload: bool = False) -> N
         t.start()
         t.join(timeout=5.0)
         if t.is_alive():
-            # Graceful stop timed out — kill the postmaster directly so the
-            # postgres process and all its backends don't survive as orphans.
+            # Graceful stop timed out — SIGKILL the postmaster directly.
+            # Do not gate on is_running(): psutil returns False for stopped
+            # (T-state) processes, which ignore SIGTERM but still die on SIGKILL.
             with contextlib.suppress(Exception):
                 from pgembed.utils import PostmasterInfo
 
                 info = PostmasterInfo.read_from_pgdata(pgdata)
-                if info is not None and info.is_running():
-                    info.process.terminate()
+                if info is not None:
                     with contextlib.suppress(Exception):
-                        info.process.wait(timeout=2)
-                    if info.process.is_running():
-                        info.process.kill()
+                        os.kill(info.process.pid, signal.SIGKILL)
 
     try:
         ensure_database(postgres)
