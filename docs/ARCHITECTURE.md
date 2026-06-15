@@ -19,7 +19,7 @@ fix, and should grow as other areas are modified.
 | Web settings / connector UI | `web/src/pages/SettingsPage.tsx`, `web/src/components/shell/command-center/ConnectorConfigView.tsx` | Stream settings and RSS connector creation UI. |
 | Intelligence chat | `src/hermione/chat/`, `src/hermione/api/routers/intelligence.py`, `src/hermione/models/knowledge.py`, `web/src/pages/IntelligencePage.tsx`, `web/src/components/intelligence/ChatThread.tsx`, `web/src/data/` | Durable chat conversations, Agno agent orchestration, and the Intelligence page chat flow. |
 | Instance launcher | `src/hermione/launcher.py`, `src/hermione/cli/app.py`, `tests/conftest.py`, `tests/test_launcher.py`, `Taskfile.yml`, `docs/guides/dev-setup.md`, `docs/guides/api.md` | Local runtime boot, embedded Postgres lifecycle, per-instance env generation, and test database bootstrapping. |
-| Desktop shell | `src-tauri/`, `web/`, `web/assets/hermione-icon-master.*`, `web/scripts/derive-icons.mjs`, `src/hermione/launcher.py`, `src/hermione/cli/app.py` | Tauri desktop window that loads the built web UI, derives all app icons from the master assets, and delegates backend lifecycle to the existing Hermione launcher sidecar. |
+| Desktop shell | `src-tauri/`, `web/`, `web/assets/hermione-icon-master.*`, `web/scripts/derive-icons.mjs`, `src/hermione/launcher.py`, `src/hermione/cli/app.py` | Tauri desktop window that loads the built web UI, syncs prepared app icon assets with generated fallbacks, and delegates backend lifecycle to the existing Hermione launcher sidecar. |
 
 ## Query service
 
