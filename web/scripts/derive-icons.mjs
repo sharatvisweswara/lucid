@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Derive all favicon and Tauri icon artifacts from the master SVG.
+ * Derive all favicon and Tauri icon artifacts from the master icon assets.
  */
 
 import { execFile as execFileCb } from "node:child_process";
@@ -16,6 +16,7 @@ const scriptDir = dirname(fileURLToPath(import.meta.url));
 const webDir = resolve(scriptDir, "..");
 const repoDir = resolve(webDir, "..");
 const masterSvg = resolve(webDir, "assets/hermione-icon-master.svg");
+const masterPng = resolve(webDir, "assets/hermione-icon-master.png");
 const publicDir = resolve(webDir, "public");
 const tauriIconsDir = resolve(repoDir, "src-tauri/icons");
 
@@ -78,6 +79,10 @@ async function rasterize(masterPath, destPath, size, workDir) {
     "1024",
     "-resize",
     `${size}x${size}`,
+    "-alpha",
+    "on",
+    "-depth",
+    "8",
     "-strip",
     tempPath,
   ]);
@@ -94,6 +99,10 @@ async function buildIcns(masterPath, destPath, workDir) {
     "1024",
     "-resize",
     "1024x1024",
+    "-alpha",
+    "on",
+    "-depth",
+    "8",
     "-strip",
     tempPng,
   ]);
@@ -114,25 +123,29 @@ async function main() {
     await replaceIfChanged(masterSvg, resolve(publicDir, "favicon.svg"));
 
     for (const [destPath, size] of pngSizes) {
-      await rasterize(masterSvg, destPath, size, workDir);
+      await rasterize(masterPng, destPath, size, workDir);
     }
 
     await execFile("magick", [
       "-background",
       "none",
-      masterSvg,
+      masterPng,
       "-density",
       "1024",
       "-define",
       "icon:auto-resize=256,128,64,48,32,24,16",
+      "-alpha",
+      "on",
+      "-depth",
+      "8",
       "-strip",
       join(workDir, "icon.ico"),
     ]);
     await replaceIfChanged(join(workDir, "icon.ico"), resolve(tauriIconsDir, "icon.ico"));
 
-    await buildIcns(masterSvg, resolve(tauriIconsDir, "icon.icns"), workDir);
+    await buildIcns(masterPng, resolve(tauriIconsDir, "icon.icns"), workDir);
 
-    console.log("[icons] Derived favicon and Tauri icon assets from hermione-icon-master.svg.");
+    console.log("[icons] Derived favicon and Tauri icon assets from hermione-icon-master assets.");
   } finally {
     await rm(workDir, { recursive: true, force: true });
   }
