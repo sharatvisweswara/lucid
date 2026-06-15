@@ -1,4 +1,5 @@
 use std::sync::Mutex;
+use std::time::{Duration, Instant};
 use tauri::{Manager, RunEvent, Url};
 use tauri_plugin_shell::{
     process::{CommandChild, CommandEvent},
@@ -6,8 +7,34 @@ use tauri_plugin_shell::{
 };
 
 const READY_PREFIX: &str = "HERMIONE_DESKTOP_READY ";
+const GRACEFUL_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(10);
 
 struct SidecarChild(Mutex<Option<CommandChild>>);
+
+/// Send SIGTERM to the sidecar and wait up to GRACEFUL_SHUTDOWN_TIMEOUT for it
+/// to exit, then send SIGKILL if it's still running.
+///
+/// `CommandChild::kill()` sends SIGKILL, which can't be caught by the sidecar's
+/// signal handler. Sending SIGTERM first lets the sidecar forward it to the
+/// Python backend so uvicorn and worker processes shut down cleanly.
+fn terminate_sidecar(child: CommandChild) {
+    let pid = child.pid() as libc::pid_t;
+
+    unsafe { libc::kill(pid, libc::SIGTERM) };
+
+    let deadline = Instant::now() + GRACEFUL_SHUTDOWN_TIMEOUT;
+    while Instant::now() < deadline {
+        // kill(pid, 0) checks process existence without sending a signal.
+        // ESRCH (-1) means the process has already exited.
+        if unsafe { libc::kill(pid, 0) } != 0 {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+
+    // Timeout elapsed — force kill.
+    let _ = child.kill();
+}
 
 fn main() {
     tauri::Builder::default()
@@ -62,7 +89,7 @@ fn main() {
                     .unwrap()
                     .take()
                 {
-                    let _ = child.kill();
+                    terminate_sidecar(child);
                 }
             }
         });
