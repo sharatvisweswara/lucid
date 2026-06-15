@@ -330,6 +330,7 @@ def run_desktop_backend(instance: str = "default", *, reload: bool = False) -> N
     """
     import contextlib
     import signal
+    import threading
 
     data_root = resolve_data_root(instance)
     pgdata = resolve_pgdata(data_root)
@@ -343,13 +344,24 @@ def run_desktop_backend(instance: str = "default", *, reload: bool = False) -> N
         for proc in procs:
             with contextlib.suppress(Exception):
                 os.killpg(os.getpgid(proc.pid), signal.SIGTERM)
+        # Use a shared 5s deadline across all processes so sequential waits
+        # don't compound into a 10s-per-process stall.
+        deadline = time.monotonic() + 5.0
         for proc in procs:
+            remaining = max(0.0, deadline - time.monotonic())
             with contextlib.suppress(Exception):
-                proc.wait(timeout=10)
+                proc.wait(timeout=remaining)
         for proc in procs:
             if proc.poll() is None:
                 with contextlib.suppress(Exception):
                     os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
+
+    def _stop_postgres() -> None:
+        # Run postgres cleanup in a daemon thread so a slow shutdown doesn't
+        # block the process from exiting when the graceful-shutdown deadline passes.
+        t = threading.Thread(target=stop_postgres, args=(postgres,), daemon=True)
+        t.start()
+        t.join(timeout=5.0)
 
     try:
         ensure_database(postgres)
@@ -393,8 +405,7 @@ def run_desktop_backend(instance: str = "default", *, reload: bool = False) -> N
 
         def _stop(signum, frame):  # noqa: ANN001
             _terminate_all()
-            with contextlib.suppress(Exception):
-                stop_postgres(postgres)
+            _stop_postgres()
             raise SystemExit(0)
 
         signal.signal(signal.SIGINT, _stop)
@@ -402,5 +413,4 @@ def run_desktop_backend(instance: str = "default", *, reload: bool = False) -> N
         api_proc.wait()
     finally:
         _terminate_all()
-        with contextlib.suppress(Exception):
-            stop_postgres(postgres)
+        _stop_postgres()
