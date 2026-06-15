@@ -3,8 +3,8 @@
 import logging
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
-from typing import Any, Literal
 from time import perf_counter
+from typing import Any, Literal
 
 from hermione.chat.prompts import INSTRUCTIONS
 from hermione.chat.tools import ToolEvidenceCollector, build_tools

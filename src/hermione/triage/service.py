@@ -245,7 +245,14 @@ async def get_inbox_feed(
         )
 
         stmt = (
-            select(Document, StreamTriageLedger, Stream.title, Stream.kind, Source.name, Summary.summary)
+            select(
+                Document,
+                StreamTriageLedger,
+                Stream.title,
+                Stream.kind,
+                Source.name,
+                Summary.summary,
+            )
             .join(Stream, Document.stream_id == Stream.id)
             .join(Source, Source.id == Document.source_id)
             .outerjoin(

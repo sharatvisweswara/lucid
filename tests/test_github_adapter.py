@@ -1,7 +1,7 @@
 """Tests for the GitHub stream adapter (Stage 3)."""
 
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -50,7 +50,7 @@ def _make_pr(
 
 def _utc_now_iso() -> str:
     """Return the current UTC time in the same format GitHub uses."""
-    return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+    return datetime.now(UTC).isoformat().replace("+00:00", "Z")
 
 
 # ---------------------------------------------------------------------------
@@ -126,7 +126,7 @@ async def test_fetch_prs_returns_prs():
 @pytest.mark.asyncio
 async def test_fetch_prs_respects_cursor():
     """PRs with updated_at older than the cursor must be skipped."""
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     old = (now - timedelta(days=2)).isoformat().replace("+00:00", "Z")
     new = (now - timedelta(hours=12)).isoformat().replace("+00:00", "Z")
     cursor = (now - timedelta(days=1)).isoformat().replace("+00:00", "Z")
@@ -155,7 +155,7 @@ async def test_fetch_prs_respects_cursor():
 @pytest.mark.asyncio
 async def test_fetch_prs_limits_to_7_days_without_cursor():
     """Without a cursor, PRs older than the default look-back are dropped."""
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     recent = now.isoformat().replace("+00:00", "Z")
     old = (now - timedelta(days=_DEFAULT_LOOKBACK_DAYS + 1)).isoformat().replace("+00:00", "Z")
 
@@ -177,7 +177,7 @@ async def test_fetch_prs_limits_to_7_days_without_cursor():
 @pytest.mark.asyncio
 async def test_fetch_prs_stops_pagination_on_old_prs():
     """Pagination stops early when a page contains PRs older than the look-back."""
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     recent = now.isoformat().replace("+00:00", "Z")
     old = (now - timedelta(days=_DEFAULT_LOOKBACK_DAYS + 1)).isoformat().replace("+00:00", "Z")
 
@@ -209,11 +209,13 @@ async def test_fetch_prs_stops_pagination_on_old_prs():
 @pytest.mark.asyncio
 async def test_fetch_prs_cursor_older_than_window_is_clamped_to_window():
     """Long pauses should not backfill beyond the bounded look-back window."""
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     # Newer than look-back window -> included.
     recent = (now - timedelta(days=1)).isoformat().replace("+00:00", "Z")
     # Older than look-back window -> excluded, even if cursor is very old.
-    very_old = (now - timedelta(days=_DEFAULT_LOOKBACK_DAYS + 30)).isoformat().replace("+00:00", "Z")
+    very_old = (
+        now - timedelta(days=_DEFAULT_LOOKBACK_DAYS + 30)
+    ).isoformat().replace("+00:00", "Z")
 
     fake_page = [
         _make_pr(number=1, updated_at=recent),
@@ -237,7 +239,7 @@ async def test_fetch_prs_cursor_older_than_window_is_clamped_to_window():
 @pytest.mark.asyncio
 async def test_fetch_prs_cursor_newer_than_window_uses_cursor_bound():
     """When cursor is more recent than look-back start, cursor should be the bound."""
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     newer_than_cursor = (now - timedelta(minutes=30)).isoformat().replace("+00:00", "Z")
     older_than_cursor = (now - timedelta(hours=2)).isoformat().replace("+00:00", "Z")
     cursor = (now - timedelta(hours=1)).isoformat().replace("+00:00", "Z")

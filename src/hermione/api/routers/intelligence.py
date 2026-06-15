@@ -216,7 +216,9 @@ async def get_chat_conversation(conversation_id: uuid.UUID) -> ChatConversationM
 
 
 @router.post("/intelligence/chat/conversations/stream")
-async def create_chat_conversation_stream(body: CreateChatConversationRequest) -> StreamingResponse:
+async def create_chat_conversation_stream(
+    body: CreateChatConversationRequest,
+) -> StreamingResponse:
     """Create a conversation and stream the assistant turn over SSE."""
     if not body.message.strip():
         raise APIError("validation_error", "message must not be empty", 422)

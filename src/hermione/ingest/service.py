@@ -183,7 +183,9 @@ async def _clear_document_derivatives(session: AsyncSession, document_id: uuid.U
 
     await session.execute(sa_delete(Chunk).where(Chunk.document_id == document_id))
     await session.execute(sa_delete(Summary).where(Summary.document_id == document_id))
-    await session.execute(sa_delete(DocumentEntity).where(DocumentEntity.document_id == document_id))
+    await session.execute(
+        sa_delete(DocumentEntity).where(DocumentEntity.document_id == document_id)
+    )
     await session.execute(
         sa_delete(Link).where(
             or_(

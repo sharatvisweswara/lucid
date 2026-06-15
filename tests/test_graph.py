@@ -421,7 +421,11 @@ async def test_reprocess_document_replaces_document_entities():
 
         note_text = "Original note content."
         acquired = acquire_note(note_text, title="Reprocess Note")
-        doc_id, status = await ingest_and_process(acquired, source_name="note", note_text=note_text)
+        doc_id, status = await ingest_and_process(
+            acquired,
+            source_name="note",
+            note_text=note_text,
+        )
 
         assert status == DocumentStatus.ready
         original_names = {e.name for e in await get_document_entities(doc_id)}

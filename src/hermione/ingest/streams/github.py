@@ -1,7 +1,7 @@
 """GitHub stream adapter — polls PRs via REST API, produces AcquiredContent."""
 
 import logging
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import httpx
 from sqlalchemy import select
@@ -148,7 +148,7 @@ async def fetch_prs(
     page = 1
     next_url: str | None = None
 
-    lookback_start = datetime.now(timezone.utc) - timedelta(days=_DEFAULT_LOOKBACK_DAYS)
+    lookback_start = datetime.now(UTC) - timedelta(days=_DEFAULT_LOOKBACK_DAYS)
     cursor_dt = (
         datetime.fromisoformat(cursor.replace("Z", "+00:00"))
         if cursor
@@ -172,7 +172,8 @@ async def fetch_prs(
         all_prs.extend(filtered)
         if len(filtered) < len(prs):
             log.info(
-                "github fetch_prs: hit PRs older than effective_since=%s on page %d for %s, stopping pagination",
+                "github fetch_prs: hit PRs older than effective_since=%s "
+                "on page %d for %s, stopping pagination",
                 effective_since.isoformat(),
                 page,
                 repo,

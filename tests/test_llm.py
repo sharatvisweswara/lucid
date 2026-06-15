@@ -39,7 +39,9 @@ async def test_summarize(mock_get_client):
 async def test_summarize_truncates_long_input(mock_get_client):
     client = AsyncMock()
     choice = MagicMock()
-    choice.message.content = '{"summary": "A test summary.", "abstract": "Paragraph.\\n\\n- Point 1"}'
+    choice.message.content = (
+        '{"summary": "A test summary.", "abstract": "Paragraph.\\n\\n- Point 1"}'
+    )
     resp = MagicMock()
     resp.choices = [choice]
     client.chat.completions.create = AsyncMock(return_value=resp)
