@@ -373,12 +373,18 @@ def run_desktop_backend(instance: str = "default", *, reload: bool = False) -> N
         t.start()
         t.join(timeout=5.0)
 
-        if t.is_alive() and postgres_pid is not None:
-            # Graceful stop timed out — SIGKILL the postmaster directly.
-            # Do not gate on is_running(): psutil returns False for stopped
-            # (T-state) processes, which ignore SIGTERM but still die on SIGKILL.
-            with contextlib.suppress(Exception):
+        if postgres_pid is not None:
+            # After cleanup (whether it completed or timed out), check if
+            # postgres is still alive and SIGKILL it if so. server.cleanup()
+            # can return without actually stopping postgres (e.g. T-state
+            # postmaster ignores SIGTERM from pg_ctl stop).
+            try:
+                os.kill(postgres_pid, 0)  # raises ProcessLookupError if gone
                 os.kill(postgres_pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            except Exception:
+                pass
 
     try:
         ensure_database(postgres)
