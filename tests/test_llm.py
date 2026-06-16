@@ -235,6 +235,21 @@ def test_parse_entity_json_ignores_removed_entity_types():
     assert result == [{"name": "OpenAI", "type": "organization", "description": "AI company"}]
 
 
+def test_parse_entity_json_repairs_missing_outer_object_brace():
+    content = (
+        '{"entities": ['
+        '{"name": "Amazon", "type": "organization", "description": null}, '
+        '{"name": "SEATTLE", "type": "location", "description": null}]'
+    )
+
+    result = _parse_entity_json(content)
+
+    assert result == [
+        {"name": "Amazon", "type": "organization", "description": None},
+        {"name": "SEATTLE", "type": "location", "description": None},
+    ]
+
+
 def test_parse_entity_json_logs_no_json_object(caplog):
     with caplog.at_level(logging.WARNING, logger="hermione.llm"):
         result = _parse_entity_json(

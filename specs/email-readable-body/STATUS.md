@@ -20,6 +20,9 @@ Status: complete
 - Email documents now request a one-sentence summary even when the cleaned body
   is shorter than the general document summarization threshold. Abstracts still
   remain limited to long documents.
+- Amazon email cleanup now handles more template artifacts found in sampled
+  exports: inline split-cent prices such as `$879`, fused order-status text,
+  tracking/feedback links, and recommendation/list sections.
 - LLM parse and empty-response failures now log model/host metadata, prompt and
   input sizes, choice count, finish reason, response size, and a bounded response
   preview so local model failures can be diagnosed.
@@ -65,3 +68,7 @@ Status: complete
 - `uv run hermione ingest eml /Users/sharat/Projects/order-data-extractor/data/amazon-emails/11888.eml`
   — verified automatic show output includes a summary for the short cleaned
   email body and keeps abstract empty.
+- Sampled additional Amazon exports with the ingest CLI:
+  `13370.eml`, `14587.eml`, `16892.eml`, `19050.eml`, `21616.eml`,
+  and `22970.eml`. Follow-up runs verified corrected split-cent prices and
+  removal of tracking/feedback prompt blocks from delivery emails.

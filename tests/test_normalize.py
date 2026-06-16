@@ -4,6 +4,7 @@ from hermione.ingest.normalize import (
     NormalizedDocument,
     _clean_text,
     _disable_model_progress_bars,
+    clean_email_markdown_noise,
     normalize,
     normalize_email_html,
 )
@@ -157,6 +158,8 @@ def test_normalize_email_html_repairs_split_currency_text():
         b"<html><body>"
         b"<p><span>$72</span><span>21</span></p>"
         b"<p><span>Total</span><span>$79.68</span></p>"
+        b"<p><span>Quantity: 1 </span><span>$8</span><span>79</span></p>"
+        b"<p><span>Grand Total</span><span>$32.94</span></p>"
         b"</body></html>"
     )
 
@@ -164,8 +167,62 @@ def test_normalize_email_html_repairs_split_currency_text():
 
     assert "$72.21" in result.markdown
     assert "$7221" not in result.markdown
-    assert "Total $79.68" in result.markdown
+    assert "Total: $79.68" in result.markdown
     assert "Total$79.68" not in result.markdown
+    assert "Quantity: 1 $8.79" in result.markdown
+    assert "Quantity: 1 $879" not in result.markdown
+    assert "Grand Total: $32.94" in result.markdown
+    assert "Grand Total$32.94" not in result.markdown
+
+
+def test_normalize_email_html_removes_amazon_feedback_and_recommendation_blocks():
+    raw = (
+        b"<html><body>"
+        b"<p>Order # 114-6907383-3208256</p>"
+        b"<p>Delivered today near the front door or porch.</p>"
+        b"<p>Track package</p>"
+        b"<p>Delivery Feedback</p>"
+        b"<p>How was your delivery?</p>"
+        b"<p>It was great</p>"
+        b"<p>Not so great</p>"
+        b"<p>Keep Shopping</p>"
+        b"<p>-35%$83.62$179.97-23%$94.99</p>"
+        b"</body></html>"
+    )
+
+    result = normalize_email_html(raw)
+
+    assert "Order # 114-6907383-3208256" in result.markdown
+    assert "Delivered today near the front door or porch." in result.markdown
+    assert "Track package" not in result.markdown
+    assert "Delivery Feedback" not in result.markdown
+    assert "How was your delivery" not in result.markdown
+    assert "Keep Shopping" not in result.markdown
+    assert "$83.62" not in result.markdown
+
+
+def test_clean_email_markdown_noise_handles_llm_leftovers():
+    text = (
+        "OrderedShippedOut for deliveryDelivered Arriving Saturday\n\n"
+        "Quantity: 1 $422 Grand Total:$4.66 Items from Your List $14.00\n\n"
+        "Tracking Information\n\nTrack package\n\n"
+        "Track package It was great Not so great\n\nFeedback\n\n- It was great\n\n"
+        "[Track package](https://www.amazon.com/progress-tracker/package?orderId=1)\n\n"
+        "[It was great](https://www.amazon.com/feedback?intent=feedback_happy)\n\n"
+        "Additional Items\n\n+1 item"
+    )
+
+    result = clean_email_markdown_noise(text)
+
+    assert "Ordered\n\nShipped" in result
+    assert "Out for delivery\n\nDelivered" in result
+    assert "Quantity: 1 $4.22" in result
+    assert "Grand Total: $4.66" in result
+    assert "Items from Your List" not in result
+    assert "Tracking Information" not in result
+    assert "Track package" not in result
+    assert "Feedback" not in result
+    assert "It was great" not in result
 
 
 def test_clean_text_strips_citation_markers():

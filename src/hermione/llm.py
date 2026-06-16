@@ -162,13 +162,24 @@ def _parse_entity_json(
     try:
         data = json.loads(json_text)
     except json.JSONDecodeError as exc:
-        _log_llm_warning(
-            "entity_json_decode_failed",
-            content,
-            json_error=str(exc),
-            **ctx,
-        )
-        return []
+        stripped_content = _strip_response_fences(content, "json")
+        if stripped_content.startswith("{") and stripped_content.endswith("]"):
+            try:
+                data = json.loads(f"{stripped_content}}}")
+            except json.JSONDecodeError:
+                data = None
+            else:
+                log.debug("llm entity_repaired_missing_object_brace: %s", _llm_context(**ctx))
+        else:
+            data = None
+        if data is None:
+            _log_llm_warning(
+                "entity_json_decode_failed",
+                content,
+                json_error=str(exc),
+                **ctx,
+            )
+            return []
     if not isinstance(data, dict):
         _log_llm_warning("entity_wrong_top_level", content, parsed_type=type(data).__name__, **ctx)
         return []

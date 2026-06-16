@@ -158,6 +158,17 @@ def _render_email_node(node) -> str:
 
 
 _EMAIL_NAV_LABELS = frozenset({"your orders", "your account", "buy again"})
+_EMAIL_STANDALONE_NOISE_LINES = frozenset(
+    {
+        "track package",
+        "tracking information",
+        "delivery feedback",
+        "feedback",
+        "how was your delivery?",
+        "it was great",
+        "not so great",
+    }
+)
 _EMAIL_INVISIBLE_CHARS = re.compile(
     r"[\u00ad\u034f\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]"
 )
@@ -167,12 +178,17 @@ _EMAIL_HIDDEN_STYLE_RE = re.compile(
 )
 _EMAIL_MARKDOWN_LINK_RE = re.compile(r"\[([^\]]+)\]\(([^)]+)\)")
 _EMAIL_LABEL_CURRENCY_RE = re.compile(
-    r"\b(Total|Subtotal|Tax|Shipping|Grand total)(?=\$)",
+    r"\b(Total|Subtotal|Tax|Shipping|Grand total)\s*:?(?=\$)",
     flags=re.IGNORECASE,
 )
+_EMAIL_INLINE_QUANTITY_CURRENCY_RE = re.compile(r"\b(Quantity:\s*\d+)\s*\$(\d{1,4})(\d{2})\b")
 _EMAIL_WHOLE_LINE_CURRENCY_RE = re.compile(r"(?m)^\$(\d{2,})(\d{2})$")
 _EMAIL_FOOTER_RE = re.compile(
-    r"(?ims)\n+(?:##\s+Buy it again\b|"
+    r"(?ims)\n+\s*(?:##\s+Buy it again\b|"
+    r"Keep Shopping\b|"
+    r"Related Products\b|"
+    r"Additional Items\b|"
+    r"Items from Your List\b|"
     r"(?:©|\(c\))\s*\d{4}\b|"
     r"The payment for your invoice\b|"
     r"By placing your order\b|"
@@ -180,6 +196,14 @@ _EMAIL_FOOTER_RE = re.compile(
     r"Confidentiality notice\b|"
     r"This e-?mail(?: and any attachments)?\b|"
     r"Unsubscribe\b).*$"
+)
+_EMAIL_INLINE_TRAILING_NOISE_RE = re.compile(
+    r"(?is)\s+(?:Items from Your List|Related Products|Additional Items|Keep Shopping)\b.*$"
+)
+_EMAIL_JOINED_STATUS_REPLACEMENTS = (
+    ("OrderedShipped", "Ordered\n\nShipped"),
+    ("ShippedOut for delivery", "Shipped\n\nOut for delivery"),
+    ("deliveryDelivered", "delivery\n\nDelivered"),
 )
 _TRACKING_QUERY_PREFIXES = ("utm_",)
 _TRACKING_QUERY_NAMES = {
@@ -198,6 +222,11 @@ _TRACKING_QUERY_NAMES = {
 
 def _clean_email_fragment(text: str) -> str:
     return _EMAIL_INVISIBLE_CHARS.sub("", text)
+
+
+def _is_email_noise_label(label: str) -> bool:
+    normalized = label.strip().lower().lstrip("#-*• ").strip()
+    return any(normalized.startswith(noise) for noise in _EMAIL_STANDALONE_NOISE_LINES)
 
 
 def _format_email_link(label: str, href: str) -> str:
@@ -231,6 +260,7 @@ def _clean_email_url(href: str) -> str:
 
 
 def _clean_email_markdown_noise(text: str) -> str:
+    text = _clean_email_fragment(text)
     text = _EMAIL_MARKDOWN_LINK_RE.sub(
         lambda match: _format_email_link(match.group(1), match.group(2)),
         text,
@@ -238,17 +268,31 @@ def _clean_email_markdown_noise(text: str) -> str:
     lines = []
     for line in text.splitlines():
         labels = [label.strip().lower() for label in re.findall(r"\[([^\]]+)\]\(", line)]
-        if labels and all(label in _EMAIL_NAV_LABELS for label in labels):
+        if labels and all(
+            label in _EMAIL_NAV_LABELS or _is_email_noise_label(label) for label in labels
+        ):
+            continue
+        normalized_line = line.strip().lower().lstrip("#-*• ").strip()
+        if _is_email_noise_label(normalized_line):
             continue
         lines.append(line)
     text = "\n".join(lines)
     text = _EMAIL_FOOTER_RE.sub("", text)
+    text = _EMAIL_INLINE_TRAILING_NOISE_RE.sub("", text)
+    for old, new in _EMAIL_JOINED_STATUS_REPLACEMENTS:
+        text = text.replace(old, new)
     text = _clean_email_money(text)
     return _clean_markdown(_clean_text(text))
 
 
+def clean_email_markdown_noise(text: str) -> str:
+    """Apply deterministic email markdown cleanup to LLM-cleaned output."""
+    return _clean_email_markdown_noise(text)
+
+
 def _clean_email_money(text: str) -> str:
-    text = _EMAIL_LABEL_CURRENCY_RE.sub(r"\1 ", text)
+    text = _EMAIL_LABEL_CURRENCY_RE.sub(r"\1: ", text)
+    text = _EMAIL_INLINE_QUANTITY_CURRENCY_RE.sub(r"\1 $\2.\3", text)
     return _EMAIL_WHOLE_LINE_CURRENCY_RE.sub(r"$\1.\2", text)
 
 

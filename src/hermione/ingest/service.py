@@ -15,7 +15,7 @@ from hermione.db import async_session
 from hermione.embed import embed_texts
 from hermione.ingest.acquire import AcquiredContent, acquire_file, acquire_note, acquire_url
 from hermione.ingest.chunk import chunk_document, chunk_text
-from hermione.ingest.normalize import normalize, normalize_email_html
+from hermione.ingest.normalize import clean_email_markdown_noise, normalize, normalize_email_html
 from hermione.llm import clean_email_markdown, derive_title, extract_entities, summarize
 from hermione.models.knowledge import Chunk, Document, DocumentStatus, Link, Source, Summary
 
@@ -116,7 +116,7 @@ async def _run_pipeline(
             try:
                 cleaned = await clean_email_markdown(normalized.markdown, title=acquired.title)
                 if cleaned.strip():
-                    normalized.markdown = cleaned.strip()
+                    normalized.markdown = clean_email_markdown_noise(cleaned)
             except Exception:
                 log.warning(
                     "document %s: email cleanup failed; using raw markdown",

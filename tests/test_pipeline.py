@@ -100,7 +100,8 @@ async def test_email_pipeline_cleans_markdown_before_chunking():
         title="Noisy Email",
         meta={"email_body_source": "html"},
     )
-    cleaned = "# Noisy Email\n\nClean body only."
+    cleaned = "# Noisy Email\n\nClean body only.\n\nTrack package\n\nKeep Shopping\n\n$12.99"
+    final_cleaned = "# Noisy Email\n\nClean body only."
 
     with (
         patch(
@@ -129,13 +130,13 @@ async def test_email_pipeline_cleans_markdown_before_chunking():
 
     assert status == DocumentStatus.ready
     mock_clean.assert_awaited_once()
-    assert mock_embed.call_args.args[0] == [cleaned]
-    assert mock_summarize.call_args.args[0] == cleaned
+    assert mock_embed.call_args.args[0] == [final_cleaned]
+    assert mock_summarize.call_args.args[0] == final_cleaned
     assert mock_summarize.call_args.kwargs["force"] is True
 
     async with async_session() as session:
         doc = await session.get(Document, doc_id)
-        assert doc.normalized_content == cleaned
+        assert doc.normalized_content == final_cleaned
 
 
 async def test_non_email_pipeline_does_not_clean_markdown():
