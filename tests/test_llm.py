@@ -43,6 +43,32 @@ async def test_summarize(mock_get_client):
 
 
 @patch("hermione.llm._get_client")
+async def test_summarize_skips_short_text_unless_forced(mock_get_client):
+    skipped = await summarize("Short order details.", title="Short")
+
+    assert skipped.summary is None
+    assert skipped.abstract is None
+    mock_get_client.assert_not_called()
+
+
+@patch("hermione.llm._get_client")
+async def test_summarize_forces_short_text(mock_get_client):
+    client = AsyncMock()
+    choice = MagicMock()
+    choice.message.content = '{"summary": "Short order details."}'
+    resp = MagicMock()
+    resp.choices = [choice]
+    client.chat.completions.create = AsyncMock(return_value=resp)
+    mock_get_client.return_value = client
+
+    result = await summarize("Short order details.", title="Short", force=True)
+
+    assert result.summary == "Short order details."
+    assert result.abstract is None
+    client.chat.completions.create.assert_awaited_once()
+
+
+@patch("hermione.llm._get_client")
 async def test_summarize_truncates_long_input(mock_get_client):
     client = AsyncMock()
     choice = MagicMock()

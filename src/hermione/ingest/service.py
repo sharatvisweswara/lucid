@@ -102,7 +102,8 @@ async def _run_pipeline(
     doc_id = doc.id
 
     try:
-        if _should_clean_email(acquired, source_name) and acquired.content_type in (
+        is_email = _should_clean_email(acquired, source_name)
+        if is_email and acquired.content_type in (
             "text/html",
             "application/xhtml+xml",
         ):
@@ -111,7 +112,7 @@ async def _run_pipeline(
             normalized = normalize(acquired.raw_bytes, acquired.content_type, note_text=note_text)
         if not normalized.markdown.strip():
             raise ValueError("normalization produced empty content")
-        if _should_clean_email(acquired, source_name):
+        if is_email:
             try:
                 cleaned = await clean_email_markdown(normalized.markdown, title=acquired.title)
                 if cleaned.strip():
@@ -151,7 +152,7 @@ async def _run_pipeline(
                 )
             )
 
-        result = await summarize(normalized.markdown, title=acquired.title)
+        result = await summarize(normalized.markdown, title=acquired.title, force=is_email)
         if result.summary or result.abstract:
             session.add(
                 Summary(document_id=doc_id, abstract=result.abstract, summary=result.summary)

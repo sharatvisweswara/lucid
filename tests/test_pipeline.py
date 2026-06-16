@@ -131,6 +131,7 @@ async def test_email_pipeline_cleans_markdown_before_chunking():
     mock_clean.assert_awaited_once()
     assert mock_embed.call_args.args[0] == [cleaned]
     assert mock_summarize.call_args.args[0] == cleaned
+    assert mock_summarize.call_args.kwargs["force"] is True
 
     async with async_session() as session:
         doc = await session.get(Document, doc_id)

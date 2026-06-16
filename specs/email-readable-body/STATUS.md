@@ -17,6 +17,9 @@ Status: complete
   and entity extraction. Empty model cleanup responses fall back to the
   deterministic email markdown, and empty summary responses fall back to the
   document text instead of storing a blank summary.
+- Email documents now request a one-sentence summary even when the cleaned body
+  is shorter than the general document summarization threshold. Abstracts still
+  remain limited to long documents.
 - LLM parse and empty-response failures now log model/host metadata, prompt and
   input sizes, choice count, finish reason, response size, and a bounded response
   preview so local model failures can be diagnosed.
@@ -59,3 +62,6 @@ Status: complete
   - `gemma3:4b`: 3/3 passed.
   - `gemma4:12b-mlx`: stopped after no cleanup response within 150 seconds.
   - `llama3.2:3b`: 3/3 passed; selected as the default local LLM.
+- `uv run hermione ingest eml /Users/sharat/Projects/order-data-extractor/data/amazon-emails/11888.eml`
+  — verified automatic show output includes a summary for the short cleaned
+  email body and keeps abstract empty.

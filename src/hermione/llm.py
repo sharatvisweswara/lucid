@@ -456,14 +456,16 @@ _COMMON_RULES = (
 )
 
 
-async def summarize(text: str, title: str = "") -> SummaryResult:
+async def summarize(text: str, title: str = "", *, force: bool = False) -> SummaryResult:
     """Generate a summary for *text*, scaling depth to document length.
 
     Short documents (< ``_SHORT_SKIP`` chars) return ``SummaryResult(None, None)``.
+    Set ``force`` when the caller needs a summary even for short, structured
+    content such as emails.
     Medium documents get a one-sentence ``summary`` only.
     Long documents get both ``summary`` and a multi-paragraph ``abstract``.
     """
-    if len(text) < _SHORT_SKIP:
+    if len(text) < _SHORT_SKIP and not force:
         return SummaryResult(summary=None, abstract=None)
 
     client = _get_client()
