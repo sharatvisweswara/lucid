@@ -166,6 +166,11 @@ _EMAIL_HIDDEN_STYLE_RE = re.compile(
     r"mso-hide\s*:\s*all)"
 )
 _EMAIL_MARKDOWN_LINK_RE = re.compile(r"\[([^\]]+)\]\(([^)]+)\)")
+_EMAIL_LABEL_CURRENCY_RE = re.compile(
+    r"\b(Total|Subtotal|Tax|Shipping|Grand total)(?=\$)",
+    flags=re.IGNORECASE,
+)
+_EMAIL_WHOLE_LINE_CURRENCY_RE = re.compile(r"(?m)^\$(\d{2,})(\d{2})$")
 _EMAIL_FOOTER_RE = re.compile(
     r"(?ims)\n+(?:##\s+Buy it again\b|"
     r"(?:©|\(c\))\s*\d{4}\b|"
@@ -238,7 +243,13 @@ def _clean_email_markdown_noise(text: str) -> str:
         lines.append(line)
     text = "\n".join(lines)
     text = _EMAIL_FOOTER_RE.sub("", text)
+    text = _clean_email_money(text)
     return _clean_markdown(_clean_text(text))
+
+
+def _clean_email_money(text: str) -> str:
+    text = _EMAIL_LABEL_CURRENCY_RE.sub(r"\1 ", text)
+    return _EMAIL_WHOLE_LINE_CURRENCY_RE.sub(r"$\1.\2", text)
 
 
 def _make_converter():

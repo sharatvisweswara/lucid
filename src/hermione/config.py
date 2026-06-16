@@ -38,7 +38,7 @@ class Settings(BaseSettings):
     # llm (OpenAI-compatible API — works with Ollama, OpenRouter, etc.)
     llm_base_url: str = "http://127.0.0.1:11434/v1"
     llm_api_key: str = "ollama"
-    llm_model: str = "qwen3.5:4b"
+    llm_model: str = "llama3.2:3b"
 
     # chunking
     chunk_size: int = 1500

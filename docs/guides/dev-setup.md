@@ -36,10 +36,10 @@ You only need this for manual runs such as `task api` against an external
 
 ```sh
 ollama pull nomic-embed-text
-ollama pull gemma3:4b
+ollama pull llama3.2:3b
 ```
 
-`nomic-embed-text` is used for embeddings; `gemma3:4b` is the default LLM.
+`nomic-embed-text` is used for embeddings; `llama3.2:3b` is the default LLM.
 
 **5. Start Hermione**
 

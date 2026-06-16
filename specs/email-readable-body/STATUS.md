@@ -10,18 +10,24 @@ Status: complete
 - Email HTML now has a dedicated markdown normalization path.
 - Email HTML normalization strips hidden preheaders, Outlook/MSO conditional
   comment scaffolding, retail navigation, footer boilerplate, and common
-  tracking redirects before the LLM cleanup pass.
+  tracking redirects before the LLM cleanup pass. It also repairs common
+  email-rendering artifacts such as split currency spans and missing spaces
+  before totals.
 - Email documents run one LLM cleanup pass before chunking, embedding, summary,
   and entity extraction. Empty model cleanup responses fall back to the
-  deterministic email markdown.
+  deterministic email markdown, and empty summary responses fall back to the
+  document text instead of storing a blank summary.
 - LLM parse and empty-response failures now log model/host metadata, prompt and
   input sizes, choice count, finish reason, response size, and a bounded response
   preview so local model failures can be diagnosed.
+- The default local LLM is now `llama3.2:3b` after a local Ollama PoC showed
+  `qwen3.5:4b` exhausting its output budget with empty responses on email
+  cleanup, summary, and entity extraction.
 - PDF, DOC, and DOCX email attachments are ingested as normal documents, tagged
   with parent-email metadata, and linked to the parent email with `attachment`
   links.
 - `hermione ingest eml <file...>` now reports an attachment count for each local
-  test import.
+  test import and automatically renders the ingested document details on success.
 - Pipeline tests that exercise stream ingestion now mock the AI boundary instead
   of calling a live model.
 
@@ -40,4 +46,16 @@ Status: complete
 - `uv run pytest tests/test_llm.py` — 12 passed after adding LLM failure
   diagnostics.
 - `task lint` — passed after rebasing onto `main`.
-- `task test` — 311 passed.
+- `uv run pytest tests/test_normalize.py tests/test_llm.py`
+  — 29 passed after adding currency and summary fallback regressions.
+- `uv run pytest tests/test_eml_ingest_cli.py` — 4 passed after adding automatic
+  document display for successful local EML imports.
+- `task test` — 313 passed.
+- Local Ollama PoC on Amazon EML `11888.eml`:
+  - `qwen3.5:4b` with the app `/no_think` prefix: 0/3 passed, all empty
+    `finish_reason=length`.
+  - `qwen3.5:4b` with OpenAI-compatible `think: false`: 0/3 passed, all empty
+    `finish_reason=length`.
+  - `gemma3:4b`: 3/3 passed.
+  - `gemma4:12b-mlx`: stopped after no cleanup response within 150 seconds.
+  - `llama3.2:3b`: 3/3 passed; selected as the default local LLM.

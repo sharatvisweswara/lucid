@@ -104,6 +104,35 @@ async def test_summarize_logs_response_diagnostics_on_parse_failure(mock_get_cli
 
 
 @patch("hermione.llm._get_client")
+async def test_summarize_falls_back_to_input_when_model_returns_empty(mock_get_client, caplog):
+    client = AsyncMock()
+    choice = MagicMock()
+    choice.message.content = ""
+    choice.finish_reason = "stop"
+    resp = MagicMock()
+    resp.choices = [choice]
+    client.chat.completions.create = AsyncMock(return_value=resp)
+    mock_get_client.return_value = client
+
+    text = (
+        "## Thanks for your order, Sharat!\n\n"
+        "Arriving overnight 4 AM - 8 AM\n\n"
+        "Order # 114-1286668-7228249\n\n"
+        "Nordic Naturals Ultimate Omega, L...\n\n"
+        "Quantity: 1\n\n"
+        "$72.21\n\n"
+        "Total $79.68\n\n" + "x" * 300
+    )
+
+    with caplog.at_level(logging.WARNING, logger="hermione.llm"):
+        result = await summarize(text, title="Ordered: 1 item")
+
+    assert result.summary == "Thanks for your order, Sharat!"
+    assert result.abstract is None
+    assert "summarize_empty_response" in caplog.text
+
+
+@patch("hermione.llm._get_client")
 async def test_clean_email_markdown_requests_readable_canonical_body(mock_get_client):
     client = AsyncMock()
     choice = MagicMock()

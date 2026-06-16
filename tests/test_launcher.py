@@ -174,7 +174,7 @@ def _ollama_tags_response(model_names: list[str]) -> httpx.Response:
 
 
 def test_check_ollama_all_present():
-    models = ["nomic-embed-text", "qwen3.5:4b"]
+    models = ["nomic-embed-text", "llama3.2:3b"]
     with patch("httpx.get", return_value=_ollama_tags_response(models)):
         result = check_ollama()
     assert result.ok is True
@@ -190,7 +190,7 @@ def test_check_ollama_not_running():
 
 
 def test_check_ollama_missing_embed_model():
-    with patch("httpx.get", return_value=_ollama_tags_response(["qwen3.5:4b"])):
+    with patch("httpx.get", return_value=_ollama_tags_response(["llama3.2:3b"])):
         result = check_ollama()
     assert result.ok is False
     assert "nomic-embed-text" in result.message
@@ -201,7 +201,7 @@ def test_check_ollama_missing_llm_model():
     with patch("httpx.get", return_value=_ollama_tags_response(["nomic-embed-text"])):
         result = check_ollama()
     assert result.ok is False
-    assert "qwen3.5:4b" in result.message
+    assert "llama3.2:3b" in result.message
 
 
 def test_check_ollama_both_missing():
@@ -209,7 +209,7 @@ def test_check_ollama_both_missing():
         result = check_ollama()
     assert result.ok is False
     assert "nomic-embed-text" in result.message
-    assert "qwen3.5:4b" in result.message
+    assert "llama3.2:3b" in result.message
 
 
 def test_check_ollama_timeout():
@@ -220,7 +220,7 @@ def test_check_ollama_timeout():
 
 
 def test_check_ollama_latest_suffix_normalisation():
-    models = ["nomic-embed-text:latest", "qwen3.5:4b"]
+    models = ["nomic-embed-text:latest", "llama3.2:3b"]
     with patch("httpx.get", return_value=_ollama_tags_response(models)):
         result = check_ollama()
     assert result.ok is True

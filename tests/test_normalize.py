@@ -152,6 +152,22 @@ def test_normalize_email_html_removes_retail_footer_sections():
     assert "conditions of use" not in result.markdown
 
 
+def test_normalize_email_html_repairs_split_currency_text():
+    raw = (
+        b"<html><body>"
+        b"<p><span>$72</span><span>21</span></p>"
+        b"<p><span>Total</span><span>$79.68</span></p>"
+        b"</body></html>"
+    )
+
+    result = normalize_email_html(raw)
+
+    assert "$72.21" in result.markdown
+    assert "$7221" not in result.markdown
+    assert "Total $79.68" in result.markdown
+    assert "Total$79.68" not in result.markdown
+
+
 def test_clean_text_strips_citation_markers():
     text = "Knowledge graphs [1] are used [22] widely [[2]](#cite_note-2)."
     result = _clean_text(text)

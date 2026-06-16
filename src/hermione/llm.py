@@ -544,27 +544,35 @@ async def summarize(text: str, title: str = "") -> SummaryResult:
         )
         if needs_abstract:
             abstract = raw.strip() or None
-            summary = _first_sentence(raw) or None
+            summary = _first_sentence(raw) or _fallback_summary(text, title)
         else:
-            summary = raw.strip() or None
+            summary = raw.strip() or _fallback_summary(text, title)
             abstract = None
     except (AttributeError, ValueError):
         if needs_abstract:
             abstract = raw.strip() or None
-            summary = _first_sentence(raw) or None
+            summary = _first_sentence(raw) or _fallback_summary(text, title)
         else:
-            summary = raw.strip() or None
+            summary = raw.strip() or _fallback_summary(text, title)
             abstract = None
 
     return SummaryResult(summary=summary, abstract=abstract)
 
 
+def _fallback_summary(text: str, title: str = "") -> str | None:
+    summary = _first_sentence(text)
+    if summary:
+        return summary
+    return title.strip() or None
+
+
 def _first_sentence(text: str) -> str:
     """Extract the first sentence from a block of text."""
     stripped = text.lstrip("#- \t\n")
-    for sep in (". ", ".\n", "! ", "!\n", "? ", "?\n"):
-        idx = stripped.find(sep)
-        if idx != -1:
-            return stripped[: idx + 1].strip()
+    stops = [
+        idx for sep in (". ", ".\n", "! ", "!\n", "? ", "?\n") if (idx := stripped.find(sep)) != -1
+    ]
+    if stops:
+        return stripped[: min(stops) + 1].strip()
     first_line = stripped.split("\n")[0].strip()
     return first_line[:300] if first_line else stripped[:300]

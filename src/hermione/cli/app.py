@@ -94,25 +94,29 @@ def ingest_eml(
 
     async def _ingest_all():
         rows = []
+        show_ids = []
         had_failure = False
         for path in paths:
             try:
                 result = await ingest_eml_file(path)
+                doc_id = str(result.doc_id)
                 rows.append(
                     (
                         path,
-                        str(result.doc_id),
+                        doc_id,
                         result.status.value,
                         str(len(result.attachment_ids)),
                     )
                 )
                 had_failure = had_failure or result.failed
+                if not result.failed:
+                    show_ids.append(doc_id)
             except Exception as exc:
                 rows.append((path, "-", f"failed: {exc}", "-"))
                 had_failure = True
-        return rows, had_failure
+        return rows, show_ids, had_failure
 
-    rows, had_failure = asyncio.run(_ingest_all())
+    rows, show_ids, had_failure = asyncio.run(_ingest_all())
 
     table = Table(show_header=True)
     table.add_column("File", style="bold")
@@ -122,6 +126,9 @@ def ingest_eml(
     for path, doc_id, status, attachments in rows:
         table.add_row(path, doc_id, status, attachments)
     console.print(table)
+
+    for doc_id in show_ids:
+        docs_show(doc_id)
 
     if had_failure:
         raise typer.Exit(1) from None
