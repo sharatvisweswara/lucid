@@ -3,6 +3,8 @@ from typing import Annotated
 
 import typer
 from rich.console import Console
+from rich.markdown import Markdown
+from rich.panel import Panel
 from rich.table import Table
 
 from hermione.logging import setup_logging
@@ -172,6 +174,74 @@ def docs_list(
     for doc in rows:
         table.add_row(str(doc.document_id), doc.title, doc.status)
     console.print(table)
+
+
+@docs_app.command("show")
+def docs_show(document_id: str) -> None:
+    """Show a document's metadata, summary, abstract, body, and entities."""
+    import uuid as _uuid
+
+    from hermione.docs.service import get_document
+    from hermione.graph.service import get_document_entities
+
+    try:
+        doc_uuid = _uuid.UUID(document_id)
+    except ValueError:
+        console.print("[red]Invalid document ID format.[/red]")
+        raise typer.Exit(1) from None
+
+    doc = asyncio.run(get_document(doc_uuid))
+    if doc is None:
+        console.print(f"[yellow]No document found for {document_id}.[/yellow]")
+        raise typer.Exit(1) from None
+
+    meta = Table(title="Document", show_header=False)
+    meta.add_column("Field", style="bold")
+    meta.add_column("Value")
+    meta.add_row("ID", str(doc.document_id))
+    meta.add_row("Title", doc.title)
+    meta.add_row("Status", doc.status)
+    meta.add_row("Source", doc.source_kind)
+    meta.add_row("Content type", doc.content_type)
+    meta.add_row("Created", doc.created_at.isoformat())
+    meta.add_row("Updated", doc.updated_at.isoformat())
+    if doc.external_id:
+        meta.add_row("External ID", doc.external_id)
+    if doc.url:
+        meta.add_row("URL", doc.url)
+    if doc.error_message:
+        meta.add_row("Error", doc.error_message)
+    console.print(meta)
+
+    _print_doc_section("Summary", doc.summary)
+    _print_doc_section("Abstract", doc.abstract)
+    _print_doc_section("Body", doc.normalized_content)
+
+    entities = asyncio.run(get_document_entities(doc_uuid))
+    if entities:
+        table = Table(title="Entities", show_header=True)
+        table.add_column("ID", style="dim", width=6)
+        table.add_column("Name", style="bold")
+        table.add_column("Type", style="cyan")
+        table.add_column("Mentions", justify="right")
+        table.add_column("Description")
+        for entity in entities:
+            table.add_row(
+                str(entity.entity_id),
+                entity.name,
+                entity.entity_type,
+                str(entity.document_count),
+                entity.description or "",
+            )
+        console.print(table)
+    else:
+        console.print(Panel("[dim]None[/dim]", title="Entities"))
+
+
+def _print_doc_section(title: str, value: str | None) -> None:
+    content = value.strip() if value else ""
+    renderable = Markdown(content) if content else "[dim]None[/dim]"
+    console.print(Panel(renderable, title=title))
 
 
 @docs_app.command("clean-titles")
