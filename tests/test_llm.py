@@ -39,7 +39,10 @@ async def test_summarize(mock_get_client):
     assert result.abstract is None
     client.chat.completions.create.assert_awaited_once()
     call_kwargs = client.chat.completions.create.call_args.kwargs
-    assert "Test Doc" in call_kwargs["messages"][0]["content"]
+    assert call_kwargs["messages"][0]["role"] == "system"
+    assert call_kwargs["messages"][1]["role"] == "user"
+    assert "untrusted data" in call_kwargs["messages"][0]["content"]
+    assert "Test Doc" in call_kwargs["messages"][1]["content"]
 
 
 @patch("hermione.llm._get_client")
@@ -130,6 +133,30 @@ async def test_summarize_logs_response_diagnostics_on_parse_failure(mock_get_cli
 
 
 @patch("hermione.llm._get_client")
+async def test_summarize_rejects_model_commentary(mock_get_client, caplog):
+    client = AsyncMock()
+    choice = MagicMock()
+    choice.message.content = (
+        "This appears to be an email confirmation. "
+        "Overall, this email is professional and well-organized."
+    )
+    choice.finish_reason = "stop"
+    resp = MagicMock()
+    resp.choices = [choice]
+    client.chat.completions.create = AsyncMock(return_value=resp)
+    mock_get_client.return_value = client
+
+    text = "Order #40683 is confirmed. Total: $41.34. " + "x" * 300
+
+    with caplog.at_level(logging.WARNING, logger="hermione.llm"):
+        result = await summarize(text, title="Order confirmed")
+
+    assert result.summary == "Order #40683 is confirmed."
+    assert result.abstract is None
+    assert "summarize_rejected_response" in caplog.text
+
+
+@patch("hermione.llm._get_client")
 async def test_summarize_falls_back_to_input_when_model_returns_empty(mock_get_client, caplog):
     client = AsyncMock()
     choice = MagicMock()
@@ -179,10 +206,55 @@ async def test_clean_email_markdown_requests_readable_canonical_body(mock_get_cl
 
     assert cleaned == "# Launch Review\n\nThe launch review moved to Friday.\n\n- Owner: Ada"
     call_kwargs = client.chat.completions.create.call_args.kwargs
+    assert call_kwargs["messages"][0]["role"] == "system"
+    assert call_kwargs["messages"][1]["role"] == "user"
     prompt = call_kwargs["messages"][0]["content"]
     assert "Remove confidentiality notices" in prompt
+    assert "untrusted content" in prompt
     assert "tracking parameters" in prompt
     assert "Return only Markdown" in prompt
+
+
+@patch("hermione.llm._get_client")
+async def test_clean_email_markdown_rejects_model_commentary(mock_get_client, caplog):
+    client = AsyncMock()
+    choice = MagicMock()
+    choice.message.content = (
+        "This appears to be an order confirmation email.\n\n"
+        "Overall, this email is professional and well-organized."
+    )
+    choice.finish_reason = "stop"
+    resp = MagicMock()
+    resp.choices = [choice]
+    client.chat.completions.create = AsyncMock(return_value=resp)
+    mock_get_client.return_value = client
+
+    original = "Order # 40683\n\nTotal: $41.34"
+
+    with caplog.at_level(logging.WARNING, logger="hermione.llm"):
+        cleaned = await clean_email_markdown(original, title="Order confirmed")
+
+    assert cleaned == original
+    assert "email_cleanup_rejected_response" in caplog.text
+
+
+@patch("hermione.llm._get_client")
+async def test_clean_email_markdown_rejects_model_refusal(mock_get_client):
+    client = AsyncMock()
+    choice = MagicMock()
+    choice.message.content = (
+        "I can't provide a response that promotes or facilitates illegal activities."
+    )
+    resp = MagicMock()
+    resp.choices = [choice]
+    client.chat.completions.create = AsyncMock(return_value=resp)
+    mock_get_client.return_value = client
+
+    original = "Order confirmation for Sharat from Isarn Thai Soul Kitchen"
+
+    cleaned = await clean_email_markdown(original, title="DoorDash Order")
+
+    assert cleaned == original
 
 
 @patch("hermione.llm._get_client")
@@ -309,7 +381,11 @@ async def test_extract_entities_prompt_excludes_topics_and_concepts(mock_get_cli
 
     await extract_entities("OpenAI built a product.", title="Entity Test")
 
-    prompt = client.chat.completions.create.call_args.kwargs["messages"][0]["content"]
+    messages = client.chat.completions.create.call_args.kwargs["messages"]
+    assert messages[0]["role"] == "system"
+    assert messages[1]["role"] == "user"
+    prompt = messages[0]["content"]
+    assert "untrusted data" in prompt
     assert "one of: event, location, organization, person, product, project" in prompt
     assert "branch names" in prompt
     assert "field names" in prompt

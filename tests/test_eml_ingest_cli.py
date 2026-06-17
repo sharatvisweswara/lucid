@@ -9,9 +9,13 @@ from typer.testing import CliRunner
 from hermione.cli.app import app
 from hermione.db import async_session
 from hermione.ingest.normalize import NormalizedDocument
-from hermione.ingest.service import ingest_eml_file
+from hermione.ingest.service import (
+    create_pending_file_document,
+    ingest_eml_file,
+    process_file_document,
+)
 from hermione.llm import SummaryResult
-from hermione.models.knowledge import Document, DocumentStatus, Link
+from hermione.models.knowledge import Document, DocumentStatus, Link, Source
 
 runner = CliRunner()
 
@@ -187,6 +191,69 @@ async def test_ingest_eml_file_ingests_pdf_attachment_as_linked_document(tmp_pat
         ).scalar_one_or_none()
         assert link is not None
         assert link.score == 1.0
+
+
+async def test_pending_eml_document_uses_email_pipeline_and_attachments(tmp_path):
+    eml = tmp_path / "queued-message.eml"
+    _write_eml_with_pdf_attachment(eml)
+    cleaned = "# Project Update\n\nClean queued EML body."
+
+    doc_id = await create_pending_file_document(eml.read_bytes(), eml.name)
+
+    with (
+        patch(
+            "hermione.ingest.service.normalize",
+            side_effect=[
+                NormalizedDocument(markdown="Noisy queued EML body", canonical_json=None),
+                NormalizedDocument(markdown="Attachment proposal text", canonical_json=None),
+            ],
+        ),
+        patch(
+            "hermione.ingest.service.clean_email_markdown",
+            new_callable=AsyncMock,
+            return_value=cleaned,
+        ) as mock_clean,
+        patch("hermione.ingest.service.embed_texts", new_callable=AsyncMock) as mock_embed,
+        patch("hermione.ingest.service.summarize", new_callable=AsyncMock) as mock_summarize,
+        patch("hermione.ingest.service.derive_title", new_callable=AsyncMock) as mock_title,
+        patch("hermione.ingest.service.extract_entities", new_callable=AsyncMock) as mock_entities,
+    ):
+        mock_embed.side_effect = _fake_embeddings
+        mock_summarize.return_value = SummaryResult(summary="Test summary.", abstract=None)
+        mock_title.return_value = "Derived Title"
+        mock_entities.return_value = []
+
+        await process_file_document(doc_id)
+
+    mock_clean.assert_awaited_once()
+    async with async_session() as session:
+        parent = await session.get(Document, doc_id)
+        assert parent is not None
+        assert parent.status == DocumentStatus.ready
+        assert parent.normalized_content == cleaned
+        assert parent.source_meta["filename"] == "queued-message.eml"
+        assert parent.source_meta["eml_import"] is True
+        assert parent.source_meta["email_body_source"] == "plain"
+
+        source = await session.get(Source, parent.source_id)
+        assert source is not None
+        assert source.name == "email"
+
+        link = (
+            await session.execute(
+                select(Link).where(
+                    Link.from_document_id == parent.id,
+                    Link.link_type == "attachment",
+                )
+            )
+        ).scalar_one_or_none()
+        assert link is not None
+
+        attachment = await session.get(Document, link.to_document_id)
+        assert attachment is not None
+        assert attachment.normalized_content == "Attachment proposal text"
+        assert attachment.source_meta["email_attachment"] is True
+        assert attachment.source_meta["parent_email_document_id"] == str(parent.id)
 
 
 def test_ingest_eml_cli_exits_nonzero_when_any_file_fails():

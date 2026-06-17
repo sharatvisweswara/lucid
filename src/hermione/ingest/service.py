@@ -113,6 +113,7 @@ async def _run_pipeline(
         if not normalized.markdown.strip():
             raise ValueError("normalization produced empty content")
         if is_email:
+            normalized.markdown = clean_email_markdown_noise(normalized.markdown)
             try:
                 cleaned = await clean_email_markdown(normalized.markdown, title=acquired.title)
                 if cleaned.strip():
@@ -478,6 +479,7 @@ _FILE_CONTENT_TYPES = {
     ".txt": "text/plain",
     ".html": "text/html",
     ".htm": "text/html",
+    ".eml": "message/rfc822",
 }
 
 
@@ -487,6 +489,29 @@ def _content_type_from_filename(filename: str) -> str:
     if ext in _FILE_CONTENT_TYPES:
         return _FILE_CONTENT_TYPES[ext]
     return mimetypes.guess_type(filename)[0] or "application/octet-stream"
+
+
+def _is_eml_upload(content_type: str, meta: dict) -> bool:
+    filename = str(meta.get("filename") or "")
+    return Path(filename).suffix.lower() == ".eml" or content_type.lower() == "message/rfc822"
+
+
+async def _acquire_eml_upload(raw_rfc822: bytes, pending_meta: dict) -> AcquiredContent:
+    from hermione.ingest.streams.imap import acquire_email_message
+
+    acquired = await acquire_email_message(
+        raw_rfc822=raw_rfc822,
+        stream_id=uuid.UUID(int=0),
+        uid=0,
+        uidvalidity=0,
+    )
+    meta = dict(acquired.meta)
+    for key in ("filename", "path"):
+        if pending_meta.get(key):
+            meta[key] = pending_meta[key]
+    meta["eml_import"] = True
+    acquired.meta = meta
+    return acquired
 
 
 async def create_pending_url_document(url: str) -> uuid.UUID:
@@ -519,14 +544,18 @@ async def create_pending_file_document(
 ) -> uuid.UUID:
     """Create a pending document from raw file bytes and return its ID."""
     content_type = _content_type_from_filename(filename)
+    source_name = "email" if _is_eml_upload(content_type, {"filename": filename}) else "file"
+    source_meta = {"filename": filename}
+    if source_name == "email":
+        source_meta["eml_import"] = True
     async with async_session() as session:
-        source_id = await _get_or_create_source(session, "file")
+        source_id = await _get_or_create_source(session, source_name)
         doc = Document(
             title=Path(filename).stem,
             content_type=content_type,
             raw_content=raw_bytes,
             source_id=source_id,
-            source_meta={"filename": filename},
+            source_meta=source_meta,
             status=DocumentStatus.pending,
         )
         session.add(doc)
@@ -590,18 +619,41 @@ async def process_url_document(document_id: uuid.UUID) -> None:
 
 async def process_file_document(document_id: uuid.UUID) -> None:
     """Run the pipeline on a pending document using its stored raw_content."""
+    attachment_payload: tuple[bytes, dict] | None = None
     async with async_session() as session:
         doc = await session.get(Document, document_id)
         if doc is None:
             log.warning("process_file_document: document %s not found", document_id)
             return
-        acquired = AcquiredContent(
-            raw_bytes=doc.raw_content or b"",
-            content_type=doc.content_type,
-            title=doc.title,
-            meta=doc.source_meta or {},
-        )
+        raw_bytes = doc.raw_content or b""
+        pending_meta = doc.source_meta or {}
+        if _is_eml_upload(doc.content_type, pending_meta):
+            acquired = await _acquire_eml_upload(raw_bytes, pending_meta)
+            doc.source_id = await _get_or_create_source(session, "email")
+            doc.raw_content = acquired.raw_bytes or None
+            doc.content_type = acquired.content_type
+            doc.title = acquired.title
+            doc.source_meta = acquired.meta
+            doc.url = _url_from_meta(acquired.meta)
+            source_name = "email"
+            attachment_payload = (raw_bytes, acquired.meta)
+        else:
+            acquired = AcquiredContent(
+                raw_bytes=raw_bytes,
+                content_type=doc.content_type,
+                title=doc.title,
+                meta=pending_meta,
+            )
+            source_name = "file"
         doc.status = DocumentStatus.processing
         doc.error_message = None
-        await _run_pipeline(session, doc, acquired, None)
+        await _run_pipeline(session, doc, acquired, None, source_name=source_name)
         await session.commit()
+
+    if attachment_payload is not None:
+        raw_rfc822, parent_meta = attachment_payload
+        await ingest_email_attachments(
+            raw_rfc822,
+            parent_document_id=document_id,
+            parent_meta=parent_meta,
+        )

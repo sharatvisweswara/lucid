@@ -130,6 +130,7 @@ async def test_email_pipeline_cleans_markdown_before_chunking():
 
     assert status == DocumentStatus.ready
     mock_clean.assert_awaited_once()
+    assert mock_clean.call_args.args[0] == "# Noisy Email\n\nClean body."
     assert mock_embed.call_args.args[0] == [final_cleaned]
     assert mock_summarize.call_args.args[0] == final_cleaned
     assert mock_summarize.call_args.kwargs["force"] is True
