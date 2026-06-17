@@ -3,11 +3,9 @@
 import os
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
-from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.staticfiles import StaticFiles
 
 from hermione.api.errors import register_error_handlers
 from hermione.api.routers import (
@@ -25,9 +23,6 @@ from hermione.api.routers import (
 )
 from hermione.logging import setup_logging
 
-# Path to the built web UI assets, relative to the project root.
-_WEB_DIST = Path(__file__).resolve().parent.parent.parent.parent / "web" / "dist"
-
 
 @asynccontextmanager
 async def _lifespan(app: FastAPI) -> AsyncGenerator[None]:
@@ -41,22 +36,16 @@ async def _lifespan(app: FastAPI) -> AsyncGenerator[None]:
 def create_app() -> FastAPI:
     """Build and configure the Hermione HTTP API application.
 
-    In dev mode (``web/dist/`` absent) the app adds CORS middleware so the
-    Vite dev server can reach the API.  Allowed origins are read from
-    ``settings.cors_origins`` (env var ``CORS_ORIGINS``, comma-separated),
-    defaulting to the standard Vite ports on 127.0.0.1/localhost.
-
-    In packaged mode (``web/dist/`` present) static files are mounted at ``/``
-    and CORS middleware is omitted — the UI is same-origin with the API.
+    Hermione's default split deployment is a JSON API. Browser clients reach it
+    via explicit CORS configuration; the backend does not infer a same-origin
+    packaged-web mode from the presence of frontend build artifacts.
     """
     from hermione.config import settings
 
     setup_logging()
     app = FastAPI(title="Hermione API", version="0.1.0", lifespan=_lifespan)
 
-    web_dist_exists = _WEB_DIST.is_dir()
-
-    if not web_dist_exists:
+    if settings.cors_origins:
         app.add_middleware(
             CORSMiddleware,
             allow_origins=settings.cors_origins,
@@ -82,9 +71,6 @@ def create_app() -> FastAPI:
     ):
         app.include_router(module.router, prefix="/api")
 
-    if web_dist_exists:
-        app.mount("/", StaticFiles(directory=str(_WEB_DIST), html=True), name="static")
-
     return app
 
 
@@ -98,8 +84,9 @@ def main() -> None:
     from hermione.logging import setup_logging
 
     setup_logging()
+    host = os.environ.get("HERMIONE_API_HOST", "127.0.0.1")
     port = int(os.environ.get("HERMIONE_API_PORT", "8000"))
-    uvicorn.run("hermione.api.app:app", host="127.0.0.1", port=port, reload=False)
+    uvicorn.run("hermione.api.app:app", host=host, port=port, reload=False)
 
 
 if __name__ == "__main__":

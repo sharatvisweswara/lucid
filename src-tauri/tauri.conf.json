@@ -11,7 +11,7 @@
       {
         "title": "Hermione",
         "label": "main",
-        "url": "loading.html",
+        "url": "index.html",
         "width": 1440,
         "height": 980,
         "minWidth": 960,
@@ -25,7 +25,6 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["app"],
-    "externalBin": ["binaries/hermione-backend"]
+    "targets": ["app"]
   }
 }

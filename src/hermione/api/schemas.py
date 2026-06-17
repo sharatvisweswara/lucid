@@ -23,6 +23,17 @@ class Capabilities(BaseModel):
     graph_viz: bool
 
 
+class BootstrapModel(BaseModel):
+    """Connection bootstrap metadata for runtime-selected frontend clients."""
+
+    product_name: str
+    backend_version: str
+    api_version: str
+    deployment_mode: str
+    capabilities: Capabilities
+    supported_stream_kinds: list[str]
+
+
 # --- search & answer ---------------------------------------------------------
 
 

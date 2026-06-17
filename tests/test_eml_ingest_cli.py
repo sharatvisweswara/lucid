@@ -1,5 +1,6 @@
 import uuid
 from email.mime.text import MIMEText
+from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
 from sqlalchemy import select
@@ -8,11 +9,25 @@ from typer.testing import CliRunner
 from hermione.cli.app import app
 from hermione.db import async_session
 from hermione.ingest.normalize import NormalizedDocument
-from hermione.ingest.service import IngestResult, ingest_eml_file
+from hermione.ingest.service import ingest_eml_file
 from hermione.llm import SummaryResult
 from hermione.models.knowledge import Document, DocumentStatus, Link
 
 runner = CliRunner()
+
+
+class _FakeClient:
+    def __init__(self, ingest_file_side_effect):
+        self._ingest_file_side_effect = ingest_file_side_effect
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc, tb) -> None:  # noqa: ANN001
+        return None
+
+    def ingest_file(self, path: str):
+        return self._ingest_file_side_effect(path)
 
 
 def _fake_embeddings(texts: list[str]) -> list[list[float]]:
@@ -91,30 +106,28 @@ async def test_ingest_eml_file_uses_email_pipeline(tmp_path):
 def test_ingest_eml_cli_accepts_multiple_files():
     first_id = uuid.uuid4()
     second_id = uuid.uuid4()
+    runner_tmp = CliRunner()
+    with runner_tmp.isolated_filesystem():
+        for name in ("one.eml", "two.eml"):
+            _write_eml(Path(name))
 
-    with (
-        patch(
-            "hermione.ingest.service.ingest_eml_file",
-            new_callable=AsyncMock,
-            side_effect=[
-                IngestResult(first_id, DocumentStatus.ready),
-                IngestResult(second_id, DocumentStatus.ready),
-            ],
-        ) as mock_ingest,
-        patch("hermione.cli.app.docs_show") as mock_show,
-    ):
-        result = runner.invoke(app, ["ingest", "eml", "one.eml", "two.eml"])
+        side_effects = iter(
+            [
+                {"id": first_id, "status": "ready"},
+                {"id": second_id, "status": "ready"},
+            ]
+        )
+        with patch(
+            "hermione.cli.app._require_api_client",
+            return_value=_FakeClient(lambda _path: next(side_effects)),
+        ):
+            result = runner_tmp.invoke(app, ["ingest", "eml", "one.eml", "two.eml"])
 
     assert result.exit_code == 0, result.output
     assert "one.eml" in result.output
     assert "two.eml" in result.output
     assert str(first_id) in result.output
     assert str(second_id) in result.output
-    assert [call.args[0] for call in mock_ingest.await_args_list] == ["one.eml", "two.eml"]
-    assert [call.args[0] for call in mock_show.call_args_list] == [
-        str(first_id),
-        str(second_id),
-    ]
 
 
 async def test_ingest_eml_file_ingests_pdf_attachment_as_linked_document(tmp_path):
@@ -178,20 +191,28 @@ async def test_ingest_eml_file_ingests_pdf_attachment_as_linked_document(tmp_pat
 
 def test_ingest_eml_cli_exits_nonzero_when_any_file_fails():
     ok_id = uuid.uuid4()
-    with (
-        patch(
-            "hermione.ingest.service.ingest_eml_file",
-            new_callable=AsyncMock,
-            side_effect=[
-                IngestResult(ok_id, DocumentStatus.ready),
+    runner_tmp = CliRunner()
+    with runner_tmp.isolated_filesystem():
+        _write_eml(Path("ok.eml"))
+        side_effects = iter(
+            [
+                {"id": ok_id, "status": "ready"},
                 FileNotFoundError("File not found: missing.eml"),
-            ],
-        ),
-        patch("hermione.cli.app.docs_show") as mock_show,
-    ):
-        result = runner.invoke(app, ["ingest", "eml", "ok.eml", "missing.eml"])
+            ]
+        )
+
+        def _ingest(path: str):
+            outcome = next(side_effects)
+            if isinstance(outcome, Exception):
+                raise outcome
+            return outcome
+
+        with patch(
+            "hermione.cli.app._require_api_client",
+            return_value=_FakeClient(_ingest),
+        ):
+            result = runner_tmp.invoke(app, ["ingest", "eml", "ok.eml", "missing.eml"])
 
     assert result.exit_code == 1
     assert "missing.eml" in result.output
-    assert "failed" in result.output.lower()
-    mock_show.assert_called_once_with(str(ok_id))
+    assert "File not found" in result.output

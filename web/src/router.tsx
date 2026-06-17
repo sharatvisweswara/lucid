@@ -5,6 +5,8 @@ import {
   Outlet,
   redirect,
 } from "@tanstack/react-router";
+import { useBackendRuntime } from "@/data/runtime";
+import { BackendOnboardingPage } from "@/pages/BackendOnboardingPage";
 import { IntelligencePage } from "@/pages/IntelligencePage";
 import { EntitiesPage } from "@/pages/EntitiesPage";
 import { EntityDetailPage } from "@/pages/EntityDetailPage";
@@ -15,7 +17,13 @@ import { QuarantinePage } from "@/pages/QuarantinePage";
 import { SettingsPage } from "@/pages/SettingsPage";
 
 const rootRoute = createRootRoute({
-  component: () => <Outlet />,
+  component: () => {
+    const { mode, backendOrigin } = useBackendRuntime();
+    if (mode === "http" && !backendOrigin) {
+      return <BackendOnboardingPage />;
+    }
+    return <Outlet />;
+  },
 });
 
 const indexRoute = createRoute({

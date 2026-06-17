@@ -97,15 +97,25 @@ async def test_capabilities(client):
     assert body == {
         "triage": True,
         "handled_state": True,
-        "dev_streams": True,
+        "dev_streams": False,
         "graph_viz": False,
     }
+
+
+async def test_bootstrap(client):
+    resp = await client.get("/api/bootstrap")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["product_name"] == "Hermione"
+    assert body["deployment_mode"] == "split"
+    assert body["capabilities"]["dev_streams"] is False
+    assert body["supported_stream_kinds"] == ["rss"]
 
 
 # --- streams -----------------------------------------------------------------
 
 
-async def test_streams_crud_and_password_rejection(client):
+async def test_streams_crud_and_split_connector_rejection(client):
     # empty list
     resp = await client.get("/api/streams")
     assert resp.status_code == 200
@@ -125,13 +135,35 @@ async def test_streams_crud_and_password_rejection(client):
     assert "created_at" in stream
     stream_id = stream["id"]
 
-    # never accept a password
+    # split mode only supports RSS stream creation today
     resp = await client.post(
         "/api/streams",
         json={"kind": "email", "url": "imap://mail", "config": {"password": "hunter2"}},
     )
     assert resp.status_code == 400
-    assert resp.json()["error"]["code"] == "credentials_not_allowed"
+    assert resp.json()["error"]["code"] == "unsupported_stream_kind"
+
+    unsupported_requests = {
+        "/api/streams/email": {
+            "host": "imap.example.com",
+            "username": "ada@example.com",
+            "password": "secret",
+        },
+        "/api/streams/github": {
+            "owner_repo": "acme/hermione",
+            "token": "secret",
+        },
+        "/api/streams/jira": {
+            "site_url": "https://jira.example.com",
+            "project": "ENG",
+            "email": "ada@example.com",
+            "token": "secret",
+        },
+    }
+    for path, body in unsupported_requests.items():
+        resp = await client.post(path, json=body)
+        assert resp.status_code == 400
+        assert resp.json()["error"]["code"] == "unsupported_stream_kind"
 
     # patch: disable + change interval
     resp = await client.patch(
@@ -148,6 +180,10 @@ async def test_streams_crud_and_password_rejection(client):
         poll.assert_awaited_once()
         polled_stream = resp.json()
         assert polled_stream["id"] == stream_id
+
+    resp = await client.post(f"/api/streams/{stream_id}/reset-cursor")
+    assert resp.status_code == 200
+    assert resp.json() == {"cursor_reset": True}
 
     # delete
     resp = await client.delete(f"/api/streams/{stream_id}")
@@ -170,7 +206,10 @@ async def test_rss_stream_create_resolves_feed_title(client):
     assert resp.status_code == 200, resp.text
     stream = resp.json()
     assert stream["title"] == fake_title
-    mock_resolve.assert_awaited_once_with("https://netflixtechblog.com/feed", fallback="https://netflixtechblog.com/feed")
+    mock_resolve.assert_awaited_once_with(
+        "https://netflixtechblog.com/feed",
+        fallback="https://netflixtechblog.com/feed",
+    )
 
 
 async def test_stream_not_found(client):
@@ -505,13 +544,6 @@ async def test_stream_mode_defaults_by_kind(client):
     )
     assert resp.status_code == 200
     assert resp.json()["mode"] == "inbox"
-
-    # email → capture
-    resp = await client.post(
-        "/api/streams", json={"kind": "email", "url": "imap://mail.example.com/BOX"}
-    )
-    assert resp.status_code == 200
-    assert resp.json()["mode"] == "capture"
 
 
 async def test_stream_mode_override_on_create(client):

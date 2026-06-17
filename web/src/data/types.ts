@@ -47,6 +47,15 @@ export interface Capabilities {
   graph_viz: boolean;
 }
 
+export interface Bootstrap {
+  product_name: string;
+  backend_version: string;
+  api_version: string;
+  deployment_mode: string;
+  capabilities: Capabilities;
+  supported_stream_kinds: string[];
+}
+
 export interface DocumentSummary {
   abstract: string | null;
   summary: string | null;

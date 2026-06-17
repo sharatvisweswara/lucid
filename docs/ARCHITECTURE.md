@@ -19,8 +19,8 @@ fix, and should grow as other areas are modified.
 | Email ingest normalization | `src/hermione/ingest/streams/imap.py`, `src/hermione/ingest/normalize.py`, `src/hermione/ingest/service.py`, `src/hermione/llm.py`, `src/hermione/cli/app.py` | IMAP/local EML MIME body selection, email HTML-to-markdown normalization, and LLM cleanup before chunking. |
 | Web settings / connector UI | `web/src/pages/SettingsPage.tsx`, `web/src/components/shell/command-center/ConnectorConfigView.tsx` | Stream settings and RSS connector creation UI. |
 | Intelligence chat | `src/hermione/chat/`, `src/hermione/api/routers/intelligence.py`, `src/hermione/models/knowledge.py`, `web/src/pages/IntelligencePage.tsx`, `web/src/components/intelligence/ChatThread.tsx`, `web/src/data/` | Durable chat conversations, Agno agent orchestration, and the Intelligence page chat flow. |
-| Instance launcher | `src/hermione/launcher.py`, `src/hermione/cli/app.py`, `tests/conftest.py`, `tests/test_launcher.py`, `Taskfile.yml`, `docs/guides/dev-setup.md`, `docs/guides/api.md` | Local runtime boot, embedded Postgres lifecycle, per-instance env generation, and test database bootstrapping. |
-| Desktop shell | `src-tauri/`, `web/`, `web/assets/hermione-icon-master.*`, `web/scripts/derive-icons.mjs`, `src/hermione/launcher.py`, `src/hermione/cli/app.py` | Tauri desktop window that loads the built web UI, syncs prepared app icon assets with generated fallbacks, and delegates backend lifecycle to the existing Hermione launcher sidecar. |
+| Backend deployment | `docker-compose.yml`, `Dockerfile`, `scripts/docker/`, `Taskfile.yml`, `src/hermione/config.py`, `docs/guides/dev-setup.md`, `docs/guides/api.md` | Split backend runtime: Dockerized Postgres, API, and worker processes plus local task wiring. |
+| Client runtime | `web/src/data/`, `web/src/pages/BackendOnboardingPage.tsx`, `web/src/pages/SettingsPage.tsx`, `src/hermione/cli/`, `src-tauri/`, `web/package.json` | Endpoint selection, runtime backend onboarding, CLI HTTP client behavior, and the sidecar-free desktop shell. |
 
 ## Query service
 
@@ -102,30 +102,26 @@ thinking and tool progress remain transient UI state. The web chat view keeps
 that transient state outside the durable conversation cache and collapses the
 activity panel as soon as assistant text begins streaming.
 
-## Instance launcher
+## Backend deployment
 
-Hermione's local runtime now owns its Postgres process directly instead of
-delegating to Docker Compose. `hermione up` resolves an instance data root,
-starts one embedded `pgembed` Postgres under a per-instance cache path without
-spaces, creates the application database if needed, writes a per-instance
-`.env`, runs Alembic, and then launches the API and worker against that
-generated `DATABASE_URL`.
+Hermione now treats the backend as a normal service boundary. Local development
+uses Docker Compose: one Postgres container with a named volume for persistence,
+one API container, and one worker container. Migrations run explicitly through a
+`migrate` service and are also safe to run on API/worker startup. The default
+local connection string stays simple: `postgresql+psycopg://hermione:hermione@localhost:19432/hermione`.
 
-The important boundary stays simple: the rest of the app only sees a normal
-SQLAlchemy URL, even though on macOS and Linux it points at a Unix socket. Test
-setup mirrors the same shape. The session fixture boots one temporary embedded
-server, creates `hermione_test`, enables `vector`, and patches the shared DB
-session factory so unit and service tests no longer depend on an external Docker
-database.
+Tests mirror the split boundary instead of booting Postgres in-process. The
+session fixture provisions a dedicated Postgres test database on the configured
+server, enables `vector`, creates the ORM schema, and patches the shared DB
+session factory to point at that isolated database.
 
-## Desktop shell
+## Client runtime
 
-The desktop app is a thin Tauri shell around the existing web UI. Tauri owns the
-native window and app lifecycle, while Hermione's Python launcher remains the
-single backend orchestrator for embedded Postgres, migrations, the FastAPI API,
-and background workers.
+Frontends do not own backend lifecycle anymore. The web app and Tauri shell both
+start as clients, prompt the user for a backend origin, verify `/api/bootstrap`,
+then mount an HTTP `DataClient` against that endpoint. The CLI follows the same
+model through a small endpoint config file and an HTTP wrapper over `/api`.
 
-The sidecar boundary is intentionally one command: start the backend and report
-the API URL. The web bundle talks to that local API through the same HTTP data
-client it already uses in development, so desktop packaging does not create a
-second API adapter or a second database lifecycle.
+This keeps the product boundary clean: one backend service, many clients. The
+desktop app is only a shell around the built web app; it does not manage a
+sidecar or a second database path.

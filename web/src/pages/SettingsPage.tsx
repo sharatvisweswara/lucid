@@ -1,5 +1,5 @@
 import { Icon } from "@/components/ui/icon";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { AppShell } from "@/components/shell/AppShell";
 import { SourceIcon } from "@/components/shared/SourceIcon";
 import { StatusMarker } from "@/components/shared/StatusMarker";
@@ -17,6 +17,7 @@ import {
 import type { Stream } from "@/data/types";
 import { cn, formatRelativeTime } from "@/lib/utils";
 import { getMockErrorInjection, setMockErrorInjection } from "@/data/mock/config";
+import { DEFAULT_BACKEND_ORIGIN, useBackendRuntime } from "@/data/runtime";
 import { useTheme } from "@/hooks/useTheme";
 import {
   BUILTIN_THEMES,
@@ -48,7 +49,7 @@ function streamConfigSummary(stream: Stream): string {
 }
 
 export function SettingsPage() {
-  const [tab, setTab] = useState("sources");
+  const [tab, setTab] = useState("backend");
   const { data: streamsRaw = [], isLoading: streamsLoading } = useStreams();
   const streams = [...streamsRaw].sort((a, b) => a.created_at.localeCompare(b.created_at));
   const { data: capabilities } = useCapabilities();
@@ -60,15 +61,44 @@ export function SettingsPage() {
 
   const [mockErrors, setMockErrors] = useState(getMockErrorInjection());
   const { theme, lightTheme, darkTheme, setLightTheme, setDarkTheme } = useTheme();
+  const { mode, backendOrigin, setBackendOrigin, clearBackendOrigin, testBackendOrigin } =
+    useBackendRuntime();
+  const [draftOrigin, setDraftOrigin] = useState(backendOrigin ?? DEFAULT_BACKEND_ORIGIN);
+  const [backendStatus, setBackendStatus] = useState<string | null>(null);
+  const [backendError, setBackendError] = useState<string | null>(null);
+  const [backendBusy, setBackendBusy] = useState(false);
+
+  useEffect(() => {
+    setDraftOrigin(backendOrigin ?? DEFAULT_BACKEND_ORIGIN);
+  }, [backendOrigin]);
 
   const devStreams = capabilities?.dev_streams ?? false;
 
   const sections = [
+    { id: "backend", label: "Backend" },
     { id: "sources", label: "Sources" },
     { id: "appearance", label: "Theme" },
     { id: "processing", label: "Processing" },
     { id: "dev", label: "Dev" },
   ] as const;
+
+  const testBackend = async (persist: boolean) => {
+    setBackendBusy(true);
+    setBackendError(null);
+    setBackendStatus(null);
+    try {
+      const bootstrap = persist
+        ? await setBackendOrigin(draftOrigin)
+        : await testBackendOrigin(draftOrigin);
+      setBackendStatus(
+        `${bootstrap.product_name} ${bootstrap.backend_version} · ${bootstrap.deployment_mode}`,
+      );
+    } catch (error) {
+      setBackendError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setBackendBusy(false);
+    }
+  };
 
   return (
     <AppShell title="Settings" detailMode="library" showDetail={false}>
@@ -93,6 +123,63 @@ export function SettingsPage() {
 
         {/* Content */}
         <div className="flex-1 overflow-auto p-6">
+          {tab === "backend" && (
+            <div className="max-w-2xl space-y-6">
+              <section className="rounded-2xl border border-border bg-surface-container-low p-5">
+                <h2 className="text-heading font-semibold">Backend endpoint</h2>
+                <p className="mt-2 text-body text-muted-foreground">
+                  Hermione is running as a separate backend now. This client stores one backend
+                  origin locally and reconnects there on the next launch.
+                </p>
+                <div className="mt-5 space-y-3">
+                  <label className="block text-caption font-semibold uppercase tracking-wide text-muted-foreground">
+                    Backend Origin
+                  </label>
+                  <input
+                    type="url"
+                    value={draftOrigin}
+                    onChange={(event) => setDraftOrigin(event.target.value)}
+                    placeholder={DEFAULT_BACKEND_ORIGIN}
+                    className="h-11 w-full rounded-md border border-border bg-background px-3 text-body text-on-surface outline-none transition-shadow focus:ring-2 focus:ring-primary/30"
+                  />
+                  <p className="text-micro text-muted-foreground">
+                    Use the backend origin, for example {DEFAULT_BACKEND_ORIGIN}. Do not include{" "}
+                    <code>/api</code>.
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      onClick={() => void testBackend(false)}
+                      disabled={!draftOrigin.trim() || backendBusy}
+                    >
+                      {backendBusy ? "Testing…" : "Test"}
+                    </Button>
+                    <Button
+                      onClick={() => void testBackend(true)}
+                      disabled={!draftOrigin.trim() || backendBusy}
+                    >
+                      Save
+                    </Button>
+                    {mode === "http" && backendOrigin && (
+                      <Button
+                        variant="outline"
+                        onClick={() => {
+                          clearBackendOrigin();
+                          setDraftOrigin(DEFAULT_BACKEND_ORIGIN);
+                          setBackendStatus(null);
+                          setBackendError(null);
+                        }}
+                      >
+                        Clear
+                      </Button>
+                    )}
+                  </div>
+                  {backendStatus && <p className="text-caption text-primary">{backendStatus}</p>}
+                  {backendError && <p className="text-caption text-status-failed">{backendError}</p>}
+                </div>
+              </section>
+            </div>
+          )}
+
           {tab === "sources" && (
             <div className="max-w-2xl space-y-6">
               <section>

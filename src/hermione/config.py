@@ -1,33 +1,30 @@
 """Application settings.
 
 Settings are loaded from environment variables and an optional ``.env`` file.
-The path of that file can be overridden by setting ``HERMIONE_ENV_FILE`` in the
-shell environment before the process starts — the launcher uses this to point
-each named instance at its own generated env file under the OS app-data
-directory, without touching the project-level ``.env``.
-
-Example::
-
-    HERMIONE_ENV_FILE=~/Library/Application Support/Hermione/dev/.env
+The path of that file can be overridden with ``HERMIONE_ENV_FILE`` when a
+deployment wants a non-default config file.
 """
 
 import os
 
 from pydantic_settings import BaseSettings
 
-# Allow per-instance env files chosen at launch time.  Falls back to .env so
-# that existing single-instance workflows are unchanged.
+# Allow a deployment-specific env file. Falls back to the repo-level ``.env``.
 _env_file = os.environ.get("HERMIONE_ENV_FILE", ".env")
 
 
 class Settings(BaseSettings):
     """Application settings, loaded from environment variables and .env file."""
 
-    # Fallback for manual runs that do not go through ``hermione up``.
-    # The managed runtime writes a per-instance env file with the embedded
-    # Postgres socket URL and points child processes at that file.
+    # Default local Docker connection string.
     database_url: str = "postgresql+psycopg://hermione:hermione@localhost:19432/hermione"
     hermione_log_level: str = "INFO"
+    deployment_mode: str = "split"
+    cors_origins: list[str] = [
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+        "http://tauri.localhost",
+    ]
 
     # embedding (OpenAI-compatible API — works with Ollama, OpenRouter, etc.)
     embedding_base_url: str = "http://127.0.0.1:11434/v1"
@@ -61,18 +58,8 @@ class Settings(BaseSettings):
     imap_keyring_prefix: str = "hermione/imap"
     imap_max_attachment_size_mb: int = 50
 
-    # CORS — origins allowed for the web UI dev server.
-    # Defaults cover the standard Vite dev server ports.
-    # Set CORS_ORIGINS to a JSON array to override, e.g.
-    # CORS_ORIGINS=["http://127.0.0.1:9999"]
-    cors_origins: list[str] = [
-        "http://localhost:5173",
-        "http://127.0.0.1:5173",
-    ]
-
-    # ``extra="ignore"`` so the per-instance env file the launcher generates may
-    # carry orchestration keys (HERMIONE_API_PORT, VITE_API_PROXY_TARGET) that
-    # aren't Settings fields without failing to load.
+    # ``extra="ignore"`` so deployment-specific env files may carry extra keys
+    # without failing to load.
     model_config = {
         "env_file": _env_file,
         "env_file_encoding": "utf-8",

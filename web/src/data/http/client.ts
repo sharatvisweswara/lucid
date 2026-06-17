@@ -1,5 +1,6 @@
 import type { DataClient } from "../client";
 import type {
+  Bootstrap,
   Capabilities,
   ChatConversation,
   ChatStreamEvent,
@@ -24,15 +25,15 @@ import type {
   StreamMode,
 } from "../types";
 
-const BASE_URL = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? "/api";
-
 interface ApiError {
   code: string;
   message: string;
 }
 
 function buildApiError(code: string, message: string): ApiError {
-  return { code, message };
+  const error = new Error(message) as Error & ApiError;
+  error.code = code;
+  return error;
 }
 
 async function parseApiError(response: Response, path: string): Promise<ApiError> {
@@ -53,10 +54,10 @@ async function parseApiError(response: Response, path: string): Promise<ApiError
   );
 }
 
-async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
+async function apiFetch<T>(baseUrl: string, path: string, options: RequestInit = {}): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(`${BASE_URL}${path}`, {
+    response = await fetch(`${baseUrl}${path}`, {
       headers:
         options.body instanceof FormData
           ? {}
@@ -148,30 +149,44 @@ export async function readChatEventStream(
   if (trailing) onEvent(trailing);
 }
 
-export const httpDataClient: DataClient = {
-  capabilities(): Promise<Capabilities> {
-    return apiFetch<Capabilities>("/capabilities");
-  },
+export function createHttpDataClient(backendOrigin: string): DataClient {
+  const baseUrl = `${backendOrigin.replace(/\/$/, "")}/api`;
 
-  inbox(segment: InboxSegment, _stream?: string, cursor?: string, label?: string): Promise<InboxResponse> {
-    let segParam: string | undefined;
-    let streamParam: string | undefined;
+  return {
+    bootstrap(): Promise<Bootstrap> {
+      return apiFetch<Bootstrap>(baseUrl, "/bootstrap");
+    },
 
-    if (segment === "archived") {
-      segParam = "archived";
-    } else if (segment.startsWith("stream:")) {
-      streamParam = segment.slice("stream:".length);
-    } else {
-      segParam = "all";
-    }
+    capabilities(): Promise<Capabilities> {
+      return apiFetch<Capabilities>(baseUrl, "/capabilities");
+    },
 
-    return apiFetch<InboxResponse>(
-      `/inbox${qs({ segment: segParam, stream: streamParam, cursor, label })}`,
-    );
-  },
+    inbox(
+      segment: InboxSegment,
+      _stream?: string,
+      cursor?: string,
+      label?: string,
+    ): Promise<InboxResponse> {
+      let segParam: string | undefined;
+      let streamParam: string | undefined;
+
+      if (segment === "archived") {
+        segParam = "archived";
+      } else if (segment.startsWith("stream:")) {
+        streamParam = segment.slice("stream:".length);
+      } else {
+        segParam = "all";
+      }
+
+      return apiFetch<InboxResponse>(
+        baseUrl,
+        `/inbox${qs({ segment: segParam, stream: streamParam, cursor, label })}`,
+      );
+    },
 
   library(filters: LibraryFilters, cursor?: string): Promise<LibraryResponse> {
     return apiFetch<LibraryResponse>(
+      baseUrl,
       `/library${qs({
         source_type: filters.source_type,
         status: filters.status,
@@ -187,85 +202,90 @@ export const httpDataClient: DataClient = {
   },
 
   getDocument(id: string): Promise<Document> {
-    return apiFetch<Document>(`/documents/${id}`);
+    return apiFetch<Document>(baseUrl, `/documents/${id}`);
   },
 
   getDocumentEntities(id: string): Promise<EntityResult[]> {
-    return apiFetch<EntityResult[]>(`/documents/${id}/entities`);
+    return apiFetch<EntityResult[]>(baseUrl, `/documents/${id}/entities`);
   },
 
   getDocumentLinks(id: string): Promise<DocumentLink[]> {
-    return apiFetch<DocumentLink[]>(`/documents/${id}/links`);
+    return apiFetch<DocumentLink[]>(baseUrl, `/documents/${id}/links`);
   },
 
   reprocessDocument(id: string): Promise<Document> {
-    return apiFetch<Document>(`/documents/${id}/reprocess`, { method: "POST" });
+    return apiFetch<Document>(baseUrl, `/documents/${id}/reprocess`, { method: "POST" });
   },
 
   async deleteDocument(id: string): Promise<void> {
-    await apiFetch<unknown>(`/documents/${id}`, { method: "DELETE" });
+    await apiFetch<unknown>(baseUrl, `/documents/${id}`, { method: "DELETE" });
   },
 
   createSession(mode: IntelligenceMode, query: string): Promise<IntelligenceSession> {
-    return apiFetch<IntelligenceSession>("/intelligence/sessions", {
+    return apiFetch<IntelligenceSession>(baseUrl, "/intelligence/sessions", {
       method: "POST",
       body: JSON.stringify({ mode, query }),
     });
   },
 
   getSession(id: string): Promise<IntelligenceSession> {
-    return apiFetch<IntelligenceSession>(`/intelligence/sessions/${id}`);
+    return apiFetch<IntelligenceSession>(baseUrl, `/intelligence/sessions/${id}`);
   },
 
   redoSession(id: string): Promise<IntelligenceSession> {
-    return apiFetch<IntelligenceSession>(`/intelligence/sessions/${id}/redo`, {
+    return apiFetch<IntelligenceSession>(baseUrl, `/intelligence/sessions/${id}/redo`, {
       method: "POST",
     });
   },
 
   chat(messages: ChatMessage[], sourceType?: string): Promise<ChatResponse> {
-    return apiFetch<ChatResponse>("/intelligence/chat", {
+    return apiFetch<ChatResponse>(baseUrl, "/intelligence/chat", {
       method: "POST",
       body: JSON.stringify({ messages, source_type: sourceType }),
     });
   },
 
   createChatConversation(message: string): Promise<ChatConversation> {
-    return apiFetch<ChatConversation>("/intelligence/chat/conversations", {
+    return apiFetch<ChatConversation>(baseUrl, "/intelligence/chat/conversations", {
       method: "POST",
       body: JSON.stringify({ message }),
     });
   },
 
   getChatConversation(id: string): Promise<ChatConversation> {
-    return apiFetch<ChatConversation>(`/intelligence/chat/conversations/${id}`);
+    return apiFetch<ChatConversation>(baseUrl, `/intelligence/chat/conversations/${id}`);
   },
 
-  async streamChatMessage(conversationId, message, onEvent) {
-    const path = conversationId
-      ? `/intelligence/chat/conversations/${conversationId}/messages/stream`
-      : "/intelligence/chat/conversations/stream";
+    async streamChatMessage(
+      conversationId: string | null,
+      message: string,
+      onEvent: (event: ChatStreamEvent) => void,
+    ): Promise<void> {
+      const path = conversationId
+        ? `/intelligence/chat/conversations/${conversationId}/messages/stream`
+        : "/intelligence/chat/conversations/stream";
 
-    let response: Response;
-    try {
-      response = await fetch(`${BASE_URL}${path}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message }),
-      });
-    } catch (err) {
-      throw buildApiError("network_error", String(err));
-    }
+      let response: Response;
+      try {
+        response = await fetch(`${baseUrl}${path}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ message }),
+        });
+      } catch (err) {
+        throw buildApiError("network_error", String(err));
+      }
 
-    if (!response.ok) {
-      throw await parseApiError(response, path);
-    }
+      if (!response.ok) {
+        throw await parseApiError(response, path);
+      }
 
-    await readChatEventStream(response, onEvent);
-  },
+      await readChatEventStream(response, onEvent);
+    },
 
   sendChatMessage(conversationId: string, message: string): Promise<SendChatMessageResponse> {
     return apiFetch<SendChatMessageResponse>(
+      baseUrl,
       `/intelligence/chat/conversations/${conversationId}/messages`,
       {
         method: "POST",
@@ -276,25 +296,26 @@ export const httpDataClient: DataClient = {
 
   retryChatMessage(conversationId: string, messageId: string): Promise<SendChatMessageResponse> {
     return apiFetch<SendChatMessageResponse>(
+      baseUrl,
       `/intelligence/chat/conversations/${conversationId}/messages/${messageId}/retry`,
       { method: "POST" },
     );
   },
 
   getRecentIntelligence(): Promise<RecentIntelligenceItem[]> {
-    return apiFetch<RecentIntelligenceItem[]>("/intelligence/recent");
+    return apiFetch<RecentIntelligenceItem[]>(baseUrl, "/intelligence/recent");
   },
 
   getEntities(query?: string, type?: string): Promise<EntityTypeGroup[]> {
-    return apiFetch<EntityTypeGroup[]>(`/entities${qs({ query, type })}`);
+    return apiFetch<EntityTypeGroup[]>(baseUrl, `/entities${qs({ query, type })}`);
   },
 
   getEntity(id: number): Promise<EntityDetail> {
-    return apiFetch<EntityDetail>(`/entities/${id}`);
+    return apiFetch<EntityDetail>(baseUrl, `/entities/${id}`);
   },
 
   getStreams(): Promise<Stream[]> {
-    return apiFetch<Stream[]>("/streams");
+    return apiFetch<Stream[]>(baseUrl, "/streams");
   },
 
   addStream(data: {
@@ -304,105 +325,124 @@ export const httpDataClient: DataClient = {
     config?: Record<string, unknown>;
     mode?: StreamMode;
   }): Promise<Stream> {
-    return apiFetch<Stream>("/streams", {
+    return apiFetch<Stream>(baseUrl, "/streams", {
       method: "POST",
       body: JSON.stringify(data),
     });
   },
 
-  addEmailStream(data) {
-    return apiFetch<Stream>("/streams/email", {
-      method: "POST",
-      body: JSON.stringify(data),
-    });
-  },
+    addEmailStream(data: {
+      host: string;
+      port?: number;
+      username: string;
+      password: string;
+      mailboxes?: string;
+      mode?: StreamMode;
+    }): Promise<Stream> {
+      return apiFetch<Stream>(baseUrl, "/streams/email", {
+        method: "POST",
+        body: JSON.stringify(data),
+      });
+    },
 
-  addGithubStream(data) {
-    return apiFetch<Stream>("/streams/github", {
-      method: "POST",
-      body: JSON.stringify(data),
-    });
-  },
+    addGithubStream(data: {
+      owner_repo: string;
+      token: string;
+      mode?: StreamMode;
+    }): Promise<Stream> {
+      return apiFetch<Stream>(baseUrl, "/streams/github", {
+        method: "POST",
+        body: JSON.stringify(data),
+      });
+    },
 
-  addJiraStream(data) {
-    return apiFetch<Stream>("/streams/jira", {
-      method: "POST",
-      body: JSON.stringify(data),
-    });
-  },
+    addJiraStream(data: {
+      site_url: string;
+      project: string;
+      email: string;
+      token: string;
+      jql?: string;
+      mode?: StreamMode;
+    }): Promise<Stream> {
+      return apiFetch<Stream>(baseUrl, "/streams/jira", {
+        method: "POST",
+        body: JSON.stringify(data),
+      });
+    },
 
   updateStream(
     id: string,
     data: { enabled?: boolean; poll_interval_seconds?: number; mode?: StreamMode },
   ): Promise<Stream> {
-    return apiFetch<Stream>(`/streams/${id}`, {
+    return apiFetch<Stream>(baseUrl, `/streams/${id}`, {
       method: "PATCH",
       body: JSON.stringify(data),
     });
   },
 
   async deleteStream(id: string): Promise<void> {
-    await apiFetch<unknown>(`/streams/${id}`, { method: "DELETE" });
+    await apiFetch<unknown>(baseUrl, `/streams/${id}`, { method: "DELETE" });
   },
 
   pollStream(id: string): Promise<Stream> {
-    return apiFetch<Stream>(`/streams/${id}/poll`, { method: "POST" });
+    return apiFetch<Stream>(baseUrl, `/streams/${id}/poll`, { method: "POST" });
   },
 
   async ingestUrl(url: string, _title?: string): Promise<Document> {
-    const r = await apiFetch<{ id: string; status: string }>("/ingest/url", {
+    const r = await apiFetch<{ id: string; status: string }>(baseUrl, "/ingest/url", {
       method: "POST",
       body: JSON.stringify({ url }),
     });
-    return apiFetch<Document>(`/documents/${r.id}`);
+    return apiFetch<Document>(baseUrl, `/documents/${r.id}`);
   },
 
   async ingestNote(title: string, content: string): Promise<Document> {
-    const r = await apiFetch<{ id: string; status: string }>("/ingest/note", {
+    const r = await apiFetch<{ id: string; status: string }>(baseUrl, "/ingest/note", {
       method: "POST",
       body: JSON.stringify({ text: content, title }),
     });
-    return apiFetch<Document>(`/documents/${r.id}`);
+    return apiFetch<Document>(baseUrl, `/documents/${r.id}`);
   },
 
   async ingestFile(file: File): Promise<Document> {
     const form = new FormData();
     form.append("file", file);
-    const r = await apiFetch<{ id: string; status: string }>("/ingest/file", {
+    const r = await apiFetch<{ id: string; status: string }>(baseUrl, "/ingest/file", {
       method: "POST",
       body: form,
     });
-    return apiFetch<Document>(`/documents/${r.id}`);
+    return apiFetch<Document>(baseUrl, `/documents/${r.id}`);
   },
 
   async archiveInboxItem(id: string): Promise<void> {
-    await apiFetch<unknown>(`/inbox/${id}/archive`, { method: "POST" });
+    await apiFetch<unknown>(baseUrl, `/inbox/${id}/archive`, { method: "POST" });
   },
 
   async unarchiveInboxItem(id: string): Promise<void> {
-    await apiFetch<unknown>(`/inbox/${id}/unarchive`, { method: "POST" });
+    await apiFetch<unknown>(baseUrl, `/inbox/${id}/unarchive`, { method: "POST" });
   },
 
   listQuarantine(stream?: string, cursor?: string): Promise<QuarantineResponse> {
-    return apiFetch<QuarantineResponse>(`/quarantine${qs({ stream, cursor })}`);
+    return apiFetch<QuarantineResponse>(baseUrl, `/quarantine${qs({ stream, cursor })}`);
   },
 
   getQuarantineItem(ledgerId: number): Promise<QuarantineItem> {
-    return apiFetch<QuarantineItem>(`/quarantine/${ledgerId}`);
+    return apiFetch<QuarantineItem>(baseUrl, `/quarantine/${ledgerId}`);
   },
 
   async admitQuarantined(ledgerId: number): Promise<void> {
-    await apiFetch<unknown>(`/quarantine/${ledgerId}/admit`, { method: "POST" });
+    await apiFetch<unknown>(baseUrl, `/quarantine/${ledgerId}/admit`, { method: "POST" });
   },
 
   async rejectQuarantined(ledgerId: number, reason: string): Promise<void> {
-    await apiFetch<unknown>(`/quarantine/${ledgerId}/reject`, {
+    await apiFetch<unknown>(baseUrl, `/quarantine/${ledgerId}/reject`, {
       method: "POST",
       body: JSON.stringify({ reason }),
     });
   },
 
   getProcessingQueue(): Promise<Document[]> {
-    return apiFetch<Document[]>("/processing-queue");
+    return apiFetch<Document[]>(baseUrl, "/processing-queue");
   },
-};
+  };
+}
