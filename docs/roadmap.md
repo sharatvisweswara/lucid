@@ -66,3 +66,45 @@ Purpose-built interface for navigating and discovering knowledge.
 
 The web UI and API design is documented in `docs/architecture/web-ui.md`; the route
 reference and run instructions in `docs/guides/api.md`.
+
+## Milestone 5: Usability & Quality of Life
+
+Improvements to the existing surfaces — no new source integrations. Each item is
+tagged with a priority: **[P0]** highest daily-use payoff for the surface area,
+**[P1]** worth doing soon, **[P2]** nice once the corpus grows or time allows.
+
+Product note: read/unread status is deliberately excluded. This is an information
+stream, not an email client — an item is either done with (archived) or not. Any
+"handled" state stays binary.
+
+### Inbox & triage
+
+- **[P0] Bulk actions on multi-select.** `useSelection` tracks a single `selectedId`. Add shift-click and an `x` keybinding to mark a range, then archive or re-triage the whole set at once. Single-item triage doesn't scale to inbox-zero.
+- **[P0] Undo toast for archive/reject.** Archiving advances selection immediately (`selectAdjacentId`) with no recovery. A short "Archived — Undo" toast plus a `u` keybinding removes the risk of fast keyboard triage.
+- **[P1] Snooze / remind-later.** Disposition exists (`pending`/`admitted`/`rejected`) but nothing defers. Let an item drop out of the inbox until a chosen time, then resurface at top. Pairs with the `needs-reply` triage label.
+- **[P1] Saved filter combos.** Triage tab + stream filter + segment already live in URL search params. Let the user name and pin a combination (e.g. "Urgent · email stream") to the left rail instead of re-clicking three controls.
+- **[P1] Explain a triage label.** `classifier_score` and `triage_labels` are on every item but invisible. A hover/`?` popover showing why something was tagged (score + matched rule) builds trust and speeds quarantine review.
+
+### Reading & detail pane
+
+- **[P0] In-document find and citation jump.** When chat/ask returns a `CitedChunk`, clicking it should open the document scrolled to and highlighting that chunk, not just the top. Chunk `section_path`/`page` metadata already exists to anchor this.
+- **[P2] Reader font/width/density controls.** Extend the existing theme system in Settings with reading-pane width and font-size toggles for long `normalized_content`.
+
+### Intelligence (ask / search / chat)
+
+- **[P0] Scoped queries.** Constrain ask/search to the current stream, an entity, or a saved filter. The `LibraryFilters` shape (entity, stream_id, date range) already expresses these scopes. "Ask, but only over this entity's docs."
+- **[P1] Resume / re-run a recent session.** `RecentIntelligenceItem` is already stored. Add one-click "ask again" and "continue as chat" so a search can graduate into a conversation without retyping.
+- **[P1] Copy answer with citations as markdown.** One button exporting the answer plus its citation list as linked markdown — the most common thing to do with a good answer.
+
+### Library & entities
+
+- **[P0] Failed-document reprocess.** `Document.error_message` exists but there's no surfaced retry. A "reprocess" action on failed docs (and quarantine items) closes the loop without dropping to the CLI.
+- **[P1] Entity merge / alias.** Extraction produces duplicates ("OpenAI" vs "Open AI"). A merge action that re-points `EntityDocument` mentions, or even a manual "these are the same," gets valuable as the corpus grows.
+- **[P1] Column sort + density toggle on Library.** Sort by `created_at`/`updated_at`/source, plus a compact row mode for scanning hundreds of docs.
+
+### Cross-cutting
+
+- **[P0] Command palette with verbs.** Extend `CommandPalette` from page navigation to running actions — "archive selected", "reprocess", "ask about X", "open theme settings". One keyboard surface for everything.
+- **[P1] Live keyboard-shortcut overlay.** `KeyboardHelp` exists; make `?` open a complete cheat sheet generated from the same keymap `useKeyboardNav` uses, so docs can't drift from behavior.
+- **[P1] Processing visibility.** A `processing` router and `streams` SSE exist, but the inbox doesn't show in-flight work. A subtle top-bar indicator with counts ("3 enriching") reassures that pending items are moving.
+- **[P2] First-run onboarding.** The "No streams configured yet" empty state is the only guidance. A short checklist (add a source → wait for processing → try a question) orients a new corpus.
