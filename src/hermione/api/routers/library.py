@@ -51,7 +51,7 @@ async def get_library(
         )
 
     rows = await query_library(
-        source_type=source_type,
+        source_type=source_type or None,
         status=parse_status(status),
         entity=entity,
         stream_id=parse_uuid(stream_id, "stream_id") if stream_id else None,

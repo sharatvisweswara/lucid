@@ -1,5 +1,10 @@
 # pgembed Postgres Plan
 
+> **Superseded.** Hermione moved back to Dockerized Postgres under the
+> [backend/frontend separation plan](backend-frontend-separation.md).
+> `pgembed` and the embedded-runtime code were removed in commit `a3c24e9`. This
+> document is retained for historical context only.
+
 ## Feasibility
 
 Using `pgembed` instead of Dockerized Postgres is feasible for Hermione.

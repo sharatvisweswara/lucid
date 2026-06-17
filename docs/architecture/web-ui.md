@@ -7,14 +7,15 @@ in `docs/guides/api.md`.
 ## Two surfaces, one backend
 
 Hermione exposes the corpus two ways. The MCP server serves AI clients. The web UI
-serves the human. Both sit on top of the same Python service functions
+serves the human. Desktop, mobile, and CLI clients follow the same split model:
+they are clients of the backend, not owners of backend state. All frontends sit
+on top of the same Python service functions
 (`hermione.query`, `hermione.graph`, `hermione.streams`, `hermione.triage`,
 `hermione.ingest`); neither owns business logic.
 
-The web UI is a local React app served alongside the backend. It talks to a FastAPI
-HTTP layer (`src/hermione/api/`) mounted under `/api`. Native packaging (Tauri,
-SwiftUI) is deferred; the design stays platform-agnostic so a native shell can wrap
-the same app later.
+The web UI is a standalone React app. It talks to a FastAPI HTTP layer
+(`src/hermione/api/`) mounted under `/api`. Tauri is only a shell around that web
+client now; it does not start or supervise the backend.
 
 ## Mental model and layout
 
@@ -107,22 +108,23 @@ they never `fetch` directly. Two implementations satisfy the interface:
 
 - `mockDataClient` — returns in-repo fixtures with tunable latency and error
   injection. Used to build and iterate on look and feel with no backend.
-- `httpDataClient` — `fetch` calls to `/api`, parsing the error envelope back into the
-  `{ code, message }` shape the UI expects.
+- `httpDataClient` — `fetch` calls to the selected backend origin, parsing the error
+  envelope back into the `{ code, message }` shape the UI expects.
 
-`web/src/data/index.ts` selects between them by env var
-(`VITE_DATA_CLIENT=http` → HTTP, otherwise mock). Nothing above the seam knows which
-is mounted. This is what let the UI be built entirely against mocks first and then
-integrated against the real backend by swapping one implementation, with no component
-changes.
+`web/src/data/runtime.tsx` owns runtime client selection. In normal HTTP mode it
+stores one backend origin in local storage and verifies `/api/bootstrap` during
+onboarding before switching the app to that endpoint. In mock mode (`VITE_DATA_CLIENT=mock`)
+it mounts the in-repo mock client instead. Nothing above the seam knows which
+client is active.
 
 ## Capabilities and gating
 
-`GET /api/capabilities` returns feature flags (`triage`, `handled_state`,
-`dev_streams`, `graph_viz`). The UI reads them to hide features whose backend isn't
-present, rather than showing dead controls. `handled_state` flips to true once the
-`archived_at` column and the archive/unarchive endpoints exist (active/archived state
-above); `dev_streams` and `graph_viz` remain false until those features are built.
+`GET /api/bootstrap` and `GET /api/capabilities` tell frontends what backend they
+reached. The bootstrap payload is the onboarding handshake: product name, backend
+version, API compatibility version, capability flags, and supported stream kinds.
+The UI uses those flags to hide features whose backend isn't present, rather than
+showing dead controls. Today only RSS connector creation is enabled; secret-backed
+connectors stay out of the client surface until the backend has a shared secret store.
 
 ## Source-type and link-type registries
 

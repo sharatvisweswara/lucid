@@ -4,6 +4,7 @@
 
 - Python 3.13+
 - [uv](https://docs.astral.sh/uv/) — package manager
+- [Docker](https://www.docker.com/) — local Postgres/backend runtime
 - [Ollama](https://ollama.com/) — for local AI models
 
 ## Setup
@@ -29,8 +30,9 @@ This runs `uv sync`, creates a virtualenv, and installs all dependencies.
 cp .env.example .env
 ```
 
-You only need this for manual runs such as `task api` against an external
-`DATABASE_URL`. The normal local flow does not require editing `.env`.
+You only need this for manual non-Docker runs such as `task api` against an
+explicit `DATABASE_URL`. The normal local Docker flow does not require editing
+`.env`.
 
 **4. Pull Ollama models**
 
@@ -41,21 +43,39 @@ ollama pull llama3.2:3b
 
 `nomic-embed-text` is used for embeddings; `llama3.2:3b` is the default LLM.
 
-**5. Start Hermione**
+**5. Start the backend**
 
 ```sh
-task up
+task backend:up
 ```
 
-This starts an embedded Postgres per instance, runs migrations, ensures the
-worker schema, and launches the API plus background worker.
+This starts Docker Postgres, applies migrations, and launches the API plus
+background worker as separate backend services. For the full backend stack,
+configuration, and data-reset details, see
+[backend-deployment.md](backend-deployment.md).
 
-Use `task up:dev` to also start the Vite UI with reload enabled.
-
-**6. Verify**
+**6. Start a frontend**
 
 ```sh
-task test
+task web:setup
+task web:dev
+```
+
+The web app opens on `http://127.0.0.1:5173`. On first launch it asks for a
+backend origin; use `http://127.0.0.1:8000`.
+
+The desktop shell is also a pure client now:
+
+```sh
+task desktop:dev
+```
+
+It uses the same onboarding flow and does not manage a sidecar.
+
+**7. Verify**
+
+```sh
+task test:db
 ```
 
 ## Dev Commands
@@ -64,14 +84,19 @@ task test
 |---|---|
 | `task setup` | Install dependencies |
 | `task test` | Run tests |
+| `task test:db` | Run tests against the local Docker Postgres test DB |
 | `task check` | Lint + test |
 | `task format` | Format code |
-| `task up` | Start the default instance (embedded Postgres + API + worker) |
-| `task up:dev` | Start the default instance with the Vite UI attached |
-| `task db:reset INSTANCE=dev` | Destroy an instance's embedded database |
+| `task db:up` | Start local Docker Postgres |
+| `task db:reset` | Delete the local Docker Postgres volume |
+| `task backend:up` | Start Docker Postgres + API + worker |
+| `task backend:down` | Stop the Docker backend stack |
 | `task db:migrate` | Apply migrations to the current `DATABASE_URL` |
+| `task backend:migrate` | Apply migrations through Docker Compose |
 | `task db:migrate:new -- "description"` | Create new migration |
 | `task cli` | Run the Hermione CLI |
+| `task web:dev` | Run the web frontend |
+| `task desktop:dev` | Run the Tauri desktop client |
 | `task mcp` | Run the MCP server |
 
 ## Code Layout

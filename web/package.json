@@ -6,15 +6,15 @@
   "scripts": {
     "dev": "vite",
     "icons:build": "node scripts/derive-icons.mjs",
-    "build": "npm run icons:build && tsc -p tsconfig.app.json --noEmit && vite build",
-    "build:desktop": "VITE_DATA_CLIENT=http npm run build",
+    "build": "VITE_DATA_CLIENT=http npm run icons:build && tsc -p tsconfig.app.json --noEmit && vite build",
+    "build:mock": "VITE_DATA_CLIENT=mock npm run icons:build && tsc -p tsconfig.app.json --noEmit && vite build",
+    "build:desktop": "npm run build",
     "test": "vitest run --config vitest.config.ts",
     "test:watch": "vitest --config vitest.config.ts",
     "lint": "eslint .",
     "preview": "vite preview",
-    "tauri:sidecar": "node ../src-tauri/scripts/prepare-sidecar.mjs",
-    "tauri:dev": "npm run build:desktop && npm run tauri:sidecar && cd .. && web/node_modules/.bin/tauri dev --config src-tauri/tauri.conf.json",
-    "tauri:build": "npm run build:desktop && npm run tauri:sidecar && cd .. && web/node_modules/.bin/tauri build --config src-tauri/tauri.conf.json"
+    "tauri:dev": "npm run build:desktop && cd .. && web/node_modules/.bin/tauri dev --config src-tauri/tauri.conf.json",
+    "tauri:build": "npm run build:desktop && cd .. && web/node_modules/.bin/tauri build --config src-tauri/tauri.conf.json"
   },
   "dependencies": {
     "@material/material-color-utilities": "^0.4.0",

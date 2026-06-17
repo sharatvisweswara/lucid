@@ -1,0 +1,60 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_DB: hermione
+      POSTGRES_USER: hermione
+      POSTGRES_PASSWORD: hermione
+    ports:
+      - "19432:5432"
+    volumes:
+      - hermione-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hermione -d hermione"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  # host.docker.internal (host Ollama) is auto-provided by Docker Desktop and
+  # Podman. On Linux Docker Engine it is not; set EMBEDDING_BASE_URL/LLM_BASE_URL
+  # to a reachable Ollama address there, or add a host-gateway extra_hosts entry.
+  migrate:
+    build: .
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: ["sh", "/app/scripts/docker/migrate.sh"]
+    environment: &backend-env
+      DATABASE_URL: postgresql+psycopg://hermione:hermione@postgres:5432/hermione
+      HERMIONE_API_HOST: 0.0.0.0
+      CORS_ORIGINS: '["http://localhost:5173","http://127.0.0.1:5173","http://tauri.localhost"]'
+      EMBEDDING_BASE_URL: http://host.docker.internal:11434/v1
+      EMBEDDING_API_KEY: ollama
+      LLM_BASE_URL: http://host.docker.internal:11434/v1
+      LLM_API_KEY: ollama
+    restart: "no"
+
+  api:
+    build: .
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    command: ["sh", "/app/scripts/docker/start-api.sh"]
+    environment: *backend-env
+    ports:
+      - "8000:8000"
+
+  worker:
+    build: .
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    command: ["sh", "/app/scripts/docker/start-worker.sh"]
+    environment: *backend-env
+
+volumes:
+  hermione-postgres:

@@ -1,28 +1,75 @@
+import os
+import re
+
 import pytest
 from sqlalchemy import text
+from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from hermione.config import settings
-from hermione.launcher import build_database_url, ensure_database, start_postgres, stop_postgres
 from hermione.models.knowledge import Base
+
+_DEFAULT_TEST_DATABASE_URL = (
+    "postgresql+psycopg://hermione:hermione@127.0.0.1:19432/hermione_test"
+)
+_SAFE_DATABASE_NAME = re.compile(r"^[A-Za-z0-9_]+$")
+
+
+def _test_database_url() -> str:
+    return os.environ.get("TEST_DATABASE_URL", _DEFAULT_TEST_DATABASE_URL)
+
+
+def _database_url_for(database_url: str, database: str) -> str:
+    url = make_url(database_url)
+    return url.set(database=database).render_as_string(hide_password=False)
+
+
+def _database_name(database_url: str) -> str:
+    url = make_url(database_url)
+    if not url.database or not _SAFE_DATABASE_NAME.fullmatch(url.database):
+        raise RuntimeError(
+            "TEST_DATABASE_URL must point at a simple named Postgres database, "
+            f"got {url.database!r}."
+        )
+    return url.database
+
+
+async def _recreate_database(admin_url: str, database_name: str) -> None:
+    engine = create_async_engine(admin_url, isolation_level="AUTOCOMMIT")
+    try:
+        async with engine.connect() as conn:
+            await conn.execute(
+                text(
+                    """
+                    select pg_terminate_backend(pid)
+                    from pg_stat_activity
+                    where datname = :database_name
+                      and pid <> pg_backend_pid()
+                    """
+                ),
+                {"database_name": database_name},
+            )
+            await conn.execute(text(f'drop database if exists "{database_name}"'))
+            await conn.execute(text(f'create database "{database_name}"'))
+    finally:
+        await engine.dispose()
 
 
 @pytest.fixture(autouse=True, scope="session")
-async def _setup_test_db(tmp_path_factory):
-    """Start an embedded Postgres, create a test database, and wire app sessions to it."""
+async def _setup_test_db():
+    """Create a fresh Postgres test database for the session."""
     original_database_url = settings.database_url
-    pgdata = tmp_path_factory.mktemp("hermione-test-db") / "pgdata"
-    postgres = start_postgres(pgdata)
-    ensure_database(postgres, "hermione_test")
+    test_db_url = _test_database_url()
+    admin_url = _database_url_for(test_db_url, "postgres")
+    database_name = _database_name(test_db_url)
 
-    admin_url = build_database_url(postgres, "postgres")
-    test_db_url = build_database_url(postgres, "hermione_test")
-
-    admin_engine = create_async_engine(admin_url, isolation_level="AUTOCOMMIT")
-    async with admin_engine.connect() as conn:
-        await conn.execute(text("drop database if exists hermione_test"))
-        await conn.execute(text("create database hermione_test"))
-    await admin_engine.dispose()
+    try:
+        await _recreate_database(admin_url, database_name)
+    except Exception as exc:  # pragma: no cover - environment-dependent
+        raise RuntimeError(
+            "Test database is unavailable. Start Docker Postgres with `task db:up` "
+            f"or set TEST_DATABASE_URL. Tried {test_db_url}."
+        ) from exc
 
     test_engine = create_async_engine(test_db_url)
     async with test_engine.begin() as conn:
@@ -30,7 +77,6 @@ async def _setup_test_db(tmp_path_factory):
         await conn.run_sync(Base.metadata.create_all)
     await test_engine.dispose()
 
-    # patch the app's session factory to use the test database
     import hermione.db as db_mod
 
     settings.database_url = test_db_url
@@ -43,18 +89,14 @@ async def _setup_test_db(tmp_path_factory):
 
     settings.database_url = original_database_url
     await db_mod.engine.dispose()
-
-    admin_engine = create_async_engine(admin_url, isolation_level="AUTOCOMMIT")
-    async with admin_engine.connect() as conn:
-        await conn.execute(text("drop database if exists hermione_test"))
-    await admin_engine.dispose()
-    stop_postgres(postgres)
+    await _recreate_database(admin_url, database_name)
 
 
 @pytest.fixture(autouse=True)
 async def _clean_tables():
     """Truncate all tables between tests so they don't leak state."""
     yield
+
     import hermione.db as db_mod
 
     async with db_mod.engine.begin() as conn:

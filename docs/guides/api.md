@@ -1,14 +1,14 @@
 # HTTP API
 
 Hermione exposes a JSON HTTP API (FastAPI + uvicorn) that the web UI calls in
-phase 2. Every endpoint is a thin adapter over an existing service function; the
-routes serve JSON only, mounted under `/api`.
+all split deployments. Every endpoint is a thin adapter over an existing
+service function; the routes serve JSON only, mounted under `/api`.
 
 ## Running
 
 ```bash
-task api            # serves /api on http://127.0.0.1:8000
-task api -- --reload   # auto-reload during development
+task backend:up        # Docker Postgres + API + worker
+task api -- --reload   # manual local API process against DATABASE_URL
 ```
 
 Equivalent direct invocations:
@@ -18,13 +18,13 @@ uv run hermione-api
 uv run uvicorn hermione.api.app:app --host 127.0.0.1 --port 8000
 ```
 
-For the normal local flow, use `task up` and let Hermione manage its embedded
-Postgres and API together. `task api` is the manual path: it expects a running
-Postgres and a valid `DATABASE_URL`, then serves interactive API docs at
+For the normal local flow, use `task backend:up`. `task api` is the manual
+path: it expects a running Postgres and a valid `DATABASE_URL`, then serves
+interactive API docs at
 `http://127.0.0.1:8000/docs`.
 
-CORS is enabled for the Vite dev server origins (`http://localhost:5173` and
-`http://127.0.0.1:5173`).
+CORS is enabled for the Vite dev server origins and the desktop shell origin
+(`http://localhost:5173`, `http://127.0.0.1:5173`, `http://tauri.localhost`).
 
 ## Conventions
 
@@ -40,7 +40,8 @@ All paths are prefixed with `/api`.
 
 | Method + path | Wraps | Notes |
 |---|---|---|
-| `GET /capabilities` | — | Feature flags: `triage`, `handled_state`, `dev_streams`, `graph_viz`. Currently `triage=true`, the rest `false`. |
+| `GET /bootstrap` | — | Product handshake for frontend onboarding. Returns backend version, API compatibility version, capability flags, and supported stream kinds. |
+| `GET /capabilities` | — | Feature flags: `triage`, `handled_state`, `dev_streams`, `graph_viz`. Split mode currently reports `triage=true`, `handled_state=true`, `dev_streams=false`, `graph_viz=false`. |
 | `GET /inbox?segment&stream&cursor&limit` | `triage.service.get_inbox_feed` | `segment=all` (or `?stream=<uuid>`) lists indexed stream documents newest-first; `segment=quarantine` lists quarantined ledger rows. |
 | `GET /library?source_type&status&entity&from&to&cursor&limit` | `docs.service.query_library` | Filtered document list, newest-first. `from`/`to`/`cursor` are ISO-8601 datetimes; `cursor` is keyset pagination on `created_at`. |
 | `GET /documents/{id}` | `docs.service.get_document` | Document detail with summary, source kind, and metadata. |
@@ -52,11 +53,12 @@ All paths are prefixed with `/api`.
 | `POST /answer` | `query.service.answer` | Body `{question, limit?, source_type?}` → `{answer, citations[]}`. |
 | `GET /entities?query&type&limit` | `graph.service.get_entities` | Entity list. |
 | `GET /entities/{id}` | `graph.service.get_entity_detail` | `{entity, documents[], connected_entities[]}` — connected = co-occurring entities. |
-| `GET /streams` | `streams.service.get_streams` | Stream list with status fields. |
-| `POST /streams` | `streams.service.create_stream` | Body `{kind, url, title?, config?, poll_interval_seconds?}`. **Passwords are never accepted** — email credentials are CLI-only. |
+| `GET /streams` | `streams.service.get_streams` | Stream list with status fields. Split mode currently returns RSS streams only. |
+| `POST /streams` | `streams.service.create_stream` | Body `{kind, url, title?, config?, poll_interval_seconds?}`. Split mode currently supports `kind="rss"` only. |
 | `PATCH /streams/{id}` | `streams.service.update_stream` | Body `{enabled?, poll_interval_seconds?}`. |
 | `DELETE /streams/{id}` | `streams.service.delete_stream` | Unsubscribe; documents retained but unlinked. |
-| `POST /streams/{id}/poll` | `poll_rss_stream` / `poll_email_stream` | Force a poll now. |
+| `POST /streams/{id}/poll` | `poll_rss_stream` | Force a poll now. |
+| `POST /streams/{id}/reset-cursor` | `streams.service.reset_stream_cursor` | Clear RSS ETag/Last-Modified cursor. |
 | `POST /ingest/url` | `ingest.service.ingest_url` | Body `{url}`. |
 | `POST /ingest/note` | `ingest.service.ingest_note` | Body `{text, title?}`. |
 | `POST /ingest/file` | `ingest.service.ingest_file` | Multipart upload (`file` field). |
@@ -73,14 +75,16 @@ All paths are prefixed with `/api`.
 
 ## Running the web UI in HTTP mode
 
-By default the dev server uses mock data. The simplest live-backend flow is:
+By default the dev server uses the split runtime and asks the user for a backend
+origin on first launch. The simplest live-backend flow is:
 
 ```bash
-task up:dev
+task backend:up
+task web:dev
 ```
 
-That starts the embedded Postgres, API, worker, and Vite dev server together,
-with the UI pointed at the dynamically allocated API port.
+Then open `http://127.0.0.1:5173` and enter `http://127.0.0.1:8000` during
+onboarding.
 
 For a manual fixed-port API flow instead:
 
@@ -89,22 +93,21 @@ For a manual fixed-port API flow instead:
 task db:migrate
 task api
 
-# 2. In a second terminal, start the Vite dev server in HTTP mode.
-cd web
-VITE_DATA_CLIENT=http npm run dev
+# 2. In a second terminal, start the Vite dev server.
+task web:dev
 ```
 
-Open `http://localhost:5173` — all data requests go to the live backend.
+Open `http://127.0.0.1:5173` and enter the backend origin during onboarding.
 
 **Env vars**
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `VITE_DATA_CLIENT` | (mock) | Set to `http` to enable the real HTTP client |
-| `VITE_API_BASE_URL` | `/api` | Override if the API is not at the default proxy path |
+| `VITE_DATA_CLIENT` | `http` | Set to `mock` to force the in-repo mock client |
 
 ## Tests
 
 Smoke tests for every route group live in `tests/test_api.py` and run as part of
-`task test`. They use httpx's `ASGITransport` (the async-native equivalent of
-FastAPI's `TestClient`) against the shared test-DB fixtures in `tests/conftest.py`.
+`task test:db`. They use httpx's `ASGITransport` (the async-native equivalent of
+FastAPI's `TestClient`) against a dedicated Postgres test database provisioned by
+`tests/conftest.py`.

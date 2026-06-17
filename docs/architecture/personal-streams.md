@@ -64,8 +64,8 @@ The five general stages:
 2. **Schedule.** A recurring background job periodically enqueues a poll for
    each enabled subscription. procrastinate is already the task queue; it can
    run periodic tasks, so no new scheduling dependency is required. The worker
-   process (`hermione worker run`) must be running for streams to advance,
-   which is a behavioral change from today's synchronous CLI ingestion.
+   process (`hermione-worker`) must be running for streams to advance, which is
+   a behavioral change from today's synchronous CLI ingestion.
 
 3. **Discover and deduplicate.** A poll fetches candidate items, computes a
    stable external id for each (feed entry guid, email Message-ID, calendar

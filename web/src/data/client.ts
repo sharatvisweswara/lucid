@@ -1,4 +1,5 @@
 import type {
+  Bootstrap,
   Capabilities,
   ChatConversation,
   ChatStreamEvent,
@@ -24,6 +25,7 @@ import type {
 } from "./types";
 
 export interface DataClient {
+  bootstrap(): Promise<Bootstrap>;
   capabilities(): Promise<Capabilities>;
   inbox(
     segment: InboxSegment,

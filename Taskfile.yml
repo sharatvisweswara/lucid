@@ -11,6 +11,15 @@ tasks:
     cmds:
       - uv run pytest {{.CLI_ARGS}}
 
+  test:db:
+    desc: Run tests against the local Docker Postgres test database
+    env:
+      TEST_DATABASE_URL: postgresql+psycopg://hermione:hermione@127.0.0.1:19432/hermione_test
+    cmds:
+      - task: db:up
+      - task: db:migrate
+      - uv run pytest {{.CLI_ARGS}}
+
   lint:
     desc: Run linter
     cmds:
@@ -27,8 +36,13 @@ tasks:
       - task: lint
       - task: test
 
+  migrate:
+    desc: Apply all backend schema (relational + task queue) to DATABASE_URL
+    cmds:
+      - uv run hermione-migrate
+
   db:migrate:
-    desc: Apply all pending migrations to DATABASE_URL
+    desc: Apply pending Alembic migrations to DATABASE_URL (relational schema only)
     cmds:
       - uv run alembic upgrade head
 
@@ -37,13 +51,21 @@ tasks:
     cmds:
       - uv run alembic revision --autogenerate -m "{{.CLI_ARGS}}"
 
-  db:reset:
-    desc: Reset the embedded database for a named instance. INSTANCE=default
-    vars:
-      INSTANCE: '{{.INSTANCE | default "default"}}'
-    prompt: This will delete all database data. Continue?
+  db:up:
+    desc: Start the local Docker Postgres service
     cmds:
-      - uv run hermione reset --instance {{.INSTANCE}}
+      - docker compose up -d postgres
+
+  db:down:
+    desc: Stop the local Docker Postgres service
+    cmds:
+      - docker compose stop postgres
+
+  db:reset:
+    desc: Delete the local Docker Postgres volume
+    prompt: This will delete all backend database data. Continue?
+    cmds:
+      - docker compose down -v
 
   cli:
     desc: Run the Hermione CLI
@@ -51,9 +73,9 @@ tasks:
       - uv run hermione {{.CLI_ARGS}}
 
   worker:
-    desc: Start background workers (stream polling, ingest queue)
+    desc: Start the background worker (stream polling, ingest queue)
     cmds:
-      - uv run hermione worker run
+      - uv run hermione-worker
 
   mcp:
     desc: Run the MCP server
@@ -61,23 +83,49 @@ tasks:
       - uv run hermione-mcp
 
   api:
-    desc: Run the FastAPI HTTP server (serves /api on http://127.0.0.1:8000)
+    desc: Run the FastAPI HTTP server against the current DATABASE_URL
     cmds:
       - uv run uvicorn hermione.api.app:app --host 127.0.0.1 --port 8000 {{.CLI_ARGS}}
 
-  ui:setup:
+  backend:build:
+    desc: Build the backend Docker image
+    cmds:
+      - docker compose build api worker migrate
+
+  backend:migrate:
+    desc: Apply migrations through Docker Compose
+    cmds:
+      - docker compose run --rm migrate
+
+  backend:up:
+    desc: Start the Dockerized backend stack (Postgres + API + worker)
+    cmds:
+      # depends_on ordering runs postgres (healthy) -> migrate (completed) -> api + worker.
+      - docker compose up -d
+
+  backend:down:
+    desc: Stop the Dockerized backend stack
+    cmds:
+      - docker compose down
+
+  backend:logs:
+    desc: Tail Docker backend logs
+    cmds:
+      - docker compose logs -f {{.CLI_ARGS}}
+
+  web:setup:
     desc: Install web UI dependencies
     dir: web
     cmds:
       - npm install
 
-  ui:dev:
-    desc: Start the web UI dev server (phase 1 mock)
+  web:dev:
+    desc: Start the web UI dev server
     dir: web
     cmds:
       - npm run dev
 
-  ui:build:
+  web:build:
     desc: Build the web UI for production
     dir: web
     cmds:
@@ -90,7 +138,7 @@ tasks:
       - npm run icons:build
 
   desktop:dev:
-    desc: Run the Tauri desktop app in dev mode (builds UI, copies sidecar, launches Tauri)
+    desc: Run the Tauri desktop app in dev mode
     dir: web
     cmds:
       - npm run tauri:dev
@@ -100,23 +148,3 @@ tasks:
     dir: web
     cmds:
       - npm run tauri:build
-
-  desktop:sidecar:
-    desc: Copy the hermione-backend binary into src-tauri/binaries as a versioned sidecar
-    dir: web
-    cmds:
-      - npm run tauri:sidecar
-
-  up:
-    desc: Start a named instance (Postgres, API, worker). INSTANCE=default
-    vars:
-      INSTANCE: '{{.INSTANCE | default "default"}}'
-    cmds:
-      - uv run hermione up --instance {{.INSTANCE}}
-
-  up:dev:
-    desc: Start an instance with the web UI attached and API + worker hot-reload
-    vars:
-      INSTANCE: '{{.INSTANCE | default "default"}}'
-    cmds:
-      - uv run hermione up --instance {{.INSTANCE}} --ui --reload

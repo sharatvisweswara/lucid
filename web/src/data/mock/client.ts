@@ -1,5 +1,6 @@
 import type { DataClient } from "../client";
 import type {
+  Bootstrap,
   Capabilities,
   ChatConversation,
   ChatMessage,
@@ -174,12 +175,28 @@ function filterLibrary(filters: LibraryFilters): Document[] {
 }
 
 export const mockDataClient: DataClient = {
+  async bootstrap(): Promise<Bootstrap> {
+    await mockDelay();
+    return {
+      product_name: "Hermione",
+      backend_version: "0.1.0",
+      api_version: "2026-06-16",
+      capabilities: {
+        triage: true,
+        handled_state: true,
+        dev_streams: false,
+        graph_viz: true,
+      },
+      supported_stream_kinds: ["rss"],
+    };
+  },
+
   async capabilities(): Promise<Capabilities> {
     await mockDelay();
     return {
       triage: true,
       handled_state: true,
-      dev_streams: true,
+      dev_streams: false,
       graph_viz: true,
     };
   },

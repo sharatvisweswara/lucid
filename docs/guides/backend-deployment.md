@@ -1,0 +1,115 @@
+# Backend Deployment (Local Docker)
+
+Hermione's backend is a standalone service: Postgres, the FastAPI API, and the
+procrastinate worker. Frontends (web, desktop, CLI) connect to it over HTTP and
+never own its lifecycle. This guide covers running that backend locally with
+Docker Compose.
+
+For the broader rationale, see the
+[backend/frontend separation plan](../history/backend-frontend-separation.md) and
+[ARCHITECTURE.md](../ARCHITECTURE.md).
+
+## What the stack contains
+
+`docker-compose.yml` defines four pieces:
+
+| Service | Role |
+|---|---|
+| `postgres` | Postgres 17 + pgvector. Persists to the `hermione-postgres` named volume. |
+| `migrate` | One-shot. Runs Alembic plus the procrastinate queue schema, explicitly before `api`/`worker`. |
+| `api` | FastAPI server. Binds `0.0.0.0:8000`, published on host port `8000`. |
+| `worker` | procrastinate worker. Shares the same image and environment as `api`. |
+
+`api`, `worker`, and `migrate` all build from the single root `Dockerfile`. The
+image is stateless; Postgres owns all persistence.
+
+## Prerequisites
+
+- [Docker](https://www.docker.com/) with Compose v2 (`docker compose`).
+- [Ollama](https://ollama.com/) running on the host for embeddings and LLM calls.
+  The containers reach it at `http://host.docker.internal:11434` via the
+  `host.docker.internal:host-gateway` mapping in the compose file.
+
+Pull the default models on the host before first ingest:
+
+```sh
+ollama pull nomic-embed-text
+ollama pull llama3.2:3b
+```
+
+## Start, stop, inspect
+
+```sh
+task backend:build     # build the api/worker/migrate image
+task backend:up        # start postgres, run migrations, start api + worker
+task backend:logs      # tail logs (pass a service, e.g. task backend:logs -- api)
+task backend:down      # stop the stack (data is preserved)
+```
+
+`task backend:up` is a single `docker compose up -d`; Compose's `depends_on`
+ordering starts Postgres, waits for it to be healthy, runs the one-shot
+`migrate` service to completion, then starts `api` and `worker`. Migrations are
+an explicit step (the `migrate` service), never hidden inside process startup —
+this keeps local behavior predictable and translates cleanly to a later cloud
+release flow. The `migrate` step applies the relational schema with Alembic and
+then installs procrastinate's task-queue schema, both idempotently.
+
+Once up, the API is reachable at `http://127.0.0.1:8000`. Verify it:
+
+```sh
+curl http://127.0.0.1:8000/api/bootstrap
+```
+
+That returns the product name, backend version, and API compatibility version —
+the same contract every frontend probes during onboarding.
+
+## Connect a frontend
+
+Point any client at the backend origin (not a full API path):
+
+- Web: launch `task web:dev` and enter `http://127.0.0.1:8000` at onboarding.
+- Desktop: `task desktop:dev`, same onboarding flow, no sidecar.
+- CLI: `hermione endpoint set http://127.0.0.1:8000`.
+
+## Data persistence and reset
+
+Normal shutdown never deletes data. `task backend:down` stops containers but
+keeps the `hermione-postgres` volume.
+
+Destroying data is a separate, explicit action:
+
+```sh
+task db:reset          # removes the Postgres volume, then recreates it
+```
+
+Only `db:reset` deletes the volume. Nothing else should.
+
+## Configuration
+
+The compose file sets backend environment inline (see the `&backend-env`
+anchor). The settings worth knowing:
+
+| Env var | Purpose | Compose default |
+|---|---|---|
+| `DATABASE_URL` | Postgres connection string | points at the `postgres` service |
+| `HERMIONE_API_HOST` | API bind interface | `0.0.0.0` (reachable outside the container) |
+| `HERMIONE_API_PORT` | API listen port | `8000` |
+| `CORS_ORIGINS` | JSON array of allowed browser origins | local web + tauri origins |
+| `EMBEDDING_BASE_URL` / `LLM_BASE_URL` | OpenAI-compatible model endpoints | host Ollama |
+
+To allow a browser client served from another origin, add it to `CORS_ORIGINS`.
+The backend does not assume same-origin; a cross-origin browser client is
+supported by config alone.
+
+To run the API on a non-default interface or port outside Compose, set
+`HERMIONE_API_HOST` / `HERMIONE_API_PORT` and run `hermione-api` directly.
+
+## Feature limits in the split backend
+
+The Dockerized backend serves a JSON API only and ships only the features that
+work cleanly across the client/backend boundary. Credential-backed connectors
+(email, GitHub, Jira) are not remote-client features here: their HTTP endpoints
+reject setup with a clear error, because `api` and `worker` do not yet share a
+backend secret store. RSS is the only supported stream kind. See the
+[split-backend migration note](split-backend-migration.md) for the full
+capability matrix.
