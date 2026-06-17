@@ -60,6 +60,11 @@ class HermioneAPIClient:
         json_body: dict[str, Any] | None = None,
         files: dict[str, tuple[str, bytes, str]] | None = None,
     ) -> Any:
+        # httpx serializes None-valued params as empty query strings
+        # (``?status=``), which the backend would treat as an explicit
+        # empty-string filter. Drop them so absent filters stay absent.
+        if params is not None:
+            params = {k: v for k, v in params.items() if v is not None}
         try:
             response = self._client.request(
                 method,

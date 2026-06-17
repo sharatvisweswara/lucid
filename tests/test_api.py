@@ -242,6 +242,11 @@ async def test_library_and_document_detail(client):
     resp = await client.get("/api/library", params={"source_type": "url"})
     assert resp.json()["items"] == []
 
+    # empty-string filters mean "no filter", not "match the empty string"
+    resp = await client.get("/api/library", params={"source_type": "", "status": ""})
+    assert resp.status_code == 200
+    assert len(resp.json()["items"]) == 1
+
     # detail — Document shape with id, source_name, summary as object or null
     resp = await client.get(f"/api/documents/{doc_id}")
     assert resp.status_code == 200
