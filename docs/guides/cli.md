@@ -217,28 +217,20 @@ hermione graph links 550e8400-e29b-41d4-a716-446655440000
 
 ---
 
-## worker
+## Backend operations
 
-### `hermione worker run`
+The `hermione` CLI is a client: every command above talks to a backend over
+HTTP. Running and migrating the backend is done with separate entrypoints, not
+through this CLI:
 
-Start background workers. Workers process queued tasks such as parsing, embedding, summarization, and entity extraction.
+| Entrypoint | Purpose |
+|---|---|
+| `hermione-api` | Serve the FastAPI HTTP API. |
+| `hermione-worker` | Run the background worker (parsing, embedding, summarization, entity extraction, stream polling). |
+| `hermione-migrate` | Apply all backend schema — relational migrations (which seed the source types) plus procrastinate's task-queue schema. Idempotent. |
 
-**Example**
-
-```
-hermione worker run
-```
-
----
-
-## db
-
-### `hermione db seed`
-
-Seed the database with the initial source types (`url`, `file`, `note`). Safe to run multiple times; skips types that already exist.
-
-**Example**
-
-```
-hermione db seed
-```
+Source-type seeding is part of the migrations, so a freshly migrated database
+is ready to ingest with no extra step. For local development these run via
+`task api`, `task worker`, and `task migrate`; the Dockerized backend runs them
+as the `api`, `worker`, and one-shot `migrate` services. See the
+[backend deployment guide](backend-deployment.md).

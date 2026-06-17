@@ -37,6 +37,8 @@ dependencies = [
 hermione = "hermione.cli.app:main"
 hermione-mcp = "hermione.mcp.server:main"
 hermione-api = "hermione.api.app:main"
+hermione-worker = "hermione.workers.run:main"
+hermione-migrate = "hermione.migrate:main"
 
 [build-system]
 requires = ["hatchling"]

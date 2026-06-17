@@ -36,8 +36,13 @@ tasks:
       - task: lint
       - task: test
 
+  migrate:
+    desc: Apply all backend schema (relational + task queue) to DATABASE_URL
+    cmds:
+      - uv run hermione-migrate
+
   db:migrate:
-    desc: Apply all pending migrations to DATABASE_URL
+    desc: Apply pending Alembic migrations to DATABASE_URL (relational schema only)
     cmds:
       - uv run alembic upgrade head
 
@@ -68,9 +73,9 @@ tasks:
       - uv run hermione {{.CLI_ARGS}}
 
   worker:
-    desc: Start background workers (stream polling, ingest queue)
+    desc: Start the background worker (stream polling, ingest queue)
     cmds:
-      - uv run hermione worker run
+      - uv run hermione-worker
 
   mcp:
     desc: Run the MCP server

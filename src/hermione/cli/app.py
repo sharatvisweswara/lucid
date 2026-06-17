@@ -1,4 +1,3 @@
-import asyncio
 from typing import Annotated
 
 import typer
@@ -24,8 +23,6 @@ ingest_app = typer.Typer(help="Ingest content into the knowledge base.")
 docs_app = typer.Typer(help="Browse indexed documents.")
 query_app = typer.Typer(help="Query the knowledge base.")
 graph_app = typer.Typer(help="Explore entities and relationships.")
-worker_app = typer.Typer(help="Manage background workers.")
-db_app = typer.Typer(help="Database operations.")
 feed_app = typer.Typer(help="Manage RSS feed subscriptions.")
 triage_app = typer.Typer(help="Inspect and manage stream triage decisions.")
 
@@ -34,8 +31,6 @@ app.add_typer(ingest_app, name="ingest")
 app.add_typer(docs_app, name="docs")
 app.add_typer(query_app, name="query")
 app.add_typer(graph_app, name="graph")
-app.add_typer(worker_app, name="worker")
-app.add_typer(db_app, name="db")
 app.add_typer(feed_app, name="feed")
 app.add_typer(triage_app, name="triage")
 
@@ -287,19 +282,6 @@ def _print_doc_section(title: str, value: str | None) -> None:
     console.print(Panel(renderable, title=title))
 
 
-@docs_app.command("clean-titles")
-def docs_clean_titles(
-    dry_run: bool = typer.Option(False, "--dry-run", help="Preview changes without writing them."),
-) -> None:
-    """This maintenance command is admin-only and not exposed over the split API."""
-    _ = dry_run
-    console.print(
-        "[red]`hermione docs clean-titles` is admin-only in the clean split.[/red]\n"
-        "Run it inside the backend environment or expose a dedicated admin endpoint later."
-    )
-    raise typer.Exit(1) from None
-
-
 @query_app.command("search")
 def query_search(
     query: str,
@@ -479,65 +461,6 @@ def graph_links(document_id: str) -> None:
             (lk.get("evidence") or "")[:60],
         )
     console.print(table)
-
-
-@worker_app.command("run")
-def worker_run() -> None:
-    """Start background workers."""
-    from hermione.workers import app as worker_app_instance
-
-    console.print("Starting workers ...")
-
-    async def _run() -> None:
-        # Procrastinate requires the app to be opened (connection pool acquired)
-        # before the worker loop can run.
-        async with worker_app_instance.open_async():
-            await worker_app_instance.run_worker_async()
-
-    asyncio.run(_run())
-
-
-@db_app.command("apply-queue-schema")
-def db_apply_queue_schema() -> None:
-    """Apply procrastinate's task-queue schema if absent (idempotent backend-admin op)."""
-    import psycopg
-
-    from hermione.config import settings
-    from hermione.workers import app as worker_app_instance
-
-    raw = settings.database_url.replace("postgresql+psycopg://", "postgresql://")
-    with psycopg.connect(raw) as conn:
-        existing = conn.execute("select to_regclass('procrastinate_jobs')").fetchone()[0]
-    if existing is not None:
-        console.print("[dim]Task-queue schema already present.[/dim]")
-        return
-
-    async def _apply() -> None:
-        async with worker_app_instance.open_async():
-            await worker_app_instance.schema_manager.apply_schema_async()
-
-    asyncio.run(_apply())
-    console.print("[green]Task-queue schema applied.[/green]")
-
-
-@db_app.command("seed")
-def db_seed() -> None:
-    """Seed the database with initial source types."""
-    from sqlalchemy import select
-
-    from hermione.db import async_session
-    from hermione.models.knowledge import Source
-
-    async def _seed():
-        async with async_session() as session:
-            for name in ("url", "file", "note", "rss", "email"):
-                exists = await session.execute(select(Source).where(Source.name == name))
-                if not exists.scalar_one_or_none():
-                    session.add(Source(name=name))
-            await session.commit()
-
-    asyncio.run(_seed())
-    console.print("[green]Sources seeded.[/green]")
 
 
 @feed_app.command("add")
