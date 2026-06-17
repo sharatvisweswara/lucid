@@ -3,7 +3,6 @@
 from fastapi import APIRouter
 
 from hermione.api.schemas import BootstrapModel, Capabilities
-from hermione.config import settings
 
 router = APIRouter()
 

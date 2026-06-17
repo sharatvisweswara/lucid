@@ -497,6 +497,29 @@ def worker_run() -> None:
     asyncio.run(_run())
 
 
+@db_app.command("apply-queue-schema")
+def db_apply_queue_schema() -> None:
+    """Apply procrastinate's task-queue schema if absent (idempotent backend-admin op)."""
+    import psycopg
+
+    from hermione.config import settings
+    from hermione.workers import app as worker_app_instance
+
+    raw = settings.database_url.replace("postgresql+psycopg://", "postgresql://")
+    with psycopg.connect(raw) as conn:
+        existing = conn.execute("select to_regclass('procrastinate_jobs')").fetchone()[0]
+    if existing is not None:
+        console.print("[dim]Task-queue schema already present.[/dim]")
+        return
+
+    async def _apply() -> None:
+        async with worker_app_instance.open_async():
+            await worker_app_instance.schema_manager.apply_schema_async()
+
+    asyncio.run(_apply())
+    console.print("[green]Task-queue schema applied.[/green]")
+
+
 @db_app.command("seed")
 def db_seed() -> None:
     """Seed the database with initial source types."""

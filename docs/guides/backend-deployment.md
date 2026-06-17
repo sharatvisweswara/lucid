@@ -16,7 +16,7 @@ For the broader rationale, see the
 | Service | Role |
 |---|---|
 | `postgres` | Postgres 17 + pgvector. Persists to the `hermione-postgres` named volume. |
-| `migrate` | One-shot `alembic upgrade head`. Runs explicitly before `api`/`worker`. |
+| `migrate` | One-shot. Runs Alembic plus the procrastinate queue schema, explicitly before `api`/`worker`. |
 | `api` | FastAPI server. Binds `0.0.0.0:8000`, published on host port `8000`. |
 | `worker` | procrastinate worker. Shares the same image and environment as `api`. |
 
@@ -46,10 +46,13 @@ task backend:logs      # tail logs (pass a service, e.g. task backend:logs -- ap
 task backend:down      # stop the stack (data is preserved)
 ```
 
-`task backend:up` runs `db:up`, then `backend:migrate`, then brings up `api` and
-`worker`. Migrations are always an explicit step, never hidden inside process
-startup — this keeps local behavior predictable and translates cleanly to a
-later cloud release flow.
+`task backend:up` is a single `docker compose up -d`; Compose's `depends_on`
+ordering starts Postgres, waits for it to be healthy, runs the one-shot
+`migrate` service to completion, then starts `api` and `worker`. Migrations are
+an explicit step (the `migrate` service), never hidden inside process startup —
+this keeps local behavior predictable and translates cleanly to a later cloud
+release flow. The `migrate` step applies the relational schema with Alembic and
+then installs procrastinate's task-queue schema, both idempotently.
 
 Once up, the API is reachable at `http://127.0.0.1:8000`. Verify it:
 

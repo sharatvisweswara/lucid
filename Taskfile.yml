@@ -95,9 +95,8 @@ tasks:
   backend:up:
     desc: Start the Dockerized backend stack (Postgres + API + worker)
     cmds:
-      - task: db:up
-      - task: backend:migrate
-      - docker compose up -d api worker
+      # depends_on ordering runs postgres (healthy) -> migrate (completed) -> api + worker.
+      - docker compose up -d
 
   backend:down:
     desc: Stop the Dockerized backend stack

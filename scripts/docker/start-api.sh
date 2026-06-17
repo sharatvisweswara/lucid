@@ -1,5 +1,6 @@
 #!/bin/sh
 set -eu
 
-uv run alembic upgrade head
-exec uv run hermione-api
+# Schema migrations run as the explicit `migrate` service before this starts;
+# --no-sync runs the process from the image's pre-built venv without re-resolving.
+exec uv run --no-sync hermione-api

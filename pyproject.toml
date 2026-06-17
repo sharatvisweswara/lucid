@@ -18,6 +18,10 @@ dependencies = [
     "httpx>=0.28",
     "trafilatura>=2.0",
     "docling>=2.90",
+    # Declared directly so the CPU-only index pin below applies (torch arrives
+    # transitively through docling; uv sources only bind to direct dependencies).
+    "torch>=2.2.2",
+    "torchvision>=0.17",
     "openai>=1.0",
     "feedparser>=6.0",
     "keyring>=25.7.0",
@@ -40,6 +44,19 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/hermione"]
+
+# torch arrives transitively through docling. Hermione runs all inference through
+# Ollama/OpenRouter, never GPU torch, so pull CPU-only wheels on Linux to avoid
+# ~10GB of unused NVIDIA CUDA libraries in the backend image. macOS already
+# resolves CPU wheels from PyPI.
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]
+torchvision = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
 
 [tool.ruff]
 target-version = "py313"
