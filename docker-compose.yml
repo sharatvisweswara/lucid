@@ -23,7 +23,6 @@ services:
     command: ["uv", "run", "alembic", "upgrade", "head"]
     environment: &backend-env
       DATABASE_URL: postgresql+psycopg://hermione:hermione@postgres:5432/hermione
-      DEPLOYMENT_MODE: split
       HERMIONE_API_HOST: 0.0.0.0
       CORS_ORIGINS: '["http://localhost:5173","http://127.0.0.1:5173","http://tauri.localhost"]'
       EMBEDDING_BASE_URL: http://host.docker.internal:11434/v1

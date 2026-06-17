@@ -29,7 +29,6 @@ class BootstrapModel(BaseModel):
     product_name: str
     backend_version: str
     api_version: str
-    deployment_mode: str
     capabilities: Capabilities
     supported_stream_kinds: list[str]
 

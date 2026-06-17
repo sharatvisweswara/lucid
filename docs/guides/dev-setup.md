@@ -50,7 +50,9 @@ task backend:up
 ```
 
 This starts Docker Postgres, applies migrations, and launches the API plus
-background worker as separate backend services.
+background worker as separate backend services. For the full backend stack,
+configuration, and data-reset details, see
+[backend-deployment.md](backend-deployment.md).
 
 **6. Start a frontend**
 

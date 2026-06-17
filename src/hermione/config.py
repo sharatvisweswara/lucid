@@ -19,7 +19,6 @@ class Settings(BaseSettings):
     # Default local Docker connection string.
     database_url: str = "postgresql+psycopg://hermione:hermione@localhost:19432/hermione"
     hermione_log_level: str = "INFO"
-    deployment_mode: str = "split"
     cors_origins: list[str] = [
         "http://localhost:5173",
         "http://127.0.0.1:5173",

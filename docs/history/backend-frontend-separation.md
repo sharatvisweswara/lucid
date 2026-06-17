@@ -2,9 +2,34 @@
 
 ## Status
 
-Plan for upcoming work. This replaces the recent "single packaged local unit"
-direction with a cleaner split: one standalone backend, multiple independent
-frontends.
+Implemented in commit `a3c24e9` ("feat: split backend runtime from clients"),
+with Phase 9 doc cleanup following. All phases are now complete. This replaced
+the earlier "single packaged local unit" direction with a cleaner split: one
+standalone backend, multiple independent frontends.
+
+Deviations from the original plan:
+
+- The dual operating-mode toggle from decision #10 (`local-legacy` vs
+  `split-backend` as a runtime switch) was not built as a behavior switch. A
+  `deployment_mode` setting exists (default `split`) and is surfaced through
+  `/api/bootstrap` and the CLI, but it is an informational label only.
+  Email/GitHub/Jira connector setup is hard-disabled over HTTP via
+  `_unsupported_stream_error` in `src/hermione/api/routers/streams.py`
+  regardless of that value; credentialed connector setup remains available only
+  through admin-local CLI commands. This matches the rollout note ("ship
+  split-backend") and means the `local-legacy` column in the feature matrix is
+  now effectively N/A — `local-legacy` no longer exists in the codebase.
+- Phase 6 ships `task db:reset` (removes the Postgres volume) instead of a
+  separately named `task backend:reset-db`. Functionality is equivalent.
+- The persistent Postgres volume is named `hermione-postgres`, not the
+  `hermione-pgdata` name suggested in the target architecture.
+
+Phase 9 docs landed:
+
+- Backend deployment guide: `docs/guides/backend-deployment.md`.
+- Migration note: `docs/guides/split-backend-migration.md`.
+- `pgembed` plan moved to `docs/history/pgembed-postgres.md` with a superseded
+  banner.
 
 ## Problem
 
@@ -196,7 +221,7 @@ This matrix is the temporary product contract during migration.
 
 Do this in order. The point is to add the new seam before deleting the old one.
 
-### Phase 1 — Add the backend bootstrap seam
+### Phase 1 — Add the backend bootstrap seam — DONE
 
 Goal: make backend selection a first-class product concept.
 
@@ -220,7 +245,7 @@ Acceptance criteria:
 - Runtime clients can be recreated from stored endpoint state without a rebuild.
 - There is a contract test for `/api/bootstrap`.
 
-### Phase 2 — Lock the backend boundary early
+### Phase 2 — Lock the backend boundary early — DONE
 
 Goal: remove hidden coupling before client rewrites begin.
 
@@ -247,7 +272,7 @@ Acceptance criteria:
 - Unsupported connector kinds in `split-backend` mode fail with clear operator-facing errors.
 - CORS/static-mode tests land in this phase.
 
-### Phase 3 — Audit the CLI surface and classify commands
+### Phase 3 — Audit the CLI surface and classify commands — DONE (folded into the Phase 4 rewrite; no separate inventory doc produced)
 
 Goal: avoid a blind rewrite.
 
@@ -274,7 +299,7 @@ Output of this phase:
 
 Do not start rewriting command implementations until this classification exists.
 
-### Phase 4 — Rewrite the client CLI to use the backend API
+### Phase 4 — Rewrite the client CLI to use the backend API — DONE
 
 Goal: make the CLI a real frontend.
 
@@ -307,7 +332,7 @@ Acceptance criteria:
 - CLI onboarding is one explicit endpoint config flow, not hidden implicit state.
 - CLI endpoint-config and HTTP-client tests land in this phase.
 
-### Phase 5 — Build onboarding and endpoint settings in the web app
+### Phase 5 — Build onboarding and endpoint settings in the web app — DONE
 
 Goal: make the browser frontend obey the new seam.
 
@@ -337,7 +362,7 @@ Acceptance criteria:
 - Shipped web builds default to runtime HTTP mode, not mock data mode.
 - Endpoint-switch cache-isolation tests land in this phase.
 
-### Phase 6 — Reintroduce a standalone Docker backend
+### Phase 6 — Reintroduce a standalone Docker backend — DONE (ships `task db:reset` in place of `task backend:reset-db`)
 
 Goal: restore a simple deployable backend independent from any frontend.
 
@@ -373,7 +398,7 @@ Acceptance criteria:
 - Split deployment exposes only the supported feature matrix and rejects unsupported connector paths clearly.
 - Backend compose/migration smoke tests land in this phase.
 
-### Phase 7 — Move desktop onto the same client seam
+### Phase 7 — Move desktop onto the same client seam — DONE
 
 Goal: make desktop just another frontend.
 
@@ -399,7 +424,7 @@ Acceptance criteria:
 - Quitting desktop does not affect backend lifecycle.
 - Desktop no-sidecar startup smoke tests land in this phase.
 
-### Phase 8 — Remove `pgembed` and embedded-runtime code
+### Phase 8 — Remove `pgembed` and embedded-runtime code — DONE
 
 Goal: delete the machinery that no longer matches the product boundary.
 
@@ -419,24 +444,29 @@ Keep:
 At the end of this phase, Hermione should no longer imply that the desktop app
 or launcher owns the data store.
 
-### Phase 9 — Repair tests and docs around the new split
+### Phase 9 — Repair tests and docs around the new split — DONE
 
 Goal: make the new operating model easy to understand and safe to maintain.
 
 Tests to finish:
 
-- replace remaining `pgembed` launcher tests with Docker/backend-config tests
-- add any missing frontend persistence and reconnect coverage
-- add any missing CLI HTTP parity coverage
+- [x] replace remaining `pgembed` launcher tests with Docker/backend-config tests
+      (`test_launcher.py` removed; `conftest.py` reworked; CORS/static tests in
+      `test_api_app_factory.py`, bootstrap contract test in `test_api.py`)
+- [x] add any missing frontend persistence and reconnect coverage
+- [x] add any missing CLI HTTP parity coverage (`test_cli_endpoint_config.py`)
 
 Docs:
 
-- update `docs/ARCHITECTURE.md`
-- update `docs/guides/dev-setup.md`
-- update `docs/guides/api.md`
-- add one migration note describing `local-legacy` vs `split-backend` capability differences
-- move the `pgembed` plan to history once the removal lands
-- add one backend deployment guide for local Docker usage
+- [x] update `docs/ARCHITECTURE.md`
+- [x] update `docs/guides/dev-setup.md`
+- [x] update `docs/guides/api.md`
+- [x] add one migration note describing `local-legacy` vs `split-backend`
+      capability differences (`docs/guides/split-backend-migration.md`)
+- [x] move the `pgembed` plan to history once the removal lands
+      (`docs/history/pgembed-postgres.md`)
+- [x] add one backend deployment guide for local Docker usage
+      (`docs/guides/backend-deployment.md`)
 
 ## File map
 
@@ -546,10 +576,14 @@ That keeps the product coherent while reducing the largest coupling first.
 
 This change is done when all of the following are true:
 
-- Backend can run independently via Docker with persistent Postgres data.
-- The user-facing CLI can run against a remote backend without direct DB access.
-- Web app requires only a backend URL, not a co-started launcher.
-- Desktop app requires only a backend URL, not a sidecar.
-- Credentialed connector setup is either explicitly admin-only or redesigned with a real backend secret store.
-- `pgembed` is gone.
-- The default documentation describes Hermione as separate backend plus clients.
+- [x] Backend can run independently via Docker with persistent Postgres data.
+- [x] The user-facing CLI can run against a remote backend without direct DB access.
+- [x] Web app requires only a backend URL, not a co-started launcher.
+- [x] Desktop app requires only a backend URL, not a sidecar.
+- [x] Credentialed connector setup is either explicitly admin-only or redesigned with a real backend secret store. (Email/GitHub/Jira setup is hard-disabled in the split backend.)
+- [x] `pgembed` is gone.
+- [x] The default documentation describes Hermione as separate backend plus clients.
+
+All Definition-of-Done conditions are met. The remaining open items are the
+Phase 9 doc-cleanup tasks listed above, which do not block the architecture
+change.

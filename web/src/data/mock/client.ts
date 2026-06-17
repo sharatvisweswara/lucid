@@ -181,7 +181,6 @@ export const mockDataClient: DataClient = {
       product_name: "Hermione",
       backend_version: "0.1.0",
       api_version: "2026-06-16",
-      deployment_mode: "mock",
       capabilities: {
         triage: true,
         handled_state: true,

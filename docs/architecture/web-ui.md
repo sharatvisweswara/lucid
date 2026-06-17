@@ -121,9 +121,9 @@ client is active.
 
 `GET /api/bootstrap` and `GET /api/capabilities` tell frontends what backend they
 reached. The bootstrap payload is the onboarding handshake: product name, backend
-version, deployment mode, capability flags, and supported stream kinds. The UI uses
-those flags to hide features whose backend isn't present, rather than showing dead
-controls. In split mode today only RSS connector creation is enabled; secret-backed
+version, API compatibility version, capability flags, and supported stream kinds.
+The UI uses those flags to hide features whose backend isn't present, rather than
+showing dead controls. Today only RSS connector creation is enabled; secret-backed
 connectors stay out of the client surface until the backend has a shared secret store.
 
 ## Source-type and link-type registries

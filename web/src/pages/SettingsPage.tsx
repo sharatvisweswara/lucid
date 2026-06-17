@@ -91,7 +91,7 @@ export function SettingsPage() {
         ? await setBackendOrigin(draftOrigin)
         : await testBackendOrigin(draftOrigin);
       setBackendStatus(
-        `${bootstrap.product_name} ${bootstrap.backend_version} · ${bootstrap.deployment_mode}`,
+        `${bootstrap.product_name} ${bootstrap.backend_version}`,
       );
     } catch (error) {
       setBackendError(error instanceof Error ? error.message : String(error));

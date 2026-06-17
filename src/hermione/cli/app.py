@@ -86,7 +86,7 @@ def endpoint_set(origin: str) -> None:
     path = save_backend_origin(origin)
     console.print(
         f"[green]Backend endpoint saved:[/green] {bootstrap['product_name']} "
-        f"{bootstrap['backend_version']} at {bootstrap['deployment_mode']} mode"
+        f"{bootstrap['backend_version']}"
     )
     console.print(f"[dim]Config: {path}[/dim]")
 
@@ -108,7 +108,7 @@ def endpoint_test(
         raise typer.Exit(1) from None
     console.print(
         f"[green]OK[/green] {bootstrap['product_name']} "
-        f"{bootstrap['backend_version']} ({bootstrap['deployment_mode']})"
+        f"{bootstrap['backend_version']}"
     )
 
 

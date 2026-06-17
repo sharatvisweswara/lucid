@@ -107,7 +107,6 @@ async def test_bootstrap(client):
     assert resp.status_code == 200
     body = resp.json()
     assert body["product_name"] == "Hermione"
-    assert body["deployment_mode"] == "split"
     assert body["capabilities"]["dev_streams"] is False
     assert body["supported_stream_kinds"] == ["rss"]
 

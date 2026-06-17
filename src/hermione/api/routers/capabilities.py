@@ -32,7 +32,6 @@ async def get_bootstrap() -> BootstrapModel:
         product_name="Hermione",
         backend_version=__version__,
         api_version="2026-06-16",
-        deployment_mode=settings.deployment_mode,
         capabilities=_capabilities(),
         supported_stream_kinds=["rss"],
     )

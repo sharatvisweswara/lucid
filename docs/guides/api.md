@@ -40,7 +40,7 @@ All paths are prefixed with `/api`.
 
 | Method + path | Wraps | Notes |
 |---|---|---|
-| `GET /bootstrap` | — | Product handshake for frontend onboarding. Returns backend version, deployment mode, capability flags, and supported stream kinds. |
+| `GET /bootstrap` | — | Product handshake for frontend onboarding. Returns backend version, API compatibility version, capability flags, and supported stream kinds. |
 | `GET /capabilities` | — | Feature flags: `triage`, `handled_state`, `dev_streams`, `graph_viz`. Split mode currently reports `triage=true`, `handled_state=true`, `dev_streams=false`, `graph_viz=false`. |
 | `GET /inbox?segment&stream&cursor&limit` | `triage.service.get_inbox_feed` | `segment=all` (or `?stream=<uuid>`) lists indexed stream documents newest-first; `segment=quarantine` lists quarantined ledger rows. |
 | `GET /library?source_type&status&entity&from&to&cursor&limit` | `docs.service.query_library` | Filtered document list, newest-first. `from`/`to`/`cursor` are ISO-8601 datetimes; `cursor` is keyset pagination on `created_at`. |
