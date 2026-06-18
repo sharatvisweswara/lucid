@@ -18,12 +18,17 @@ _client: AsyncOpenAI | None = None
 _LLM_PREVIEW_CHARS = 400
 
 
+def _provider():
+    return settings.llm_provider_config
+
+
 def _get_client() -> AsyncOpenAI:
     global _client
     if _client is None:
+        provider = _provider()
         _client = AsyncOpenAI(
-            base_url=settings.llm_base_url,
-            api_key=settings.llm_api_key,
+            base_url=provider.base_url,
+            api_key=provider.api_key,
             timeout=120.0,
         )
     return _client
@@ -38,8 +43,9 @@ def _has_thinking_mode(model: str) -> bool:
 
 
 def _llm_host() -> str:
-    parsed = urlparse(settings.llm_base_url)
-    return parsed.netloc or settings.llm_base_url
+    provider = _provider()
+    parsed = urlparse(provider.base_url)
+    return parsed.netloc or provider.base_url
 
 
 def _preview(text: str, limit: int = _LLM_PREVIEW_CHARS) -> str:
@@ -86,9 +92,55 @@ def _json_object_text(raw: str) -> str | None:
     return text[start : end + 1]
 
 
+def _extract_json_string_field(text: str, field: str) -> str | None:
+    match = re.search(rf'"{re.escape(field)}"\s*:\s*"((?:\\.|[^"\\])*)"', text, flags=re.DOTALL)
+    if not match:
+        return None
+    try:
+        return json.loads(f'"{match.group(1)}"').strip() or None
+    except json.JSONDecodeError:
+        return match.group(1).strip() or None
+
+
+def _extract_block_scalar_field(text: str, field: str) -> str | None:
+    match = re.search(rf'"{re.escape(field)}"\s*:\s*\|\s*(.*)', text, flags=re.DOTALL)
+    if not match:
+        return None
+    value = re.sub(r"\s*```+\s*$", "", match.group(1)).strip()
+    value = re.sub(r"\s*\}\s*$", "", value).strip()
+    lines = value.splitlines()
+    if lines:
+        trailing_indents = [
+            len(line) - len(line.lstrip())
+            for line in lines[1:]
+            if line.strip() and (len(line) - len(line.lstrip())) > 0
+        ]
+        if trailing_indents:
+            indent = min(trailing_indents)
+            rest = [line[indent:] if line.strip() else "" for line in lines[1:]]
+            lines = [lines[0].strip(), *rest]
+            value = "\n".join(lines).strip()
+    return value or None
+
+
+def _salvage_summary_fields(raw: str, *, needs_abstract: bool) -> "SummaryResult | None":
+    summary = _extract_json_string_field(raw, "summary")
+    if needs_abstract:
+        abstract = _extract_json_string_field(raw, "abstract")
+        if abstract is None:
+            abstract = _extract_block_scalar_field(raw, "abstract")
+    else:
+        abstract = None
+    if summary is None and abstract is None:
+        return None
+    return SummaryResult(summary=summary, abstract=abstract)
+
+
 def _llm_context(**extra: object) -> dict[str, object]:
+    provider = _provider()
     return {
-        "model": settings.llm_model,
+        "provider": provider.name,
+        "model": provider.model,
         "llm_host": _llm_host(),
         **extra,
     }
@@ -106,6 +158,75 @@ def _log_llm_warning(event: str, raw: str, **context: object) -> None:
     )
 
 
+def _supports_structured_outputs(model: str | None = None) -> bool:
+    provider = _provider()
+    target = (model or provider.model).strip()
+    return bool(target and provider.supports_structured_outputs)
+
+
+def _response_format(name: str, schema: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "type": "json_schema",
+        "json_schema": {
+            "name": name,
+            "strict": True,
+            "schema": schema,
+        },
+    }
+
+
+def _structured_output_unsupported(exc: Exception) -> bool:
+    details = [
+        str(exc),
+        str(getattr(exc, "body", "")),
+        str(getattr(exc, "message", "")),
+    ]
+    text = " ".join(part for part in details if part).lower()
+    field_markers = ("response_format", "json_schema", "structured output")
+    error_markers = (
+        "unsupported",
+        "not supported",
+        "unknown",
+        "unrecognized",
+        "invalid",
+        "extra fields",
+        "not allowed",
+    )
+    return any(marker in text for marker in field_markers) and any(
+        marker in text for marker in error_markers
+    )
+
+
+async def _chat_completion(
+    *,
+    client: AsyncOpenAI,
+    messages: list[dict[str, str]],
+    temperature: float,
+    max_tokens: int,
+    operation: str,
+    response_format: dict[str, Any] | None = None,
+) -> Any:
+    request: dict[str, Any] = {
+        "model": _provider().model,
+        "messages": messages,
+        "temperature": temperature,
+        "max_tokens": max_tokens,
+    }
+    if response_format is not None and _supports_structured_outputs():
+        request["response_format"] = response_format
+    try:
+        return await client.chat.completions.create(**request)
+    except Exception as exc:
+        if "response_format" not in request or not _structured_output_unsupported(exc):
+            raise
+        log.warning(
+            "llm structured_output_retry_without_response_format: %s",
+            _llm_context(operation=operation, error=str(exc)),
+        )
+        request.pop("response_format", None)
+        return await client.chat.completions.create(**request)
+
+
 async def answer(question: str, context_chunks: list[tuple[str, str]]) -> str:
     """Answer a question using retrieved context chunks.
 
@@ -113,11 +234,11 @@ async def answer(question: str, context_chunks: list[tuple[str, str]]) -> str:
     """
     client = _get_client()
 
-    prefix = "/no_think\n" if _has_thinking_mode(settings.llm_model) else ""
+    prefix = "/no_think\n" if _has_thinking_mode(_provider().model) else ""
     context = "\n\n---\n\n".join(f"[{title}]\n{content}" for title, content in context_chunks)
 
-    resp = await client.chat.completions.create(
-        model=settings.llm_model,
+    resp = await _chat_completion(
+        client=client,
         messages=[
             {
                 "role": "system",
@@ -135,6 +256,7 @@ async def answer(question: str, context_chunks: list[tuple[str, str]]) -> str:
         ],
         temperature=0.3,
         max_tokens=1024,
+        operation="answer",
     )
     return resp.choices[0].message.content or ""
 
@@ -230,7 +352,7 @@ async def extract_entities(text: str, title: str = "") -> list[dict]:
     raising.
     """
     client = _get_client()
-    prefix = "/no_think\n" if _has_thinking_mode(settings.llm_model) else ""
+    prefix = "/no_think\n" if _has_thinking_mode(_provider().model) else ""
 
     system_prompt = (
         f"{prefix}"
@@ -265,14 +387,40 @@ async def extract_entities(text: str, title: str = "") -> list[dict]:
     user_prompt += f"Text:\n{text[:8000]}"
     prompt = f"{system_prompt}\n\n{user_prompt}"
 
-    resp = await client.chat.completions.create(
-        model=settings.llm_model,
+    response_format = _response_format(
+        "entity_extraction",
+        {
+            "type": "object",
+            "properties": {
+                "entities": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "name": {"type": "string"},
+                            "type": {"type": "string", "enum": sorted(_VALID_ENTITY_TYPES)},
+                            "description": {"type": ["string", "null"]},
+                        },
+                        "required": ["name", "type", "description"],
+                        "additionalProperties": False,
+                    },
+                }
+            },
+            "required": ["entities"],
+            "additionalProperties": False,
+        },
+    )
+
+    resp = await _chat_completion(
+        client=client,
         messages=[
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": user_prompt},
         ],
         temperature=0.1,
         max_tokens=1024,
+        operation="extract_entities",
+        response_format=response_format,
     )
     raw = _response_text(resp)
     context = {
@@ -312,17 +460,18 @@ async def derive_title(summary: str, hint: str = "") -> str:
     hint is the raw filename stem or URL — supplementary context only.
     """
     client = _get_client()
-    prefix = "/no_think\n" if _has_thinking_mode(settings.llm_model) else ""
+    prefix = "/no_think\n" if _has_thinking_mode(_provider().model) else ""
     prompt = f"{prefix}{_TITLE_PROMPT}"
     if hint:
         prompt += f"Hint: {hint}\n\n"
     prompt += f"Summary:\n{summary[:4000]}"
 
-    resp = await client.chat.completions.create(
-        model=settings.llm_model,
+    resp = await _chat_completion(
+        client=client,
         messages=[{"role": "user", "content": prompt}],
         temperature=0.2,
         max_tokens=64,
+        operation="derive_title",
     )
     result = (resp.choices[0].message.content or "").strip().strip('"').strip()
     return result or hint or "Untitled"
@@ -336,7 +485,7 @@ async def derive_titles(items: list[tuple[str, str]]) -> list[str]:
     if not items:
         return []
     client = _get_client()
-    prefix = "/no_think\n" if _has_thinking_mode(settings.llm_model) else ""
+    prefix = "/no_think\n" if _has_thinking_mode(_provider().model) else ""
 
     numbered = "\n\n".join(
         f"[{i}]\nHint: {hint}\nSummary: {summary[:800]}" for i, (summary, hint) in enumerate(items)
@@ -350,11 +499,23 @@ async def derive_titles(items: list[tuple[str, str]]) -> list[str]:
         f"{numbered}"
     )
 
-    resp = await client.chat.completions.create(
-        model=settings.llm_model,
+    response_format = _response_format(
+        "title_batch",
+        {
+            "type": "object",
+            "properties": {str(i): {"type": "string"} for i in range(len(items))},
+            "required": [str(i) for i in range(len(items))],
+            "additionalProperties": False,
+        },
+    )
+
+    resp = await _chat_completion(
+        client=client,
         messages=[{"role": "user", "content": prompt}],
         temperature=0.1,
         max_tokens=len(items) * 20 + 64,
+        operation="derive_titles",
+        response_format=response_format,
     )
     raw = _response_text(resp)
     json_text = _json_object_text(raw)
@@ -395,7 +556,7 @@ async def derive_titles(items: list[tuple[str, str]]) -> list[str]:
 async def clean_email_markdown(text: str, title: str = "") -> str:
     """Rewrite extracted email markdown into a concise, readable canonical body."""
     client = _get_client()
-    prefix = "/no_think\n" if _has_thinking_mode(settings.llm_model) else ""
+    prefix = "/no_think\n" if _has_thinking_mode(_provider().model) else ""
     system_prompt = (
         f"{prefix}"
         "You clean email bodies for a private knowledge base. "
@@ -423,14 +584,15 @@ async def clean_email_markdown(text: str, title: str = "") -> str:
     user_prompt += f"Email markdown:\n{text[:12000]}"
     prompt = f"{system_prompt}\n\n{user_prompt}"
 
-    resp = await client.chat.completions.create(
-        model=settings.llm_model,
+    resp = await _chat_completion(
+        client=client,
         messages=[
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": user_prompt},
         ],
         temperature=0.1,
         max_tokens=4096,
+        operation="clean_email_markdown",
     )
     raw = _response_text(resp)
     cleaned = _strip_response_fences(raw, "markdown")
@@ -537,7 +699,7 @@ async def summarize(text: str, title: str = "", *, force: bool = False) -> Summa
         return SummaryResult(summary=None, abstract=None)
 
     client = _get_client()
-    prefix = "/no_think\n" if _has_thinking_mode(settings.llm_model) else ""
+    prefix = "/no_think\n" if _has_thinking_mode(_provider().model) else ""
     needs_abstract = len(text) >= _ABSTRACT_MIN
 
     if needs_abstract:
@@ -574,14 +736,33 @@ async def summarize(text: str, title: str = "", *, force: bool = False) -> Summa
     user_prompt += text[:12000]
     prompt = f"{system_prompt}\n\n{user_prompt}"
 
-    resp = await client.chat.completions.create(
-        model=settings.llm_model,
+    response_format = _response_format(
+        "document_summary",
+        {
+            "type": "object",
+            "properties": (
+                {
+                    "summary": {"type": "string"},
+                    "abstract": {"type": "string"},
+                }
+                if needs_abstract
+                else {"summary": {"type": "string"}}
+            ),
+            "required": ["summary", "abstract"] if needs_abstract else ["summary"],
+            "additionalProperties": False,
+        },
+    )
+
+    resp = await _chat_completion(
+        client=client,
         messages=[
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": user_prompt},
         ],
         temperature=0.3,
         max_tokens=1024,
+        operation="summarize",
+        response_format=response_format,
     )
     raw = _response_text(resp)
     json_text = _json_object_text(raw)
@@ -603,6 +784,10 @@ async def summarize(text: str, title: str = "", *, force: bool = False) -> Summa
             _log_llm_warning("summarize_empty_response", raw, **context)
             raise ValueError("empty response")
         if json_text is None:
+            salvaged = _salvage_summary_fields(raw, needs_abstract=needs_abstract)
+            if salvaged is not None:
+                log.debug("llm summarize_salvaged_fields: %s", _llm_context(**context))
+                return salvaged
             _log_llm_warning("summarize_no_json_object", raw, **context)
             raise ValueError("no JSON object")
         data = json.loads(json_text)
@@ -617,6 +802,10 @@ async def summarize(text: str, title: str = "", *, force: bool = False) -> Summa
         summary = str(data.get("summary", "")).strip() or None
         abstract = str(data.get("abstract", "")).strip() or None if needs_abstract else None
     except json.JSONDecodeError as exc:
+        salvaged = _salvage_summary_fields(raw, needs_abstract=needs_abstract)
+        if salvaged is not None:
+            log.debug("llm summarize_salvaged_fields: %s", _llm_context(**context))
+            return salvaged
         _log_llm_warning(
             "summarize_json_decode_failed",
             raw,

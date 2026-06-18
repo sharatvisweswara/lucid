@@ -30,7 +30,13 @@ def _load_settings(env_file: str | None, extra_env: dict | None = None):
         database_url: str = "postgresql+psycopg://hermione:hermione@localhost:19432/hermione"
         hermione_log_level: str = "INFO"
         embedding_model: str = "nomic-embed-text"
-        llm_model: str = "llama3.2:3b"
+        llm_provider: str = "ollama"
+        llm_ollama_base_url: str = "http://127.0.0.1:11434/v1"
+        llm_ollama_api_key: str = "ollama"
+        llm_ollama_model: str = "llama3.2:3b"
+        llm_openrouter_base_url: str = "https://openrouter.ai/api/v1"
+        llm_openrouter_api_key: str = ""
+        llm_openrouter_model: str = "llama3.2:3b"
         cors_origins: list[str] = [
             "http://tauri.localhost",
             "tauri://localhost",
@@ -81,3 +87,39 @@ def test_settings_cors_origins_from_env_file(tmp_path):
     _make_env_file(env_file, 'CORS_ORIGINS=["http://127.0.0.1:9999"]\n')
     s = _load_settings(env_file=str(env_file))
     assert "http://127.0.0.1:9999" in s.cors_origins
+
+
+def test_settings_provider_selection_from_env_file(tmp_path):
+    """The configured provider selects the matching provider-specific model settings."""
+    env_file = tmp_path / "provider.env"
+    _make_env_file(
+        env_file,
+        "LLM_PROVIDER=openrouter\n"
+        "LLM_OPENROUTER_API_KEY=test-key\n"
+        "LLM_OPENROUTER_MODEL=llama3.2:3b\n",
+    )
+    s = _load_settings(env_file=str(env_file))
+    assert s.llm_provider == "openrouter"
+    assert s.llm_openrouter_api_key == "test-key"
+    assert s.llm_openrouter_model == "llama3.2:3b"
+
+
+def test_settings_provider_config_builds_selected_provider(tmp_path):
+    """The concrete provider definition carries base URL, key, and model together."""
+    from hermione.config import Settings
+
+    env_file = tmp_path / "provider-object.env"
+    _make_env_file(
+        env_file,
+        "LLM_PROVIDER=openrouter\n"
+        "LLM_OPENROUTER_API_KEY=test-key\n"
+        "LLM_OPENROUTER_MODEL=llama3.2:3b\n",
+    )
+
+    s = Settings(_env_file=str(env_file))
+    provider = s.llm_provider_config
+
+    assert provider.name == "openrouter"
+    assert provider.kind == "openrouter"
+    assert provider.api_key == "test-key"
+    assert provider.model == "llama3.2:3b"

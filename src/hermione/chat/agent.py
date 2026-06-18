@@ -48,18 +48,9 @@ class ChatAgentStreamUpdate:
     returned_document_ids: list[str] | None = None
     result: ChatAgentResult | None = None
 
-
-def _is_openrouter() -> bool:
-    return "openrouter.ai" in settings.llm_base_url.lower()
-
-
-def _is_ollama() -> bool:
-    base = settings.llm_base_url.lower()
-    return "11434" in base or "ollama" in base
-
-
 def _build_model():
-    if _is_openrouter():
+    provider = settings.llm_provider_config
+    if provider.kind == "openrouter":
         try:
             from agno.models.openrouter import OpenRouter
         except ImportError as exc:
@@ -67,7 +58,7 @@ def _build_model():
                 "Agno OpenRouter support is unavailable. Reinstall project dependencies."
             ) from exc
 
-        return OpenRouter(id=settings.llm_model, api_key=settings.llm_api_key)
+        return OpenRouter(id=provider.model, api_key=provider.api_key)
 
     try:
         from agno.models.openai.like import OpenAILike
@@ -79,9 +70,9 @@ def _build_model():
     # Hermione already treats Ollama as an OpenAI-compatible endpoint at /v1.
     # Using OpenAILike avoids Agno's separate `ollama` Python dependency.
     return OpenAILike(
-        id=settings.llm_model,
-        api_key=settings.llm_api_key,
-        base_url=settings.llm_base_url,
+        id=provider.model,
+        api_key=provider.api_key,
+        base_url=provider.base_url,
         timeout=_MODEL_TIMEOUT_SECONDS,
         max_retries=0,
     )
@@ -111,7 +102,8 @@ def _render_transcript(messages: list[ChatAgentMessage]) -> str:
 
 
 def _build_run_prompt(transcript: str, message: str, *, allow_thinking: bool = False) -> str:
-    prefix = "/no_think\n" if not allow_thinking and _has_thinking_mode(settings.llm_model) else ""
+    model = settings.llm_provider_config.model
+    prefix = "/no_think\n" if not allow_thinking and _has_thinking_mode(model) else ""
     if transcript:
         return (
             f"{prefix}Conversation so far:\n"
@@ -164,13 +156,14 @@ async def stream_chat_turn(
         allow_thinking=allow_thinking,
     )
     prompt_chars = len(prompt)
+    provider = settings.llm_provider_config
     log.info(
         "chat run %s preparing agent prompt_chars=%d transcript_messages=%d model=%s base_url=%s",
         conversation_id,
         prompt_chars,
         len(messages),
-        settings.llm_model,
-        settings.llm_base_url,
+        provider.model,
+        provider.base_url,
     )
 
     try:

@@ -172,14 +172,15 @@ async def _classify(msg: Message) -> TriageScores:
 
     from hermione.config import settings  # noqa: PLC0415
 
+    provider = settings.llm_provider_config
     client = AsyncOpenAI(
-        base_url=settings.llm_base_url,
-        api_key=settings.llm_api_key,
+        base_url=provider.base_url,
+        api_key=provider.api_key,
         timeout=30.0,
     )
     try:
         resp = await client.chat.completions.create(
-            model=settings.llm_model,
+            model=provider.model,
             messages=[
                 {"role": "system", "content": _CLASSIFY_PROMPT},
                 {"role": "user", "content": content},

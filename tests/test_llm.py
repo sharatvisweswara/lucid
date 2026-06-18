@@ -46,6 +46,49 @@ async def test_summarize(mock_get_client):
 
 
 @patch("hermione.llm._get_client")
+async def test_summarize_uses_structured_outputs_for_vetted_models(mock_get_client):
+    client = AsyncMock()
+    choice = MagicMock()
+    choice.message.content = '{"summary": "A test summary."}'
+    resp = MagicMock()
+    resp.choices = [choice]
+    client.chat.completions.create = AsyncMock(return_value=resp)
+    mock_get_client.return_value = client
+
+    await summarize("word " * 100, title="Test Doc")
+
+    response_format = client.chat.completions.create.call_args.kwargs["response_format"]
+    assert response_format["type"] == "json_schema"
+    assert response_format["json_schema"]["strict"] is True
+    assert response_format["json_schema"]["schema"]["required"] == ["summary"]
+
+
+@patch("hermione.llm._get_client")
+async def test_summarize_retries_without_structured_outputs_when_provider_rejects(
+    mock_get_client, caplog
+):
+    client = AsyncMock()
+    choice = MagicMock()
+    choice.message.content = '{"summary": "Recovered summary."}'
+    resp = MagicMock()
+    resp.choices = [choice]
+    client.chat.completions.create = AsyncMock(
+        side_effect=[RuntimeError("response_format is not supported"), resp]
+    )
+    mock_get_client.return_value = client
+
+    with caplog.at_level(logging.WARNING, logger="hermione.llm"):
+        result = await summarize("word " * 100, title="Retry")
+
+    assert result.summary == "Recovered summary."
+    assert client.chat.completions.create.await_count == 2
+    first_call, second_call = client.chat.completions.create.await_args_list
+    assert "response_format" in first_call.kwargs
+    assert "response_format" not in second_call.kwargs
+    assert "structured_output_retry_without_response_format" in caplog.text
+
+
+@patch("hermione.llm._get_client")
 async def test_summarize_skips_short_text_unless_forced(mock_get_client):
     skipped = await summarize("Short order details.", title="Short")
 
@@ -130,6 +173,42 @@ async def test_summarize_logs_response_diagnostics_on_parse_failure(mock_get_cli
     assert "finish_reason" in caplog.text
     assert "length" in caplog.text
     assert "response_preview" in caplog.text
+
+
+@patch("hermione.llm._get_client")
+async def test_summarize_salvages_malformed_fenced_json(mock_get_client, caplog):
+    client = AsyncMock()
+    choice = MagicMock()
+    choice.message.content = (
+        "Here is a JSON object summarizing the document:\n"
+        "```json\n"
+        "{\n"
+        '  "summary": "A human-augmenting workflow improves causal inference validity.",\n'
+        '  "abstract": |\n'
+        "    This post introduces an agentic workflow for observational causal inference.\n\n"
+        "    - It keeps a human in the loop.\n"
+        "    - It makes assumptions and checks explicit.\n"
+        "```"
+    )
+    choice.finish_reason = "stop"
+    resp = MagicMock()
+    resp.choices = [choice]
+    client.chat.completions.create = AsyncMock(return_value=resp)
+    mock_get_client.return_value = client
+
+    text = "word " * 600
+
+    with caplog.at_level(logging.WARNING, logger="hermione.llm"):
+        result = await summarize(text, title="Causal Inference")
+
+    assert result.summary == "A human-augmenting workflow improves causal inference validity."
+    assert result.abstract == (
+        "This post introduces an agentic workflow for observational causal inference.\n\n"
+        "- It keeps a human in the loop.\n"
+        "- It makes assumptions and checks explicit."
+    )
+    assert "summarize_no_json_object" not in caplog.text
+    assert "summarize_json_decode_failed" not in caplog.text
 
 
 @patch("hermione.llm._get_client")
@@ -351,6 +430,26 @@ async def test_derive_titles_parses_json_inside_chatty_response(mock_get_client)
 
 
 @patch("hermione.llm._get_client")
+async def test_derive_titles_uses_structured_outputs_for_vetted_models(
+    mock_get_client
+):
+    client = AsyncMock()
+    choice = MagicMock()
+    choice.message.content = '{"0": "Clean Title"}'
+    resp = MagicMock()
+    resp.choices = [choice]
+    client.chat.completions.create = AsyncMock(return_value=resp)
+    mock_get_client.return_value = client
+
+    result = await derive_titles([("summary", "fallback")])
+
+    assert result == ["Clean Title"]
+    response_format = client.chat.completions.create.call_args.kwargs["response_format"]
+    assert response_format["json_schema"]["schema"]["required"] == ["0"]
+    assert response_format["json_schema"]["schema"]["additionalProperties"] is False
+
+
+@patch("hermione.llm._get_client")
 async def test_derive_titles_logs_failure_context(mock_get_client, caplog):
     client = AsyncMock()
     choice = MagicMock()
@@ -389,3 +488,26 @@ async def test_extract_entities_prompt_excludes_topics_and_concepts(mock_get_cli
     assert "one of: event, location, organization, person, product, project" in prompt
     assert "branch names" in prompt
     assert "field names" in prompt
+
+
+@patch("hermione.llm._get_client")
+async def test_extract_entities_uses_structured_outputs_for_vetted_models(
+    mock_get_client
+):
+    client = AsyncMock()
+    choice = MagicMock()
+    choice.message.content = '{"entities": []}'
+    resp = MagicMock()
+    resp.choices = [choice]
+    client.chat.completions.create = AsyncMock(return_value=resp)
+    mock_get_client.return_value = client
+
+    result = await extract_entities("OpenAI built a product.", title="Entity Test")
+
+    assert result == []
+    response_format = client.chat.completions.create.call_args.kwargs["response_format"]
+    schema = response_format["json_schema"]["schema"]
+    assert schema["required"] == ["entities"]
+    assert schema["properties"]["entities"]["items"]["properties"]["type"]["enum"] == sorted(
+        ["event", "location", "organization", "person", "product", "project"]
+    )

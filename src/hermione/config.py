@@ -6,11 +6,23 @@ deployment wants a non-default config file.
 """
 
 import os
+from dataclasses import dataclass
+from typing import Literal
 
 from pydantic_settings import BaseSettings
 
 # Allow a deployment-specific env file. Falls back to the repo-level ``.env``.
 _env_file = os.environ.get("HERMIONE_ENV_FILE", ".env")
+
+
+@dataclass(frozen=True)
+class LLMProviderConfig:
+    name: Literal["ollama", "openrouter"]
+    kind: Literal["openai_like", "openrouter"]
+    base_url: str
+    api_key: str
+    model: str
+    supports_structured_outputs: bool = True
 
 
 class Settings(BaseSettings):
@@ -38,10 +50,14 @@ class Settings(BaseSettings):
     embedding_model: str = "nomic-embed-text"
     embedding_dimensions: int = 768
 
-    # llm (OpenAI-compatible API — works with Ollama, OpenRouter, etc.)
-    llm_base_url: str = "http://127.0.0.1:11434/v1"
-    llm_api_key: str = "ollama"
-    llm_model: str = "llama3.2:3b"
+    # llm providers
+    llm_provider: Literal["ollama", "openrouter"] = "ollama"
+    llm_ollama_base_url: str = "http://127.0.0.1:11434/v1"
+    llm_ollama_api_key: str = "ollama"
+    llm_ollama_model: str = "llama3.2:3b"
+    llm_openrouter_base_url: str = "https://openrouter.ai/api/v1"
+    llm_openrouter_api_key: str = ""
+    llm_openrouter_model: str = "llama3.2:3b"
 
     # chunking
     chunk_size: int = 1500
@@ -71,6 +87,24 @@ class Settings(BaseSettings):
         "env_file_encoding": "utf-8",
         "extra": "ignore",
     }
+
+    @property
+    def llm_provider_config(self) -> LLMProviderConfig:
+        if self.llm_provider == "openrouter":
+            return LLMProviderConfig(
+                name="openrouter",
+                kind="openrouter",
+                base_url=self.llm_openrouter_base_url,
+                api_key=self.llm_openrouter_api_key,
+                model=self.llm_openrouter_model,
+            )
+        return LLMProviderConfig(
+            name="ollama",
+            kind="openai_like",
+            base_url=self.llm_ollama_base_url,
+            api_key=self.llm_ollama_api_key,
+            model=self.llm_ollama_model,
+        )
 
 
 settings = Settings()

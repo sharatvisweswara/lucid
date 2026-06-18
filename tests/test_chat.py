@@ -53,7 +53,7 @@ def test_chat_models_exist():
 def test_chat_prompt_disables_thinking_for_qwen(monkeypatch):
     from hermione.chat.agent import _build_run_prompt
 
-    monkeypatch.setattr("hermione.chat.agent.settings.llm_model", "qwen3.5:4b")
+    monkeypatch.setattr("hermione.chat.agent.settings.llm_ollama_model", "qwen3.5:4b")
     prompt = _build_run_prompt("", "Ping")
 
     assert prompt.startswith("/no_think\nUser message:\nPing\n")
@@ -62,7 +62,7 @@ def test_chat_prompt_disables_thinking_for_qwen(monkeypatch):
 def test_chat_stream_prompt_allows_thinking_for_qwen(monkeypatch):
     from hermione.chat.agent import _build_run_prompt
 
-    monkeypatch.setattr("hermione.chat.agent.settings.llm_model", "qwen3.5:4b")
+    monkeypatch.setattr("hermione.chat.agent.settings.llm_ollama_model", "qwen3.5:4b")
     prompt = _build_run_prompt("", "Ping", allow_thinking=True)
 
     assert prompt == "User message:\nPing\n"
