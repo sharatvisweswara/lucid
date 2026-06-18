@@ -16,6 +16,7 @@ import {
 } from "@/data/hooks";
 import { useKeyboardNav } from "@/hooks/useKeyboardNav";
 import { useSelectedId, useSetSelectedId } from "@/hooks/useSelection";
+import { GO_TO_ROUTES } from "@/lib/keyboardShortcuts";
 import { cn } from "@/lib/utils";
 import { selectAdjacentId } from "@/lib/selection";
 
@@ -123,14 +124,7 @@ export function InboxPage() {
       if (selectedId && isArchived) unarchive.mutate(selectedId);
     },
     onGoTo: (key) => {
-      const routes: Record<string, string> = {
-        i: "/",
-        a: "/intelligence",
-        l: "/library",
-        g: "/graph",
-        s: "/settings",
-      };
-      const to = routes[key];
+      const to = GO_TO_ROUTES[key as keyof typeof GO_TO_ROUTES];
       if (to) void navigate({ to });
     },
   });

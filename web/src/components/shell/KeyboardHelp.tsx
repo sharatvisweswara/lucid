@@ -1,20 +1,10 @@
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { KEYBOARD_HELP_SECTIONS } from "@/lib/keyboardShortcuts";
 
 interface KeyboardHelpProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }
-
-const BINDINGS = [
-  ["j / k", "Move selection down / up"],
-  ["Enter", "Open selected item"],
-  ["e", "Archive / handle (inbox)"],
-  ["a / r", "Admit / reject (quarantine)"],
-  ["/ or ⌘K", "Command palette"],
-  ["g then i/a/l/g/s", "Go to Inbox / Ask / Library / Graph / Settings"],
-  ["Esc", "Clear selection / close overlay"],
-  ["?", "Keyboard help"],
-];
 
 export function KeyboardHelp({ open, onOpenChange }: KeyboardHelpProps) {
   return (
@@ -23,14 +13,23 @@ export function KeyboardHelp({ open, onOpenChange }: KeyboardHelpProps) {
         <DialogHeader>
           <DialogTitle>Keyboard shortcuts</DialogTitle>
         </DialogHeader>
-        <dl className="space-y-2">
-          {BINDINGS.map(([key, desc]) => (
-            <div key={key} className="flex justify-between gap-4 text-body">
-              <dt className="font-mono text-small">{key}</dt>
-              <dd className="text-muted-foreground">{desc}</dd>
-            </div>
+        <div className="space-y-5">
+          {KEYBOARD_HELP_SECTIONS.map((section) => (
+            <section key={section.title} className="space-y-2">
+              <h3 className="font-label text-micro font-bold uppercase tracking-[0.2em] text-outline">
+                {section.title}
+              </h3>
+              <dl className="space-y-2">
+                {section.items.map((item) => (
+                  <div key={item.id} className="flex justify-between gap-4 text-body">
+                    <dt className="font-mono text-small">{item.label}</dt>
+                    <dd className="text-right text-muted-foreground">{item.description}</dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
           ))}
-        </dl>
+        </div>
       </DialogContent>
     </Dialog>
   );

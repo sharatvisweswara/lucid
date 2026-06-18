@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { GO_TO_ROUTES, KEYBOARD_SHORTCUTS, matchesShortcut } from "@/lib/keyboardShortcuts";
 
 interface KeyboardNavOptions {
   enabled?: boolean;
@@ -41,7 +42,7 @@ export function useKeyboardNav({
         return;
       }
 
-      if (e.key === "?" && !e.metaKey) {
+      if (matchesShortcut(e, KEYBOARD_SHORTCUTS.help)) {
         e.preventDefault();
         onHelp?.();
         return;
@@ -50,40 +51,52 @@ export function useKeyboardNav({
       if (goPending) {
         goPending = false;
         if (goTimer) clearTimeout(goTimer);
-        onGoTo?.(e.key);
+        if (e.key in GO_TO_ROUTES) onGoTo?.(e.key);
         return;
       }
 
-      switch (e.key) {
-        case "j":
-          e.preventDefault();
-          onDown?.();
-          break;
-        case "k":
-          e.preventDefault();
-          onUp?.();
-          break;
-        case "Enter":
-          onEnter?.();
-          break;
-        case "e":
-          onArchive?.();
-          break;
-        case "a":
-          onAdmit?.();
-          break;
-        case "r":
-          onReject?.();
-          break;
-        case "Escape":
-          onEscape?.();
-          break;
-        case "g":
-          goPending = true;
-          goTimer = setTimeout(() => {
-            goPending = false;
-          }, 500);
-          break;
+      if (matchesShortcut(e, KEYBOARD_SHORTCUTS.moveDown)) {
+        e.preventDefault();
+        onDown?.();
+        return;
+      }
+
+      if (matchesShortcut(e, KEYBOARD_SHORTCUTS.moveUp)) {
+        e.preventDefault();
+        onUp?.();
+        return;
+      }
+
+      if (e.key === "Enter") {
+        onEnter?.();
+        return;
+      }
+
+      if (matchesShortcut(e, KEYBOARD_SHORTCUTS.archive)) {
+        onArchive?.();
+        return;
+      }
+
+      if (matchesShortcut(e, KEYBOARD_SHORTCUTS.admit)) {
+        onAdmit?.();
+        return;
+      }
+
+      if (matchesShortcut(e, KEYBOARD_SHORTCUTS.reject)) {
+        onReject?.();
+        return;
+      }
+
+      if (matchesShortcut(e, KEYBOARD_SHORTCUTS.dismiss)) {
+        onEscape?.();
+        return;
+      }
+
+      if (matchesShortcut(e, KEYBOARD_SHORTCUTS.goToPrefix)) {
+        goPending = true;
+        goTimer = setTimeout(() => {
+          goPending = false;
+        }, 500);
       }
     };
 

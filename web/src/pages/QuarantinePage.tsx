@@ -18,6 +18,7 @@ import {
   useUnrejectQuarantined,
 } from "@/data/hooks";
 import { useKeyboardNav } from "@/hooks/useKeyboardNav";
+import { GO_TO_ROUTES } from "@/lib/keyboardShortcuts";
 import { cn } from "@/lib/utils";
 
 // ---- list row ----------------------------------------------------------------
@@ -291,14 +292,7 @@ export function QuarantinePage() {
       if (selectedId !== null) rejectItem(selectedId, "spam");
     },
     onGoTo: (key) => {
-      const routes: Record<string, string> = {
-        i: "/",
-        a: "/intelligence",
-        l: "/library",
-        g: "/graph",
-        s: "/settings",
-      };
-      const to = routes[key];
+      const to = GO_TO_ROUTES[key as keyof typeof GO_TO_ROUTES];
       if (to) void navigate({ to });
     },
   });

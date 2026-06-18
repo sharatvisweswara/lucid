@@ -7,6 +7,7 @@ import { ResizeHandle } from "./ResizeHandle";
 import { TopBar } from "./TopBar";
 import { ItemDetailPane, type DetailMode } from "@/components/detail/ItemDetailPane";
 import { useSelectedId, useSetSelectedId } from "@/hooks/useSelection";
+import { KEYBOARD_SHORTCUTS, matchesShortcut } from "@/lib/keyboardShortcuts";
 import { cn } from "@/lib/utils";
 
 const clamp = (value: number, min: number, max: number) =>
@@ -85,19 +86,26 @@ export function AppShell({
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key === "k") {
+      const target = e.target as HTMLElement;
+      const isTextField =
+        target.tagName === "INPUT" ||
+        target.tagName === "TEXTAREA" ||
+        target.isContentEditable;
+
+      if (matchesShortcut(e, KEYBOARD_SHORTCUTS.commandPalette)) {
+        if (isTextField && e.key === "/") return;
         e.preventDefault();
         setCommandOpen(true);
+        return;
       }
-      if (e.key === "/" && !(e.target as HTMLElement).matches("input, textarea")) {
-        e.preventDefault();
-        setCommandOpen(true);
-      }
-      if (e.key === "?" && !(e.target as HTMLElement).matches("input, textarea")) {
+
+      if (!isTextField && matchesShortcut(e, KEYBOARD_SHORTCUTS.help)) {
         e.preventDefault();
         setHelpOpen(true);
+        return;
       }
-      if (e.key === "Escape") {
+
+      if (matchesShortcut(e, KEYBOARD_SHORTCUTS.dismiss)) {
         setCommandOpen(false);
         setHelpOpen(false);
         if (selectedId) setSelected(null);
