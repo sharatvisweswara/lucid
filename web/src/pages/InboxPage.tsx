@@ -277,6 +277,7 @@ export function InboxPage() {
       )}
       {undo && (
         <UndoToast
+          key={`${undo.kind}:${undo.id}`}
           message={undo.kind === "archive" ? "Archived" : "Unarchived"}
           onUndo={() => {
             const id = undo.id;

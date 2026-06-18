@@ -366,6 +366,7 @@ export function QuarantinePage() {
       </div>
       {undo && (
         <UndoToast
+          key={undo.ledgerId}
           message="Rejected"
           onUndo={() => {
             const id = undo.ledgerId;
