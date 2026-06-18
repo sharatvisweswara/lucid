@@ -31,7 +31,8 @@ def test_split_mode_uses_default_cors_origins():
     origins = _cors_origins(application)
     assert "http://localhost:5173" in origins
     assert "http://127.0.0.1:5173" in origins
-    assert "http://tauri.localhost" in origins
+    assert "http://tauri.localhost" in origins  # Windows/Android Tauri origin
+    assert "tauri://localhost" in origins  # macOS/Linux/iOS Tauri origin
 
 
 def test_cors_origins_from_settings(monkeypatch):

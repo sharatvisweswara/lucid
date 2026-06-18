@@ -22,7 +22,10 @@ class Settings(BaseSettings):
     cors_origins: list[str] = [
         "http://localhost:5173",
         "http://127.0.0.1:5173",
+        # Tauri webview origins: http://tauri.localhost on Windows/Android,
+        # tauri://localhost on macOS/Linux/iOS.
         "http://tauri.localhost",
+        "tauri://localhost",
     ]
 
     # embedding (OpenAI-compatible API — works with Ollama, OpenRouter, etc.)

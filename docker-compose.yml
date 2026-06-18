@@ -27,7 +27,7 @@ services:
     environment: &backend-env
       DATABASE_URL: postgresql+psycopg://hermione:hermione@postgres:5432/hermione
       HERMIONE_API_HOST: 0.0.0.0
-      CORS_ORIGINS: '["http://localhost:5173","http://127.0.0.1:5173","http://tauri.localhost"]'
+      CORS_ORIGINS: '["http://localhost:5173","http://127.0.0.1:5173","http://tauri.localhost","tauri://localhost"]'
       EMBEDDING_BASE_URL: http://host.docker.internal:11434/v1
       EMBEDDING_API_KEY: ollama
       LLM_BASE_URL: http://host.docker.internal:11434/v1

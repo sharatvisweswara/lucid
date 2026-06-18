@@ -23,8 +23,10 @@ path: it expects a running Postgres and a valid `DATABASE_URL`, then serves
 interactive API docs at
 `http://127.0.0.1:8000/docs`.
 
-CORS is enabled for the Vite dev server origins and the desktop shell origin
-(`http://localhost:5173`, `http://127.0.0.1:5173`, `http://tauri.localhost`).
+CORS is enabled for the Vite dev server origins and the Tauri desktop shell
+origins (`http://localhost:5173`, `http://127.0.0.1:5173`,
+`http://tauri.localhost` on Windows/Android, `tauri://localhost` on
+macOS/Linux/iOS).
 
 ## Conventions
 
