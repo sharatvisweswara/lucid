@@ -27,6 +27,7 @@ async def get_processing_queue() -> list[LibraryDocumentModel]:
             summary=DocumentSummary(abstract=r.abstract, summary=r.summary)
             if r.abstract is not None or r.summary is not None
             else None,
+            error_message=r.error_message,
         )
         for r in rows
     ]

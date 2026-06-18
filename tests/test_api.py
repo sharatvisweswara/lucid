@@ -68,6 +68,7 @@ async def _seed_document(
     status: DocumentStatus = DocumentStatus.ready,
     stream_id: uuid.UUID | None = None,
     external_id: str | None = None,
+    error_message: str | None = None,
 ) -> uuid.UUID:
     source_id = await _seed_source(source_name)
     async with async_session() as session:
@@ -79,6 +80,7 @@ async def _seed_document(
             status=status,
             stream_id=stream_id,
             external_id=external_id,
+            error_message=error_message,
             source_meta={"from": "alice@example.com"},
         )
         session.add(doc)
@@ -305,13 +307,54 @@ async def test_document_detail_not_found(client):
 
 
 async def test_reprocess_document(client):
-    doc_id = await _seed_document(title="Reprocess me", source_name="note")
+    doc_id = await _seed_document(
+        title="Reprocess me",
+        source_name="note",
+        status=DocumentStatus.failed,
+        error_message="boom",
+    )
     with patch("hermione.api.routers.documents.reprocess_document_by_id") as mock_task:
         mock_task.defer_async = AsyncMock()
         resp = await client.post(f"/api/documents/{doc_id}/reprocess")
     assert resp.status_code == 202, resp.text
     assert resp.json()["status"] == "pending"
+    assert resp.json()["error_message"] is None
     assert resp.json()["source_name"] == "note"
+    mock_task.defer_async.assert_awaited_once_with(document_id=str(doc_id))
+
+
+async def test_reprocess_document_not_found(client):
+    resp = await client.post(f"/api/documents/{uuid.uuid4()}/reprocess")
+    assert resp.status_code == 404
+    assert resp.json()["error"]["code"] == "not_found"
+
+
+async def test_reprocess_document_rejects_non_failed(client):
+    doc_id = await _seed_document(
+        title="Ready doc",
+        source_name="note",
+        status=DocumentStatus.ready,
+    )
+    with patch("hermione.api.routers.documents.reprocess_document_by_id") as mock_task:
+        mock_task.defer_async = AsyncMock()
+        resp = await client.post(f"/api/documents/{doc_id}/reprocess")
+    assert resp.status_code == 409, resp.text
+    assert resp.json()["error"]["code"] == "not_failed"
+    mock_task.defer_async.assert_not_awaited()
+
+
+async def test_library_surfaces_failed_error_message(client):
+    doc_id = await _seed_document(
+        title="Broken upload",
+        source_name="note",
+        status=DocumentStatus.failed,
+        error_message="Docling conversion failed",
+    )
+    resp = await client.get("/api/library", params={"status": "failed"})
+    assert resp.status_code == 200, resp.text
+    rows = resp.json()["items"]
+    assert [row["id"] for row in rows] == [str(doc_id)]
+    assert rows[0]["error_message"] == "Docling conversion failed"
 
 
 # --- search + answer ---------------------------------------------------------

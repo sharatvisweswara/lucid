@@ -296,7 +296,7 @@ class LibraryDocumentModel(BaseModel):
     summary: DocumentSummary | None = None
     # Fields not available in the list view — always null.
     normalized_content: None = None
-    error_message: None = None
+    error_message: str | None = None
 
 
 class LibraryResponseModel(BaseModel):

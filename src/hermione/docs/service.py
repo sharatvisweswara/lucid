@@ -45,6 +45,7 @@ class LibraryRow:
     stream_kind: str | None = None
     abstract: str | None = None
     summary: str | None = None
+    error_message: str | None = None
 
 
 @dataclass
@@ -164,6 +165,7 @@ async def query_library(
                 stream_kind=stream_kind.value if stream_kind is not None else None,
                 abstract=abstract,
                 summary=summary,
+                error_message=doc.error_message,
             )
             for doc, source_name, abstract, summary, stream_kind in rows
         ]
@@ -313,6 +315,7 @@ async def query_processing_queue(limit: int = 100) -> list[LibraryRow]:
                 url=doc.url,
                 abstract=abstract,
                 summary=summary,
+                error_message=doc.error_message,
             )
             for doc, source_name, abstract, summary in rows
         ]

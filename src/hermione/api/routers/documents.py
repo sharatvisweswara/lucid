@@ -12,7 +12,7 @@ from hermione.api.schemas import (
 )
 from hermione.docs.service import delete_document, get_document
 from hermione.graph.service import get_document_entities, get_document_links
-from hermione.ingest.service import mark_document_pending
+from hermione.ingest.service import ReprocessEligibility, mark_failed_document_pending
 from hermione.workers.pipeline import reprocess_document_by_id
 
 router = APIRouter()
@@ -68,11 +68,21 @@ async def document_links(document_id: str) -> list[DocumentLinkModel]:
     status_code=202,
 )
 async def reprocess(document_id: str) -> DocumentDetailModel:
-    """Queue a reprocess job and return the document in its pending state."""
+    """Queue a reprocess job for a failed document and return it in pending state.
+
+    Only documents currently in ``failed`` status may be reprocessed; a
+    document in any other status yields a 409 ``not_failed`` error.
+    """
     doc_uuid = parse_uuid(document_id)
-    found = await mark_document_pending(doc_uuid)
-    if not found:
+    eligibility = await mark_failed_document_pending(doc_uuid)
+    if eligibility is ReprocessEligibility.not_found:
         raise APIError("not_found", f"document {document_id} not found", 404)
+    if eligibility is ReprocessEligibility.not_failed:
+        raise APIError(
+            "not_failed",
+            f"document {document_id} is not in failed status",
+            409,
+        )
     await reprocess_document_by_id.defer_async(document_id=document_id)
     updated = await get_document(doc_uuid)
     if updated is None:  # pragma: no cover - deleted concurrently

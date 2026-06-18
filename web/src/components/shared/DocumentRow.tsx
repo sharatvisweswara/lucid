@@ -1,6 +1,7 @@
 import { SourceIcon } from "@/components/shared/SourceIcon";
 import { StatusMarker } from "@/components/shared/StatusMarker";
 import { TriageBadges } from "@/components/shared/TriageBadges";
+import type { ReactNode } from "react";
 import type { Document, TriageLabel } from "@/data/types";
 import { cn, formatRelativeTime, originLabel, unescapeMarkdown } from "@/lib/utils";
 
@@ -13,6 +14,7 @@ interface DocumentRowProps {
   snippet?: string;
   classifier_score?: number;
   showClassifier?: boolean;
+  action?: ReactNode;
 }
 
 export function DocumentRow({
@@ -24,6 +26,7 @@ export function DocumentRow({
   snippet,
   classifier_score,
   showClassifier,
+  action,
 }: DocumentRowProps) {
   const isArchived = archived_at != null;
   const origin = originLabel(doc.source_meta);
@@ -36,9 +39,16 @@ export function DocumentRow({
   const sourceLabel = origin || doc.source_name;
 
   return (
-    <button
-      type="button"
+    <div
+      role="button"
+      tabIndex={0}
       onClick={onClick}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          onClick();
+        }
+      }}
       className={cn(
         "group flex w-full flex-col border-b border-outline-variant px-5 py-4 text-left transition-colors",
         selected
@@ -54,7 +64,12 @@ export function DocumentRow({
             {sourceLabel}
           </span>
         </div>
-        <span className="font-label text-micro text-outline">{formatRelativeTime(doc.created_at)}</span>
+        <div className="flex items-center gap-3">
+          {action}
+          <span className="font-label text-micro text-outline">
+            {formatRelativeTime(doc.created_at)}
+          </span>
+        </div>
       </div>
 
       <h3 className="line-clamp-2 font-display text-lg font-bold leading-snug text-on-surface transition-colors group-hover:text-secondary">
@@ -78,6 +93,12 @@ export function DocumentRow({
           )}
         </div>
       )}
-    </button>
+
+      {doc.status === "failed" && doc.error_message && (
+        <p className="mt-2 line-clamp-2 font-body text-sm text-status-failed">
+          {doc.error_message}
+        </p>
+      )}
+    </div>
   );
 }
