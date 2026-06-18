@@ -1,6 +1,24 @@
 import { describe, expect, it } from "vitest";
 import { mockDataClient } from "./client";
 
+describe("mockDataClient quarantine reject undo", () => {
+  it("restores a rejected item when admit is called afterwards (undo)", async () => {
+    const before = await mockDataClient.listQuarantine();
+    const first = before.items[0]!;
+    expect(first).toBeTruthy();
+
+    await mockDataClient.rejectQuarantined(first.ledger_id, "spam");
+
+    const afterReject = await mockDataClient.listQuarantine();
+    expect(afterReject.items.find((q) => q.ledger_id === first.ledger_id)).toBeUndefined();
+
+    await mockDataClient.admitQuarantined(first.ledger_id);
+
+    const afterUndo = await mockDataClient.listQuarantine();
+    expect(afterUndo.items.find((q) => q.ledger_id === first.ledger_id)).toBeTruthy();
+  });
+});
+
 describe("mockDataClient chat conversations", () => {
   it("persists a created conversation and exposes it in recent intelligence", async () => {
     const conversation = await mockDataClient.createChatConversation("What do I know about RRF?");
