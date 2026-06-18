@@ -32,9 +32,10 @@ def _load_settings(env_file: str | None, extra_env: dict | None = None):
         embedding_model: str = "nomic-embed-text"
         llm_model: str = "llama3.2:3b"
         cors_origins: list[str] = [
-            "http://localhost:5173",
-            "http://127.0.0.1:5173",
+            "http://tauri.localhost",
+            "tauri://localhost",
         ]
+        cors_origin_regex: str = r"https?://(localhost|127\.0\.0\.1)(:\d+)?"
 
         model_config = env
 
@@ -63,10 +64,15 @@ def test_settings_reads_custom_env_file(tmp_path):
 
 
 def test_settings_cors_origins_default():
-    """Default CORS origins cover the Vite dev server."""
+    """Defaults cover the Tauri webview origins and localhost dev ports."""
+    import re
+
     s = _load_settings(env_file=None)
-    assert "http://localhost:5173" in s.cors_origins
-    assert "http://127.0.0.1:5173" in s.cors_origins
+    assert "tauri://localhost" in s.cors_origins
+    assert "http://tauri.localhost" in s.cors_origins
+    # localhost dev servers are matched by regex on any port.
+    assert re.fullmatch(s.cors_origin_regex, "http://127.0.0.1:1430")
+    assert re.fullmatch(s.cors_origin_regex, "http://localhost:5173")
 
 
 def test_settings_cors_origins_from_env_file(tmp_path):

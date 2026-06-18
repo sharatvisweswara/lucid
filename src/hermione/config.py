@@ -19,11 +19,18 @@ class Settings(BaseSettings):
     # Default local Docker connection string.
     database_url: str = "postgresql+psycopg://hermione:hermione@localhost:19432/hermione"
     hermione_log_level: str = "INFO"
+    # Exact-match allowlist. Covers the production Tauri webview origins, which
+    # use a custom scheme no regex can sensibly cover: http://tauri.localhost on
+    # Windows/Android, tauri://localhost on macOS/Linux/iOS.
     cors_origins: list[str] = [
-        "http://localhost:5173",
-        "http://127.0.0.1:5173",
         "http://tauri.localhost",
+        "tauri://localhost",
     ]
+    # Any localhost/127.0.0.1 origin on any port is allowed. This is a
+    # single-user local backend, and the dev clients bind to assorted localhost
+    # ports — the Vite server (5173) and the Tauri dev server (an arbitrary port
+    # like 1430) — so matching by pattern avoids chasing port numbers.
+    cors_origin_regex: str = r"https?://(localhost|127\.0\.0\.1)(:\d+)?"
 
     # embedding (OpenAI-compatible API — works with Ollama, OpenRouter, etc.)
     embedding_base_url: str = "http://127.0.0.1:11434/v1"
