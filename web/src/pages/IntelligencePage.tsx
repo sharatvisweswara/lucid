@@ -31,6 +31,7 @@ import type {
 } from "@/data/types";
 import { usePatchSearch } from "@/lib/navigation";
 import { useSelectedId, useSetSelectedId } from "@/hooks/useSelection";
+import { requestCitationJump } from "@/hooks/useCitationJump";
 
 type IntelligenceSearch = {
   selected?: string;
@@ -147,6 +148,7 @@ export function IntelligencePage() {
   ]);
 
   const onCitation = (chunk: CitedChunk) => {
+    requestCitationJump(chunk);
     setSelected(chunk.document_id);
     patchSearch({ selected: chunk.document_id });
   };

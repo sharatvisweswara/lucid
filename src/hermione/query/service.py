@@ -75,9 +75,7 @@ async def search(
     async with async_session() as session:
         for doc_id, (_, score, best_chunk) in doc_scores:
             doc = await session.execute(
-                select(Document)
-                .options(joinedload(Document.summary))
-                .where(Document.id == doc_id)
+                select(Document).options(joinedload(Document.summary)).where(Document.id == doc_id)
             )
             doc = doc.scalar_one()
             summary_text = ""
@@ -183,6 +181,13 @@ class DocumentSource:
     title: str
     summary: str
     source_meta: dict = field(default_factory=dict)
+    # Anchor from the top-scoring retrieved chunk for this document, used by the
+    # web UI to scroll to the cited passage.
+    chunk_id: int | None = None
+    section_path: str | None = None
+    page: int | None = None
+    order: int | None = None
+    text: str | None = None
 
 
 @dataclass
@@ -208,19 +213,21 @@ async def answer(
     context = [(c.title, c.content) for c in chunks]
     response = await llm_answer(question, context)
 
-    # Deduplicate to one entry per document, then load document-level summary.
+    # Deduplicate to one entry per document, keeping the first (highest-scoring)
+    # chunk as the anchor for the citation jump.
+    anchor_by_doc: dict[uuid.UUID, ChunkResult] = {}
     seen_ids: list[uuid.UUID] = []
     for c in chunks:
-        if c.document_id not in seen_ids:
+        if c.document_id not in anchor_by_doc:
+            anchor_by_doc[c.document_id] = c
             seen_ids.append(c.document_id)
 
     sources: list[DocumentSource] = []
     async with async_session() as session:
         for doc_id in seen_ids:
+            anchor = anchor_by_doc[doc_id]
             row = await session.execute(
-                select(Document)
-                .options(joinedload(Document.summary))
-                .where(Document.id == doc_id)
+                select(Document).options(joinedload(Document.summary)).where(Document.id == doc_id)
             )
             doc = row.scalar_one()
             summary_text = ""
@@ -232,6 +239,10 @@ async def answer(
                     title=doc.title,
                     summary=summary_text,
                     source_meta=doc.source_meta or {},
+                    chunk_id=anchor.chunk_id,
+                    section_path=anchor.section_path,
+                    page=anchor.page,
+                    text=anchor.content,
                 )
             )
 
@@ -415,9 +426,7 @@ def _rrf_fuse(*ranked_lists: list[_RankedChunk]) -> dict[int, float]:
             quality = _evidence_quality(chunk, max_text_rank)
             if quality <= 0:
                 continue
-            scores[chunk.id] = scores.get(chunk.id, 0.0) + quality / (
-                _RRF_K + chunk.rank + 1
-            )
+            scores[chunk.id] = scores.get(chunk.id, 0.0) + quality / (_RRF_K + chunk.rank + 1)
     return scores
 
 

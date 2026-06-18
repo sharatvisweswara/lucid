@@ -1,12 +1,35 @@
 import type { Components } from "react-markdown";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { cn } from "@/lib/utils";
+import { cn, nodeText, slugify } from "@/lib/utils";
 
 interface MarkdownContentProps {
   content: string;
   className?: string;
   components?: Components;
+}
+
+const HEADING_TAGS = ["h1", "h2", "h3", "h4"] as const;
+
+/**
+ * Default heading components that stamp a slugified `id` on every heading so
+ * citation jumps can resolve a section anchor via `document.getElementById`.
+ * User-supplied components override these per tag.
+ */
+function buildHeadingComponents(): Components {
+  const headingComponents: Components = {};
+  for (const tag of HEADING_TAGS) {
+    headingComponents[tag] = ({ node: _node, children, ...props }) => {
+      const id = slugify(nodeText(children));
+      const Tag = tag;
+      return (
+        <Tag id={id} {...props}>
+          {children}
+        </Tag>
+      );
+    };
+  }
+  return headingComponents;
 }
 
 export function MarkdownContent({ content, className, components }: MarkdownContentProps) {
@@ -20,7 +43,10 @@ export function MarkdownContent({ content, className, components }: MarkdownCont
         className,
       )}
     >
-      <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
+      <ReactMarkdown
+        remarkPlugins={[remarkGfm]}
+        components={{ ...buildHeadingComponents(), ...components }}
+      >
         {content}
       </ReactMarkdown>
     </div>

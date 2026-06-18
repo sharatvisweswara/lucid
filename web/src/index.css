@@ -209,4 +209,10 @@
     --tw-prose-th-borders: var(--outline-variant);
     --tw-prose-td-borders: var(--outline-variant);
   }
+
+  .citation-flash {
+    background-color: color-mix(in srgb, var(--primary) 22%, transparent);
+    border-radius: var(--radius);
+    transition: background-color 700ms ease-out;
+  }
 }

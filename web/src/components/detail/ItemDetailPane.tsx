@@ -1,8 +1,8 @@
 import { Icon } from "@/components/ui/icon";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { MarkdownContent } from "@/components/shared/MarkdownContent";
-import { formatRelativeTime, originLabel } from "@/lib/utils";
+import { formatRelativeTime, originLabel, sectionAnchor } from "@/lib/utils";
 import { StatusMarker } from "@/components/shared/StatusMarker";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -20,6 +20,7 @@ import { SOURCE_KIND_REGISTRY, resolveSourceKind } from "@/lib/registries/source
 import { selectAdjacentId } from "@/lib/selection";
 import { cn, unescapeMarkdown } from "@/lib/utils";
 import { useSetSelectedId } from "@/hooks/useSelection";
+import { useCitationJump } from "@/hooks/useCitationJump";
 
 export type DetailMode = "inbox" | "library" | "ask";
 
@@ -42,6 +43,56 @@ export function ItemDetailPane({
   const archive = useArchiveInboxItem();
   const reprocess = useReprocessDocument();
   const [showAllEntities, setShowAllEntities] = useState(false);
+  const articleRef = useRef<HTMLElement | null>(null);
+  const { target: citationTarget, clear: clearCitationJump } = useCitationJump();
+
+  // When a citation is clicked, the matching document is opened via the URL
+  // selection param; once that document has rendered here, scroll to the cited
+  // chunk (anchored by section_path, then by text, then the article top) and
+  // briefly highlight it. The target is single-use and cleared once consumed.
+  useEffect(() => {
+    if (!citationTarget || !doc || citationTarget.document_id !== documentId) return;
+    const article = articleRef.current;
+    if (!article) return;
+
+    const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+    const behavior: ScrollBehavior = reducedMotion ? "auto" : "smooth";
+
+    const anchorSlug = sectionAnchor(citationTarget.section_path);
+    let targetEl: HTMLElement | null = null;
+    if (anchorSlug) {
+      targetEl = article.querySelector(`#${CSS.escape(anchorSlug)}`);
+    }
+    if (!targetEl && citationTarget.text) {
+      const needle = citationTarget.text.trim().slice(0, 80).toLowerCase();
+      if (needle) {
+        const candidates = article.querySelectorAll("p, li, h1, h2, h3, h4");
+        for (const el of candidates) {
+          if (el.textContent && el.textContent.toLowerCase().includes(needle)) {
+            targetEl = el as HTMLElement;
+            break;
+          }
+        }
+      }
+    }
+    const flashEl = targetEl ?? article.querySelector("[data-article-body]") ?? article;
+    const runFlash = () => {
+      flashEl.classList.add("citation-flash");
+      window.setTimeout(() => flashEl.classList.remove("citation-flash"), 1600);
+    };
+    const focusAndFlash = () => {
+      if (targetEl) {
+        targetEl.scrollIntoView({ block: "center", behavior });
+      } else {
+        article.scrollIntoView({ block: "start", behavior });
+      }
+      runFlash();
+    };
+
+    const frame = window.requestAnimationFrame(focusAndFlash);
+    clearCitationJump();
+    return () => window.cancelAnimationFrame(frame);
+  }, [citationTarget, doc, documentId, clearCitationJump]);
 
   if (!documentId) {
     return (
@@ -118,7 +169,7 @@ export function ItemDetailPane({
         </div>
 
         <ScrollArea className="flex-1">
-          <article className="mx-auto w-full max-w-200 space-y-10 p-8 pb-24 md:p-12">
+          <article ref={articleRef} className="mx-auto w-full max-w-200 space-y-10 p-8 pb-24 md:p-12">
             <header className="space-y-6">
               <div className="flex flex-wrap items-center gap-3">
                 <span className="rounded-full border border-outline-variant bg-surface-container px-3 py-1 font-label text-micro font-bold uppercase tracking-widest text-primary">
@@ -175,7 +226,7 @@ export function ItemDetailPane({
             )}
 
             {doc.normalized_content ? (
-              <section>
+              <section data-article-body>
                 <h3 className="mb-6 border-b border-outline-variant pb-3 font-display text-3xl text-on-surface">
                   Full Article
                 </h3>
