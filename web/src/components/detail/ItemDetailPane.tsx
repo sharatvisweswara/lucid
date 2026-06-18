@@ -87,10 +87,12 @@ export function ItemDetailPane({
         article.scrollIntoView({ block: "start", behavior });
       }
       runFlash();
+      // Clear only after acting; clearing earlier would re-render and trigger
+      // this effect's cleanup, cancelling the frame before it ever fired.
+      clearCitationJump();
     };
 
     const frame = window.requestAnimationFrame(focusAndFlash);
-    clearCitationJump();
     return () => window.cancelAnimationFrame(frame);
   }, [citationTarget, doc, documentId, clearCitationJump]);
 
