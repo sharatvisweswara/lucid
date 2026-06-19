@@ -13,4 +13,13 @@ describe("MarkdownContent", () => {
     expect(html).toContain("<li>First</li>");
     expect(html).toContain("<li>Second</li>");
   });
+
+  it("stamps slugified ids on headings so citation jumps can resolve them", () => {
+    const html = renderToStaticMarkup(
+      <MarkdownContent content={"# Hybrid retrieval patterns\n\n## Key takeaways"} />,
+    );
+
+    expect(html).toMatch(/<h1[^>]*id="hybrid-retrieval-patterns"/);
+    expect(html).toMatch(/<h2[^>]*id="key-takeaways"/);
+  });
 });

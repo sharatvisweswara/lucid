@@ -36,6 +36,13 @@ class StoredCitation:
     document_id: uuid.UUID
     title: str
     summary: str
+    # Optional chunk anchor; chat citations currently leave these null and the
+    # web UI falls back to a top-of-article highlight.
+    chunk_id: int | None = None
+    section_path: str | None = None
+    page: int | None = None
+    order: int | None = None
+    text: str | None = None
 
 
 @dataclass
@@ -128,6 +135,11 @@ def _hydrate_message(row: ChatMessage) -> StoredChatMessage:
                 document_id=uuid.UUID(citation["document_id"]),
                 title=citation["title"],
                 summary=citation["summary"],
+                chunk_id=citation.get("chunk_id"),
+                section_path=citation.get("section_path"),
+                page=citation.get("page"),
+                order=citation.get("order"),
+                text=citation.get("text"),
             )
             for citation in (row.citations or [])
         ],

@@ -51,6 +51,11 @@ def test_chat_message_model_accepts_dict_citations():
                 "document_id": str(_uuid.uuid4()),
                 "title": "Doc",
                 "summary": "Summary",
+                "chunk_id": 7,
+                "section_path": "Key takeaways",
+                "page": 2,
+                "order": 1,
+                "text": "RRF is effective.",
             }
         ],
         tool_trace=None,
@@ -61,6 +66,11 @@ def test_chat_message_model_accepts_dict_citations():
     model = _to_chat_message_model(message)
 
     assert model.citations[0].title == "Doc"
+    assert model.citations[0].chunk_id == 7
+    assert model.citations[0].section_path == "Key takeaways"
+    assert model.citations[0].page == 2
+    assert model.citations[0].order == 1
+    assert model.citations[0].text == "RRF is effective."
 
 
 # ---------------------------------------------------------------------------
@@ -231,7 +241,16 @@ async def test_worker_ask_completes_session():
         mock_answer.return_value = AnswerResult(
             text="Embeddings capture meaning. They power retrieval.",
             sources=[
-                DocumentSource(document_id=doc_id, title="Embeddings 101", summary="Vectors.")
+                DocumentSource(
+                    document_id=doc_id,
+                    title="Embeddings 101",
+                    summary="Vectors.",
+                    chunk_id=42,
+                    section_path="Foundations > Vectors",
+                    page=3,
+                    order=2,
+                    text="Dense vectors embed meaning.",
+                )
             ],
         )
         await run_intelligence_session(str(s.id))
@@ -239,7 +258,13 @@ async def test_worker_ask_completes_session():
     done = await get_session(s.id)
     assert done.status == "ready"
     assert done.result["answer"].startswith("Embeddings capture meaning")
-    assert done.result["citations"][0]["document_id"] == str(doc_id)
+    citation = done.result["citations"][0]
+    assert citation["document_id"] == str(doc_id)
+    assert citation["chunk_id"] == 42
+    assert citation["section_path"] == "Foundations > Vectors"
+    assert citation["page"] == 3
+    assert citation["order"] == 2
+    assert citation["text"] == "Dense vectors embed meaning."
     assert done.preview == "Embeddings capture meaning."
 
 
@@ -334,17 +359,13 @@ async def test_create_endpoint_reuse_returns_200_no_defer(client):
 
 async def test_create_endpoint_rejects_bad_mode(client):
     """POST sessions rejects modes outside ask/search."""
-    resp = await client.post(
-        "/api/intelligence/sessions", json={"mode": "chat", "query": "nope"}
-    )
+    resp = await client.post("/api/intelligence/sessions", json={"mode": "chat", "query": "nope"})
     assert resp.status_code == 422
 
 
 async def test_create_endpoint_rejects_empty_query(client):
     """POST sessions rejects a blank query."""
-    resp = await client.post(
-        "/api/intelligence/sessions", json={"mode": "ask", "query": "   "}
-    )
+    resp = await client.post("/api/intelligence/sessions", json={"mode": "ask", "query": "   "})
     assert resp.status_code == 422
 
 

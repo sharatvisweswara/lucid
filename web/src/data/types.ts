@@ -174,6 +174,12 @@ export interface CitedChunk {
   document_id: string;
   title: string;
   summary: string;
+  /** Anchor metadata used to scroll the detail pane to the cited chunk. */
+  chunk_id?: number | null;
+  section_path?: string | null;
+  page?: number | null;
+  order?: number | null;
+  text?: string | null;
 }
 
 export interface AnswerResponse {

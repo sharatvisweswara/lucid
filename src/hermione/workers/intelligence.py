@@ -28,9 +28,16 @@ async def _run_ask(query: str) -> tuple[dict, str]:
     """Generate an answer and shape it into a stored result + preview."""
     result = await _answer(query)
     citations = [
-        Citation(document_id=s.document_id, title=s.title, summary=s.summary).model_dump(
-            mode="json"
-        )
+        Citation(
+            document_id=s.document_id,
+            title=s.title,
+            summary=s.summary,
+            chunk_id=s.chunk_id,
+            section_path=s.section_path,
+            page=s.page,
+            order=s.order,
+            text=s.text,
+        ).model_dump(mode="json")
         for s in result.sources
     ]
     payload = {"answer": result.text, "citations": citations}

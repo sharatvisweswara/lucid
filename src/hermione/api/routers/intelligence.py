@@ -61,17 +61,7 @@ def _to_model(s) -> IntelligenceSessionModel:
 
 
 def _to_citation_model(citation) -> Citation:
-    if isinstance(citation, dict):
-        return Citation(
-            document_id=citation["document_id"],
-            title=citation["title"],
-            summary=citation["summary"],
-        )
-    return Citation(
-        document_id=citation.document_id,
-        title=citation.title,
-        summary=citation.summary,
-    )
+    return Citation.model_validate(citation, from_attributes=True)
 
 
 def _to_chat_message_model(message) -> ChatConversationMessageModel:

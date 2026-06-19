@@ -69,9 +69,18 @@ class AnswerRequest(BaseModel):
 class Citation(BaseModel):
     """A document-level source backing a generated answer (matches TypeScript ``CitedChunk``)."""
 
+    model_config = _from_attrs
+
     document_id: uuid.UUID
     title: str
     summary: str
+    # Optional chunk anchor used by the web UI to scroll the detail pane to the
+    # cited chunk. Populated when the answer path retains chunk-level metadata.
+    chunk_id: int | None = None
+    section_path: str | None = None
+    page: int | None = None
+    order: int | None = None
+    text: str | None = None
 
 
 class AnswerResponse(BaseModel):

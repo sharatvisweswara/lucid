@@ -33,6 +33,43 @@ export function unescapeMarkdown(s: string): string {
   return s.replace(/\\([_*`[\]()#+\-.!])/g, "$1");
 }
 
+/** Extract a plain-text rendering from react-markdown heading children. */
+export function nodeText(children: unknown): string {
+  if (children == null) return "";
+  if (typeof children === "string" || typeof children === "number") {
+    return String(children);
+  }
+  if (Array.isArray(children)) {
+    return children.map(nodeText).join("");
+  }
+  if (typeof children === "object" && "props" in children) {
+    return nodeText((children as { props?: { children?: unknown } }).props?.children);
+  }
+  return "";
+}
+
+/**
+ * Slugify heading text into a stable DOM id, matching the section anchors used
+ * by the document detail pane. Section paths from the backend are stored as
+ * ` > `-joined heading text; the last segment is the most specific anchor.
+ */
+export function slugify(text: string): string {
+  return text
+    .toLowerCase()
+    .trim()
+    .replace(/[^\w\s-]/g, "")
+    .replace(/[\s_-]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
+/** Resolve a section_path (or raw heading text) to the anchor slug for lookup. */
+export function sectionAnchor(sectionPath: string | null | undefined): string | null {
+  if (!sectionPath) return null;
+  const last = sectionPath.split(/\s+>\s+/).pop() ?? sectionPath;
+  const slug = slugify(last);
+  return slug || null;
+}
+
 export function originLabel(sourceMeta: Record<string, unknown>): string {
   if (typeof sourceMeta.from === "string") return sourceMeta.from;
   if (typeof sourceMeta.feed_title === "string") return sourceMeta.feed_title;

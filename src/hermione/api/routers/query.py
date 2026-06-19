@@ -36,6 +36,11 @@ async def answer(body: AnswerRequest) -> AnswerResponse:
             document_id=s.document_id,
             title=s.title,
             summary=s.summary,
+            chunk_id=s.chunk_id,
+            section_path=s.section_path,
+            page=s.page,
+            order=s.order,
+            text=s.text,
         )
         for s in result.sources
     ]
