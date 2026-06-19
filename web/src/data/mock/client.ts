@@ -240,6 +240,12 @@ export const mockDataClient: DataClient = {
     await mockDelay();
     const doc = store.documents[id];
     if (!doc) throw { code: "NOT_FOUND", message: `Document ${id} not found` };
+    if (doc.status !== "failed") {
+      throw {
+        code: "NOT_FAILED",
+        message: `Document ${id} is not in failed status`,
+      };
+    }
     doc.status = "processing";
     doc.error_message = null;
     return doc;

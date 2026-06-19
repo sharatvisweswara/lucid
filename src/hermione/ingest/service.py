@@ -1,5 +1,6 @@
 """Ingest service — accepts content, creates documents, and runs the processing pipeline."""
 
+import enum
 import hashlib
 import logging
 import mimetypes
@@ -566,6 +567,19 @@ async def create_pending_file_document(
     return doc_id
 
 
+class ReprocessEligibility(enum.Enum):
+    """Outcome of a reprocess request for an existing document.
+
+    - ``ok``: the document was failed and has been reset to pending.
+    - ``not_found``: no document with that id exists.
+    - ``not_failed``: the document exists but is not in ``failed`` status.
+    """
+
+    ok = "ok"
+    not_found = "not_found"
+    not_failed = "not_failed"
+
+
 async def mark_document_pending(document_id: uuid.UUID) -> bool:
     """Set a document's status to pending, clearing any prior error.
 
@@ -580,6 +594,32 @@ async def mark_document_pending(document_id: uuid.UUID) -> bool:
         )
         await session.commit()
         return result.scalar_one_or_none() is not None
+
+
+async def mark_failed_document_pending(
+    document_id: uuid.UUID,
+) -> ReprocessEligibility:
+    """Reset a ``failed`` document to ``pending`` so it can be reprocessed.
+
+    Only documents currently in ``failed`` status are eligible. Clears
+    ``error_message`` on success. Returns :class:`ReprocessEligibility`
+    so the caller can distinguish missing documents from ineligible ones.
+    """
+    async with async_session() as session:
+        result = await session.execute(
+            update(Document)
+            .where(Document.id == document_id, Document.status == DocumentStatus.failed)
+            .values(status=DocumentStatus.pending, error_message=None)
+            .returning(Document.id)
+        )
+        if result.scalar_one_or_none() is not None:
+            await session.commit()
+            return ReprocessEligibility.ok
+        existing = await session.get(Document, document_id)
+        await session.commit()
+        if existing is None:
+            return ReprocessEligibility.not_found
+        return ReprocessEligibility.not_failed
 
 
 async def process_url_document(document_id: uuid.UUID) -> None:

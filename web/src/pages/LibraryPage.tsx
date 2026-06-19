@@ -18,7 +18,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { dataClient } from "@/data";
 import type { DocumentStatus, EntityResult, LibraryFilters } from "@/data/types";
-import { useLibrary, useStreams } from "@/data/hooks";
+import { useLibrary, useReprocessDocument, useStreams } from "@/data/hooks";
 import { useKeyboardNav } from "@/hooks/useKeyboardNav";
 import { useSelectedId, useSetSelectedId } from "@/hooks/useSelection";
 
@@ -44,6 +44,7 @@ export function LibraryPage() {
   const selectedId = useSelectedId();
   const setSelected = useSetSelectedId();
   const { data: streams = [] } = useStreams();
+  const reprocess = useReprocessDocument();
   const [entityNameInput, setEntityNameInput] = useState(search.entity_name ?? "");
   const [prevEntityName, setPrevEntityName] = useState(search.entity_name);
 
@@ -356,6 +357,21 @@ export function LibraryPage() {
                 document={doc}
                 selected={doc.id === selectedId}
                 onClick={() => setSelected(doc.id)}
+                action={
+                  doc.status === "failed" ? (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={reprocess.isPending}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        reprocess.mutate(doc.id);
+                      }}
+                    >
+                      {reprocess.isPending ? "Queuing…" : "Reprocess"}
+                    </Button>
+                  ) : undefined
+                }
               />
             )}
           />
