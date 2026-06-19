@@ -3,6 +3,7 @@ import { Icon } from "@/components/ui/icon";
 import { useCallback, useState } from "react";
 import { formatRelativeTime } from "@/lib/utils";
 import { AppShell } from "@/components/shell/AppShell";
+import { UndoToast } from "@/components/shell/UndoToast";
 import { VirtualList } from "@/components/shared/VirtualList";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -14,6 +15,7 @@ import {
   useQuarantine,
   useQuarantineItem,
   useRejectQuarantined,
+  useUnrejectQuarantined,
 } from "@/data/hooks";
 import { useKeyboardNav } from "@/hooks/useKeyboardNav";
 import { cn } from "@/lib/utils";
@@ -254,6 +256,18 @@ export function QuarantinePage() {
   const { data, isLoading, isError, error } = useQuarantine();
   const admit = useAdmitQuarantined();
   const reject = useRejectQuarantined();
+  const unreject = useUnrejectQuarantined();
+  const [undo, setUndo] = useState<{ ledgerId: number; reason: string } | null>(null);
+
+  const rejectItem = useCallback(
+    (ledgerId: number, reason: string) => {
+      reject.mutate(
+        { ledgerId, reason },
+        { onSuccess: () => setUndo({ ledgerId, reason }) },
+      );
+    },
+    [reject],
+  );
 
   const items = data?.items ?? [];
 
@@ -274,7 +288,7 @@ export function QuarantinePage() {
       if (selectedId !== null) admit.mutate(selectedId);
     },
     onReject: () => {
-      if (selectedId !== null) reject.mutate({ ledgerId: selectedId, reason: "spam" });
+      if (selectedId !== null) rejectItem(selectedId, "spam");
     },
     onGoTo: (key) => {
       const routes: Record<string, string> = {
@@ -348,10 +362,22 @@ export function QuarantinePage() {
           <QuarantineDetailPane
             ledgerId={selectedId}
             onAdmit={(id) => admit.mutate(id)}
-            onReject={(id, reason) => reject.mutate({ ledgerId: id, reason })}
+            onReject={(id, reason) => rejectItem(id, reason)}
           />
         </aside>
       </div>
+      {undo && (
+        <UndoToast
+          key={undo.ledgerId}
+          message="Rejected"
+          onUndo={() => {
+            const id = undo.ledgerId;
+            setUndo(null);
+            unreject.mutate(id);
+          }}
+          onDismiss={() => setUndo(null)}
+        />
+      )}
     </AppShell>
   );
 }

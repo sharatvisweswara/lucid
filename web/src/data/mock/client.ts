@@ -79,6 +79,10 @@ class MockStore {
   streams = clone(streams);
   entities = clone(entities);
   quarantine = clone(quarantineItems);
+  // Items rejected via the UI, kept so unreject (Undo) can restore them. Mirrors
+  // the real backend, where reject moves the row to the rejected disposition
+  // (out of the quarantine queue) and unreject moves it back to quarantined.
+  rejected: QuarantineItem[] = [];
 }
 
 const store = new MockStore();
@@ -765,7 +769,21 @@ export const mockDataClient: DataClient = {
 
   async rejectQuarantined(ledgerId, _reason) {
     await mockDelay();
-    store.quarantine = store.quarantine.filter((q) => q.ledger_id !== ledgerId);
+    const idx = store.quarantine.findIndex((q) => q.ledger_id === ledgerId);
+    if (idx !== -1) {
+      const [item] = store.quarantine.splice(idx, 1);
+      if (item) store.rejected.push(item);
+    }
+  },
+
+  async unrejectQuarantined(ledgerId) {
+    await mockDelay();
+    // Undo of a reject: restore the item from the rejected list to the queue.
+    const idx = store.rejected.findIndex((q) => q.ledger_id === ledgerId);
+    if (idx !== -1) {
+      const [restored] = store.rejected.splice(idx, 1);
+      if (restored) store.quarantine.push(restored);
+    }
   },
 
   async getProcessingQueue() {

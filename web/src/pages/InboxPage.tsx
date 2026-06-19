@@ -1,9 +1,10 @@
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { usePatchSearch } from "@/lib/navigation";
 import { Icon } from "@/components/ui/icon";
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { InboxRow } from "@/components/inbox/InboxRow";
 import { AppShell } from "@/components/shell/AppShell";
+import { UndoToast } from "@/components/shell/UndoToast";
 import { VirtualList } from "@/components/shared/VirtualList";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -58,6 +59,7 @@ export function InboxPage() {
   const { data: streams = [] } = useStreams();
   const archive = useArchiveInboxItem();
   const unarchive = useUnarchiveInboxItem();
+  const [undo, setUndo] = useState<{ kind: "archive" | "unarchive"; id: string } | null>(null);
 
   const items = data?.items ?? [];
   const inboxStreams = useMemo(
@@ -112,8 +114,10 @@ export function InboxPage() {
     onArchive: () => {
       if (selectedId && !isArchived) {
         archive.mutate(selectedId, {
-          onSuccess: () =>
-            setSelected(selectAdjacentId(visibleItems, selectedId, (item) => item.document.id)),
+          onSuccess: () => {
+            setSelected(selectAdjacentId(visibleItems, selectedId, (item) => item.document.id));
+            setUndo({ kind: "archive", id: selectedId });
+          },
         });
       }
       if (selectedId && isArchived) unarchive.mutate(selectedId);
@@ -270,6 +274,19 @@ export function InboxPage() {
             )}
           />
         </div>
+      )}
+      {undo && (
+        <UndoToast
+          key={`${undo.kind}:${undo.id}`}
+          message={undo.kind === "archive" ? "Archived" : "Unarchived"}
+          onUndo={() => {
+            const id = undo.id;
+            setUndo(null);
+            if (undo.kind === "archive") unarchive.mutate(id);
+            else archive.mutate(id);
+          }}
+          onDismiss={() => setUndo(null)}
+        />
       )}
         </>
       )}

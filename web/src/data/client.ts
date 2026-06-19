@@ -99,5 +99,6 @@ export interface DataClient {
   getQuarantineItem(ledgerId: number): Promise<QuarantineItem>;
   admitQuarantined(ledgerId: number): Promise<void>;
   rejectQuarantined(ledgerId: number, reason: string): Promise<void>;
+  unrejectQuarantined(ledgerId: number): Promise<void>;
   getProcessingQueue(): Promise<Document[]>;
 }

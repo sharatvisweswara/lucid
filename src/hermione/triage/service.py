@@ -302,8 +302,10 @@ async def reject_quarantined(ledger_id: int, reason_code: str) -> None:
     """Reject a quarantined item under human review.
 
     Mirrors :func:`admit_quarantined` for the negative case: records the review
-    decision without re-fetching or ingesting the message. Raises RuntimeError
-    if the ledger row is not found or is not quarantined.
+    decision and moves the row to the ``rejected`` disposition so it leaves the
+    quarantine queue (which filters on ``quarantined``). Does not re-fetch or
+    ingest the message. Raises RuntimeError if the ledger row is not found or is
+    not quarantined.
     """
     async with async_session() as session:
         row = await session.get(StreamTriageLedger, ledger_id)
@@ -318,6 +320,7 @@ async def reject_quarantined(ledger_id: int, reason_code: str) -> None:
             update(StreamTriageLedger)
             .where(StreamTriageLedger.id == ledger_id)
             .values(
+                disposition=TriageDisposition.rejected,
                 review_decision="rejected",
                 review_reason_code=reason_code,
                 reviewed_at=datetime.now(UTC),
@@ -326,6 +329,38 @@ async def reject_quarantined(ledger_id: int, reason_code: str) -> None:
         await session.commit()
 
     log.info("rejected ledger entry %d (reason=%r)", ledger_id, reason_code)
+
+
+async def unreject_quarantined(ledger_id: int) -> None:
+    """Undo a reject: restore a rejected ledger row to the quarantine queue.
+
+    Inverse of :func:`reject_quarantined`. Moves the row back to the
+    ``quarantined`` disposition and clears the recorded review decision so it
+    reappears in the quarantine queue. Raises RuntimeError if the ledger row is
+    not found or is not currently rejected.
+    """
+    async with async_session() as session:
+        row = await session.get(StreamTriageLedger, ledger_id)
+        if row is None:
+            raise RuntimeError(f"Ledger entry {ledger_id} not found")
+        if row.disposition != TriageDisposition.rejected:
+            raise RuntimeError(
+                f"Ledger entry {ledger_id} has disposition"
+                f" {row.disposition.value!r}, not rejected"
+            )
+        await session.execute(
+            update(StreamTriageLedger)
+            .where(StreamTriageLedger.id == ledger_id)
+            .values(
+                disposition=TriageDisposition.quarantined,
+                review_decision=None,
+                review_reason_code=None,
+                reviewed_at=None,
+            )
+        )
+        await session.commit()
+
+    log.info("un-rejected ledger entry %d (restored to quarantine)", ledger_id)
 
 
 async def get_email_triage_config(stream_id: uuid.UUID) -> EmailTriageConfig | None:

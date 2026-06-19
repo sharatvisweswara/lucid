@@ -14,6 +14,7 @@ from hermione.triage.service import (
     get_quarantine_item,
     get_quarantine_queue,
     reject_quarantined,
+    unreject_quarantined,
 )
 
 router = APIRouter()
@@ -74,3 +75,13 @@ async def reject(ledger_id: int, body: RejectRequest) -> dict:
     except RuntimeError as exc:
         raise APIError("reject_failed", str(exc), 409) from None
     return {"rejected": True}
+
+
+@router.post("/quarantine/{ledger_id}/unreject")
+async def unreject(ledger_id: int) -> dict:
+    """Undo a reject: restore a rejected item to the quarantine queue."""
+    try:
+        await unreject_quarantined(ledger_id)
+    except RuntimeError as exc:
+        raise APIError("unreject_failed", str(exc), 409) from None
+    return {"unrejected": True}

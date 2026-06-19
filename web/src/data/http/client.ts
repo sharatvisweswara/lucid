@@ -441,6 +441,10 @@ export function createHttpDataClient(backendOrigin: string): DataClient {
     });
   },
 
+  async unrejectQuarantined(ledgerId: number): Promise<void> {
+    await apiFetch<unknown>(baseUrl, `/quarantine/${ledgerId}/unreject`, { method: "POST" });
+  },
+
   getProcessingQueue(): Promise<Document[]> {
     return apiFetch<Document[]>(baseUrl, "/processing-queue");
   },
