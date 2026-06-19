@@ -304,6 +304,16 @@ export function useRejectQuarantined() {
   });
 }
 
+export function useUnrejectQuarantined() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (ledgerId: number) => dataClient.unrejectQuarantined(ledgerId),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["quarantine"] });
+    },
+  });
+}
+
 export function useReprocessDocument() {
   const qc = useQueryClient();
   return useMutation({

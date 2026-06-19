@@ -15,6 +15,7 @@ import {
   useQuarantine,
   useQuarantineItem,
   useRejectQuarantined,
+  useUnrejectQuarantined,
 } from "@/data/hooks";
 import { useKeyboardNav } from "@/hooks/useKeyboardNav";
 import { cn } from "@/lib/utils";
@@ -255,6 +256,7 @@ export function QuarantinePage() {
   const { data, isLoading, isError, error } = useQuarantine();
   const admit = useAdmitQuarantined();
   const reject = useRejectQuarantined();
+  const unreject = useUnrejectQuarantined();
   const [undo, setUndo] = useState<{ ledgerId: number; reason: string } | null>(null);
 
   const rejectItem = useCallback(
@@ -371,7 +373,7 @@ export function QuarantinePage() {
           onUndo={() => {
             const id = undo.ledgerId;
             setUndo(null);
-            admit.mutate(id);
+            unreject.mutate(id);
           }}
           onDismiss={() => setUndo(null)}
         />

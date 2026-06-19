@@ -473,15 +473,39 @@ async def test_quarantine_queue_and_reject(client):
     assert resp.json()["rejected"] is True
     async with async_session() as session:
         row = await session.get(StreamTriageLedger, cap_id)
+        assert row.disposition == TriageDisposition.rejected
         assert row.review_decision == "rejected"
         assert row.review_reason_code == "promotional"
         assert row.reviewed_at is not None
+
+    # rejected item drops out of the quarantine queue
+    resp = await client.get("/api/quarantine")
+    assert resp.status_code == 200
+    assert cap_id not in {item["ledger_id"] for item in resp.json()["items"]}
 
     # inbox feed no longer exposes quarantine items
     resp = await client.get("/api/inbox", params={"segment": "all"})
     assert resp.status_code == 200
     for item in resp.json()["items"]:
         assert item.get("disposition") != "pending"
+
+    # unreject restores it to the queue and clears the review decision
+    resp = await client.post(f"/api/quarantine/{cap_id}/unreject")
+    assert resp.status_code == 200
+    assert resp.json()["unrejected"] is True
+    async with async_session() as session:
+        row = await session.get(StreamTriageLedger, cap_id)
+        assert row.disposition == TriageDisposition.quarantined
+        assert row.review_decision is None
+        assert row.review_reason_code is None
+        assert row.reviewed_at is None
+    resp = await client.get("/api/quarantine")
+    assert cap_id in {item["ledger_id"] for item in resp.json()["items"]}
+
+    # unreject is rejected for an item that is not currently rejected
+    resp = await client.post(f"/api/quarantine/{cap_id}/unreject")
+    assert resp.status_code == 409
+    assert resp.json()["error"]["code"] == "unreject_failed"
 
 
 async def test_admit_nonexistent_ledger(client):
