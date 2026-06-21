@@ -11,7 +11,7 @@ def _capabilities() -> Capabilities:
     return Capabilities(
         triage=True,
         handled_state=True,
-        dev_streams=False,
+        dev_streams=True,
         graph_viz=False,
     )
 
@@ -32,5 +32,5 @@ async def get_bootstrap() -> BootstrapModel:
         backend_version=__version__,
         api_version="2026-06-16",
         capabilities=_capabilities(),
-        supported_stream_kinds=["rss"],
+        supported_stream_kinds=["rss", "email", "github", "jira"],
     )
