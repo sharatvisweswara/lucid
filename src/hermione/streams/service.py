@@ -14,7 +14,14 @@ from hermione.db import async_session, engine
 from hermione.ingest.acquire import AcquiredContent
 from hermione.ingest.service import ingest_and_process, ingest_email_attachments
 from hermione.ingest.streams.imap import decode_mail_header
-from hermione.models.knowledge import Document, Stream, StreamKind, StreamMode
+from hermione.models.knowledge import (
+    Document,
+    EncryptedSecret,
+    Stream,
+    StreamKind,
+    StreamMode,
+)
+from hermione.secrets import create_encrypted_secret, reveal_encrypted_secret
 
 log = logging.getLogger(__name__)
 
@@ -213,6 +220,7 @@ async def create_stream(
     config: dict | None = None,
     poll_interval_seconds: int | None = None,
     mode: StreamMode | None = None,
+    secret_value: str | None = None,
 ) -> Stream:
     """Create a new stream subscription. Raises IntegrityError if (kind, url) already exists."""
     from hermione.config import settings
@@ -221,12 +229,16 @@ async def create_stream(
     resolved_mode = mode if mode is not None else _default_mode(kind)
 
     async with async_session() as session:
+        secret = None
+        if secret_value:
+            secret = await create_encrypted_secret(secret_value, session=session)
         stream = Stream(
             kind=kind,
             mode=resolved_mode,
             url=url,
             title=title,
             config=config,
+            secret_id=secret.id if secret is not None else None,
             poll_interval_seconds=interval,
         )
         session.add(stream)
@@ -286,8 +298,27 @@ async def delete_stream(stream_id: uuid.UUID) -> None:
     async with async_session() as session:
         stream = await session.get(Stream, stream_id)
         if stream is not None:
+            if stream.secret_id is not None:
+                secret = await session.get(EncryptedSecret, stream.secret_id)
+                if secret is not None:
+                    await session.delete(secret)
             await session.delete(stream)
             await session.commit()
+
+
+async def resolve_stream_secret(stream: Stream, *, legacy_account: str) -> str | None:
+    """Resolve a stream secret from the encrypted store, with keyring fallback."""
+    if stream.secret_id is not None:
+        return await reveal_encrypted_secret(stream.secret_id)
+
+    config = stream.config or {}
+    secret_ref = config.get("secret_ref", "")
+    if not secret_ref:
+        return None
+
+    import keyring  # noqa: PLC0415
+
+    return keyring.get_password(secret_ref, legacy_account) or None
 
 
 async def reset_stream_cursor(stream_id: uuid.UUID) -> None:
@@ -394,8 +425,6 @@ async def poll_email_stream(stream: Stream) -> None:
 
 
 async def _poll_email_stream(stream: Stream) -> None:
-    import keyring
-
     from hermione.ingest.streams.imap import (
         acquire_email_message,
         connect_imap,
@@ -413,17 +442,10 @@ async def _poll_email_stream(stream: Stream) -> None:
     )
 
     config = stream.config or {}
-    secret_ref = config.get("secret_ref", "")
-    if not secret_ref:
-        log.error("email stream %s has no secret_ref in config", stream.id)
-        return
-
-    password = keyring.get_password(secret_ref, config.get("username", ""))
+    password = await resolve_stream_secret(stream, legacy_account=config.get("username", ""))
     if not password:
-        log.error(
-            "email stream %s: no password found in keyring for ref %r", stream.id, secret_ref
-        )
-        await disable_stream_immediately(stream.id, "No password found in keyring")
+        log.error("email stream %s: no stored password found", stream.id)
+        await disable_stream_immediately(stream.id, "No stored password found")
         return
 
     try:

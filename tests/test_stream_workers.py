@@ -202,7 +202,10 @@ async def test_ingest_email_message_processes_attachments():
             return None
 
     with (
-        patch("keyring.get_password", return_value="password"),
+        patch(
+            "hermione.streams.service.resolve_stream_secret",
+            new=AsyncMock(return_value="password"),
+        ),
         patch(
             "hermione.ingest.streams.imap.connect_imap",
             new=AsyncMock(return_value=FakeConn()),

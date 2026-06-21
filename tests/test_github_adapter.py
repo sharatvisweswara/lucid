@@ -303,7 +303,10 @@ async def test_poll_github_stream_ingests_new_prs():
     fake_prs = [_make_pr(number=5)]
 
     with (
-        patch("hermione.ingest.streams.github._get_token", return_value="fake-token"),
+        patch(
+            "hermione.ingest.streams.github._get_token",
+            new=AsyncMock(return_value="fake-token"),
+        ),
         patch(
             "hermione.ingest.streams.github.fetch_prs",
             new=AsyncMock(return_value=fake_prs),
@@ -336,7 +339,7 @@ async def test_poll_github_stream_no_token_disables():
     )
 
     with (
-        patch("hermione.ingest.streams.github._get_token", return_value=None),
+        patch("hermione.ingest.streams.github._get_token", new=AsyncMock(return_value=None)),
         patch(
             "hermione.ingest.streams.github.disable_stream_immediately",
             new=AsyncMock(),
@@ -344,7 +347,7 @@ async def test_poll_github_stream_no_token_disables():
     ):
         await poll_github_stream(stream)
 
-    mock_disable.assert_called_once_with(stream.id, "No GitHub token found in keyring")
+    mock_disable.assert_called_once_with(stream.id, "No stored GitHub token found")
 
 
 @pytest.mark.asyncio
@@ -357,7 +360,7 @@ async def test_poll_github_stream_rate_limit_warning():
     )
 
     with (
-        patch("hermione.ingest.streams.github._get_token", return_value="fake"),
+        patch("hermione.ingest.streams.github._get_token", new=AsyncMock(return_value="fake")),
         patch(
             "hermione.ingest.streams.github.fetch_prs",
             new=AsyncMock(side_effect=Exception("rate limited")),

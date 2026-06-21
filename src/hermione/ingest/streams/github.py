@@ -14,6 +14,7 @@ from hermione.streams.service import (
     disable_stream_immediately,
     record_stream_failure,
     record_stream_success,
+    resolve_stream_secret,
     update_stream_cursor,
     upsert_stream_item,
 )
@@ -25,15 +26,9 @@ _GITHUB_API_BASE = "https://api.github.com"
 _DEFAULT_LOOKBACK_DAYS = 14
 
 
-def _get_token(stream: Stream) -> str | None:
-    """Resolve the GitHub personal access token from the keyring."""
-    import keyring  # noqa: PLC0415
-
-    config = stream.config or {}
-    secret_ref = config.get("secret_ref", "")
-    if not secret_ref:
-        return None
-    return keyring.get_password(secret_ref, "token") or None
+async def _get_token(stream: Stream) -> str | None:
+    """Resolve the GitHub personal access token from secret storage."""
+    return await resolve_stream_secret(stream, legacy_account="token")
 
 
 def pr_external_id(repo: str, number: int) -> str:
@@ -207,9 +202,9 @@ async def poll_github_stream(stream: Stream) -> None:
 
 
 async def _poll_github_stream(stream: Stream) -> None:
-    token = _get_token(stream)
+    token = await _get_token(stream)
     if not token:
-        await disable_stream_immediately(stream.id, "No GitHub token found in keyring")
+        await disable_stream_immediately(stream.id, "No stored GitHub token found")
         return
 
     config = stream.config or {}

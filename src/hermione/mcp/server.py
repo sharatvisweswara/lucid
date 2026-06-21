@@ -275,8 +275,8 @@ async def list_mailboxes() -> str:
     """List all email (IMAP) stream subscriptions.
 
     Returns ID, host, mailboxes, and status for each configured account.
-    Passwords are never returned — they are stored in the OS keyring and
-    are not accessible through this interface.
+    Passwords are never returned — they stay encrypted at rest and are not
+    accessible through this interface.
     """
     from hermione.models.knowledge import StreamKind
     from hermione.streams.service import get_streams
