@@ -453,7 +453,7 @@ class StreamUpdateRequest(BaseModel):
 class EmailStreamCreateRequest(BaseModel):
     """Request body for ``POST /api/streams/email``.
 
-    The password is written to the OS keyring and never stored in the database.
+    The password is encrypted before it is stored in the database.
     Do not log the request body for this endpoint.
     """
 
@@ -468,7 +468,7 @@ class EmailStreamCreateRequest(BaseModel):
 class GithubStreamCreateRequest(BaseModel):
     """Request body for ``POST /api/streams/github``.
 
-    The token is written to the OS keyring and never stored in the database.
+    The token is encrypted before it is stored in the database.
     Do not log the request body for this endpoint.
     """
 
@@ -480,7 +480,7 @@ class GithubStreamCreateRequest(BaseModel):
 class JiraStreamCreateRequest(BaseModel):
     """Request body for ``POST /api/streams/jira``.
 
-    The API token is written to the OS keyring and never stored in the database.
+    The API token is encrypted before it is stored in the database.
     Do not log the request body for this endpoint.
     """
 

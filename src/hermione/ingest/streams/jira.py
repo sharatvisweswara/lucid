@@ -14,6 +14,7 @@ from hermione.streams.service import (
     disable_stream_immediately,
     record_stream_failure,
     record_stream_success,
+    resolve_stream_secret,
     update_stream_cursor,
     upsert_stream_item,
 )
@@ -22,16 +23,13 @@ from hermione.triage.service import write_ledger_entry
 log = logging.getLogger(__name__)
 
 
-def _resolve_auth(stream: Stream) -> tuple[str | None, str | None]:
-    """Resolve Jira auth from stream config and keyring."""
-    import keyring  # noqa: PLC0415
-
+async def _resolve_auth(stream: Stream) -> tuple[str | None, str | None]:
+    """Resolve Jira auth from stream config and secret storage."""
     config = stream.config or {}
-    secret_ref = config.get("secret_ref", "")
     email = config.get("email")
-    if not email or not secret_ref:
+    if not email:
         return None, None
-    token = keyring.get_password(secret_ref, "token") or None
+    token = await resolve_stream_secret(stream, legacy_account="token")
     if not token:
         return None, None
     return email, token
@@ -220,9 +218,9 @@ async def poll_jira_stream(stream: Stream) -> None:
 
 
 async def _poll_jira_stream(stream: Stream) -> None:
-    email, token = _resolve_auth(stream)
+    email, token = await _resolve_auth(stream)
     if not email or not token:
-        await disable_stream_immediately(stream.id, "No Jira credentials found in keyring")
+        await disable_stream_immediately(stream.id, "No stored Jira credentials found")
         return
 
     config = stream.config or {}

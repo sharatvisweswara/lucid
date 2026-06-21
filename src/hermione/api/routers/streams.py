@@ -25,7 +25,6 @@ from hermione.streams.service import (
 )
 
 router = APIRouter()
-_SUPPORTED_STREAM_KINDS = {StreamKind.rss}
 
 # Credential keys are CLI-only and must never arrive over HTTP.
 _FORBIDDEN_CONFIG_KEYS = {"password", "secret", "secret_ref"}
@@ -35,12 +34,18 @@ def _unsupported_stream_error(kind: StreamKind | str) -> APIError:
     value = kind.value if isinstance(kind, StreamKind) else kind
     return APIError(
         "unsupported_stream_kind",
-        (
-            f"{value} streams are unavailable in split deployments until Hermione has "
-            "a shared backend secret store. RSS is the only supported stream kind today."
-        ),
+        f"{value} streams are not supported by this endpoint.",
         400,
     )
+
+
+def _parse_mode(value: str | None) -> StreamMode | None:
+    try:
+        return StreamMode(value) if value else None
+    except ValueError:
+        raise APIError(
+            "invalid_mode", f"unknown mode {value!r}; valid: inbox, capture", 400
+        ) from None
 
 
 def _to_model(stream: Stream) -> StreamModel:
@@ -68,7 +73,7 @@ def _to_model(stream: Stream) -> StreamModel:
 @router.get("/streams", response_model=list[StreamModel])
 async def list_streams() -> list[StreamModel]:
     """List all stream subscriptions with their status fields."""
-    streams = await get_streams(kind=StreamKind.rss)
+    streams = await get_streams()
     return [_to_model(s) for s in streams]
 
 
@@ -76,23 +81,18 @@ async def list_streams() -> list[StreamModel]:
 async def create(body: StreamCreateRequest) -> StreamModel:
     """Create a stream subscription. Passwords/credentials are never accepted here."""
     kind = parse_stream_kind(body.kind)
-    if kind not in _SUPPORTED_STREAM_KINDS:
+    if kind != StreamKind.rss:
         raise _unsupported_stream_error(kind)
     config = body.config or {}
     leaked = _FORBIDDEN_CONFIG_KEYS & set(config)
     if leaked:
         raise APIError(
             "credentials_not_allowed",
-            "email credentials are CLI-only; do not send them over the API"
+            "do not send credentials through the generic stream endpoint"
             f" (offending keys: {', '.join(sorted(leaked))})",
             400,
         )
-    try:
-        mode = StreamMode(body.mode) if body.mode else None
-    except ValueError:
-        raise APIError(
-            "invalid_mode", f"unknown mode {body.mode!r}; valid: inbox, capture", 400
-        ) from None
+    mode = _parse_mode(body.mode)
     title = body.title
     if kind == StreamKind.rss and not title:
         title = await resolve_feed_title(body.url, fallback=body.url)
@@ -116,31 +116,82 @@ async def create(body: StreamCreateRequest) -> StreamModel:
 
 @router.post("/streams/email", response_model=StreamModel)
 async def create_email(body: EmailStreamCreateRequest) -> StreamModel:
-    """Email connectors are disabled in split deployments."""
-    raise _unsupported_stream_error(StreamKind.email)
+    """Create an email stream and store its password encrypted in the database."""
+    mailboxes = [m.strip() for m in body.mailboxes.split(",") if m.strip()] or ["INBOX"]
+    try:
+        stream = await create_stream(
+            kind=StreamKind.email,
+            url=f"imap://{body.host}",
+            title=body.username,
+            config={
+                "host": body.host,
+                "port": body.port,
+                "username": body.username,
+                "mailboxes": mailboxes,
+            },
+            mode=_parse_mode(body.mode),
+            secret_value=body.password,
+        )
+    except IntegrityError:
+        raise APIError(
+            "stream_exists",
+            f"an email stream for {body.host} already exists",
+            409,
+        ) from None
+    return _to_model(stream)
 
 
 @router.post("/streams/github", response_model=StreamModel)
 async def create_github(body: GithubStreamCreateRequest) -> StreamModel:
-    """GitHub connectors are disabled in split deployments."""
-    raise _unsupported_stream_error(StreamKind.github)
+    """Create a GitHub stream and store its token encrypted in the database."""
+    try:
+        stream = await create_stream(
+            kind=StreamKind.github,
+            url=f"https://api.github.com/repos/{body.owner_repo}",
+            title=body.owner_repo,
+            config={"repos": [body.owner_repo]},
+            mode=_parse_mode(body.mode),
+            secret_value=body.token,
+        )
+    except IntegrityError:
+        raise APIError(
+            "stream_exists",
+            f"a github stream for {body.owner_repo} already exists",
+            409,
+        ) from None
+    return _to_model(stream)
 
 
 @router.post("/streams/jira", response_model=StreamModel)
 async def create_jira(body: JiraStreamCreateRequest) -> StreamModel:
-    """Jira connectors are disabled in split deployments."""
-    raise _unsupported_stream_error(StreamKind.jira)
+    """Create a Jira stream and store its token encrypted in the database."""
+    try:
+        stream = await create_stream(
+            kind=StreamKind.jira,
+            url=body.site_url,
+            title=f"{body.project} @ {body.site_url}",
+            config={
+                "site_url": body.site_url,
+                "project": body.project,
+                "email": body.email,
+                "jql": body.jql,
+            },
+            mode=_parse_mode(body.mode),
+            secret_value=body.token,
+        )
+    except IntegrityError:
+        raise APIError(
+            "stream_exists",
+            f"a jira stream for {body.site_url} already exists",
+            409,
+        ) from None
+    return _to_model(stream)
 
 
 @router.patch("/streams/{stream_id}", response_model=StreamModel)
 async def update(stream_id: str, body: StreamUpdateRequest) -> StreamModel:
     """Enable/disable a stream, change its poll interval, or change its mode."""
-    try:
-        mode = StreamMode(body.mode) if body.mode else None
-    except ValueError:
-        raise APIError(
-            "invalid_mode", f"unknown mode {body.mode!r}; valid: inbox, capture", 400
-        ) from None
+    mode = _parse_mode(body.mode)
     stream = await update_stream(
         parse_uuid(stream_id),
         enabled=body.enabled,
@@ -149,8 +200,6 @@ async def update(stream_id: str, body: StreamUpdateRequest) -> StreamModel:
     )
     if stream is None:
         raise APIError("not_found", f"stream {stream_id} not found", 404)
-    if stream.kind not in _SUPPORTED_STREAM_KINDS:
-        raise _unsupported_stream_error(stream.kind)
     return _to_model(stream)
 
 
@@ -158,7 +207,7 @@ async def update(stream_id: str, body: StreamUpdateRequest) -> StreamModel:
 async def delete(stream_id: str) -> dict:
     """Unsubscribe from a stream. Existing documents are retained but unlinked."""
     sid = parse_uuid(stream_id)
-    streams = await get_streams(kind=StreamKind.rss)
+    streams = await get_streams()
     if not any(s.id == sid for s in streams):
         raise APIError("not_found", f"stream {stream_id} not found", 404)
     await delete_stream(sid)
@@ -169,13 +218,18 @@ async def delete(stream_id: str) -> dict:
 async def poll(stream_id: str) -> StreamModel:
     """Force a poll of the stream now and return the updated stream record."""
     sid = parse_uuid(stream_id)
-    streams = await get_streams(kind=StreamKind.rss)
+    streams = await get_streams()
     stream = next((s for s in streams if s.id == sid), None)
     if stream is None:
         raise APIError("not_found", f"stream {stream_id} not found", 404)
-    await poll_rss_stream(stream)
+    if stream.kind == StreamKind.rss:
+        await poll_rss_stream(stream)
+    else:
+        from hermione.workers.streams import poll_stream
+
+        await poll_stream(stream_id=str(stream.id))
     # Re-fetch after poll so last_polled_at and other timestamps are current.
-    streams = await get_streams(kind=StreamKind.rss)
+    streams = await get_streams()
     updated = next((s for s in streams if s.id == sid), stream)
     return _to_model(updated)
 
@@ -184,7 +238,7 @@ async def poll(stream_id: str) -> StreamModel:
 async def reset_cursor(stream_id: str) -> dict:
     """Clear the stored stream cursor so the next poll re-fetches from the source."""
     sid = parse_uuid(stream_id)
-    streams = await get_streams(kind=StreamKind.rss)
+    streams = await get_streams()
     if not any(s.id == sid for s in streams):
         raise APIError("not_found", f"stream {stream_id} not found", 404)
     await reset_stream_cursor(sid)

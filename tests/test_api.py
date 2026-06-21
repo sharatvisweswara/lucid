@@ -17,6 +17,7 @@ from hermione.models.knowledge import (
     Document,
     DocumentEntity,
     DocumentStatus,
+    EncryptedSecret,
     Entity,
     Source,
     Stream,
@@ -99,7 +100,7 @@ async def test_capabilities(client):
     assert body == {
         "triage": True,
         "handled_state": True,
-        "dev_streams": False,
+        "dev_streams": True,
         "graph_viz": False,
     }
 
@@ -109,14 +110,14 @@ async def test_bootstrap(client):
     assert resp.status_code == 200
     body = resp.json()
     assert body["product_name"] == "Hermione"
-    assert body["capabilities"]["dev_streams"] is False
-    assert body["supported_stream_kinds"] == ["rss"]
+    assert body["capabilities"]["dev_streams"] is True
+    assert body["supported_stream_kinds"] == ["rss", "email", "github", "jira"]
 
 
 # --- streams -----------------------------------------------------------------
 
 
-async def test_streams_crud_and_split_connector_rejection(client):
+async def test_streams_crud_and_secret_backed_connectors(client, monkeypatch):
     # empty list
     resp = await client.get("/api/streams")
     assert resp.status_code == 200
@@ -136,7 +137,7 @@ async def test_streams_crud_and_split_connector_rejection(client):
     assert "created_at" in stream
     stream_id = stream["id"]
 
-    # split mode only supports RSS stream creation today
+    # generic create still rejects secret-backed kinds
     resp = await client.post(
         "/api/streams",
         json={"kind": "email", "url": "imap://mail", "config": {"password": "hunter2"}},
@@ -144,7 +145,9 @@ async def test_streams_crud_and_split_connector_rejection(client):
     assert resp.status_code == 400
     assert resp.json()["error"]["code"] == "unsupported_stream_kind"
 
-    unsupported_requests = {
+    monkeypatch.setenv("HERMIONE_ENCRYPTION_KEY", "r7gp2N-4eaDeTHgrkh4KvQaM2MQv5c0A6A5jDFR5wJ0=")
+
+    secret_backed_requests = {
         "/api/streams/email": {
             "host": "imap.example.com",
             "username": "ada@example.com",
@@ -161,10 +164,23 @@ async def test_streams_crud_and_split_connector_rejection(client):
             "token": "secret",
         },
     }
-    for path, body in unsupported_requests.items():
+    created_secret_ids: list[uuid.UUID] = []
+    for path, body in secret_backed_requests.items():
         resp = await client.post(path, json=body)
-        assert resp.status_code == 400
-        assert resp.json()["error"]["code"] == "unsupported_stream_kind"
+        assert resp.status_code == 200, resp.text
+        created = resp.json()
+        assert created["kind"] in {"email", "github", "jira"}
+        async with async_session() as session:
+            row = await session.get(Stream, uuid.UUID(created["id"]))
+            assert row is not None
+            assert row.secret_id is not None
+            created_secret_ids.append(row.secret_id)
+
+    async with async_session() as session:
+        for secret_id in created_secret_ids:
+            secret = await session.get(EncryptedSecret, secret_id)
+            assert secret is not None
+            assert secret.ciphertext != "secret"
 
     # patch: disable + change interval
     resp = await client.patch(
@@ -189,8 +205,6 @@ async def test_streams_crud_and_split_connector_rejection(client):
     # delete
     resp = await client.delete(f"/api/streams/{stream_id}")
     assert resp.status_code == 200
-    resp = await client.get("/api/streams")
-    assert resp.json() == []
 
 
 async def test_rss_stream_create_resolves_feed_title(client):

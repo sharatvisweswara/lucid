@@ -14,7 +14,7 @@ fix, and should grow as other areas are modified.
 |---|---|---|
 | Query service | `src/hermione/query/`, `src/hermione/api/routers/query.py`, `src/hermione/mcp/server.py`, `src/hermione/cli/app.py` | Search, chunk retrieval, and source-backed answers. |
 | Knowledge schema | `src/hermione/models/knowledge.py`, `migrations/versions/` | Documents, chunks, summaries, embeddings, and retrieval indexes. |
-| Stream service | `src/hermione/streams/`, `src/hermione/api/routers/streams.py`, `src/hermione/models/knowledge.py` | Stream CRUD, titles, polling, and subscription state. |
+| Stream service | `src/hermione/streams/`, `src/hermione/api/routers/streams.py`, `src/hermione/models/knowledge.py`, `src/hermione/secrets.py` | Stream CRUD, titles, polling, subscription state, and encrypted connector credentials. |
 | RSS ingest adapter | `src/hermione/ingest/streams/rss.py` | Feed parsing, SSRF guard checks, and entry acquisition. |
 | Email ingest normalization | `src/hermione/ingest/streams/imap.py`, `src/hermione/ingest/normalize.py`, `src/hermione/ingest/service.py`, `src/hermione/llm.py`, `src/hermione/cli/app.py` | IMAP/local EML MIME body selection, email HTML-to-markdown normalization, and LLM cleanup before chunking. |
 | Web settings / connector UI | `web/src/pages/SettingsPage.tsx`, `web/src/components/shell/command-center/ConnectorConfigView.tsx` | Stream settings and RSS connector creation UI. |
@@ -35,14 +35,19 @@ path before calling the LLM layer.
 
 Documents store source metadata, lifecycle status, normalized markdown, and an
 optional summary row. Chunks store ordered text, structure metadata, and an
-optional pgvector embedding. Retrieval stays in Postgres: pgvector handles dense
-candidate retrieval and Postgres full-text search handles lexical matches.
+optional pgvector embedding. Stream credentials now live in a separate
+`encrypted_secrets` table, with stream rows holding only an FK. Retrieval stays
+in Postgres: pgvector handles dense candidate retrieval and Postgres full-text
+search handles lexical matches.
 
 ## Stream service
 
 The stream service owns stream CRUD and uses the shared `Stream` ORM model.
-RSS stream creation now resolves the feed title on the backend when the caller
-omits one, so all clients persist the same label.
+RSS stream creation resolves the feed title on the backend when the caller omits
+one, so all clients persist the same label. Secret-backed connectors now store
+their password or token as an encrypted row in Postgres and keep only a
+`secret_id` on the stream itself; runtime adapters decrypt only at the point of
+use, with legacy keyring lookup preserved as a compatibility fallback.
 
 ## RSS ingest adapter
 
@@ -61,7 +66,9 @@ plain text. Email HTML is normalized into markdown by an email-specific path,
 which strips hidden preheaders, Outlook conditional-comment scaffolding, retail
 navigation, footer boilerplate, and common tracking redirects before the pipeline
 runs a single LLM cleanup pass. The deterministic cleanup keeps the fallback
-reader text compact even when the local model returns an empty cleanup.
+reader text compact even when the local model returns an empty cleanup. IMAP
+password resolution now comes through the shared encrypted secret store instead
+of being hard-wired to the local OS keyring.
 
 Email attachments are not stored as opaque blobs on the parent message. Supported
 PDF, DOC, and DOCX attachments are ingested as normal documents through the same

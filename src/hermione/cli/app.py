@@ -14,6 +14,7 @@ from hermione.cli.endpoint_config import (
     save_backend_origin,
 )
 from hermione.logging import setup_logging
+from hermione.secrets import ENCRYPTION_KEY_ENV_VAR, ensure_encryption_key
 
 app = typer.Typer(name="hermione", help="Hermione knowledge engine CLI.")
 console = Console()
@@ -25,6 +26,7 @@ query_app = typer.Typer(help="Query the knowledge base.")
 graph_app = typer.Typer(help="Explore entities and relationships.")
 feed_app = typer.Typer(help="Manage RSS feed subscriptions.")
 triage_app = typer.Typer(help="Inspect and manage stream triage decisions.")
+secrets_app = typer.Typer(help="Manage the backend encryption key and secret storage.")
 
 app.add_typer(endpoint_app, name="endpoint")
 app.add_typer(ingest_app, name="ingest")
@@ -33,6 +35,7 @@ app.add_typer(query_app, name="query")
 app.add_typer(graph_app, name="graph")
 app.add_typer(feed_app, name="feed")
 app.add_typer(triage_app, name="triage")
+app.add_typer(secrets_app, name="secrets")
 
 
 def _require_api_client() -> HermioneAPIClient:
@@ -105,6 +108,17 @@ def endpoint_test(
         f"[green]OK[/green] {bootstrap['product_name']} "
         f"{bootstrap['backend_version']}"
     )
+
+
+@secrets_app.command("ensure-key")
+def secrets_ensure_key() -> None:
+    """Ensure the backend encryption key exists in the configured env file."""
+    _key, path, created = ensure_encryption_key()
+    if created:
+        console.print(f"[green]{ENCRYPTION_KEY_ENV_VAR} added.[/green]")
+    else:
+        console.print(f"[green]{ENCRYPTION_KEY_ENV_VAR} already configured.[/green]")
+    console.print(f"[dim]Env file: {path}[/dim]")
 
 
 @ingest_app.command("file")

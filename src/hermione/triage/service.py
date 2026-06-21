@@ -524,13 +524,11 @@ async def admit_quarantined(ledger_id: int) -> uuid.UUID:
     Returns the document_id of the newly ingested document.
     Raises RuntimeError if the ledger row is not found or not quarantined.
     """
-    import keyring  # noqa: PLC0415
-
     from hermione.ingest.streams.imap import (
         acquire_email_message,
         connect_imap,
     )
-    from hermione.streams.service import ingest_stream_item
+    from hermione.streams.service import ingest_stream_item, resolve_stream_secret
 
     async with async_session() as session:
         row = await session.get(StreamTriageLedger, ledger_id)
@@ -558,13 +556,9 @@ async def admit_quarantined(ledger_id: int) -> uuid.UUID:
         )
 
     config = stream.config or {}
-    secret_ref = config.get("secret_ref", "")
-    if not secret_ref:
-        raise RuntimeError(f"Stream {stream_id} has no secret_ref in config")
-
-    password = keyring.get_password(secret_ref, config.get("username", ""))
+    password = await resolve_stream_secret(stream, legacy_account=config.get("username", ""))
     if not password:
-        raise RuntimeError(f"No IMAP password found in keyring for stream {stream_id}")
+        raise RuntimeError(f"No stored IMAP password found for stream {stream_id}")
 
     conn = await connect_imap(config, password)
     try:

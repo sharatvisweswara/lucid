@@ -31,6 +31,7 @@ class Settings(BaseSettings):
     # Default local Docker connection string.
     database_url: str = "postgresql+psycopg://hermione:hermione@localhost:19432/hermione"
     hermione_log_level: str = "INFO"
+    hermione_encryption_key: str | None = None
     # Exact-match allowlist. Covers the production Tauri webview origins, which
     # use a custom scheme no regex can sensibly cover: http://tauri.localhost on
     # Windows/Android, tauri://localhost on macOS/Linux/iOS.

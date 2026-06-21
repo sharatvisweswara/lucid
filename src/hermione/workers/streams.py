@@ -139,14 +139,13 @@ async def ingest_email_message(
         uidvalidity,
     )
 
-    import keyring
-
     from hermione.ingest.service import ingest_email_attachments
     from hermione.ingest.streams.imap import acquire_email_message, connect_imap
     from hermione.streams.service import (
         disable_stream_immediately,
         ingest_stream_item,
         record_stream_failure,
+        resolve_stream_secret,
     )
 
     sid = uuid.UUID(stream_id)
@@ -163,11 +162,10 @@ async def ingest_email_message(
         return
 
     config = stream.config or {}
-    secret_ref = config.get("secret_ref", "")
-    password = keyring.get_password(secret_ref, config.get("username", "")) if secret_ref else None
+    password = await resolve_stream_secret(stream, legacy_account=config.get("username", ""))
     if not password:
         log.error("ingest_email_message: no password for stream %s", stream_id)
-        await disable_stream_immediately(sid, "No password found in keyring")
+        await disable_stream_immediately(sid, "No stored password found")
         return
 
     try:
