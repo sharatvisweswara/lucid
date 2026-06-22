@@ -30,6 +30,7 @@ def _get_client() -> AsyncOpenAI:
             base_url=provider.base_url,
             api_key=provider.api_key,
             timeout=120.0,
+            max_retries=0,
         )
     return _client
 

@@ -17,6 +17,7 @@ def _get_client() -> AsyncOpenAI:
         _client = AsyncOpenAI(
             base_url=settings.embedding_base_url,
             api_key=settings.embedding_api_key,
+            max_retries=0,
         )
     return _client
 

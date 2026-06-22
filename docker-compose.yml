@@ -16,8 +16,9 @@ services:
       retries: 20
 
   # host.docker.internal (host Ollama) is auto-provided by Docker Desktop and
-  # Podman. On Linux Docker Engine it is not; set EMBEDDING_BASE_URL/LLM_BASE_URL
-  # to a reachable Ollama address there, or add a host-gateway extra_hosts entry.
+  # Podman. On Linux Docker Engine it is not; set EMBEDDING_BASE_URL or
+  # LLM_OLLAMA_BASE_URL to a reachable Ollama address there, or add a
+  # host-gateway extra_hosts entry.
   migrate:
     build: .
     depends_on:
@@ -33,8 +34,9 @@ services:
       CORS_ORIGIN_REGEX: 'https?://(localhost|127\.0\.0\.1)(:\d+)?'
       EMBEDDING_BASE_URL: http://host.docker.internal:11434/v1
       EMBEDDING_API_KEY: ollama
-      LLM_BASE_URL: http://host.docker.internal:11434/v1
-      LLM_API_KEY: ollama
+      LLM_OLLAMA_BASE_URL: http://host.docker.internal:11434/v1
+      LLM_OLLAMA_API_KEY: ollama
+      LLM_OLLAMA_MODEL: llama3.2:3b
     restart: "no"
 
   api:

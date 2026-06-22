@@ -95,7 +95,7 @@ anchor). The settings worth knowing:
 | `HERMIONE_API_HOST` | API bind interface | `0.0.0.0` (reachable outside the container) |
 | `HERMIONE_API_PORT` | API listen port | `8000` |
 | `CORS_ORIGINS` | JSON array of allowed browser origins | local web + tauri origins |
-| `EMBEDDING_BASE_URL` / `LLM_BASE_URL` | OpenAI-compatible model endpoints | host Ollama |
+| `EMBEDDING_BASE_URL` / `LLM_OLLAMA_BASE_URL` | OpenAI-compatible model endpoints | host Ollama |
 
 To allow a browser client served from another origin, add it to `CORS_ORIGINS`.
 The backend does not assume same-origin; a cross-origin browser client is
