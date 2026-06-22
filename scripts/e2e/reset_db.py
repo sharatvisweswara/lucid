@@ -1,0 +1,223 @@
+"""Reset and seed the deterministic e2e database."""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import os
+import re
+from collections.abc import Awaitable, Callable
+
+from sqlalchemy import select, text
+from sqlalchemy.engine import make_url
+from sqlalchemy.ext.asyncio import create_async_engine
+
+SAFE_DATABASE_NAME = re.compile(r"^[A-Za-z0-9_]+$")
+
+
+def _database_url() -> str:
+    raw = os.environ.get("DATABASE_URL")
+    if not raw:
+        raise RuntimeError("DATABASE_URL is required for e2e reset/seed operations.")
+    return raw
+
+
+def _validate_database_name(database_url: str) -> str:
+    database = make_url(database_url).database
+    if not database or not SAFE_DATABASE_NAME.fullmatch(database):
+        raise RuntimeError(
+            "DATABASE_URL must point at a simple named Postgres database, "
+            f"got {database!r}."
+        )
+    return database
+
+
+async def _with_retry(fn: Callable[[], Awaitable[None]], *, attempts: int = 30) -> None:
+    for attempt in range(1, attempts + 1):
+        try:
+            await fn()
+            return
+        except Exception:
+            if attempt == attempts:
+                raise
+            await asyncio.sleep(1)
+
+
+async def reset_database() -> None:
+    database_url = _database_url()
+    database_name = _validate_database_name(database_url)
+    admin_url = make_url(database_url).set(database="postgres").render_as_string(
+        hide_password=False
+    )
+    engine = create_async_engine(admin_url, isolation_level="AUTOCOMMIT")
+
+    async def _reset() -> None:
+        async with engine.connect() as conn:
+            await conn.execute(
+                text(
+                    """
+                    select pg_terminate_backend(pid)
+                    from pg_stat_activity
+                    where datname = :database_name
+                      and pid <> pg_backend_pid()
+                    """
+                ),
+                {"database_name": database_name},
+            )
+            await conn.execute(text(f'drop database if exists "{database_name}"'))
+            await conn.execute(text(f'create database "{database_name}"'))
+
+    try:
+        await _with_retry(_reset)
+    finally:
+        await engine.dispose()
+
+
+async def seed_database() -> None:
+    from hermione.db import async_session
+    from hermione.models.knowledge import (
+        Document,
+        DocumentStatus,
+        Source,
+        Stream,
+        StreamKind,
+        StreamMode,
+        StreamTriageLedger,
+        Summary,
+        TriageDisposition,
+    )
+
+    async with async_session() as session:
+        source = (
+            await session.execute(select(Source).where(Source.name == "email"))
+        ).scalar_one_or_none()
+        if source is None:
+            source = Source(name="email")
+            session.add(source)
+            await session.flush()
+
+        stream = (
+            await session.execute(
+                select(Stream).where(Stream.kind == StreamKind.email, Stream.url == "imap://e2e.local")
+            )
+        ).scalar_one_or_none()
+        if stream is None:
+            stream = Stream(
+                kind=StreamKind.email,
+                mode=StreamMode.inbox,
+                url="imap://e2e.local",
+                title="Launch Mailbox",
+                enabled=True,
+                config={"username": "ada@apollo.test", "mailboxes": ["INBOX"]},
+            )
+            session.add(stream)
+            await session.flush()
+
+        seeded_doc = (
+            await session.execute(
+                select(Document).where(Document.external_id == "seeded-inbox-apollo-status")
+            )
+        ).scalar_one_or_none()
+        if seeded_doc is None:
+            seeded_doc = Document(
+                title="Apollo Project Inbox Status",
+                content_type="text/plain",
+                normalized_content=(
+                    "Apollo Project launch updates stay in Hermione so Ada Lovelace can "
+                    "review one clean status trail before handoff."
+                ),
+                status=DocumentStatus.ready,
+                source_id=source.id,
+                source_meta={
+                    "from": "ops@apollo.test",
+                    "subject": "Apollo Project inbox status",
+                },
+                stream_id=stream.id,
+                external_id="seeded-inbox-apollo-status",
+            )
+            session.add(seeded_doc)
+            await session.flush()
+            session.add(
+                Summary(
+                    document_id=seeded_doc.id,
+                    summary="Apollo Project launch status is staged in Hermione for Ada Lovelace.",
+                    abstract=(
+                        "Apollo Project launch status is staged in Hermione so the inbox has "
+                        "one deterministic stream-backed row for e2e coverage."
+                    ),
+                )
+            )
+
+        indexed_ledger = (
+            await session.execute(
+                select(StreamTriageLedger).where(
+                    StreamTriageLedger.stream_id == stream.id,
+                    StreamTriageLedger.external_id == "seeded-inbox-apollo-status",
+                )
+            )
+        ).scalar_one_or_none()
+        if indexed_ledger is None:
+            session.add(
+                StreamTriageLedger(
+                    stream_id=stream.id,
+                    external_id="seeded-inbox-apollo-status",
+                    disposition=TriageDisposition.indexed,
+                    labels=["urgent"],
+                    scores={"urgent": 0.88, "needs-reply": 0.12},
+                    decided_by_rule="seeded:e2e:indexed",
+                    policy_version="e2e-v1",
+                    document_id=seeded_doc.id,
+                    message_ref={
+                        "subject": "Apollo Project inbox status",
+                        "from": "ops@apollo.test",
+                        "body": "Hermione preserved the Apollo Project launch status for Ada Lovelace.",
+                    },
+                )
+            )
+
+        quarantined = (
+            await session.execute(
+                select(StreamTriageLedger).where(
+                    StreamTriageLedger.stream_id == stream.id,
+                    StreamTriageLedger.external_id == "seeded-quarantine-apollo-promo",
+                )
+            )
+        ).scalar_one_or_none()
+        if quarantined is None:
+            session.add(
+                StreamTriageLedger(
+                    stream_id=stream.id,
+                    external_id="seeded-quarantine-apollo-promo",
+                    disposition=TriageDisposition.quarantined,
+                    labels=["promotional"],
+                    scores={"promotional": 0.91, "informational": 0.09},
+                    decided_by_rule="seeded:e2e:quarantine",
+                    policy_version="e2e-v1",
+                    message_ref={
+                        "subject": "Apollo Project launch giveaway",
+                        "from": "promotions@apollo.test",
+                        "body": (
+                            "Promotional launch copy mentioning Apollo Project, Hermione, "
+                            "and Ada Lovelace so the quarantine page has one seeded row."
+                        ),
+                    },
+                )
+            )
+
+        await session.commit()
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("command", choices=("reset", "seed"))
+    args = parser.parse_args()
+
+    if args.command == "reset":
+        asyncio.run(reset_database())
+    else:
+        asyncio.run(seed_database())
+
+
+if __name__ == "__main__":
+    main()
+

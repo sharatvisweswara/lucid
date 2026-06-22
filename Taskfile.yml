@@ -131,6 +131,11 @@ tasks:
     cmds:
       - npm run build
 
+  e2e:
+    desc: Run the deterministic end-to-end integration suite
+    cmds:
+      - node scripts/e2e/run.mjs
+
   icons:build:
     desc: Regenerate browser and Tauri icons from the master SVG
     dir: web

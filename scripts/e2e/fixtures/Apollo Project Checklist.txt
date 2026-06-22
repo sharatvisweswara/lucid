@@ -1,0 +1,7 @@
+Hermione Apollo Project Checklist
+
+Hermione stores Apollo Project notes so Ada Lovelace can compare uploads, captured pages, and inbox material inside one deterministic test corpus.
+
+Verify the launch checklist is current.
+Confirm the field research matches the standup notes.
+Keep one stable dataset for end-to-end integration testing.

@@ -1,7 +1,7 @@
 # Architecture
 
-last-updated-commit: 8bb9e91d47a6aa4d2306419e2e1d9739408dff3c
-verified-at-commit:  8bb9e91d47a6aa4d2306419e2e1d9739408dff3c
+last-updated-commit: d6956063ac7388f9e2533137ee56ffba8d29bfaa
+verified-at-commit:  d6956063ac7388f9e2533137ee56ffba8d29bfaa
 scan_status: PARTIAL
 
 This is a scoped architecture map. It covers the retrieval path touched by the
@@ -21,6 +21,7 @@ fix, and should grow as other areas are modified.
 | Intelligence chat | `src/hermione/chat/`, `src/hermione/api/routers/intelligence.py`, `src/hermione/models/knowledge.py`, `web/src/pages/IntelligencePage.tsx`, `web/src/components/intelligence/ChatThread.tsx`, `web/src/data/` | Durable chat conversations, Agno agent orchestration, and the Intelligence page chat flow. |
 | Backend deployment | `docker-compose.yml`, `Dockerfile`, `scripts/docker/`, `Taskfile.yml`, `src/hermione/config.py`, `docs/guides/dev-setup.md`, `docs/guides/api.md` | Split backend runtime: Dockerized Postgres, API, and worker processes plus local task wiring. |
 | Client runtime | `web/src/data/`, `web/src/pages/BackendOnboardingPage.tsx`, `web/src/pages/SettingsPage.tsx`, `src/hermione/cli/`, `src-tauri/`, `web/package.json` | Endpoint selection, runtime backend onboarding, CLI HTTP client behavior, and the sidecar-free desktop shell. |
+| E2E harness | `scripts/e2e/`, `web/e2e/`, `web/playwright.config.ts`, `Taskfile.yml`, `.gitignore` | Deterministic end-to-end orchestration: disposable database reset, seeded inbox/quarantine coverage, local fixture services, and browser evidence in a root artifact directory. |
 
 ## Query service
 
@@ -132,3 +133,16 @@ model through a small endpoint config file and an HTTP wrapper over `/api`.
 This keeps the product boundary clean: one backend service, many clients. The
 desktop app is only a shell around the built web app; it does not manage a
 sidecar or a second database path.
+
+## E2E harness
+
+The e2e path is a thin wrapper around the real product surfaces, not a test-only
+app mode. `scripts/e2e/run.mjs` resets a dedicated `hermione_e2e` database,
+applies migrations, seeds one inbox row plus one quarantined ledger row, starts
+the real API and worker, points Hermione's existing OpenAI-compatible clients at
+`scripts/e2e/fake_openai_server.mjs`, serves local-only fixture content, then
+runs Playwright in `web/e2e/`.
+
+Artifacts stay outside the product tree in the ignored root directory
+`.e2e-artifacts/`. Screenshots are saved every run as evidence first; traces and
+videos stay off until the suite needs deeper failure forensics.
