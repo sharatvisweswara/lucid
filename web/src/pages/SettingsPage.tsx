@@ -1,5 +1,5 @@
 import { Icon } from "@/components/ui/icon";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { AppShell } from "@/components/shell/AppShell";
 import { SourceIcon } from "@/components/shared/SourceIcon";
 import { StatusMarker } from "@/components/shared/StatusMarker";
@@ -17,7 +17,7 @@ import {
 import type { Stream } from "@/data/types";
 import { cn, formatRelativeTime } from "@/lib/utils";
 import { getMockErrorInjection, setMockErrorInjection } from "@/data/mock/config";
-import { DEFAULT_BACKEND_ORIGIN, useBackendRuntime } from "@/data/runtime";
+import { DEFAULT_BACKEND_ORIGIN, useBackendRuntime } from "@/data/runtime-context";
 import { useTheme } from "@/hooks/useTheme";
 import {
   BUILTIN_THEMES,
@@ -68,9 +68,13 @@ export function SettingsPage() {
   const [backendError, setBackendError] = useState<string | null>(null);
   const [backendBusy, setBackendBusy] = useState(false);
 
-  useEffect(() => {
+  // Re-sync the editable draft when the persisted backend origin changes, using the
+  // render-phase update pattern (https://react.dev/learn/you-might-not-need-an-effect).
+  const [syncedOrigin, setSyncedOrigin] = useState(backendOrigin);
+  if (backendOrigin !== syncedOrigin) {
+    setSyncedOrigin(backendOrigin);
     setDraftOrigin(backendOrigin ?? DEFAULT_BACKEND_ORIGIN);
-  }, [backendOrigin]);
+  }
 
   const devStreams = capabilities?.dev_streams ?? false;
 

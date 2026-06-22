@@ -122,16 +122,20 @@ export function IntelligencePage() {
     setQuery(session.query);
   }
 
-  useEffect(() => {
+  // Drop a stale completed turn when leaving chat mode or switching conversations.
+  // Adjusting state during render (the same pattern used for syncedQuery above)
+  // rather than in an effect.
+  const [syncedChatScope, setSyncedChatScope] = useState({ mode, activeConversationId });
+  if (syncedChatScope.mode !== mode || syncedChatScope.activeConversationId !== activeConversationId) {
+    setSyncedChatScope({ mode, activeConversationId });
     if (mode !== "chat") {
       setCompletedAssistantTurn(null);
-      return;
+    } else if (!liveChatTurn && activeConversationId) {
+      setCompletedAssistantTurn((current) =>
+        current && current.conversationId !== activeConversationId ? null : current,
+      );
     }
-    if (liveChatTurnRef.current || !activeConversationId) return;
-    setCompletedAssistantTurn((current) =>
-      current && current.conversationId !== activeConversationId ? null : current,
-    );
-  }, [mode, activeConversationId]);
+  }
 
   useEffect(() => {
     if (mode !== "chat") return;

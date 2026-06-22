@@ -1,32 +1,12 @@
-import { createContext, useContext, useState, type ReactNode } from "react";
-import type { DataClient } from "./client";
-import type { Bootstrap } from "./types";
-import { createHttpDataClient, mockDataClient, setActiveDataClient } from "./index";
-
-const BACKEND_ORIGIN_KEY = "hermione-backend-origin";
-const DEFAULT_BACKEND_ORIGIN = "http://127.0.0.1:8000";
-
-function normaliseBackendOrigin(value: string): string {
-  const trimmed = value.trim().replace(/\/+$/, "");
-  return trimmed.endsWith("/api") ? trimmed.slice(0, -4) : trimmed;
-}
-
-export async function probeBackendOrigin(origin: string): Promise<Bootstrap> {
-  const client = createHttpDataClient(normaliseBackendOrigin(origin));
-  return client.bootstrap();
-}
-
-interface BackendRuntimeValue {
-  mode: "http" | "mock";
-  backendOrigin: string | null;
-  endpointKey: string;
-  dataClient: DataClient;
-  setBackendOrigin: (origin: string) => Promise<Bootstrap>;
-  clearBackendOrigin: () => void;
-  testBackendOrigin: (origin: string) => Promise<Bootstrap>;
-}
-
-const BackendRuntimeContext = createContext<BackendRuntimeValue | null>(null);
+import { useState, type ReactNode } from "react";
+import { mockDataClient, createHttpDataClient, setActiveDataClient } from "./index";
+import {
+  BACKEND_ORIGIN_KEY,
+  BackendRuntimeContext,
+  normaliseBackendOrigin,
+  probeBackendOrigin,
+  type BackendRuntimeValue,
+} from "./runtime-context";
 
 export function BackendRuntimeProvider({ children }: { children: ReactNode }) {
   const mode = import.meta.env.VITE_DATA_CLIENT === "mock" ? "mock" : "http";
@@ -63,18 +43,6 @@ export function BackendRuntimeProvider({ children }: { children: ReactNode }) {
   };
 
   return (
-    <BackendRuntimeContext.Provider value={value}>
-      {children}
-    </BackendRuntimeContext.Provider>
+    <BackendRuntimeContext.Provider value={value}>{children}</BackendRuntimeContext.Provider>
   );
 }
-
-export function useBackendRuntime() {
-  const value = useContext(BackendRuntimeContext);
-  if (!value) {
-    throw new Error("useBackendRuntime must be used inside BackendRuntimeProvider");
-  }
-  return value;
-}
-
-export { DEFAULT_BACKEND_ORIGIN };

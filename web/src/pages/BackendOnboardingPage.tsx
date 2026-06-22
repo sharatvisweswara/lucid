@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { DEFAULT_BACKEND_ORIGIN, useBackendRuntime } from "@/data/runtime";
+import { DEFAULT_BACKEND_ORIGIN, useBackendRuntime } from "@/data/runtime-context";
 
 export function BackendOnboardingPage() {
   const { setBackendOrigin, mode } = useBackendRuntime();
