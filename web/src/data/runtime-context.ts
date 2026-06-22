@@ -4,13 +4,16 @@ import type { Bootstrap } from "./types";
 import { createHttpDataClient } from "./index";
 
 export const BACKEND_ORIGIN_KEY = "hermione-backend-origin";
-export const DEFAULT_BACKEND_ORIGIN = "http://127.0.0.1:8000";
 
 /** Strip a trailing slash and an optional ``/api`` suffix from a backend origin. */
 export function normaliseBackendOrigin(value: string): string {
   const trimmed = value.trim().replace(/\/+$/, "");
   return trimmed.endsWith("/api") ? trimmed.slice(0, -4) : trimmed;
 }
+
+export const DEFAULT_BACKEND_ORIGIN = normaliseBackendOrigin(
+  import.meta.env.VITE_DEFAULT_BACKEND_ORIGIN ?? "http://127.0.0.1:8000",
+);
 
 /** Probe a candidate backend origin and return its bootstrap payload. */
 export async function probeBackendOrigin(origin: string): Promise<Bootstrap> {

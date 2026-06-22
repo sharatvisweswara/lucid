@@ -101,15 +101,35 @@ tasks:
     desc: Start the Dockerized backend stack (Postgres + API + worker)
     cmds:
       # depends_on ordering runs postgres (healthy) -> migrate (completed) -> api + worker.
-      - docker compose up -d
+      - docker compose up -d postgres api worker
 
   backend:down:
     desc: Stop the Dockerized backend stack
     cmds:
-      - docker compose down
+      - docker compose stop postgres api worker
 
   backend:logs:
     desc: Tail Docker backend logs
+    cmds:
+      - docker compose logs -f {{.CLI_ARGS}}
+
+  stack:build:
+    desc: Build the full Docker stack (backend + web)
+    cmds:
+      - docker compose build api worker migrate web
+
+  stack:up:
+    desc: Start the full Docker stack (Postgres + API + worker + web)
+    cmds:
+      - docker compose up -d
+
+  stack:down:
+    desc: Stop the full Docker stack
+    cmds:
+      - docker compose down
+
+  stack:logs:
+    desc: Tail Docker stack logs
     cmds:
       - docker compose logs -f {{.CLI_ARGS}}
 

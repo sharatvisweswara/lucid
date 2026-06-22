@@ -72,6 +72,16 @@ task desktop:dev
 
 It uses the same onboarding flow and does not manage a sidecar.
 
+For the fully containerized same-machine flow instead:
+
+```sh
+task stack:build
+task stack:up
+```
+
+Then open `http://127.0.0.1:4173`. The web container suggests
+`http://127.0.0.1:8000` as the backend origin.
+
 **7. Verify**
 
 ```sh
@@ -91,6 +101,8 @@ task test:db
 | `task db:reset` | Delete the local Docker Postgres volume |
 | `task backend:up` | Start Docker Postgres + API + worker |
 | `task backend:down` | Stop the Docker backend stack |
+| `task stack:up` | Start Docker Postgres + API + worker + web |
+| `task stack:down` | Stop the full Docker stack |
 | `task db:migrate` | Apply migrations to the current `DATABASE_URL` |
 | `task backend:migrate` | Apply migrations through Docker Compose |
 | `task db:migrate:new -- "description"` | Create new migration |

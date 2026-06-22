@@ -3,7 +3,7 @@
 Hermione's backend is a standalone service: Postgres, the FastAPI API, and the
 procrastinate worker. Frontends (web, desktop, CLI) connect to it over HTTP and
 never own its lifecycle. This guide covers running that backend locally with
-Docker Compose.
+Docker Compose, plus the optional same-machine web client container.
 
 For the broader rationale, see the
 [backend/frontend separation plan](../history/backend-frontend-separation.md) and
@@ -11,7 +11,7 @@ For the broader rationale, see the
 
 ## What the stack contains
 
-`docker-compose.yml` defines four pieces:
+`docker-compose.yml` defines five pieces:
 
 | Service | Role |
 |---|---|
@@ -19,9 +19,11 @@ For the broader rationale, see the
 | `migrate` | One-shot. Runs Alembic plus the procrastinate queue schema, explicitly before `api`/`worker`. |
 | `api` | FastAPI server. Binds `0.0.0.0:8000`, published on host port `8000`. |
 | `worker` | procrastinate worker. Shares the same image and environment as `api`. |
+| `web` | Production web bundle served on host port `4173`. It remains a separate browser client and defaults to `http://127.0.0.1:8000` for first-run onboarding. |
 
 `api`, `worker`, and `migrate` all build from the single root `Dockerfile`. The
-image is stateless; Postgres owns all persistence.
+`web` service builds from `web/Dockerfile`. The runtime images are stateless;
+Postgres owns all persistence.
 
 ## Prerequisites
 
@@ -46,13 +48,25 @@ task backend:logs      # tail logs (pass a service, e.g. task backend:logs -- ap
 task backend:down      # stop the stack (data is preserved)
 ```
 
-`task backend:up` is a single `docker compose up -d`; Compose's `depends_on`
+`task backend:up` starts only the backend services. Compose's `depends_on`
 ordering starts Postgres, waits for it to be healthy, runs the one-shot
 `migrate` service to completion, then starts `api` and `worker`. Migrations are
 an explicit step (the `migrate` service), never hidden inside process startup —
 this keeps local behavior predictable and translates cleanly to a later cloud
 release flow. The `migrate` step applies the relational schema with Alembic and
 then installs procrastinate's task-queue schema, both idempotently.
+
+To run the same-machine browser client inside Compose as well:
+
+```sh
+task stack:build
+task stack:up
+```
+
+That starts the backend plus the `web` service. Open `http://127.0.0.1:4173`.
+On first launch the browser client suggests `http://127.0.0.1:8000`, which is
+correct for same-machine use because the browser reaches the host-published API
+port directly.
 
 Once up, the API is reachable at `http://127.0.0.1:8000`. Verify it:
 
@@ -68,6 +82,8 @@ the same contract every frontend probes during onboarding.
 Point any client at the backend origin (not a full API path):
 
 - Web: launch `task web:dev` and enter `http://127.0.0.1:8000` at onboarding.
+- Web in Compose: open `http://127.0.0.1:4173` and keep the suggested default
+  backend origin `http://127.0.0.1:8000`.
 - Desktop: `task desktop:dev`, same onboarding flow, no sidecar.
 - CLI: `hermione endpoint set http://127.0.0.1:8000`.
 
@@ -96,6 +112,7 @@ anchor). The settings worth knowing:
 | `HERMIONE_API_PORT` | API listen port | `8000` |
 | `CORS_ORIGINS` | JSON array of allowed browser origins | local web + tauri origins |
 | `EMBEDDING_BASE_URL` / `LLM_OLLAMA_BASE_URL` | OpenAI-compatible model endpoints | host Ollama |
+| `VITE_DEFAULT_BACKEND_ORIGIN` | Suggested first-run backend origin baked into the web build | `http://127.0.0.1:8000` |
 
 To allow a browser client served from another origin, add it to `CORS_ORIGINS`.
 The backend does not assume same-origin; a cross-origin browser client is

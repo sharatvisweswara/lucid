@@ -114,9 +114,12 @@ activity panel as soon as assistant text begins streaming.
 
 Hermione now treats the backend as a normal service boundary. Local development
 uses Docker Compose: one Postgres container with a named volume for persistence,
-one API container, and one worker container. Migrations run explicitly through a
-`migrate` service and are also safe to run on API/worker startup. The default
-local connection string stays simple: `postgresql+psycopg://hermione:hermione@localhost:19432/hermione`.
+one API container, one worker container, and an optional web container for the
+same-machine browser client. Migrations run explicitly through a `migrate`
+service before API and worker startup. The web service builds the Vite app once
+and serves it as a static client on port 4173; it does not proxy API requests
+or collapse the split boundary. The default local connection string stays
+simple: `postgresql+psycopg://hermione:hermione@localhost:19432/hermione`.
 
 Tests mirror the split boundary instead of booting Postgres in-process. The
 session fixture provisions a dedicated Postgres test database on the configured
@@ -128,7 +131,10 @@ session factory to point at that isolated database.
 Frontends do not own backend lifecycle anymore. The web app and Tauri shell both
 start as clients, prompt the user for a backend origin, verify `/api/bootstrap`,
 then mount an HTTP `DataClient` against that endpoint. The CLI follows the same
-model through a small endpoint config file and an HTTP wrapper over `/api`.
+model through a small endpoint config file and an HTTP wrapper over `/api`. The
+web client also accepts a build-time default backend origin so the Compose-served
+browser app can suggest `http://127.0.0.1:8000` on first launch without baking
+deployment behavior into the HTTP client itself.
 
 This keeps the product boundary clean: one backend service, many clients. The
 desktop app is only a shell around the built web app; it does not manage a

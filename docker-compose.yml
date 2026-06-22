@@ -61,5 +61,17 @@ services:
     command: ["sh", "/app/scripts/docker/start-worker.sh"]
     environment: *backend-env
 
+  web:
+    build:
+      context: .
+      dockerfile: web/Dockerfile
+      args:
+        VITE_DEFAULT_BACKEND_ORIGIN: http://127.0.0.1:8000
+    depends_on:
+      api:
+        condition: service_started
+    ports:
+      - "4173:4173"
+
 volumes:
   hermione-postgres:
