@@ -33,6 +33,24 @@ export function unescapeMarkdown(s: string): string {
   return s.replace(/\\([_*`[\]()#+\-.!])/g, "$1");
 }
 
+/**
+ * Avoid showing the same title twice in the detail pane when normalized
+ * markdown starts with an H1 that matches the document title already rendered
+ * in the pane header.
+ */
+export function stripDuplicateLeadingTitle(markdown: string, title: string | null | undefined): string {
+  const trimmedTitle = title?.trim();
+  if (!trimmedTitle) return markdown;
+
+  const match = markdown.match(/^#\s+(.+?)\r?\n(?:\r?\n)*/);
+  if (!match) return markdown;
+
+  const heading = match[1]?.trim();
+  if (heading !== trimmedTitle) return markdown;
+
+  return markdown.slice(match[0].length);
+}
+
 /** Extract a plain-text rendering from react-markdown heading children. */
 export function nodeText(children: unknown): string {
   if (children == null) return "";

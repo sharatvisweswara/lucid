@@ -18,7 +18,7 @@ import {
 import { resolveLinkType } from "@/lib/registries/linkType";
 import { SOURCE_KIND_REGISTRY, resolveSourceKind } from "@/lib/registries/sourceKind";
 import { selectAdjacentId } from "@/lib/selection";
-import { cn, unescapeMarkdown } from "@/lib/utils";
+import { cn, stripDuplicateLeadingTitle, unescapeMarkdown } from "@/lib/utils";
 import { useSetSelectedId } from "@/hooks/useSelection";
 import { useCitationJump } from "@/hooks/useCitationJump";
 
@@ -126,6 +126,10 @@ export function ItemDetailPane({
   const visibleEntities = showAllEntities ? entities : entities.slice(0, ENTITY_CHIP_LIMIT);
   const sourceUrl =
     doc.url && /^https?:\/\//.test(doc.url) ? doc.url : undefined;
+  const articleContent = doc.normalized_content
+    ? stripDuplicateLeadingTitle(doc.normalized_content, doc.title)
+    : null;
+  const intelligenceSummary = doc.summary?.abstract ?? doc.summary?.summary ?? null;
 
   return (
     <TooltipProvider>
@@ -218,22 +222,22 @@ export function ItemDetailPane({
               )}
             </header>
 
-            {doc.summary?.abstract && (
+            {intelligenceSummary && (
               <section className="relative overflow-hidden rounded-2xl border border-outline-variant bg-surface-container p-8">
                 <div className="mb-4 flex items-center gap-2 font-label text-micro font-bold uppercase tracking-[0.2em] text-secondary">
                   Automated Intelligence
                 </div>
-                <MarkdownContent content={doc.summary.abstract} className="text-body-md" />
+                <MarkdownContent content={intelligenceSummary} className="text-body-md" />
               </section>
             )}
 
-            {doc.normalized_content ? (
+            {articleContent ? (
               <section data-article-body>
                 <h3 className="mb-6 border-b border-outline-variant pb-3 font-display text-3xl text-on-surface">
                   Full Article
                 </h3>
                 <MarkdownContent
-                  content={doc.normalized_content}
+                  content={articleContent}
                   className="max-w-[70ch] text-body-lg text-on-surface/85"
                 />
               </section>

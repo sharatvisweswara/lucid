@@ -15,9 +15,10 @@ const noteBody = [
   "The standup confirms the field research and checklist are aligned for the integration test.",
 ].join("\n");
 const urlTitle = "Apollo Project Field Research";
-const fileTitle = "Apollo Project Checklist";
+const fileTitle = "Hermione Apollo Project Checklist";
 const seededInboxTitle = "Apollo Project Inbox Status";
 const quarantineSubject = "Apollo Project launch giveaway";
+const manualTitles = [noteTitle, urlTitle, fileTitle];
 
 function requiredEnv(name: string): string {
   const value = process.env[name];
@@ -37,15 +38,15 @@ async function saveShot(page: Page, name: string) {
 
 async function waitForManualDocumentsReady() {
   const deadline = Date.now() + 90_000;
+  let lastSeen: Array<{ title: string; status: string }> = [];
   while (Date.now() < deadline) {
     const response = await fetch(`${backendOrigin}/api/library?origin=manual`);
     if (response.ok) {
       const body = (await response.json()) as {
         items: Array<{ title: string; status: string }>;
       };
-      const wanted = body.items.filter((item) =>
-        [noteTitle, urlTitle, fileTitle].includes(item.title),
-      );
+      const wanted = body.items.filter((item) => manualTitles.includes(item.title));
+      lastSeen = wanted;
       if (wanted.length === 3 && wanted.every((item) => item.status === "ready")) {
         return;
       }
@@ -53,7 +54,9 @@ async function waitForManualDocumentsReady() {
     await pageWait(1000);
   }
 
-  throw new Error("Timed out waiting for manual note, URL, and file documents to reach ready.");
+  throw new Error(
+    `Timed out waiting for manual note, URL, and file documents to reach ready. Saw: ${JSON.stringify(lastSeen)}`,
+  );
 }
 
 function pageWait(ms: number) {
@@ -62,8 +65,12 @@ function pageWait(ms: number) {
 
 test.beforeEach(async ({ context }) => {
   await context.addInitScript(() => {
+    if (window.sessionStorage.getItem("__hermione_e2e_reset__") === "1") {
+      return;
+    }
     window.localStorage.clear();
     window.sessionStorage.clear();
+    window.sessionStorage.setItem("__hermione_e2e_reset__", "1");
   });
 });
 
@@ -109,11 +116,12 @@ test("walks Hermione through deterministic e2e ingestion and review", async ({
   await saveShot(page, "04-library.png");
 
   await page.locator("main").getByRole("button", { name: new RegExp(urlTitle) }).first().click();
-  await expect(page.locator("aside").getByRole("heading", { name: urlTitle })).toBeVisible();
-  await expect(page.locator("aside").getByText("Automated Intelligence")).toBeVisible();
-  await expect(page.locator("aside").getByText("Full Article")).toBeVisible();
-  await expect(page.locator("aside").getByText("Entities detected")).toBeVisible();
-  await expect(page.locator("aside").getByRole("link", { name: "Open source" })).toBeVisible();
+  const detailPane = page.locator("aside");
+  await expect(detailPane.locator("article > header h2")).toHaveText(urlTitle);
+  await expect(detailPane.getByText("Automated Intelligence")).toBeVisible();
+  await expect(detailPane.getByText("Full Article")).toBeVisible();
+  await expect(detailPane.getByText("Entities detected")).toBeVisible();
+  await expect(detailPane.getByRole("link", { name: "Open source" })).toBeVisible();
   await saveShot(page, "05-document-detail.png");
 
   await page.goto(`${baseURL}/graph`);
@@ -131,7 +139,9 @@ test("walks Hermione through deterministic e2e ingestion and review", async ({
   await page.getByPlaceholder("Search the corpus…").fill("Apollo Project");
   await page.getByRole("button", { name: "Go" }).click();
   await expect(page.getByText(/result/)).toBeVisible({ timeout: 60_000 });
-  await expect(page.getByText(urlTitle)).toBeVisible();
+  await expect(
+    page.locator("main").getByRole("button", { name: new RegExp(urlTitle) }).first(),
+  ).toBeVisible();
   await saveShot(page, "08-intelligence.png");
 
   await page.goto(`${baseURL}/quarantine`);

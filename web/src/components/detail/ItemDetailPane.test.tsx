@@ -71,4 +71,24 @@ describe("ItemDetailPane actions", () => {
 
     expect(html).not.toContain("DELETE");
   });
+
+  it("renders automated intelligence when only a one-line summary exists", () => {
+    mocks.useDocument.mockReturnValue({
+      data: {
+        ...baseDoc,
+        summary: {
+          abstract: null,
+          summary: "Deterministic summary for the detail pane.",
+        },
+      },
+      isLoading: false,
+      isError: false,
+      error: null,
+    });
+
+    const html = renderPane("library");
+
+    expect(html).toContain("Automated Intelligence");
+    expect(html).toContain("Deterministic summary for the detail pane.");
+  });
 });
