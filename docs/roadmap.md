@@ -73,6 +73,13 @@ Improvements to the existing surfaces — no new source integrations. Each item 
 tagged with a priority: **[P0]** highest daily-use payoff for the surface area,
 **[P1]** worth doing soon, **[P2]** nice once the corpus grows or time allows.
 
+Shipped quality baseline:
+
+- [x] Deterministic end-to-end product harness via `task e2e` covering the real
+  API, worker, web app, and browser with local fixtures, fake OpenAI-compatible
+  AI responses, a disposable `hermione_e2e` database, saved screenshots in
+  `.e2e-artifacts/`, and seeded quarantine coverage.
+
 Product note: read/unread status is deliberately excluded. This is an information
 stream, not an email client — an item is either done with (archived) or not. Any
 "handled" state stays binary.
@@ -108,3 +115,27 @@ stream, not an email client — an item is either done with (archived) or not. A
 - **[P1] Live keyboard-shortcut overlay.** `KeyboardHelp` exists; make `?` open a complete cheat sheet generated from the same keymap `useKeyboardNav` uses, so docs can't drift from behavior.
 - **[P1] Processing visibility.** A `processing` router and `streams` SSE exist, but the inbox doesn't show in-flight work. A subtle top-bar indicator with counts ("3 enriching") reassures that pending items are moving.
 - **[P2] First-run onboarding.** The "No streams configured yet" empty state is the only guidance. A short checklist (add a source → wait for processing → try a question) orients a new corpus.
+
+### E2E coverage backlog
+
+These are product-critical flows that should be rolled into `task e2e` as the
+features stabilize.
+
+- **[P0] Inbox triage loop.** Cover seeded inbox items through select → inspect
+  → archive, because inbox-zero is the core daily workflow.
+- **[P0] Failure + reprocess path.** Seed or induce one failed document, verify
+  the error state is visible, then recover it through `REPROCESS`.
+- **[P0] Quarantine review action.** The harness already proves page coverage
+  with a seeded quarantine row; extend it to verify the actual review/disposition
+  path once that action model is settled.
+- **[P1] Stream ingestion.** Add at least one real RSS or email fixture once the
+  stream model is stable, so polling/admission/ready-state are covered end to
+  end instead of only manual ingestion.
+- **[P1] Graph visualization.** When the force-directed graph ships, add a real
+  assertion there instead of only the entities/graph alias page.
+- **[P1] Citation jump.** Once ask/chat citations reliably open the right
+  section in the detail pane, make that a browser assertion; it is the most
+  important trust loop in the intelligence surface.
+- **[P2] Theme/settings persistence.** Verify a non-default theme and backend
+  settings survive reload, because that is useful regression coverage but not a
+  core corpus workflow.
