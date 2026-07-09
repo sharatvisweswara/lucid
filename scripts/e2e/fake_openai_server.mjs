@@ -145,7 +145,7 @@ function buildTitleBatch(body) {
 
 function deriveTitle(text) {
   if (text.includes("Apollo Project")) {
-    if (text.includes("Checklist")) return "Hermione Apollo Project Checklist";
+    if (text.includes("Checklist")) return "Apollo Project Checklist";
     if (text.includes("Field Research")) return "Apollo Project Field Research";
     if (text.includes("Standup")) return "Apollo Project Standup Notes";
     return "Apollo Project Briefing";

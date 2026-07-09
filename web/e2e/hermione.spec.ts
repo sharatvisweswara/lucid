@@ -15,7 +15,7 @@ const noteBody = [
   "The standup confirms the field research and checklist are aligned for the integration test.",
 ].join("\n");
 const urlTitle = "Apollo Project Field Research";
-const fileTitle = "Hermione Apollo Project Checklist";
+const fileTitle = "Apollo Project Checklist";
 const seededInboxTitle = "Apollo Project Inbox Status";
 const quarantineSubject = "Apollo Project launch giveaway";
 const manualTitles = [noteTitle, urlTitle, fileTitle];
@@ -112,7 +112,7 @@ test("walks Hermione through deterministic e2e ingestion and review", async ({
   await page.getByRole("tab", { name: "Manual" }).click();
   await expect(page.getByText(noteTitle)).toBeVisible();
   await expect(page.getByText(urlTitle)).toBeVisible();
-  await expect(page.getByText(fileTitle)).toBeVisible();
+  await expect(page.getByText(fileTitle, { exact: true })).toBeVisible();
   await saveShot(page, "04-library.png");
 
   await page.locator("main").getByRole("button", { name: new RegExp(urlTitle) }).first().click();

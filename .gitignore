@@ -19,6 +19,7 @@ node_modules/
 specs/.tlmforge_active_feature
 .playwright-cli/
 .e2e-artifacts/
+web/test-results/
 
 # Tauri generated artifacts
 src-tauri/target/
