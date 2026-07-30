@@ -91,4 +91,19 @@ describe("ItemDetailPane actions", () => {
     expect(html).toContain("Automated Intelligence");
     expect(html).toContain("Deterministic summary for the detail pane.");
   });
+
+  it("keeps Open source as a normal external browser link", () => {
+    mocks.useDocument.mockReturnValue({
+      data: { ...baseDoc, url: "https://example.com/source" },
+      isLoading: false,
+      isError: false,
+      error: null,
+    });
+
+    const html = renderPane("library");
+
+    expect(html).toContain('href="https://example.com/source"');
+    expect(html).toContain('target="_blank"');
+    expect(html).toContain("Open source");
+  });
 });

@@ -21,6 +21,7 @@ import { selectAdjacentId } from "@/lib/selection";
 import { cn, stripDuplicateLeadingTitle, unescapeMarkdown } from "@/lib/utils";
 import { useSetSelectedId } from "@/hooks/useSelection";
 import { useCitationJump } from "@/hooks/useCitationJump";
+import { isTauriRuntime, openExternalUrl } from "@/lib/external-navigation";
 
 export type DetailMode = "inbox" | "library" | "ask";
 
@@ -167,6 +168,12 @@ export function ItemDetailPane({
               target="_blank"
               rel="noreferrer"
               className="inline-flex items-center gap-1 font-label text-caption text-on-surface-variant hover:text-secondary"
+              onClick={(event) => {
+                if (!isTauriRuntime()) return;
+
+                event.preventDefault();
+                void openExternalUrl(sourceUrl);
+              }}
             >
               <Icon name="open_in_new" className="text-sm" />
               Open source
