@@ -94,3 +94,10 @@ drive the project, read `docs/guides/roadmap-management.md` first. Treat
 `docs/roadmap.md` as the product source of truth, use `docs/plans/` for
 implementation-ready work, and move completed plans to `docs/history/` only
 after verification.
+
+## Worker Orchestration
+
+When dispatching supervised workers from this repo, read
+`docs/guides/orca-orchestration.md` before using Orca. It records the working
+command sequence, required escalation behavior, and pitfalls from the successful
+roadmap-worker dispatch on 2026-07-30.
