@@ -14,6 +14,7 @@ from hermione.models.knowledge import (
     Source,
     Stream,
     StreamKind,
+    StreamMode,
     Summary,
 )
 
@@ -144,8 +145,7 @@ async def query_library(
         if entity is not None:
             stmt = stmt.where(
                 Document.id.in_(
-                    select(DocumentEntity.document_id)
-                    .where(DocumentEntity.entity_id == entity)
+                    select(DocumentEntity.document_id).where(DocumentEntity.entity_id == entity)
                 )
             )
         rows = await session.execute(stmt)
@@ -286,6 +286,52 @@ async def unarchive_document(document_id: uuid.UUID) -> bool:
         )
         await session.commit()
         return result.scalar_one_or_none() is not None
+
+
+class InboxTransitionError(Exception):
+    """Raised when a requested inbox batch cannot be transitioned as a whole."""
+
+
+async def transition_inbox_documents(
+    document_ids: list[uuid.UUID], *, archived: bool
+) -> list[uuid.UUID]:
+    """Atomically archive or restore eligible inbox documents.
+
+    Every requested document must belong to an inbox-mode stream and currently
+    be in the source state for the requested transition.  The rows are locked
+    while validating so a concurrent state change cannot produce a partial
+    update.
+    """
+    unique_ids = list(dict.fromkeys(document_ids))
+    source_state = (
+        Document.archived_at.is_(None) if archived else Document.archived_at.is_not(None)
+    )
+
+    async with async_session() as session, session.begin():
+        eligible_ids = set(
+            (
+                await session.execute(
+                    select(Document.id)
+                    .join(Stream, Document.stream_id == Stream.id)
+                    .where(
+                        Document.id.in_(unique_ids),
+                        Stream.mode == StreamMode.inbox,
+                        source_state,
+                    )
+                    .with_for_update()
+                )
+            ).scalars()
+        )
+        if len(eligible_ids) != len(unique_ids):
+            raise InboxTransitionError("all documents must be eligible for this inbox transition")
+
+        await session.execute(
+            update(Document)
+            .where(Document.id.in_(unique_ids))
+            .values(archived_at=datetime.now(UTC) if archived else None)
+        )
+
+    return unique_ids
 
 
 async def query_processing_queue(limit: int = 100) -> list[LibraryRow]:

@@ -8,7 +8,7 @@ without any transformation layer.
 import uuid
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 # Allow building response models directly from service dataclasses by attribute.
 _from_attrs = ConfigDict(from_attributes=True)
@@ -390,6 +390,24 @@ class InboxResponseModel(BaseModel):
 
     items: list[InboxItemModel]
     cursor: None = None
+
+
+class InboxBatchActionRequest(BaseModel):
+    """Requested document ids for an atomic inbox archive state transition."""
+
+    document_ids: list[uuid.UUID] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def normalize_document_ids(self) -> "InboxBatchActionRequest":
+        """Keep the first occurrence of each id so callers receive a unique result."""
+        self.document_ids = list(dict.fromkeys(self.document_ids))
+        return self
+
+
+class InboxBatchActionResponse(BaseModel):
+    """The unique document ids changed by an inbox batch action."""
+
+    affected_document_ids: list[uuid.UUID]
 
 
 class RejectRequest(BaseModel):

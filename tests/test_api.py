@@ -727,3 +727,116 @@ async def test_archive_unarchive_round_trip(client):
 async def test_archive_not_found(client):
     resp = await client.post(f"/api/inbox/{uuid.uuid4()}/archive")
     assert resp.status_code == 404
+
+
+async def test_bulk_archive_validates_request_document_ids(client):
+    for body in ({}, {"document_ids": []}, {"document_ids": ["not-a-uuid"]}):
+        resp = await client.post("/api/inbox/archive", json=body)
+        assert resp.status_code == 422
+        assert resp.json()["error"]["code"] == "validation_error"
+
+
+async def test_bulk_archive_normalizes_duplicate_ids(client):
+    stream_id = await _seed_stream(kind=StreamKind.rss, mode=StreamMode.inbox)
+    first_id = await _seed_document(
+        title="First bulk document", source_name="rss", stream_id=stream_id, external_id="bulk-1"
+    )
+    second_id = await _seed_document(
+        title="Second bulk document", source_name="rss", stream_id=stream_id, external_id="bulk-2"
+    )
+
+    resp = await client.post(
+        "/api/inbox/archive",
+        json={"document_ids": [str(first_id), str(first_id), str(second_id)]},
+    )
+    assert resp.status_code == 200
+    assert resp.json() == {"affected_document_ids": [str(first_id), str(second_id)]}
+
+
+async def test_bulk_archive_rejects_unknown_or_non_inbox_documents_atomically(client):
+    inbox_stream_id = await _seed_stream(kind=StreamKind.rss, mode=StreamMode.inbox)
+    capture_stream_id = await _seed_stream(kind=StreamKind.email, mode=StreamMode.capture)
+    active_id = await _seed_document(
+        title="Active bulk document",
+        source_name="rss",
+        stream_id=inbox_stream_id,
+        external_id="bulk-1",
+    )
+    capture_id = await _seed_document(
+        title="Capture document",
+        source_name="email",
+        stream_id=capture_stream_id,
+        external_id="cap-1",
+    )
+
+    for invalid_id in (uuid.uuid4(), capture_id):
+        resp = await client.post(
+            "/api/inbox/archive",
+            json={"document_ids": [str(active_id), str(invalid_id)]},
+        )
+        assert resp.status_code == 409
+        assert resp.json()["error"]["code"] == "invalid_inbox_transition"
+
+        async with async_session() as session:
+            active = await session.get(Document, active_id)
+            assert active.archived_at is None
+
+
+async def test_bulk_archive_and_unarchive_transition_all_documents(client):
+    stream_id = await _seed_stream(kind=StreamKind.rss, mode=StreamMode.inbox)
+    first_id = await _seed_document(
+        title="First transition document",
+        source_name="rss",
+        stream_id=stream_id,
+        external_id="transition-1",
+    )
+    second_id = await _seed_document(
+        title="Second transition document",
+        source_name="rss",
+        stream_id=stream_id,
+        external_id="transition-2",
+    )
+    document_ids = [str(first_id), str(second_id)]
+
+    archive = await client.post("/api/inbox/archive", json={"document_ids": document_ids})
+    assert archive.status_code == 200
+    assert archive.json() == {"affected_document_ids": document_ids}
+
+    async with async_session() as session:
+        assert (await session.get(Document, first_id)).archived_at is not None
+        assert (await session.get(Document, second_id)).archived_at is not None
+
+    unarchive = await client.post("/api/inbox/unarchive", json={"document_ids": document_ids})
+    assert unarchive.status_code == 200
+    assert unarchive.json() == {"affected_document_ids": document_ids}
+
+    async with async_session() as session:
+        assert (await session.get(Document, first_id)).archived_at is None
+        assert (await session.get(Document, second_id)).archived_at is None
+
+
+async def test_bulk_unarchive_rejects_active_documents_atomically(client):
+    stream_id = await _seed_stream(kind=StreamKind.rss, mode=StreamMode.inbox)
+    first_id = await _seed_document(
+        title="Archived transition document",
+        source_name="rss",
+        stream_id=stream_id,
+        external_id="transition-1",
+    )
+    active_id = await _seed_document(
+        title="Active transition document",
+        source_name="rss",
+        stream_id=stream_id,
+        external_id="transition-2",
+    )
+    assert (await client.post(f"/api/inbox/{first_id}/archive")).status_code == 200
+
+    resp = await client.post(
+        "/api/inbox/unarchive",
+        json={"document_ids": [str(first_id), str(active_id)]},
+    )
+    assert resp.status_code == 409
+    assert resp.json()["error"]["code"] == "invalid_inbox_transition"
+
+    async with async_session() as session:
+        assert (await session.get(Document, first_id)).archived_at is not None

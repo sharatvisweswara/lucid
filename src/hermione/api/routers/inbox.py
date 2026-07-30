@@ -6,11 +6,18 @@ from hermione.api.errors import APIError
 from hermione.api.routers._common import parse_uuid
 from hermione.api.schemas import (
     DocumentSummary,
+    InboxBatchActionRequest,
+    InboxBatchActionResponse,
     InboxDocumentModel,
     InboxItemModel,
     InboxResponseModel,
 )
-from hermione.docs.service import archive_document, unarchive_document
+from hermione.docs.service import (
+    InboxTransitionError,
+    archive_document,
+    transition_inbox_documents,
+    unarchive_document,
+)
 from hermione.triage.service import FeedItem, get_inbox_feed
 
 router = APIRouter()
@@ -82,6 +89,28 @@ async def get_inbox(
     stream_id = parse_uuid(stream, "stream") if stream else None
     items = await get_inbox_feed(segment=segment, stream_id=stream_id, label=label, limit=limit)
     return InboxResponseModel(items=[_to_inbox_item(i) for i in items], cursor=None)
+
+
+async def _transition_batch(
+    request: InboxBatchActionRequest, *, archived: bool
+) -> InboxBatchActionResponse:
+    try:
+        affected_ids = await transition_inbox_documents(request.document_ids, archived=archived)
+    except InboxTransitionError as exc:
+        raise APIError("invalid_inbox_transition", str(exc), 409) from exc
+    return InboxBatchActionResponse(affected_document_ids=affected_ids)
+
+
+@router.post("/inbox/archive", response_model=InboxBatchActionResponse)
+async def archive_batch(request: InboxBatchActionRequest) -> InboxBatchActionResponse:
+    """Atomically archive active documents from inbox-mode streams."""
+    return await _transition_batch(request, archived=True)
+
+
+@router.post("/inbox/unarchive", response_model=InboxBatchActionResponse)
+async def unarchive_batch(request: InboxBatchActionRequest) -> InboxBatchActionResponse:
+    """Atomically restore archived documents from inbox-mode streams."""
+    return await _transition_batch(request, archived=False)
 
 
 @router.post("/inbox/{document_id}/archive")
