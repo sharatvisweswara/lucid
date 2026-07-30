@@ -49,6 +49,10 @@ that cost time.
   This created a top-level Orca worktree from `origin/main`, checked out a
   branch named like `sharatvisweswara/<task-name>`, and returned the one agent
   handle to dispatch to.
+- Before creating any top-level worker, commit the intended coordinator state,
+  push `main` to `origin`, and verify local `main` and `origin/main` resolve to
+  the same commit. Orca uses the remote baseline, so this prevents workers from
+  starting without recently committed code or documentation.
 - Separate worktree workers can be dispatched concurrently with normal
   orchestration tasks. The useful pattern was: create both worktrees, wait for
   both Codex TUIs, inject both tasks, then use one coordinator-side
@@ -69,6 +73,9 @@ that cost time.
 
 ## What Did Not Work
 
+- Do not dispatch a top-level worktree from an unpushed local `main`. Its
+  `origin/main` baseline can omit recent commits, leaving workers unable to see
+  the current task context. Push and verify the remote branch first.
 - Do not assume Orca runtime RPCs work in the default sandbox. In this session
   sandboxed calls returned `runtime_unavailable`; the same commands worked with
   escalation.
@@ -154,6 +161,16 @@ verification in the task result instead.
 
 Use this when the user asks for separate worktrees, or when isolation is required
 by the task.
+
+First make the intended base commit available to Orca:
+
+```bash
+git status --short
+git push origin main
+git rev-parse main origin/main
+```
+
+Proceed only when the two revisions match.
 
 ```bash
 /usr/local/bin/orca repo show --repo path:/Users/sharat/Projects/hermione --json
