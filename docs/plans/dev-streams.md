@@ -3,9 +3,11 @@
 ## Status
 
 Partially implemented. The mutable-item model, content-hash gating, GitHub PR
-adapter, Jira issue adapter, and secret-backed connector setup exist in code and
-tests. Cross-source reference links and broader developer-source coverage remain
-open. Slack is still aspirational and is not designed here.
+adapter, Jira issue adapter, secret-backed connector setup, and GitHub/Jira
+cross-source reference extraction exist in code and tests. The extractor shipped
+in `7526d4a`: it creates idempotent `references` links for resolved Jira keys in
+GitHub content and GitHub references in Jira content. Broader developer-source
+coverage remains open. Slack is still aspirational and is not designed here.
 
 This plan extends `docs/architecture/personal-streams.md` (the general stream
 model) and shares the ledger defined in `docs/plans/stream-triage.md`.
@@ -191,10 +193,11 @@ resolve as the second side is ingested.
    LLM.
 3. GitHub adapter: GraphQL, folded document, `updated_at` cursor, keyring auth.
 4. Jira adapter: REST + JQL, folded document, `updated` cursor, keyring auth.
-5. Cross-reference link extraction (`ABC-123` ↔ `owner/repo#123`).
+5. [x] Cross-reference link extraction (`ABC-123` ↔ `owner/repo#123`), shipped
+   in `7526d4a`.
 
 Stages 1–2 are the reusable mutable-item capability; stages 3–4 are the two
-sources; stage 5 is the cross-source payoff.
+sources; stage 5 is the shipped cross-source payoff.
 
 ## Out of scope
 

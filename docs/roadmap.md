@@ -32,10 +32,12 @@ Current execution candidates:
 Strategic next platform focus: **Milestone 3: Personal Streams**.
 
 RSS and IMAP email ingestion are implemented. Recent history also shows the
-mutable-item ledger, content-hash gating, encrypted connector secrets, and
-GitHub/Jira polling adapters are implemented with tests. Calendar ingestion,
-selective email capture by user signal, Slack, and GitHub/Jira cross-reference
-link extraction remain open. Relevant docs:
+mutable-item ledger, content-hash gating, encrypted connector secrets,
+GitHub/Jira polling adapters, and GitHub/Jira cross-source reference extraction
+are implemented with tests. The reference extractor shipped in `7526d4a` and
+creates idempotent `references` links for resolved Jira-key and GitHub-reference
+matches. Calendar ingestion, selective email capture by user signal, broader
+source-specific metadata preservation, and Slack remain open. Relevant docs:
 
 - `docs/plans/dev-streams.md`
 - `docs/plans/dev-streams-implementation.md`
@@ -54,8 +56,8 @@ implementation, still needs product shaping, or should be retired.
 | `docs/plans/intelligence-page.md` | Milestone 5 / Intelligence | Phase 1 history rail/API and Phase 2 richer search cards shipped; synthesized report view remains. |
 | `docs/plans/command-center.md` | Milestone 5 / Command surface | Implemented in web UI and covered by e2e ingestion flow; move to history after plan-status cleanup. |
 | `docs/plans/full-themeability-plan.md` | Milestone 5 / UX polish | Implemented with named theme registry, runtime, Settings picker, tests, and `docs/guides/theme-development.md`; move to history after plan-status cleanup. |
-| `docs/plans/dev-streams.md` | Milestone 3 / Personal Streams | Base design partly shipped: mutable stream model and GitHub/Jira adapters exist; cross-source link extraction remains. |
-| `docs/plans/dev-streams-implementation.md` | Milestone 3 / Personal Streams | Stages 1-4 shipped; Stage 5 cross-reference links remain open. |
+| `docs/plans/dev-streams.md` | Milestone 3 / Personal Streams | GitHub/Jira mutable-item model and cross-source reference extraction shipped; broader developer-source scope remains deferred. |
+| `docs/plans/dev-streams-implementation.md` | Milestone 3 / Personal Streams | Stages 1-5 shipped, including cross-reference links in `7526d4a`; retain as the as-built implementation record. |
 | `docs/plans/stream-triage.md` | Milestone 3 / Personal Streams | Core ledger/quarantine/admit/reject flow exists; review feedback loop remains deferred. |
 | `docs/plans/multi-instance-launcher.md` | Developer experience | Partly superseded by Tauri shell, pgembed rollback, and backend/frontend split; review before use. |
 | `docs/plans/web-prototype-gap-remediation-plan.md` | Web UI polish | Review before use; likely partially superseded by shipped UI work. |
@@ -111,7 +113,9 @@ Expand the corpus beyond documents into ongoing activity.
 - [x] Secret-backed connector setup for email, GitHub, and Jira
 - [x] Stream item triage: admission control, quarantine, rejection, and stream-specific labeling (see `docs/plans/stream-triage.md`)
 - Source-specific metadata preservation beyond current stream metadata, especially calendar-specific attendees and event fields
-- Cross-source relationship discovery (e.g., email references a document discussed in a meeting; GitHub PR ↔ Jira ticket reference links)
+- Cross-source relationship discovery beyond the shipped GitHub PR ↔ Jira ticket
+  reference extraction (e.g., an email references a document discussed in a
+  meeting)
 - Selective email capture by user signal (label/star/folder): for capture-mode email streams, ingest only messages the user marks important in their own mail client rather than the whole mailbox. Requires re-evaluating items already seen and discarded — if a message was polled, judged unimportant, and skipped, later starring it must trigger ingestion this time. That breaks the current insert-or-skip dedup assumption (a seen `external_id` is permanently skipped), so the ledger must distinguish "skipped, may return" from "done," and a changed importance signal must re-open admission. Related to the mutable-item model in `docs/plans/dev-streams.md`, but the trigger is a metadata/importance change, not a content change. Independent of the inbox-mode/archive work.
 - Aspirational: Slack ingestion, gated on triage being proven on lower-noise sources
 
@@ -153,7 +157,11 @@ stream, not an email client — an item is either done with (archived) or not. A
 
 ### Inbox & triage
 
-- **[P0] Bulk actions on multi-select.** `useSelection` tracks a single `selectedId`. Add shift-click and an `x` keybinding to mark a range, then archive or re-triage the whole set at once. Single-item triage doesn't scale to inbox-zero.
+- **[P0] Bulk actions on multi-select.** `useSelection` tracks a single
+  `selectedId`. Add shift-click and an `x` keybinding to mark a range, then
+  archive or restore the whole set at once. Single-item triage doesn't scale to
+  inbox-zero. Re-triage remains separately scoped until its user action and
+  server semantics are defined; see `docs/plans/inbox-bulk-actions.md`.
 - [x] **[P0] Undo toast for archive/reject.** Archive/reject undo shipped via `UndoToast`; keep e2e coverage as a separate backlog item.
 - **[P1] Snooze / remind-later.** Disposition exists (`pending`/`admitted`/`rejected`) but nothing defers. Let an item drop out of the inbox until a chosen time, then resurface at top. Pairs with the `needs-reply` triage label.
 - **[P1] Saved filter combos.** Triage tab + stream filter + segment already live in URL search params. Let the user name and pin a combination (e.g. "Urgent · email stream") to the left rail instead of re-clicking three controls.

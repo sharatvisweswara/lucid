@@ -2,12 +2,14 @@
 
 ## Status
 
-Partially implemented. Stages 1-4 are represented in current code and tests:
+Implemented as scoped. Stages 1-5 are represented in current code and tests:
 ledger extensions, mutable reprocess-in-place support, content-hash gating,
 metadata-only updates, GitHub PR polling, Jira issue polling, and secret-backed
-connector setup exist. Stage 5 cross-reference link extraction still appears
-open; no current code/test evidence was found for automatic GitHub PR to Jira
-issue `references` links.
+connector setup exist. Stage 5 GitHub/Jira cross-reference link extraction
+shipped in `7526d4a`, including tests for both directions, unresolved targets,
+idempotency, refresh, and changed references. This document remains as the
+as-built record; broader developer-stream expansion is tracked in
+`docs/roadmap.md` and `docs/plans/dev-streams.md`.
 
 Sequential build order. Each stage is committed and merged before the next.
 
