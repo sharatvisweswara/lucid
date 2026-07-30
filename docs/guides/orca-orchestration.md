@@ -43,6 +43,29 @@ that cost time.
 - For roadmap execution, the effective loop was implementation worker, separate
   review-and-fix worker, then commit worker. The review worker caught and fixed
   a real lifecycle regression that the first implementation worker missed.
+- For parallel independent roadmap items, agent-first worktree creation worked
+  well:
+  `/usr/local/bin/orca worktree create --repo id:<repo_id> --name <task-name> --no-parent --agent codex --json`.
+  This created a top-level Orca worktree from `origin/main`, checked out a
+  branch named like `sharatvisweswara/<task-name>`, and returned the one agent
+  handle to dispatch to.
+- Separate worktree workers can be dispatched concurrently with normal
+  orchestration tasks. The useful pattern was: create both worktrees, wait for
+  both Codex TUIs, inject both tasks, then use one coordinator-side
+  `check --wait` loop and validate each returned payload before acting on it.
+- Let worktree workers commit their own scoped branch work when the task brief
+  says so. Merging those commits back to `main` from the main checkout was
+  straightforward after confirming each worker worktree was clean.
+- Fast-forward merge worked when `main` had not diverged from the worker branch.
+  When two workers touched `docs/roadmap.md`, the second merge produced a normal
+  content conflict; resolving the adjacent plan-index rows and committing the
+  merge preserved both workers' documentation updates.
+- After merging worktree branches, run a combined targeted validation pass in the
+  main checkout. Worker-local validation proves each branch; main validation
+  catches integration or conflict-resolution mistakes.
+- Close completed worktree worker terminals with
+  `/usr/local/bin/orca terminal close --terminal <handle> --json` after their
+  branches are merged and final status is clean.
 
 ## What Did Not Work
 
@@ -59,12 +82,25 @@ that cost time.
   `payload.dispatchId`.
 - Do not create a fresh worktree just for convenience. The active worktree path
   worked for sequential implementation, review, and commit workers.
+- Do not avoid separate worktrees when the user explicitly asks for them. In
+  that case, create top-level worktrees with `--no-parent` for independent tasks
+  rather than sharing the active checkout.
 - Do not dispatch into a terminal blocked by the Codex update prompt. Clear the
   prompt first, then wait for `tui-idle`.
 - Do not claim a worker was orchestrated unless `task-create`,
   `dispatch --inject`, and `dispatch-show` prove the task and dispatch exist.
+- Do not assume `worker_done` means the code is already on `main`. Worktree
+  workers can commit on their own branches; the coordinator still needs to
+  verify branch status and merge back.
+- Do not expect all merge-backs to be fast-forward. Parallel workers commonly
+  conflict in roadmap or plan docs even when their code changes are independent.
+- Do not leave worktree worker terminals open after completion unless continued
+  inspection is needed. Close the terminal handle explicitly; remove/archive the
+  worktree separately only if requested.
 
 ## Command Pattern
+
+### Active Worktree Worker
 
 ```bash
 /usr/local/bin/orca status --json
@@ -76,6 +112,49 @@ that cost time.
 /usr/local/bin/orca orchestration dispatch-show --task <task_id> --json
 /usr/local/bin/orca orchestration check --wait --types worker_done,escalation,decision_gate --timeout-ms 900000 --json
 ```
+
+### Separate Worktree Worker
+
+Use this when the user asks for separate worktrees, or when isolation is required
+by the task.
+
+```bash
+/usr/local/bin/orca repo show --repo path:/Users/sharat/Projects/hermione --json
+/usr/local/bin/orca worktree create --repo id:<repo_id> --name <task-name> --no-parent --agent codex --json
+/usr/local/bin/orca terminal wait --terminal <startupTerminal.handle> --for tui-idle --timeout-ms 60000 --json
+/usr/local/bin/orca orchestration task-create --spec '<scoped task brief, including worktree path and branch>' --json
+/usr/local/bin/orca orchestration dispatch --task <task_id> --to <startupTerminal.handle> --inject --json
+/usr/local/bin/orca orchestration dispatch-show --task <task_id> --json
+/usr/local/bin/orca orchestration check --wait --types worker_done,escalation,decision_gate --timeout-ms 900000 --json
+```
+
+For concurrent worktree workers, repeat the worktree-create/task-create/dispatch
+sequence once per worker, then keep calling `check --wait`. A returned
+notification is event-driven from the worker, not manual polling, but it may
+deliver older unread lifecycle messages first. Always confirm the payload IDs
+before merging or reporting completion.
+
+### Merge Back To Main
+
+```bash
+git status --short
+git log -1 --format=%H%n%s <worker-branch>
+git -C <worker-worktree-path> status --short
+git merge --ff-only <worker-branch>
+```
+
+If fast-forward fails because `main` advanced, use a normal merge:
+
+```bash
+git merge <worker-branch>
+# Resolve conflicts.
+git add <resolved-files>
+git commit --no-edit
+```
+
+After every merge or merge conflict resolution, run a targeted integration
+validation command in the main checkout and confirm `git status --short` is
+clean.
 
 If a worker completion arrives, confirm it matches the active task:
 
@@ -99,4 +178,6 @@ Good worker prompts included:
 - Required tests or validation commands.
 - Whether the worker may commit. For implementation and review workers, say
   "Do not commit"; reserve commits for a dedicated commit worker.
-
+- For separate worktree workers, include the exact worktree path, branch name,
+  whether the worker should commit, and "do not push" unless publishing is part
+  of the requested workflow.
