@@ -17,8 +17,10 @@ const noteBody = [
 const urlTitle = "Apollo Project Field Research";
 const fileTitle = "Apollo Project Checklist";
 const seededInboxTitle = "Apollo Project Inbox Status";
+const secondSeededInboxTitle = "Apollo Project Inbox Decisions";
 const quarantineSubject = "Apollo Project launch giveaway";
 const manualTitles = [noteTitle, urlTitle, fileTitle];
+const seededInboxTitles = [seededInboxTitle, secondSeededInboxTitle];
 
 function requiredEnv(name: string): string {
   const value = process.env[name];
@@ -63,6 +65,15 @@ function pageWait(ms: number) {
   return new Promise((resolve) => globalThis.setTimeout(resolve, ms));
 }
 
+async function inboxTitles(segment: "all" | "archived") {
+  const response = await fetch(`${backendOrigin}/api/inbox?segment=${segment}`);
+  expect(response.ok).toBeTruthy();
+  const body = (await response.json()) as {
+    items: Array<{ document: { title: string | null } }>;
+  };
+  return body.items.map((item) => item.document.title);
+}
+
 test.beforeEach(async ({ context }) => {
   await context.addInitScript(() => {
     if (window.sessionStorage.getItem("__hermione_e2e_reset__") === "1") {
@@ -88,7 +99,49 @@ test("walks Hermione through deterministic e2e ingestion and review", async ({
   await page.getByRole("button", { name: "Connect Backend" }).click();
   await expect(page.getByRole("button", { name: "New Entry" })).toBeVisible();
   await expect(page.getByText(seededInboxTitle)).toBeVisible();
+  await expect(page.getByText(secondSeededInboxTitle)).toBeVisible();
   await saveShot(page, "02-inbox.png");
+
+  const seededInboxRow = page.getByRole("option", { name: seededInboxTitle });
+  const secondSeededInboxRow = page.getByRole("option", { name: secondSeededInboxTitle });
+  await seededInboxRow.click();
+  const inboxDetailPane = page.locator("aside");
+  await expect(inboxDetailPane.locator("article > header h2")).toHaveText(seededInboxTitle);
+
+  await page.keyboard.press("x");
+  await secondSeededInboxRow.click({ modifiers: ["Shift"] });
+  const bulkActionBar = page.getByRole("status").filter({ hasText: "2 items marked" });
+  await expect(bulkActionBar).toBeVisible();
+  await expect(bulkActionBar.getByRole("button", { name: /^Archive/ })).toBeVisible();
+  await saveShot(page, "02-inbox-multi-select.png");
+
+  await bulkActionBar.getByRole("button", { name: /^Archive/ }).click();
+  await expect(seededInboxRow).not.toBeVisible();
+  await expect(secondSeededInboxRow).not.toBeVisible();
+  await expect.poll(() => inboxTitles("all")).not.toEqual(expect.arrayContaining(seededInboxTitles));
+  await expect.poll(() => inboxTitles("archived")).toEqual(expect.arrayContaining(seededInboxTitles));
+
+  const undoToast = page.getByRole("status").filter({ hasText: "Archived 2 items" });
+  await expect(undoToast).toBeVisible();
+  await undoToast.getByRole("button", { name: /^Undo/ }).click();
+  await expect(seededInboxRow).toBeVisible();
+  await expect(secondSeededInboxRow).toBeVisible();
+  await expect.poll(() => inboxTitles("all")).toEqual(expect.arrayContaining(seededInboxTitles));
+  await expect.poll(() => inboxTitles("archived")).not.toEqual(expect.arrayContaining(seededInboxTitles));
+
+  await seededInboxRow.click();
+  await page.keyboard.press("x");
+  await secondSeededInboxRow.click({ modifiers: ["Shift"] });
+  await page
+    .getByRole("status")
+    .filter({ hasText: "2 items marked" })
+    .getByRole("button", { name: /^Archive/ })
+    .click();
+  await expect.poll(() => inboxTitles("archived")).toEqual(expect.arrayContaining(seededInboxTitles));
+
+  await page.getByRole("button", { name: "Archive", exact: true }).click();
+  await expect(seededInboxRow).toBeVisible();
+  await expect(secondSeededInboxRow).toBeVisible();
 
   await page.getByRole("button", { name: "New Entry" }).click();
   await expect(page.getByRole("heading", { name: "Command Center" })).toBeVisible();
@@ -115,7 +168,7 @@ test("walks Hermione through deterministic e2e ingestion and review", async ({
   await expect(page.getByText(fileTitle, { exact: true })).toBeVisible();
   await saveShot(page, "04-library.png");
 
-  await page.locator("main").getByRole("button", { name: new RegExp(urlTitle) }).first().click();
+  await page.locator("main").getByRole("option", { name: urlTitle }).click();
   const detailPane = page.locator("aside");
   await expect(detailPane.locator("article > header h2")).toHaveText(urlTitle);
   await expect(detailPane.getByText("Automated Intelligence")).toBeVisible();
@@ -138,7 +191,7 @@ test("walks Hermione through deterministic e2e ingestion and review", async ({
   await page.getByRole("tab", { name: "Search" }).click();
   await page.getByPlaceholder("Search the corpus…").fill("Apollo Project");
   await page.getByRole("button", { name: "Go" }).click();
-  await expect(page.getByText(/result/)).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText(/results? found/i)).toBeVisible({ timeout: 60_000 });
   await expect(
     page.locator("main").getByRole("button", { name: new RegExp(urlTitle) }).first(),
   ).toBeVisible();

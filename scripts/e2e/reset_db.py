@@ -170,7 +170,74 @@ async def seed_database() -> None:
                     message_ref={
                         "subject": "Apollo Project inbox status",
                         "from": "ops@apollo.test",
-                        "body": "Hermione preserved the Apollo Project launch status for Ada Lovelace.",
+                        "body": (
+                            "Hermione preserved the Apollo Project launch status for Ada Lovelace."
+                        ),
+                    },
+                )
+            )
+
+        second_seeded_doc = (
+            await session.execute(
+                select(Document).where(Document.external_id == "seeded-inbox-apollo-decisions")
+            )
+        ).scalar_one_or_none()
+        if second_seeded_doc is None:
+            second_seeded_doc = Document(
+                title="Apollo Project Inbox Decisions",
+                content_type="text/plain",
+                normalized_content=(
+                    "Apollo Project launch decisions are ready for Ada Lovelace to review "
+                    "alongside the status update before handoff."
+                ),
+                status=DocumentStatus.ready,
+                source_id=source.id,
+                source_meta={
+                    "from": "decisions@apollo.test",
+                    "subject": "Apollo Project inbox decisions",
+                },
+                stream_id=stream.id,
+                external_id="seeded-inbox-apollo-decisions",
+            )
+            session.add(second_seeded_doc)
+            await session.flush()
+            session.add(
+                Summary(
+                    document_id=second_seeded_doc.id,
+                    summary="Apollo Project launch decisions are ready for review.",
+                    abstract=(
+                        "Apollo Project launch decisions provide a second deterministic "
+                        "inbox row for the bulk-action e2e flow."
+                    ),
+                )
+            )
+
+        second_indexed_ledger = (
+            await session.execute(
+                select(StreamTriageLedger).where(
+                    StreamTriageLedger.stream_id == stream.id,
+                    StreamTriageLedger.external_id == "seeded-inbox-apollo-decisions",
+                )
+            )
+        ).scalar_one_or_none()
+        if second_indexed_ledger is None:
+            session.add(
+                StreamTriageLedger(
+                    stream_id=stream.id,
+                    external_id="seeded-inbox-apollo-decisions",
+                    disposition=TriageDisposition.indexed,
+                    labels=["needs-reply"],
+                    scores={"needs-reply": 0.91, "urgent": 0.09},
+                    decided_by_rule="seeded:e2e:indexed",
+                    policy_version="e2e-v1",
+                    document_id=second_seeded_doc.id,
+                    message_ref={
+                        "subject": "Apollo Project inbox decisions",
+                        "from": "decisions@apollo.test",
+                        "body": (
+                            "Hermione preserved the Apollo Project launch decisions for "
+                            "Ada Lovelace."
+                        ),
                     },
                 )
             )
@@ -220,4 +287,3 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
-
