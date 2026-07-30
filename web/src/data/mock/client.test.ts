@@ -30,6 +30,31 @@ describe("mockDataClient quarantine reject undo", () => {
   });
 });
 
+describe("mockDataClient inbox batch archive", () => {
+  it("archives and restores a normalized batch, returning its affected ids", async () => {
+    const active = await mockDataClient.inbox("active");
+    const ids = active.items.slice(0, 2).map((item) => item.document.id);
+
+    const archivedIds = await mockDataClient.archiveInboxItems([ids[0]!, ids[0]!, ids[1]!]);
+    expect(archivedIds).toEqual(ids);
+    expect((await mockDataClient.inbox("active")).items.map((item) => item.document.id)).not.toEqual(
+      expect.arrayContaining(ids),
+    );
+
+    expect(await mockDataClient.unarchiveInboxItems(ids)).toEqual(ids);
+  });
+
+  it("leaves the entire batch unchanged when one item cannot transition", async () => {
+    const active = await mockDataClient.inbox("active");
+    const id = active.items[0]!.document.id;
+
+    await expect(mockDataClient.archiveInboxItems([id, "not-a-document"])).rejects.toMatchObject({
+      code: "INVALID_INBOX_TRANSITION",
+    });
+    expect((await mockDataClient.inbox("active")).items.map((item) => item.document.id)).toContain(id);
+  });
+});
+
 describe("mockDataClient chat conversations", () => {
   it("persists a created conversation and exposes it in recent intelligence", async () => {
     const conversation = await mockDataClient.createChatConversation("What do I know about RRF?");

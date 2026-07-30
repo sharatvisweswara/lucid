@@ -185,6 +185,37 @@ function filterLibrary(filters: LibraryFilters): Document[] {
     );
 }
 
+function transitionInboxItems(ids: string[], archived: boolean): string[] {
+  const affectedIds = [...new Set(ids)];
+  const inboxStreamIds = new Set(
+    store.streams.filter((stream) => stream.mode === "inbox").map((stream) => stream.id),
+  );
+  const invalidId = affectedIds.find((id) => {
+    const document = store.documents[id];
+    const meta = store.inboxMeta[id];
+    return (
+      !document ||
+      !meta ||
+      !inboxStreamIds.has(document.stream_id ?? "") ||
+      meta.disposition === "pending" ||
+      (archived ? meta.archived_at !== null : meta.archived_at === null)
+    );
+  });
+
+  if (invalidId) {
+    throw {
+      code: "INVALID_INBOX_TRANSITION",
+      message: `Document ${invalidId} cannot be ${archived ? "archived" : "unarchived"}`,
+    };
+  }
+
+  const archivedAt = archived ? new Date().toISOString() : null;
+  for (const id of affectedIds) {
+    store.inboxMeta[id]!.archived_at = archivedAt;
+  }
+  return affectedIds;
+}
+
 export const mockDataClient: DataClient = {
   async bootstrap(): Promise<Bootstrap> {
     await mockDelay();
@@ -777,6 +808,16 @@ export const mockDataClient: DataClient = {
   async unarchiveInboxItem(id) {
     await mockDelay();
     if (store.inboxMeta[id]) store.inboxMeta[id].archived_at = null;
+  },
+
+  async archiveInboxItems(ids) {
+    await mockDelay();
+    return transitionInboxItems(ids, true);
+  },
+
+  async unarchiveInboxItems(ids) {
+    await mockDelay();
+    return transitionInboxItems(ids, false);
   },
 
   async listQuarantine(_stream, _cursor): Promise<QuarantineResponse> {

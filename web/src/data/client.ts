@@ -97,6 +97,8 @@ export interface DataClient {
   ingestFile(file: File): Promise<Document>;
   archiveInboxItem(id: string): Promise<void>;
   unarchiveInboxItem(id: string): Promise<void>;
+  archiveInboxItems(ids: string[]): Promise<string[]>;
+  unarchiveInboxItems(ids: string[]): Promise<string[]>;
   listQuarantine(stream?: string, cursor?: string): Promise<QuarantineResponse>;
   getQuarantineItem(ledgerId: number): Promise<QuarantineItem>;
   admitQuarantined(ledgerId: number): Promise<void>;

@@ -268,6 +268,26 @@ export function useUnarchiveInboxItem() {
   });
 }
 
+export function useArchiveInboxItems() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (ids: string[]) => dataClient.archiveInboxItems(ids),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["inbox"] });
+    },
+  });
+}
+
+export function useUnarchiveInboxItems() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (ids: string[]) => dataClient.unarchiveInboxItems(ids),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["inbox"] });
+    },
+  });
+}
+
 export function useQuarantine(stream?: string) {
   return useQuery({
     queryKey: ["quarantine", stream],

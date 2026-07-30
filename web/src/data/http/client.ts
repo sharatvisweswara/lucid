@@ -430,6 +430,26 @@ export function createHttpDataClient(backendOrigin: string): DataClient {
     await apiFetch<unknown>(baseUrl, `/inbox/${id}/unarchive`, { method: "POST" });
   },
 
+  async archiveInboxItems(ids: string[]): Promise<string[]> {
+    const response = await apiFetch<{ affected_document_ids: string[] }>(baseUrl, "/inbox/archive", {
+      method: "POST",
+      body: JSON.stringify({ document_ids: ids }),
+    });
+    return response.affected_document_ids;
+  },
+
+  async unarchiveInboxItems(ids: string[]): Promise<string[]> {
+    const response = await apiFetch<{ affected_document_ids: string[] }>(
+      baseUrl,
+      "/inbox/unarchive",
+      {
+        method: "POST",
+        body: JSON.stringify({ document_ids: ids }),
+      },
+    );
+    return response.affected_document_ids;
+  },
+
   listQuarantine(stream?: string, cursor?: string): Promise<QuarantineResponse> {
     return apiFetch<QuarantineResponse>(baseUrl, `/quarantine${qs({ stream, cursor })}`);
   },
