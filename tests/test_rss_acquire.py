@@ -200,7 +200,7 @@ async def test_acquire_rss_entry_fetches_article():
     fake_acquired = AcquiredContent(
         raw_bytes=b"<html>article body</html>",
         content_type="text/html",
-        title="My Article",
+        title="Medium",
         meta={},
     )
 
@@ -211,6 +211,7 @@ async def test_acquire_rss_entry_fetches_article():
 
     assert isinstance(result, AcquiredContent)
     assert result.raw_bytes == b"<html>article body</html>"
+    assert result.title == "My Article"
     assert result.meta["original_link"] == "https://example.com/article"
     assert result.meta["feed_title"] == "Test Feed"
 
