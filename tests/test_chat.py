@@ -1,6 +1,8 @@
 """Tests for durable chat conversations, tools, and service orchestration."""
 
+import sys
 import uuid as _uuid
+from types import ModuleType
 from unittest.mock import AsyncMock, patch
 
 from hermione.db import async_session
@@ -66,6 +68,63 @@ def test_chat_stream_prompt_allows_thinking_for_qwen(monkeypatch):
     prompt = _build_run_prompt("", "Ping", allow_thinking=True)
 
     assert prompt == "User message:\nPing\n"
+
+
+def test_chat_prompt_prefers_chat_override_model(monkeypatch):
+    from hermione.chat.agent import _build_run_prompt
+
+    monkeypatch.setattr("hermione.chat.agent.settings.llm_ollama_model", "llama3.2:3b")
+    monkeypatch.setattr("hermione.chat.agent.settings.chat_llm_model", "qwen3.5:4b")
+
+    prompt = _build_run_prompt("", "Ping")
+
+    assert prompt.startswith("/no_think\nUser message:\nPing\n")
+
+
+def test_build_model_uses_chat_override_settings(monkeypatch):
+    from hermione.chat.agent import _build_model
+
+    agno_module = ModuleType("agno")
+    agno_module.__path__ = []
+    models_module = ModuleType("agno.models")
+    models_module.__path__ = []
+    openai_module = ModuleType("agno.models.openai")
+    openai_module.__path__ = []
+    like_module = ModuleType("agno.models.openai.like")
+    captured: dict[str, object] = {}
+
+    class FakeOpenAILike:
+        def __init__(self, **kwargs):
+            captured.update(kwargs)
+
+    like_module.OpenAILike = FakeOpenAILike
+    openai_module.like = like_module
+    models_module.openai = openai_module
+    agno_module.models = models_module
+
+    monkeypatch.setitem(sys.modules, "agno", agno_module)
+    monkeypatch.setitem(sys.modules, "agno.models", models_module)
+    monkeypatch.setitem(sys.modules, "agno.models.openai", openai_module)
+    monkeypatch.setitem(sys.modules, "agno.models.openai.like", like_module)
+    monkeypatch.setattr("hermione.chat.agent.settings.llm_provider", "ollama")
+    monkeypatch.setattr("hermione.chat.agent.settings.llm_ollama_base_url", "http://shared.local/v1")
+    monkeypatch.setattr("hermione.chat.agent.settings.llm_ollama_api_key", "shared-key")
+    monkeypatch.setattr("hermione.chat.agent.settings.llm_ollama_model", "shared-model")
+    monkeypatch.setattr("hermione.chat.agent.settings.chat_llm_base_url", "http://chat.local/v1")
+    monkeypatch.setattr("hermione.chat.agent.settings.chat_llm_api_key", "chat-key")
+    monkeypatch.setattr("hermione.chat.agent.settings.chat_llm_model", "chat-model")
+    monkeypatch.setattr("hermione.chat.agent.settings.chat_llm_timeout", 42.0)
+
+    model = _build_model()
+
+    assert isinstance(model, FakeOpenAILike)
+    assert captured == {
+        "id": "chat-model",
+        "api_key": "chat-key",
+        "base_url": "http://chat.local/v1",
+        "timeout": 42.0,
+        "max_retries": 0,
+    }
 
 
 def test_chat_prompt_instructions_forbid_meta_reintroductions():

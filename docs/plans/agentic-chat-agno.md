@@ -1,6 +1,6 @@
 # Agentic Chat with Agno - Implementation Plan
 
-## Status Update (2026-06-12)
+## Status Update (2026-07-30)
 
 This plan is mostly implemented.
 
@@ -48,13 +48,14 @@ This plan is mostly implemented.
   matching the rest of Hermione's existing LLM path.
 - Raised the local model timeout and disabled silent OpenAI SDK retries so hangs
   fail visibly in logs instead of stalling with no explanation.
+- Split chat-specific model, base URL, API key, and timeout settings from the
+  shared LLM provider config while keeping ask, search, ingestion, and
+  extraction on the existing shared settings path.
 
 ### Recommended Follow-Up
 
 - Add a real streaming chat endpoint and UI so users can see tool progress and
   partial assistant output instead of waiting on a full synchronous turn.
-- Split chat-model settings from the rest of `settings.llm_model` so ingestion,
-  extraction, and chat can use different local models cleanly.
 - Add a compact user-visible progress state for agent phases such as
   "planning", "calling tool", and "finalizing answer".
 - Add one real end-to-end smoke test against a local Ollama instance with a
@@ -539,6 +540,8 @@ Validation commands:
 - Real-world testing showed that tool-capable local models vary sharply in
   latency and tool support, so model selection is now part of the product
   behavior, not just an infra detail.
+- Chat now supports chat-only endpoint/model/key/timeout overrides with tests,
+  while the rest of Hermione still resolves through `settings.llm_provider_config`.
 - The biggest remaining product gap is not correctness. It is user feedback
   during long-running local model turns.
 

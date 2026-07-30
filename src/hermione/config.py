@@ -23,6 +23,7 @@ class LLMProviderConfig:
     api_key: str
     model: str
     supports_structured_outputs: bool = True
+    timeout_seconds: float | None = None
 
 
 class Settings(BaseSettings):
@@ -59,6 +60,10 @@ class Settings(BaseSettings):
     llm_openrouter_base_url: str = "https://openrouter.ai/api/v1"
     llm_openrouter_api_key: str = ""
     llm_openrouter_model: str = "llama3.2:3b"
+    chat_llm_base_url: str | None = None
+    chat_llm_api_key: str | None = None
+    chat_llm_model: str | None = None
+    chat_llm_timeout: float = 300.0
 
     # chunking
     chunk_size: int = 1500
@@ -105,6 +110,21 @@ class Settings(BaseSettings):
             base_url=self.llm_ollama_base_url,
             api_key=self.llm_ollama_api_key,
             model=self.llm_ollama_model,
+        )
+
+    @property
+    def chat_llm_provider_config(self) -> LLMProviderConfig:
+        provider = self.llm_provider_config
+        return LLMProviderConfig(
+            name=provider.name,
+            kind=provider.kind,
+            base_url=(
+                provider.base_url if self.chat_llm_base_url is None else self.chat_llm_base_url
+            ),
+            api_key=provider.api_key if self.chat_llm_api_key is None else self.chat_llm_api_key,
+            model=provider.model if self.chat_llm_model is None else self.chat_llm_model,
+            supports_structured_outputs=provider.supports_structured_outputs,
+            timeout_seconds=self.chat_llm_timeout,
         )
 
 

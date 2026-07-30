@@ -50,7 +50,7 @@ implementation, still needs product shaping, or should be retired.
 
 | Plan | Roadmap Area | Status |
 |---|---|---|
-| `docs/plans/agentic-chat-agno.md` | Milestone 5 / Intelligence | Durable agentic chat and streaming UI shipped; follow-ups remain for model settings, local Ollama smoke, and background-job strategy. |
+| `docs/plans/agentic-chat-agno.md` | Milestone 5 / Intelligence | Durable agentic chat and streaming UI shipped; chat-specific model overrides now fall back cleanly to shared LLM settings. Remaining follow-ups are local Ollama smoke coverage and background-job strategy. |
 | `docs/plans/intelligence-page.md` | Milestone 5 / Intelligence | Phase 1 history rail/API shipped; richer search cards and synthesized report view remain. |
 | `docs/plans/command-center.md` | Milestone 5 / Command surface | Implemented in web UI and covered by e2e ingestion flow; move to history after plan-status cleanup. |
 | `docs/plans/full-themeability-plan.md` | Milestone 5 / UX polish | Implemented with named theme registry, runtime, Settings picker, tests, and `docs/guides/theme-development.md`; move to history after plan-status cleanup. |

@@ -37,6 +37,10 @@ def _load_settings(env_file: str | None, extra_env: dict | None = None):
         llm_openrouter_base_url: str = "https://openrouter.ai/api/v1"
         llm_openrouter_api_key: str = ""
         llm_openrouter_model: str = "llama3.2:3b"
+        chat_llm_base_url: str | None = None
+        chat_llm_api_key: str | None = None
+        chat_llm_model: str | None = None
+        chat_llm_timeout: float = 300.0
         cors_origins: list[str] = [
             "http://tauri.localhost",
             "tauri://localhost",
@@ -123,3 +127,56 @@ def test_settings_provider_config_builds_selected_provider(tmp_path):
     assert provider.kind == "openrouter"
     assert provider.api_key == "test-key"
     assert provider.model == "llama3.2:3b"
+
+
+def test_chat_provider_config_falls_back_to_shared_llm_settings(tmp_path):
+    """Chat keeps the existing provider config when no chat override is set."""
+    from hermione.config import Settings
+
+    env_file = tmp_path / "chat-fallback.env"
+    _make_env_file(
+        env_file,
+        "LLM_PROVIDER=ollama\n"
+        "LLM_OLLAMA_BASE_URL=http://127.0.0.1:11434/v1\n"
+        "LLM_OLLAMA_API_KEY=ollama\n"
+        "LLM_OLLAMA_MODEL=qwen3.5:4b\n",
+    )
+
+    s = Settings(_env_file=str(env_file))
+    provider = s.llm_provider_config
+    chat_provider = s.chat_llm_provider_config
+
+    assert chat_provider.name == provider.name
+    assert chat_provider.kind == provider.kind
+    assert chat_provider.base_url == provider.base_url
+    assert chat_provider.api_key == provider.api_key
+    assert chat_provider.model == provider.model
+    assert chat_provider.timeout_seconds == 300.0
+
+
+def test_chat_provider_config_overrides_do_not_change_shared_llm_settings(tmp_path):
+    """Chat overrides apply only to chat, not the shared ask/search provider config."""
+    from hermione.config import Settings
+
+    env_file = tmp_path / "chat-override.env"
+    _make_env_file(
+        env_file,
+        "LLM_PROVIDER=ollama\n"
+        "LLM_OLLAMA_BASE_URL=http://shared.local/v1\n"
+        "LLM_OLLAMA_API_KEY=shared-key\n"
+        "LLM_OLLAMA_MODEL=shared-model\n"
+        "CHAT_LLM_BASE_URL=http://chat.local/v1\n"
+        "CHAT_LLM_API_KEY=chat-key\n"
+        "CHAT_LLM_MODEL=chat-model\n"
+        "CHAT_LLM_TIMEOUT=45\n",
+    )
+
+    s = Settings(_env_file=str(env_file))
+
+    assert s.llm_provider_config.base_url == "http://shared.local/v1"
+    assert s.llm_provider_config.api_key == "shared-key"
+    assert s.llm_provider_config.model == "shared-model"
+    assert s.chat_llm_provider_config.base_url == "http://chat.local/v1"
+    assert s.chat_llm_provider_config.api_key == "chat-key"
+    assert s.chat_llm_provider_config.model == "chat-model"
+    assert s.chat_llm_provider_config.timeout_seconds == 45.0

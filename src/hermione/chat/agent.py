@@ -12,7 +12,7 @@ from hermione.config import settings
 
 _TRANSCRIPT_MESSAGES = 12
 _TRANSCRIPT_CHAR_BUDGET = 6000
-_MODEL_TIMEOUT_SECONDS = 300.0
+_DEFAULT_MODEL_TIMEOUT_SECONDS = 300.0
 _THINKING_MODELS = ("qwen", "deepseek")
 
 log = logging.getLogger(__name__)
@@ -49,7 +49,7 @@ class ChatAgentStreamUpdate:
     result: ChatAgentResult | None = None
 
 def _build_model():
-    provider = settings.llm_provider_config
+    provider = settings.chat_llm_provider_config
     if provider.kind == "openrouter":
         try:
             from agno.models.openrouter import OpenRouter
@@ -73,7 +73,7 @@ def _build_model():
         id=provider.model,
         api_key=provider.api_key,
         base_url=provider.base_url,
-        timeout=_MODEL_TIMEOUT_SECONDS,
+        timeout=provider.timeout_seconds or _DEFAULT_MODEL_TIMEOUT_SECONDS,
         max_retries=0,
     )
 
@@ -102,7 +102,7 @@ def _render_transcript(messages: list[ChatAgentMessage]) -> str:
 
 
 def _build_run_prompt(transcript: str, message: str, *, allow_thinking: bool = False) -> str:
-    model = settings.llm_provider_config.model
+    model = settings.chat_llm_provider_config.model
     prefix = "/no_think\n" if not allow_thinking and _has_thinking_mode(model) else ""
     if transcript:
         return (
@@ -156,7 +156,8 @@ async def stream_chat_turn(
         allow_thinking=allow_thinking,
     )
     prompt_chars = len(prompt)
-    provider = settings.llm_provider_config
+    provider = settings.chat_llm_provider_config
+    timeout_seconds = provider.timeout_seconds or _DEFAULT_MODEL_TIMEOUT_SECONDS
     log.info(
         "chat run %s preparing agent prompt_chars=%d transcript_messages=%d model=%s base_url=%s",
         conversation_id,
@@ -210,7 +211,7 @@ async def stream_chat_turn(
                     conversation_id,
                     getattr(event, "model", None),
                     getattr(event, "model_provider", None),
-                    _MODEL_TIMEOUT_SECONDS,
+                    timeout_seconds,
                 )
             elif event_name == RunEvent.model_request_completed.value:
                 log.info(
