@@ -92,6 +92,12 @@ tasks:
     cmds:
       - docker compose build api worker migrate
 
+  backend:check-pdf-runtime:
+    desc: Build a clean backend image and exercise Docling PDF conversion
+    cmds:
+      - docker compose build --no-cache api
+      - docker compose run --rm --no-deps api /app/.venv/bin/python scripts/docker/check_pdf_runtime.py
+
   backend:migrate:
     desc: Apply migrations through Docker Compose
     cmds:

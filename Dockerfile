@@ -27,7 +27,12 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     UV_LINK_MODE=copy
 
-RUN pip install --no-cache-dir uv
+# OpenCV, pulled in by Docling's PDF pipeline, links against these runtime
+# libraries even for headless document conversion.  libgl1 also brings libxcb1.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libgl1 libglib2.0-0 \
+    && rm -rf /var/lib/apt/lists/* \
+    && pip install --no-cache-dir uv
 
 WORKDIR /app
 
