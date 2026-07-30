@@ -177,7 +177,11 @@ async def test_redo_session_resets_to_pending():
     from hermione.intelligence.service import complete_session, create_session, redo_session
 
     s, _ = await create_session("search", "redo me")
-    await complete_session(s.id, {"results": [], "count": 0}, "0 results found")
+    await complete_session(
+        s.id,
+        {"results": [], "total_count": 0, "limit": 10, "offset": 0, "search_latency_ms": 0},
+        "0 results found",
+    )
 
     redone = await redo_session(s.id)
     assert redone.status == "pending"
@@ -269,27 +273,39 @@ async def test_worker_ask_completes_session():
 
 
 async def test_worker_search_completes_session():
-    """The worker runs a search session and stores results + count."""
+    """The worker runs a search session and stores paginated results + metadata."""
     from hermione.intelligence.service import create_session, get_session
-    from hermione.query.service import SearchResult
+    from hermione.query.service import SearchPage, SearchResult
     from hermione.workers.intelligence import run_intelligence_session
 
     s, _ = await create_session("search", "hybrid retrieval")
-    with patch("hermione.workers.intelligence._search", new_callable=AsyncMock) as mock_search:
-        mock_search.return_value = [
-            SearchResult(
-                document_id=_uuid.uuid4(),
-                title="Doc",
-                score=0.9,
-                best_chunk="snippet",
-                summary="sum",
-            )
-        ]
+    with patch(
+        "hermione.workers.intelligence._search_page",
+        new_callable=AsyncMock,
+    ) as mock_search:
+        mock_search.return_value = SearchPage(
+            results=[
+                SearchResult(
+                    document_id=_uuid.uuid4(),
+                    title="Doc",
+                    score=0.9,
+                    best_chunk="snippet",
+                    summary="sum",
+                    source_name="note",
+                    content_type="text/markdown",
+                )
+            ],
+            total_count=1,
+            limit=10,
+            offset=0,
+            search_latency_ms=87,
+        )
         await run_intelligence_session(str(s.id))
 
     done = await get_session(s.id)
     assert done.status == "ready"
-    assert done.result["count"] == 1
+    assert done.result["total_count"] == 1
+    assert done.result["search_latency_ms"] == 87
     assert done.preview == "1 result found"
 
 

@@ -9,7 +9,7 @@ stored payload matches what those endpoints return.
 import logging
 import uuid
 
-from hermione.api.schemas import Citation, SearchResultModel
+from hermione.api.schemas import Citation, SearchResponseModel
 from hermione.intelligence.service import (
     complete_session,
     fail_session,
@@ -18,7 +18,7 @@ from hermione.intelligence.service import (
     mark_processing,
 )
 from hermione.query.service import answer as _answer
-from hermione.query.service import search as _search
+from hermione.query.service import search_page as _search_page
 from hermione.workers import app
 
 log = logging.getLogger(__name__)
@@ -47,10 +47,9 @@ async def _run_ask(query: str) -> tuple[dict, str]:
 
 async def _run_search(query: str) -> tuple[dict, str]:
     """Run hybrid search and shape it into a stored result + preview."""
-    results = await _search(query)
-    rows = [SearchResultModel.model_validate(r).model_dump(mode="json") for r in results]
-    count = len(rows)
-    payload = {"results": rows, "count": count}
+    page = await _search_page(query)
+    payload = SearchResponseModel.model_validate(page).model_dump(mode="json")
+    count = payload["total_count"]
     preview = f"{count} result{'s' if count != 1 else ''} found"
     return payload, preview
 

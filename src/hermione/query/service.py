@@ -3,6 +3,7 @@
 import logging
 import uuid
 from dataclasses import dataclass, field
+from time import perf_counter
 
 from sqlalchemy import func, literal_column, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -31,7 +32,20 @@ class SearchResult:
     score: float
     best_chunk: str
     summary: str = ""
+    source_name: str = ""
+    content_type: str = ""
     source_meta: dict = field(default_factory=dict)
+
+
+@dataclass
+class SearchPage:
+    """A paginated document-level search response."""
+
+    results: list[SearchResult]
+    total_count: int
+    limit: int
+    offset: int
+    search_latency_ms: int
 
 
 @dataclass
@@ -55,13 +69,33 @@ async def search(
     source_type: str | None = None,
     expand: bool = False,
 ) -> list[SearchResult]:
+    """Search for documents and return only the current page of results."""
+    page = await search_page(query, limit=limit, offset=0, source_type=source_type, expand=expand)
+    return page.results
+
+
+async def search_page(
+    query: str,
+    limit: int = 10,
+    offset: int = 0,
+    source_type: str | None = None,
+    expand: bool = False,
+) -> SearchPage:
     """Search for documents. Returns one result per document, deduplicated.
 
     By default this returns only direct matches. When expand is True, documents
     related to the top results via entity links are appended at the end (score
     capped at 0.4) up to the limit.
     """
-    ranked_chunks = await _ranked_chunks(query, limit * 3, source_type)
+    safe_limit = max(limit, 0)
+    safe_offset = max(offset, 0)
+    started_at = perf_counter()
+    ranked_chunks = await _ranked_chunks(
+        query,
+        max(safe_limit + safe_offset, 10),
+        source_type,
+        include_all_scored=True,
+    )
 
     # keep best chunk per document
     seen: dict[uuid.UUID, tuple[int, float, str]] = {}
@@ -69,13 +103,17 @@ async def search(
         if doc_id not in seen or score > seen[doc_id][1]:
             seen[doc_id] = (chunk_id, score, content)
 
-    doc_scores = sorted(seen.items(), key=lambda kv: kv[1][1], reverse=True)[:limit]
+    ranked_docs = sorted(seen.items(), key=lambda kv: kv[1][1], reverse=True)
+    total_count = len(ranked_docs)
+    page_scores = ranked_docs[safe_offset : safe_offset + safe_limit] if safe_limit > 0 else []
 
     results: list[SearchResult] = []
     async with async_session() as session:
-        for doc_id, (_, score, best_chunk) in doc_scores:
+        for doc_id, (_, score, best_chunk) in page_scores:
             doc = await session.execute(
-                select(Document).options(joinedload(Document.summary)).where(Document.id == doc_id)
+                select(Document)
+                .options(joinedload(Document.summary), joinedload(Document.source))
+                .where(Document.id == doc_id)
             )
             doc = doc.scalar_one()
             summary_text = ""
@@ -88,14 +126,23 @@ async def search(
                     score=score,
                     best_chunk=best_chunk,
                     summary=summary_text,
+                    source_name=doc.source.name if doc.source else "",
+                    content_type=doc.content_type,
                     source_meta=doc.source_meta or {},
                 )
             )
 
-    if expand and results and len(results) < limit:
-        results = await _expand_with_related(results, limit)
+    if expand and results and len(results) < safe_limit and safe_offset == 0:
+        results = await _expand_with_related(results, safe_limit)
+        total_count = max(total_count, len(results))
 
-    return results
+    return SearchPage(
+        results=results,
+        total_count=total_count,
+        limit=safe_limit,
+        offset=safe_offset,
+        search_latency_ms=max(int((perf_counter() - started_at) * 1000), 0),
+    )
 
 
 async def _expand_with_related(
@@ -117,7 +164,9 @@ async def _expand_with_related(
     async with async_session() as session:
         for doc_id, link_score in to_add:
             row = await session.execute(
-                select(Document).options(joinedload(Document.summary)).where(Document.id == doc_id)
+                select(Document)
+                .options(joinedload(Document.summary), joinedload(Document.source))
+                .where(Document.id == doc_id)
             )
             doc = row.scalar_one_or_none()
             if doc is None:
@@ -134,6 +183,8 @@ async def _expand_with_related(
                     score=adjusted_score,
                     best_chunk="",
                     summary=summary_text,
+                    source_name=doc.source.name if doc.source else "",
+                    content_type=doc.content_type,
                     source_meta=doc.source_meta or {},
                 )
             )
@@ -253,6 +304,8 @@ async def _ranked_chunks(
     query: str,
     limit: int,
     source_type: str | None,
+    *,
+    include_all_scored: bool = False,
 ) -> list[tuple[int, uuid.UUID, str, float, str | None, str | None, int | None]]:
     """Run hybrid search and return scored chunks as (chunk_id, doc_id, content, score)."""
     cleaned = query.strip()
@@ -269,7 +322,9 @@ async def _ranked_chunks(
         fts_results = await _fulltext_search(session, cleaned, candidate_limit, source_type)
 
     fused = _rrf_fuse(vector_results, fts_results)
-    ranked = sorted(fused.items(), key=lambda kv: kv[1], reverse=True)[:limit]
+    ranked = sorted(fused.items(), key=lambda kv: kv[1], reverse=True)
+    if not include_all_scored:
+        ranked = ranked[:limit]
     best = ranked[0][1] if ranked else 1.0
     scored = [(cid, score / best) for cid, score in ranked]
     scored = [(cid, score) for cid, score in scored if score >= _MIN_NORMALIZED_SCORE]

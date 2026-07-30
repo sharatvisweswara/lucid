@@ -19,6 +19,7 @@ import type {
   QuarantineItem,
   QuarantineResponse,
   RecentIntelligenceItem,
+  SearchResponse,
   SendChatMessageResponse,
   Stream,
   StreamMode,
@@ -39,6 +40,7 @@ export interface DataClient {
   getDocumentLinks(id: string): Promise<DocumentLink[]>;
   reprocessDocument(id: string): Promise<Document>;
   deleteDocument(id: string): Promise<void>;
+  search(query: string, limit: number, offset?: number): Promise<SearchResponse>;
   createSession(mode: IntelligenceMode, query: string): Promise<IntelligenceSession>;
   getSession(id: string): Promise<IntelligenceSession>;
   redoSession(id: string): Promise<IntelligenceSession>;

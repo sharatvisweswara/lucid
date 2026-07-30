@@ -20,6 +20,7 @@ import type {
   QuarantineItem,
   QuarantineResponse,
   RecentIntelligenceItem,
+  SearchResponse,
   SendChatMessageResponse,
   Stream,
   StreamMode,
@@ -219,6 +220,13 @@ export function createHttpDataClient(backendOrigin: string): DataClient {
 
   async deleteDocument(id: string): Promise<void> {
     await apiFetch<unknown>(baseUrl, `/documents/${id}`, { method: "DELETE" });
+  },
+
+  search(query: string, limit: number, offset = 0): Promise<SearchResponse> {
+    return apiFetch<SearchResponse>(baseUrl, "/search", {
+      method: "POST",
+      body: JSON.stringify({ query, limit, offset }),
+    });
   },
 
   createSession(mode: IntelligenceMode, query: string): Promise<IntelligenceSession> {

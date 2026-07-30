@@ -15,6 +15,7 @@ import type {
   LibraryResponse,
   QuarantineItem,
   QuarantineResponse,
+  SearchResponse,
   SendChatMessageResponse,
   StreamMode,
 } from "../types";
@@ -68,7 +69,13 @@ function buildSessionResult(
       r.title.toLowerCase().includes(q) || r.best_chunk.toLowerCase().includes(q) || q.length < 3,
   );
   return {
-    result: { results: clone(results), count: results.length },
+    result: {
+      results: clone(results),
+      total_count: results.length,
+      limit: results.length || 10,
+      offset: 0,
+      search_latency_ms: 142,
+    },
     preview: `${results.length} result${results.length === 1 ? "" : "s"} found`,
   };
 }
@@ -255,6 +262,22 @@ export const mockDataClient: DataClient = {
     await mockDelay();
     delete store.documents[id];
     delete store.inboxMeta[id];
+  },
+
+  async search(query, limit, offset = 0): Promise<SearchResponse> {
+    await mockDelay();
+    const q = query.toLowerCase();
+    const matches = searchResults.filter(
+      (r) =>
+        r.title.toLowerCase().includes(q) || r.best_chunk.toLowerCase().includes(q) || q.length < 3,
+    );
+    return {
+      results: clone(matches.slice(offset, offset + limit)),
+      total_count: matches.length,
+      limit,
+      offset,
+      search_latency_ms: 142 + offset,
+    };
   },
 
   async createSession(mode, query) {

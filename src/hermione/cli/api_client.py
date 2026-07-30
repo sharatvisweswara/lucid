@@ -132,11 +132,17 @@ class HermioneAPIClient:
         *,
         limit: int,
         source_type: str | None = None,
-    ) -> list[dict[str, Any]]:
+        offset: int = 0,
+    ) -> dict[str, Any]:
         return self._request(
             "POST",
             "/search",
-            json_body={"query": query, "limit": limit, "source_type": source_type},
+            json_body={
+                "query": query,
+                "limit": limit,
+                "offset": offset,
+                "source_type": source_type,
+            },
         )
 
     def answer(

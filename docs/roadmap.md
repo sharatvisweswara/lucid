@@ -51,7 +51,7 @@ implementation, still needs product shaping, or should be retired.
 | Plan | Roadmap Area | Status |
 |---|---|---|
 | `docs/plans/agentic-chat-agno.md` | Milestone 5 / Intelligence | Durable agentic chat and streaming UI shipped; follow-ups remain for model settings, local Ollama smoke, and background-job strategy. |
-| `docs/plans/intelligence-page.md` | Milestone 5 / Intelligence | Phase 1 history rail/API shipped; richer search cards and synthesized report view remain. |
+| `docs/plans/intelligence-page.md` | Milestone 5 / Intelligence | Phase 1 history rail/API and Phase 2 richer search cards shipped; synthesized report view remains. |
 | `docs/plans/command-center.md` | Milestone 5 / Command surface | Implemented in web UI and covered by e2e ingestion flow; move to history after plan-status cleanup. |
 | `docs/plans/full-themeability-plan.md` | Milestone 5 / UX polish | Implemented with named theme registry, runtime, Settings picker, tests, and `docs/guides/theme-development.md`; move to history after plan-status cleanup. |
 | `docs/plans/dev-streams.md` | Milestone 3 / Personal Streams | Base design partly shipped: mutable stream model and GitHub/Jira adapters exist; cross-source link extraction remains. |
@@ -171,7 +171,7 @@ stream, not an email client — an item is either done with (archived) or not. A
 - [x] **[P1] Recent Intelligence history rail.** Ask/search sessions and chat conversations are persisted and shown in recent history.
 - **[P1] Resume / re-run a recent session.** Add one-click "ask again" and "continue as chat" so a search can graduate into a conversation without retyping.
 - **[P1] Copy answer with citations as markdown.** One button exporting the answer plus its citation list as linked markdown — the most common thing to do with a good answer.
-- **[P1] Richer search result cards.** Score badges, latency, metadata, and pagination remain from `docs/plans/intelligence-page.md`.
+- [x] **[P1] Richer search result cards.** Score badges, latency, metadata, and pagination shipped from `docs/plans/intelligence-page.md`.
 - **[P2] Synthesized report view.** Long-form structured synthesis remains from `docs/plans/intelligence-page.md`.
 
 ### Library & entities
