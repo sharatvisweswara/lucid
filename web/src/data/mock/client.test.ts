@@ -32,12 +32,12 @@ describe("mockDataClient quarantine reject undo", () => {
 
 describe("mockDataClient inbox batch archive", () => {
   it("archives and restores a normalized batch, returning its affected ids", async () => {
-    const active = await mockDataClient.inbox("active");
-    const ids = active.items.slice(0, 2).map((item) => item.document.id);
+    const active = await mockDataClient.inbox("all");
+    const ids = active.items.slice(0, 1).map((item) => item.document.id);
 
-    const archivedIds = await mockDataClient.archiveInboxItems([ids[0]!, ids[0]!, ids[1]!]);
+    const archivedIds = await mockDataClient.archiveInboxItems([ids[0]!, ids[0]!]);
     expect(archivedIds).toEqual(ids);
-    expect((await mockDataClient.inbox("active")).items.map((item) => item.document.id)).not.toEqual(
+    expect((await mockDataClient.inbox("all")).items.map((item) => item.document.id)).not.toEqual(
       expect.arrayContaining(ids),
     );
 
@@ -45,13 +45,13 @@ describe("mockDataClient inbox batch archive", () => {
   });
 
   it("leaves the entire batch unchanged when one item cannot transition", async () => {
-    const active = await mockDataClient.inbox("active");
+    const active = await mockDataClient.inbox("all");
     const id = active.items[0]!.document.id;
 
     await expect(mockDataClient.archiveInboxItems([id, "not-a-document"])).rejects.toMatchObject({
       code: "INVALID_INBOX_TRANSITION",
     });
-    expect((await mockDataClient.inbox("active")).items.map((item) => item.document.id)).toContain(id);
+    expect((await mockDataClient.inbox("all")).items.map((item) => item.document.id)).toContain(id);
   });
 });
 

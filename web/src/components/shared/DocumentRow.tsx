@@ -8,7 +8,8 @@ import { cn, formatRelativeTime, originLabel, unescapeMarkdown } from "@/lib/uti
 interface DocumentRowProps {
   document: Document;
   selected: boolean;
-  onClick: () => void;
+  marked?: boolean;
+  onClick: (event: { shiftKey: boolean }) => void;
   triage_labels?: TriageLabel[];
   archived_at?: string | null;
   snippet?: string;
@@ -20,6 +21,7 @@ interface DocumentRowProps {
 export function DocumentRow({
   document: doc,
   selected,
+  marked = false,
   onClick,
   triage_labels,
   archived_at,
@@ -40,13 +42,15 @@ export function DocumentRow({
 
   return (
     <div
-      role="button"
+      role="option"
       tabIndex={0}
+      aria-selected={marked}
+      aria-label={`${unescapeMarkdown(doc.title ?? "Untitled document")}${marked ? " — marked for bulk action" : ""}`}
       onClick={onClick}
       onKeyDown={(e) => {
         if (e.key === "Enter" || e.key === " ") {
           e.preventDefault();
-          onClick();
+          onClick(e);
         }
       }}
       className={cn(
@@ -55,6 +59,7 @@ export function DocumentRow({
           ? "active-left-border cursor-pointer bg-surface-container-low"
           : "cursor-pointer hover:bg-surface-container",
         isArchived && "opacity-60",
+        marked && "bg-primary-container/40 ring-1 ring-inset ring-primary",
       )}
     >
       <div className="mb-2 flex items-center justify-between gap-3">
@@ -66,6 +71,7 @@ export function DocumentRow({
         </div>
         <div className="flex items-center gap-3">
           {action}
+          {marked && <span className="font-label text-micro font-bold text-primary">Marked</span>}
           <span className="font-label text-micro text-outline">
             {formatRelativeTime(doc.created_at)}
           </span>

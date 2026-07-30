@@ -9,6 +9,7 @@ describe("keyboardShortcuts", () => {
 
     expect(labels).toContain("/ or Cmd+K or Ctrl+K");
     expect(labels).toContain("g then i / a / l / g / s");
+    expect(labels).toContain("x");
     expect(labels).not.toContain("Enter");
   });
 
@@ -17,6 +18,12 @@ describe("keyboardShortcuts", () => {
       matchesShortcut(
         { key: "k", metaKey: true, ctrlKey: false, shiftKey: false },
         KEYBOARD_SHORTCUTS.commandPalette,
+      ),
+    ).toBe(true);
+    expect(
+      matchesShortcut(
+        { key: "x", metaKey: false, ctrlKey: false, shiftKey: false },
+        KEYBOARD_SHORTCUTS.mark,
       ),
     ).toBe(true);
     expect(

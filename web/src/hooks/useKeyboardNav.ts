@@ -7,6 +7,7 @@ interface KeyboardNavOptions {
   onUp?: () => void;
   onEnter?: () => void;
   onArchive?: () => void;
+  onMark?: () => void;
   onAdmit?: () => void;
   onReject?: () => void;
   onEscape?: () => void;
@@ -20,6 +21,7 @@ export function useKeyboardNav({
   onUp,
   onEnter,
   onArchive,
+  onMark,
   onAdmit,
   onReject,
   onEscape,
@@ -73,7 +75,14 @@ export function useKeyboardNav({
       }
 
       if (matchesShortcut(e, KEYBOARD_SHORTCUTS.archive)) {
+        e.preventDefault();
         onArchive?.();
+        return;
+      }
+
+      if (matchesShortcut(e, KEYBOARD_SHORTCUTS.mark)) {
+        e.preventDefault();
+        onMark?.();
         return;
       }
 
@@ -102,5 +111,5 @@ export function useKeyboardNav({
 
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [enabled, onDown, onUp, onEnter, onArchive, onAdmit, onReject, onEscape, onHelp, onGoTo]);
+  }, [enabled, onDown, onUp, onEnter, onArchive, onMark, onAdmit, onReject, onEscape, onHelp, onGoTo]);
 }

@@ -10,15 +10,18 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   useArchiveInboxItem,
+  useArchiveInboxItems,
   useInbox,
   useStreams,
   useUnarchiveInboxItem,
+  useUnarchiveInboxItems,
 } from "@/data/hooks";
+import { useInboxMultiSelection } from "@/hooks/useInboxMultiSelection";
 import { useKeyboardNav } from "@/hooks/useKeyboardNav";
 import { useSelectedId, useSetSelectedId } from "@/hooks/useSelection";
 import { GO_TO_ROUTES } from "@/lib/keyboardShortcuts";
 import { cn } from "@/lib/utils";
-import { selectAdjacentId } from "@/lib/selection";
+import { selectAdjacentId, selectNextVisibleIdAfterRemoval } from "@/lib/selection";
 
 const TRIAGE_TABS = [
   { value: "all", label: "All" },
@@ -60,9 +63,12 @@ export function InboxPage() {
   const { data: streams = [] } = useStreams();
   const archive = useArchiveInboxItem();
   const unarchive = useUnarchiveInboxItem();
-  const [undo, setUndo] = useState<{ kind: "archive" | "unarchive"; id: string } | null>(null);
+  const archiveItems = useArchiveInboxItems();
+  const unarchiveItems = useUnarchiveInboxItems();
+  const [undo, setUndo] = useState<{ kind: "archive" | "unarchive"; ids: string[] } | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
-  const items = data?.items ?? [];
+  const items = useMemo(() => data?.items ?? [], [data?.items]);
   const inboxStreams = useMemo(
     () => streams.filter((stream) => stream.enabled && stream.mode === "inbox"),
     [streams],
@@ -77,6 +83,9 @@ export function InboxPage() {
     return items.filter((item) => item.document.stream_id === selectedStreamId);
   }, [items, selectedStreamId]);
   const isArchived = stateSegment === "archived";
+  const visibleItemIds = useMemo(() => visibleItems.map((item) => item.document.id), [visibleItems]);
+  const multiSelection = useInboxMultiSelection(visibleItemIds);
+  const isBatchPending = archiveItems.isPending || unarchiveItems.isPending;
 
   const title = useMemo(() => {
     if (stateSegment === "archived") return "Archive";
@@ -109,19 +118,51 @@ export function InboxPage() {
     [visibleItems, selectedId, setSelected],
   );
 
+  const runBatchAction = useCallback(() => {
+    const ids = [...multiSelection.ids];
+    if (ids.length === 0 || isBatchPending) return;
+    setActionError(null);
+    const mutation = isArchived ? unarchiveItems : archiveItems;
+    mutation.mutate(ids, {
+      onSuccess: (affectedIds) => {
+        const affectedSet = new Set(affectedIds);
+        if (!isArchived) {
+          setSelected(
+            selectNextVisibleIdAfterRemoval(
+              visibleItems,
+              selectedId,
+              affectedSet,
+              (item) => item.document.id,
+            ),
+          );
+        }
+        multiSelection.clear();
+        setUndo({ kind: isArchived ? "unarchive" : "archive", ids: affectedIds });
+      },
+      onError: (error) => setActionError(error instanceof Error ? error.message : "Bulk action failed"),
+    });
+  }, [archiveItems, isArchived, isBatchPending, multiSelection, selectedId, setSelected, unarchiveItems, visibleItems]);
+
   useKeyboardNav({
     onDown: () => moveSelection(1),
     onUp: () => moveSelection(-1),
     onArchive: () => {
+      if (multiSelection.ids.size > 0) {
+        runBatchAction();
+        return;
+      }
       if (selectedId && !isArchived) {
         archive.mutate(selectedId, {
           onSuccess: () => {
             setSelected(selectAdjacentId(visibleItems, selectedId, (item) => item.document.id));
-            setUndo({ kind: "archive", id: selectedId });
+            setUndo({ kind: "archive", ids: [selectedId] });
           },
         });
       }
       if (selectedId && isArchived) unarchive.mutate(selectedId);
+    },
+    onMark: () => {
+      if (selectedId) multiSelection.toggle(selectedId);
     },
     onGoTo: (key) => {
       const to = GO_TO_ROUTES[key as keyof typeof GO_TO_ROUTES];
@@ -190,6 +231,9 @@ export function InboxPage() {
             <Kbd>e</Kbd> archive / unarchive
           </span>
           <span className="flex items-center gap-1.5">
+            <Kbd>x</Kbd> mark · Shift-click selects a visible range
+          </span>
+          <span className="flex items-center gap-1.5">
             <Kbd>g</Kbd> then <Kbd>i</Kbd> <Kbd>a</Kbd> <Kbd>l</Kbd> <Kbd>g</Kbd> <Kbd>s</Kbd>{" "}
             jump sections
           </span>
@@ -255,29 +299,58 @@ export function InboxPage() {
 
       {!isLoading && !isError && visibleItems.length > 0 && (
         <div className="min-h-0 flex-1 bg-surface-container-lowest">
-          <VirtualList
-            items={visibleItems}
-            estimateSize={140}
-            getKey={(item) => item.document.id}
-            renderItem={(item) => (
-              <InboxRow
-                item={item}
-                selected={item.document.id === selectedId}
-                onClick={() => setSelected(item.document.id)}
-              />
-            )}
-          />
+          <div role="listbox" aria-label={`${title} items`} className="h-full">
+            <VirtualList
+              items={visibleItems}
+              estimateSize={140}
+              getKey={(item) => item.document.id}
+              renderItem={(item) => (
+                <InboxRow
+                  item={item}
+                  selected={item.document.id === selectedId}
+                  marked={multiSelection.ids.has(item.document.id)}
+                  onClick={(event) => {
+                    setSelected(item.document.id);
+                    if (event.shiftKey) multiSelection.selectRange(item.document.id);
+                  }}
+                />
+              )}
+            />
+          </div>
         </div>
       )}
+      {multiSelection.ids.size > 0 && (
+        <div
+          className="sticky bottom-0 z-10 flex items-center justify-between gap-4 border-t border-outline-variant bg-surface-container-high px-4 py-3 shadow-lg"
+          role="status"
+          aria-live="polite"
+        >
+          <span className="font-label text-body font-semibold">
+            {multiSelection.ids.size} {multiSelection.ids.size === 1 ? "item" : "items"} marked
+          </span>
+          <div className="flex items-center gap-2">
+            <Button type="button" variant="ghost" size="sm" onClick={multiSelection.clear} disabled={isBatchPending}>
+              Clear
+            </Button>
+            <Button type="button" size="sm" onClick={runBatchAction} disabled={isBatchPending} aria-busy={isBatchPending}>
+              {isBatchPending ? "Working…" : isArchived ? "Restore" : "Archive"}
+              {!isBatchPending && <span className="ml-1 text-caption opacity-70">E</span>}
+            </Button>
+          </div>
+        </div>
+      )}
+      {actionError && <div role="alert" className="border-t border-status-failed/30 bg-status-failed/10 px-4 py-2 text-body-sm text-status-failed">{actionError}</div>}
       {undo && (
         <UndoToast
-          key={`${undo.kind}:${undo.id}`}
-          message={undo.kind === "archive" ? "Archived" : "Unarchived"}
+          key={`${undo.kind}:${undo.ids.join(":")}`}
+          message={`${undo.kind === "archive" ? "Archived" : "Restored"} ${undo.ids.length} ${undo.ids.length === 1 ? "item" : "items"}`}
           onUndo={() => {
-            const id = undo.id;
-            setUndo(null);
-            if (undo.kind === "archive") unarchive.mutate(id);
-            else archive.mutate(id);
+            if (isBatchPending) return;
+            const undoAction = undo.kind === "archive" ? unarchiveItems : archiveItems;
+            undoAction.mutate(undo.ids, {
+              onSuccess: () => setUndo(null),
+              onError: (error) => setActionError(error instanceof Error ? error.message : "Undo failed"),
+            });
           }}
           onDismiss={() => setUndo(null)}
         />

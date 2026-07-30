@@ -61,6 +61,12 @@ export const KEYBOARD_SHORTCUTS = {
     description: "Archive / unarchive",
     combos: [{ key: "e", metaKey: false, ctrlKey: false }],
   },
+  mark: {
+    id: "mark",
+    label: "x",
+    description: "Mark focused inbox item for a bulk action",
+    combos: [{ key: "x", metaKey: false, ctrlKey: false }],
+  },
   admit: {
     id: "admit",
     label: "a",
@@ -102,7 +108,7 @@ export const KEYBOARD_HELP_SECTIONS = [
   },
   {
     title: "Inbox",
-    items: [KEYBOARD_SHORTCUTS.archive],
+    items: [KEYBOARD_SHORTCUTS.mark, KEYBOARD_SHORTCUTS.archive],
   },
   {
     title: "Quarantine",
