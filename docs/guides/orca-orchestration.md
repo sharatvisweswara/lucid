@@ -98,6 +98,43 @@ that cost time.
   inspection is needed. Close the terminal handle explicitly; remove/archive the
   worktree separately only if requested.
 
+## Lifecycle Identity Failure Recovery
+
+Orca may accept task creation and worker dispatch but reject worker-originated
+`worker_done` and `check` commands with `legacy_read_only`, for example:
+
+> This retained legacy coordinator could not prove its original process identity.
+
+This is an orchestration-authority failure, not evidence that a worker failed or
+that its code should be discarded. In the 2026-07-30 inbox bulk-actions run,
+the Run was recorded as current but each dispatched worker showed
+`launch_token_hash: null`; the worker lifecycle calls were rejected while
+coordinator-side inspection and `task-update` still worked.
+
+When this happens:
+
+1. Do not repeatedly retry the worker's lifecycle command or redispatch the
+   task. Read the worker directly with
+   `/usr/local/bin/orca orchestration worker-read --dispatch <dispatch_id> --json`
+   and inspect its commit, changed files, and reported validation.
+2. Confirm the work independently in the shared checkout (`git show`,
+   `git status --short`, and the relevant test command). Only then reconcile the
+   tracked task with `/usr/local/bin/orca orchestration task-update --id
+   <task_id> --status completed --result '<verification JSON>' --json`.
+3. Inspect the dispatch with `worker-show`. A missing launch-token hash and a
+   rejected worker lifecycle command identify this failure mode; terminal-handle
+   changes after settlement are not the root cause.
+4. Close the completed worker terminal only after direct verification and task
+   reconciliation.
+
+The current retained coordinator cannot repair this authority chain itself:
+`orca orchestration run-use --takeover-legacy` requires an Orca-recognized live
+coordinator terminal and will reject the affected session. For future supervised
+work, start a fresh coordinator agent terminal under the current Orca runtime,
+then create or bind a new Run before dispatching workers. Do not claim automatic
+`worker_done` provenance for a run that needed this fallback; record the manual
+verification in the task result instead.
+
 ## Command Pattern
 
 ### Active Worktree Worker
