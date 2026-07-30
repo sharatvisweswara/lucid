@@ -167,7 +167,16 @@ export interface SearchResult {
   best_chunk: string;
   summary: string;
   source_name: string;
+  content_type: string;
   source_meta: Record<string, unknown>;
+}
+
+export interface SearchResponse {
+  results: SearchResult[];
+  total_count: number;
+  limit: number;
+  offset: number;
+  search_latency_ms: number;
 }
 
 export interface CitedChunk {
@@ -281,10 +290,7 @@ export interface AskSessionResult {
 }
 
 /** Stored payload for a ready search session. */
-export interface SearchSessionResult {
-  results: SearchResult[];
-  count: number;
-}
+export interface SearchSessionResult extends SearchResponse {}
 
 export type IntelligenceSessionResult = AskSessionResult | SearchSessionResult;
 

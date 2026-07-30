@@ -379,7 +379,12 @@ async def test_search_and_answer(client):
         embed.return_value = [0.1] * 768
         resp = await client.post("/api/search", json={"query": "anything"})
         assert resp.status_code == 200
-        assert resp.json() == []
+        body = resp.json()
+        assert body["results"] == []
+        assert body["total_count"] == 0
+        assert body["limit"] == 10
+        assert body["offset"] == 0
+        assert isinstance(body["search_latency_ms"], int)
 
         resp = await client.post("/api/answer", json={"question": "anything?"})
         assert resp.status_code == 200

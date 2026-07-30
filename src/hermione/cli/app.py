@@ -305,14 +305,22 @@ def query_search(
     """Search the knowledge base."""
     try:
         with _require_api_client() as client:
-            results = client.search(query, limit=limit, source_type=source or None)
+            response = client.search(query, limit=limit, source_type=source or None)
     except CLIAPIError as exc:
         _print_api_error(exc)
         raise typer.Exit(1) from None
 
+    results = response["results"]
     if not results:
         console.print("[yellow]No results found.[/yellow]")
         return
+
+    console.print(
+        f"[dim]{response['total_count']} result"
+        f"{'' if response['total_count'] == 1 else 's'}"
+        f" • {response['search_latency_ms']} ms[/dim]"
+    )
+    console.print()
 
     for i, r in enumerate(results, 1):
         table = Table(title=f"Result {i}", show_header=False, padding=(0, 1))

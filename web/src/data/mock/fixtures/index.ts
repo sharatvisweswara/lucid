@@ -727,6 +727,7 @@ export const searchResults: SearchResult[] = [
       "Combining **dense vector search** with `sparse full-text retrieval` improves recall",
     summary: documents[DOC_IDS.rssArticle]!.summary!.summary ?? "",
     source_name: "rss",
+    content_type: documents[DOC_IDS.rssArticle]!.content_type,
     source_meta: documents[DOC_IDS.rssArticle]!.source_meta,
   },
   {
@@ -736,6 +737,7 @@ export const searchResults: SearchResult[] = [
     best_chunk: "Hybrid retrieval combines vector search, full-text search, and metadata filtering",
     summary: documents[DOC_IDS.longReader]!.summary!.summary ?? "",
     source_name: "url",
+    content_type: documents[DOC_IDS.longReader]!.content_type,
     source_meta: documents[DOC_IDS.longReader]!.source_meta,
   },
   {
@@ -745,6 +747,7 @@ export const searchResults: SearchResult[] = [
     best_chunk: "Hermione uses Postgres with pgvector, Docling for parsing",
     summary: documents[DOC_IDS.entityRich]!.summary!.summary ?? "",
     source_name: "note",
+    content_type: documents[DOC_IDS.entityRich]!.content_type,
     source_meta: documents[DOC_IDS.entityRich]!.source_meta,
   },
 ];
@@ -836,7 +839,10 @@ export const intelligenceSessions: import("../../types").IntelligenceSession[] =
     updated_at: hoursAgo(5),
     result: {
       results: searchResults,
-      count: searchResults.length,
+      total_count: searchResults.length,
+      limit: searchResults.length,
+      offset: 0,
+      search_latency_ms: 142,
     },
   },
 ];

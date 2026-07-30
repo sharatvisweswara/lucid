@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useSearch } from "@tanstack/react-router";
+import { dataClient } from "@/data";
 import { AppShell } from "@/components/shell/AppShell";
 import { AskResult } from "@/components/intelligence/AskResult";
 import { ChatThread } from "@/components/intelligence/ChatThread";
@@ -27,6 +28,7 @@ import type {
   ChatMessage,
   IntelligenceMode,
   IntelligenceSession,
+  SearchResult,
   SearchSessionResult,
 } from "@/data/types";
 import { usePatchSearch } from "@/lib/navigation";
@@ -366,6 +368,22 @@ function SessionView({
   onRedo,
   redoing,
 }: SessionViewProps) {
+  const [searchResult, setSearchResult] = useState<SearchSessionResult | null>(null);
+  const [extraResults, setExtraResults] = useState<SearchResult[]>([]);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [loadMoreError, setLoadMoreError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (session.mode === "search" && session.status === "ready") {
+      setSearchResult((session.result as SearchSessionResult | null) ?? null);
+    } else {
+      setSearchResult(null);
+    }
+    setExtraResults([]);
+    setLoadingMore(false);
+    setLoadMoreError(null);
+  }, [session.id, session.mode, session.result, session.status, session.updated_at]);
+
   if (session.status === "pending" || session.status === "processing") {
     return <Working />;
   }
@@ -394,13 +412,42 @@ function SessionView({
       />
     );
   } else {
-    const result = session.result as SearchSessionResult | null;
+    const result = searchResult ?? (session.result as SearchSessionResult | null);
+    const visibleResults = [...(result?.results ?? []), ...extraResults];
+    const loadMore = async () => {
+      if (!result || loadingMore || visibleResults.length >= result.total_count) return;
+      setLoadingMore(true);
+      setLoadMoreError(null);
+      try {
+        const nextPage = await dataClient.search(session.query, result.limit, visibleResults.length);
+        setExtraResults((current) => [...current, ...nextPage.results]);
+        setSearchResult((current) =>
+          current
+            ? {
+                ...current,
+                total_count: nextPage.total_count,
+                search_latency_ms: nextPage.search_latency_ms,
+              }
+            : nextPage,
+        );
+      } catch (error) {
+        setLoadMoreError(error instanceof Error ? error.message : "Couldn't load more results.");
+      } finally {
+        setLoadingMore(false);
+      }
+    };
     content = (
       <SearchResults
         query={session.query}
-        results={result?.results ?? []}
+        results={visibleResults}
+        totalCount={result?.total_count ?? 0}
+        searchLatencyMs={result?.search_latency_ms ?? 0}
+        pageSize={result?.limit ?? 10}
         selectedId={selectedId}
         onSelect={onSelectResult}
+        onLoadMore={loadMore}
+        loadingMore={loadingMore}
+        loadMoreError={loadMoreError}
       />
     );
   }

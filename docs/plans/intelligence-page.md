@@ -3,9 +3,9 @@
 ## Status
 
 Partially implemented. The mode switcher, Ask answer + Foundational Sources
-card, Search results list, Chat thread, Recent Intelligence history rail, and
-history persistence/API are working. The remaining major prototype surfaces are
-richer search result cards and the synthesized report view.
+card, Search results list, Chat thread, Recent Intelligence history rail,
+history persistence/API, and richer search result cards are working. The
+remaining major prototype surface is the synthesized report view.
 
 Reference prototypes: `local/intelligence_unified_ask_mode/`, `local/intelligence_search_mode_results/`, `local/intelligence_history_left_nav/`.
 
@@ -16,10 +16,13 @@ Reference prototypes: `local/intelligence_unified_ask_mode/`, `local/intelligenc
 - Mode tabs (Ask / Search / Chat) with shared query input
 - Ask mode: RAG answer rendered as markdown + Foundational Sources card grid (document-level, shows `summary`)
 - Search mode: result list with keyword highlighting, source icon, match score
+- Search mode: paginated richer result cards with count, latency, metadata
 - Chat mode: threaded messages with per-message citation list
 - Recent Intelligence history rail
 - `GET /api/intelligence/recent`
 - Ask/search session persistence and chat conversation rows in recent history
+- `POST /api/search` pagination (`limit`, `offset`) plus `total_count` and
+  `search_latency_ms`
 
 ---
 
@@ -45,7 +48,7 @@ history all exist. Remaining work under this theme is product polish: one-click
 
 ---
 
-### Phase 2 — Richer search result cards
+### Phase 2 — Richer search result cards — shipped
 
 The `intelligence_search_mode_results` prototype shows more metadata per result than the current implementation:
 
@@ -54,16 +57,18 @@ The `intelligence_search_mode_results` prototype shows more metadata per result 
 - Metadata row below snippet: relevance badge ("High Semantic Match"), source classification ("Internal Official", "Web Archive", "Academic Paper"), file size
 - "Load 20 More" pagination button at the bottom
 
-**Frontend work:**
-- Update `SearchResults` to show the result-count + latency header (latency requires the API to return it, or measure client-side)
-- Add coloured document-type icon treatment
-- Add relevance badge derived from `score` (e.g. score ≥ 0.85 → "High Semantic Match", ≥ 0.7 → "Good Match")
-- Source classification label from `source_name` / `content_type`
-- Pagination: add a `limit` / `offset` or cursor to the search API and render a "Load more" button
+Shipped on 2026-07-30:
 
-**Backend work:**
-- The search API already returns `score`; optionally also return `search_latency_ms` in the response envelope
-- Add `limit` + `offset` (or cursor) parameters to `POST /api/search`
+- `POST /api/search` now accepts `limit` and `offset`
+- The search response shape now includes `results`, `total_count`, `limit`,
+  `offset`, and `search_latency_ms`
+- Search sessions persist that richer payload and the frontend reuses it for the
+  first page
+- `SearchResults` now shows the result-count + latency header, coloured
+  document-type icon treatment, score-derived relevance badges, source
+  classification labels, and a `Load more` button backed by the paginated API
+- Regression coverage added across backend route/worker/query tests and frontend
+  card rendering tests
 
 ---
 

@@ -2,7 +2,7 @@ from unittest.mock import AsyncMock, patch
 
 from hermione.db import async_session
 from hermione.models.knowledge import Chunk, Document, DocumentStatus, Link, Source
-from hermione.query.service import search, search_chunks
+from hermione.query.service import search, search_chunks, search_page
 
 
 async def _source(name: str = "note") -> Source:
@@ -122,3 +122,33 @@ async def test_search_ignores_blank_queries():
 
     embed.assert_not_awaited()
     assert results == []
+
+
+async def test_search_page_reports_total_count_and_offset():
+    source = await _source()
+    await _document(
+        source.id,
+        title="Hybrid retrieval design",
+        content="RRF combines vector search with full text search.",
+        embedding=[1.0, 0.0, 0.0],
+    )
+    await _document(
+        source.id,
+        title="Retrieval implementation notes",
+        content="Hybrid retrieval uses pgvector plus text ranking.",
+        embedding=[0.9, 0.1, 0.0],
+    )
+
+    with patch("hermione.query.service.embed_query", new_callable=AsyncMock) as embed:
+        embed.return_value = [1.0, 0.0, 0.0]
+        first_page = await search_page("hybrid retrieval", limit=1, offset=0)
+        second_page = await search_page("hybrid retrieval", limit=1, offset=1)
+
+    assert first_page.total_count >= 2
+    assert second_page.total_count == first_page.total_count
+    assert second_page.limit == 1
+    assert second_page.offset == 1
+    assert isinstance(second_page.search_latency_ms, int)
+    assert len(first_page.results) == 1
+    assert len(second_page.results) == 1
+    assert second_page.results[0].document_id != first_page.results[0].document_id

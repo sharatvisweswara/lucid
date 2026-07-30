@@ -12,19 +12,24 @@ from hermione.api.schemas import (
     AnswerResponse,
     Citation,
     SearchRequest,
-    SearchResultModel,
+    SearchResponseModel,
 )
 from hermione.query.service import answer as _answer
-from hermione.query.service import search as _search
+from hermione.query.service import search_page as _search_page
 
 router = APIRouter()
 
 
-@router.post("/search", response_model=list[SearchResultModel])
-async def search(body: SearchRequest) -> list[SearchResultModel]:
+@router.post("/search", response_model=SearchResponseModel)
+async def search(body: SearchRequest) -> SearchResponseModel:
     """Run hybrid search and return one result per matching document."""
-    results = await _search(body.query, limit=body.limit, source_type=body.source_type)
-    return [SearchResultModel.model_validate(r) for r in results]
+    page = await _search_page(
+        body.query,
+        limit=body.limit,
+        offset=body.offset,
+        source_type=body.source_type,
+    )
+    return SearchResponseModel.model_validate(page)
 
 
 @router.post("/answer", response_model=AnswerResponse)

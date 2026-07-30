@@ -41,6 +41,7 @@ class SearchRequest(BaseModel):
 
     query: str
     limit: int = 10
+    offset: int = 0
     source_type: str | None = None
 
 
@@ -55,7 +56,20 @@ class SearchResultModel(BaseModel):
     best_chunk: str
     summary: str = ""
     source_name: str = ""
+    content_type: str = ""
     source_meta: dict = Field(default_factory=dict)
+
+
+class SearchResponseModel(BaseModel):
+    """A paginated search response (matches TypeScript ``SearchResponse``)."""
+
+    model_config = _from_attrs
+
+    results: list[SearchResultModel]
+    total_count: int
+    limit: int
+    offset: int
+    search_latency_ms: int
 
 
 class AnswerRequest(BaseModel):
@@ -120,7 +134,7 @@ class IntelligenceSessionModel(BaseModel):
     preview: str
     status: str
     # Computed payload, present once status is ready. ask → {answer, citations};
-    # search → {results, count}.
+    # search → {results, total_count, limit, offset, search_latency_ms}.
     result: dict | None = None
     error: str | None = None
     updated_at: datetime
