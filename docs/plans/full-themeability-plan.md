@@ -1,5 +1,12 @@
 # Full Theme-ability Plan
 
+## Status
+
+Implemented. The current app has a typed theme contract, runtime theme
+application, built-in theme registry, Settings theme picker, persistence tests,
+contrast tests, and `docs/guides/theme-development.md`. Keep this plan as
+context until it is moved to `docs/history/`.
+
 ## Goal
 
 Make the web app support multiple named themes with a clear token contract, runtime switching, durable persistence, and accessibility checks, while keeping existing behavior stable during rollout.

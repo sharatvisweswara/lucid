@@ -1,5 +1,12 @@
 # Command Center implementation plan
 
+## Status
+
+Implemented. The web app now has `CommandCenter`, note/URL/file ingest hooks,
+Command Center sections, shell wiring, a top-bar "New Entry" trigger, and e2e
+coverage for the note, URL, and file ingestion path. Keep this plan as context
+until it is moved to `docs/history/`.
+
 ## Goal
 
 Build the "Command Center" — a right-side slide-in drawer for capturing and

@@ -2,7 +2,10 @@
 
 ## Status
 
-Partially implemented. The mode switcher, Ask answer + Foundational Sources card, Search results list, and Chat thread are all working. Three major surfaces from the prototypes are not yet built: the Recent Intelligence history rail, the persistence layer behind it, and the synthesized report view.
+Partially implemented. The mode switcher, Ask answer + Foundational Sources
+card, Search results list, Chat thread, Recent Intelligence history rail, and
+history persistence/API are working. The remaining major prototype surfaces are
+richer search result cards and the synthesized report view.
 
 Reference prototypes: `local/intelligence_unified_ask_mode/`, `local/intelligence_search_mode_results/`, `local/intelligence_history_left_nav/`.
 
@@ -14,13 +17,15 @@ Reference prototypes: `local/intelligence_unified_ask_mode/`, `local/intelligenc
 - Ask mode: RAG answer rendered as markdown + Foundational Sources card grid (document-level, shows `summary`)
 - Search mode: result list with keyword highlighting, source icon, match score
 - Chat mode: threaded messages with per-message citation list
-- `RecentIntelligenceItem` type, `useRecentIntelligence` hook, and mock fixture all exist — wired to `/api/intelligence/recent` — but that endpoint doesn't exist and no UI renders the data yet
+- Recent Intelligence history rail
+- `GET /api/intelligence/recent`
+- Ask/search session persistence and chat conversation rows in recent history
 
 ---
 
 ## Remaining work
 
-### Phase 1 — Recent Intelligence history rail
+### Phase 1 — Recent Intelligence history rail — shipped
 
 Both prototypes show a history list as a secondary column inside the Intelligence page (not the global nav). The `intelligence_search_mode_results` prototype renders it most clearly: a scrollable center column with one card per past session, each card showing:
 
@@ -32,19 +37,11 @@ Both prototypes show a history list as a secondary column inside the Intelligenc
 
 The `intelligence_unified_ask_mode` prototype shows a narrower version of the same list tucked into the left rail above the query input.
 
-**Frontend work:**
-- Add a `RecentIntelligenceRail` component that renders history items from `useRecentIntelligence()`
-- Clicking an item navigates to that mode + query (`patchSearch({ mode, q: item.query })`)
-- Active item (current `mode` + `submitted` match) gets the accent treatment
-- Integrate into `IntelligencePage` as a fixed-width column to the left of the content area (prototype uses roughly one-third width)
-
-**Backend work:**
-- Add `GET /api/intelligence/recent` route
-- Persist intelligence sessions: a new `intelligence_sessions` table (`id`, `mode`, `query`, `preview`, `created_at`, `updated_at`) or reuse existing query history if one is planned
-- On each Ask/Search/Chat submission, upsert a session row; preview is the first sentence of the answer (Ask), the result count (Search), or the first assistant turn (Chat)
-- Return the 20 most recent sessions ordered by `updated_at DESC`
-
-**Migration:** new `intelligence_sessions` table.
+Shipped across the June 11 intelligence-history commits and later chat commits:
+`intelligence_sessions`, `GET /api/intelligence/recent`, the
+`RecentIntelligenceRail`, ask/search history persistence, and chat rows in recent
+history all exist. Remaining work under this theme is product polish: one-click
+"ask again" and "continue as chat" behavior.
 
 ---
 

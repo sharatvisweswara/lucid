@@ -2,10 +2,11 @@
 
 ## Status
 
-Design for upcoming work. This records decisions made while planning Milestone 3
-personal streams. The review loop and the feedback learning are deferred: design
-for them now, implement none of them yet. This document is the source of truth
-for triage and is referenced by `docs/architecture/personal-streams.md`.
+Core flow implemented. The ledger, inbox/quarantine queue, admit/reject review
+actions, undo for rejected quarantine items, and stream-specific labels/scores
+are present in code and tests. The feedback learning loop remains deferred, and
+the deeper review-loop product decisions below remain useful design context.
+This document is referenced by `docs/architecture/personal-streams.md`.
 
 ## Problem
 

@@ -1,5 +1,14 @@
 ## Implementation Plan: Dev Streams (GitHub + Jira)
 
+## Status
+
+Partially implemented. Stages 1-4 are represented in current code and tests:
+ledger extensions, mutable reprocess-in-place support, content-hash gating,
+metadata-only updates, GitHub PR polling, Jira issue polling, and secret-backed
+connector setup exist. Stage 5 cross-reference link extraction still appears
+open; no current code/test evidence was found for automatic GitHub PR to Jira
+issue `references` links.
+
 Sequential build order. Each stage is committed and merged before the next.
 
 ---
@@ -35,10 +44,10 @@ Every item seen in a poll must touch the ledger:
 - **Unchanged** → no ledger write (or update `source_version` only, depending on logging preference).
 
 ### Acceptance
-- [ ] Migration applies cleanly.
-- [ ] A document created from a stream survives `reprocess_document_from_stream`; old chunks/summary are gone, new ones exist, id stable.
-- [ ] Ledger rows contain `source_version`, `content_hash`, `last_ingested_at`.
-- [ ] No regression to RSS/email streams (they still dedup via ledger + skip).
+- [x] Migration applies cleanly.
+- [x] A document created from a stream survives `reprocess_document_from_stream`; old chunks/summary are gone, new ones exist, id stable.
+- [x] Ledger rows contain `source_version`, `content_hash`, `last_ingested_at`.
+- [x] No regression to RSS/email streams (they still dedup via ledger + skip).
 
 ---
 
@@ -77,10 +86,10 @@ Write the new `source_version` (and same `content_hash`) back to the ledger.
 Call `reprocess_document_from_stream` (from Stage 1). Write new `source_version` + new `content_hash` to ledger.
 
 ### Acceptance
-- [ ] A PR whose only change is a label added updates `source_meta` but does not re-run the pipeline.
-- [ ] A PR whose description is edited triggers full reprocessing.
-- [ ] Same for Jira.
-- [ ] Tests mock time/clock to prove cursor and hash behavior.
+- [x] A PR whose only change is a label added updates `source_meta` but does not re-run the pipeline.
+- [x] A PR whose description is edited triggers full reprocessing.
+- [x] Same for Jira.
+- [x] Tests mock time/clock to prove cursor and hash behavior.
 
 ---
 
@@ -150,12 +159,12 @@ Same as the generic mutable-item flow from Stages 1–2:
 Minimal: mostly admit-by-default. Allow a `drop_bots` flag in config to skip Dependabot/Renovate PRs by author login match.
 
 ### Acceptance
-- [ ] `StreamKind.github` added.
-- [ ] CLI/API can create a GitHub stream with `secret_ref` and repo list.
-- [ ] Poll discovers new PRs and ingests them.
-- [ ] Re-polling skips unchanged PRs.
-- [ ] Editing a PR description triggers reprocessing; adding a label does not.
-- [ ] Auth failure disables stream.
+- [x] `StreamKind.github` added.
+- [x] CLI/API can create a GitHub stream with secret-backed credentials and repo list.
+- [x] Poll discovers new PRs and ingests them.
+- [x] Re-polling skips unchanged PRs.
+- [x] Editing a PR description triggers reprocessing; adding a label does not.
+- [x] Auth failure disables stream.
 
 ---
 
@@ -220,9 +229,9 @@ Same pattern as GitHub: auth failure disables immediately, rate limits are trans
 Minimal admit-by-default. JQL is the first filter; no heavy deterministic rules needed.
 
 ### Acceptance
-- [ ] `StreamKind.jira` added.
-- [ ] CLI/API can create a Jira stream with server, project, JQL, and secret ref.
-- [ ] Poll discovers new issues, skips unchanged ones, metadata-only updates label changes.
+- [x] `StreamKind.jira` added.
+- [x] CLI/API can create a Jira stream with server, project, JQL, and secret-backed credentials.
+- [x] Poll discovers new issues, skips unchanged ones, metadata-only updates label changes.
 
 ---
 
@@ -304,4 +313,3 @@ Option B (the plan's intent): after creating a link from doc A → doc B, also c
 | 4. Jira adapter | ~2–3 days |
 | 5. Cross-source links | ~1–2 days |
 | **Total** | **~10–14 days** |
-

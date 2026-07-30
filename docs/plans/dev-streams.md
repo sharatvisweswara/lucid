@@ -2,14 +2,13 @@
 
 ## Status
 
-Design for upcoming work, extending Milestone 3 personal streams beyond RSS,
-email, and calendar. It introduces a capability the existing stream model lacks —
-items that change after first ingestion — and then specifies GitHub and Jira,
-which both depend on it. Slack is noted as aspirational and is not designed here.
+Partially implemented. The mutable-item model, content-hash gating, GitHub PR
+adapter, Jira issue adapter, and secret-backed connector setup exist in code and
+tests. Cross-source reference links and broader developer-source coverage remain
+open. Slack is still aspirational and is not designed here.
 
 This plan extends `docs/architecture/personal-streams.md` (the general stream
-model) and shares the ledger defined in `docs/plans/stream-triage.md`. Both should
-be reconciled with this plan once they're free to edit.
+model) and shares the ledger defined in `docs/plans/stream-triage.md`.
 
 ## The mutable-item problem
 

@@ -1,5 +1,66 @@
 # Roadmap
 
+Last PM review: 2026-07-30
+Recent history audit: last 100 commits through `40788ce`
+
+## Product Management Operating Model
+
+This roadmap is the product source of truth. Keep it focused on user-visible
+outcomes, milestone sequencing, and priority tradeoffs; keep detailed build
+plans in `docs/plans/`; move completed plans to `docs/history/` once their
+roadmap items are shipped and verified.
+
+The maintenance process is documented in `docs/guides/roadmap-management.md`.
+
+### Current Focus
+
+Active product focus: **Milestone 5: Usability & Quality of Life**.
+
+The core corpus, relationship layer, API, and web UI are already usable. The
+last 100 commits shifted the project from "build the main surfaces" to "make the
+daily workflow reliable and finish the partially shipped stream/platform work."
+
+Current execution candidates:
+
+- **Inbox throughput:** bulk multi-select actions and e2e inbox triage coverage.
+- **Trust-loop coverage:** e2e coverage for citation jump, failed-document
+  recovery, and quarantine review/disposition.
+- **Intelligence ergonomics:** scoped queries, richer search cards, synthesized
+  report view, and copy answer with citations.
+- **Action surface:** command palette verbs tied to common actions.
+
+Strategic next platform focus: **Milestone 3: Personal Streams**.
+
+RSS and IMAP email ingestion are implemented. Recent history also shows the
+mutable-item ledger, content-hash gating, encrypted connector secrets, and
+GitHub/Jira polling adapters are implemented with tests. Calendar ingestion,
+selective email capture by user signal, Slack, and GitHub/Jira cross-reference
+link extraction remain open. Relevant docs:
+
+- `docs/plans/dev-streams.md`
+- `docs/plans/dev-streams-implementation.md`
+- `docs/plans/stream-triage.md`
+- `specs/personal-streams/STATUS.md`
+- `specs/email-readable-body/STATUS.md`
+
+### Execution Plan Index
+
+Use this index during roadmap review to decide whether an item is ready for
+implementation, still needs product shaping, or should be retired.
+
+| Plan | Roadmap Area | Status |
+|---|---|---|
+| `docs/plans/agentic-chat-agno.md` | Milestone 5 / Intelligence | Durable agentic chat and streaming UI shipped; follow-ups remain for model settings, local Ollama smoke, and background-job strategy. |
+| `docs/plans/intelligence-page.md` | Milestone 5 / Intelligence | Phase 1 history rail/API shipped; richer search cards and synthesized report view remain. |
+| `docs/plans/command-center.md` | Milestone 5 / Command surface | Implemented in web UI and covered by e2e ingestion flow; move to history after plan-status cleanup. |
+| `docs/plans/full-themeability-plan.md` | Milestone 5 / UX polish | Implemented with named theme registry, runtime, Settings picker, tests, and `docs/guides/theme-development.md`; move to history after plan-status cleanup. |
+| `docs/plans/dev-streams.md` | Milestone 3 / Personal Streams | Base design partly shipped: mutable stream model and GitHub/Jira adapters exist; cross-source link extraction remains. |
+| `docs/plans/dev-streams-implementation.md` | Milestone 3 / Personal Streams | Stages 1-4 shipped; Stage 5 cross-reference links remain open. |
+| `docs/plans/stream-triage.md` | Milestone 3 / Personal Streams | Core ledger/quarantine/admit/reject flow exists; review feedback loop remains deferred. |
+| `docs/plans/multi-instance-launcher.md` | Developer experience | Partly superseded by Tauri shell, pgembed rollback, and backend/frontend split; review before use. |
+| `docs/plans/web-prototype-gap-remediation-plan.md` | Web UI polish | Review before use; likely partially superseded by shipped UI work. |
+| `docs/plans/docling-integration.md` | Milestone 1 / Core Corpus | Likely shipped; move to history after verification. |
+
 ## Milestone 0: Foundation ✓
 
 Get the core infrastructure working end-to-end with no real features yet.
@@ -39,16 +100,19 @@ Connect ideas across documents with entities and typed relationships.
 
 Expand the corpus beyond documents into ongoing activity.
 
-- RSS feed ingestion with polling
-- Email ingestion
+- [x] RSS feed ingestion with polling
+- [x] Email ingestion via IMAP polling and local EML import
+- [x] Email readable-body cleanup before enrichment
+- [x] Email attachment ingestion for PDF/DOC/DOCX with parent links
 - Calendar event ingestion
-- Mutable-item support: re-ingest items that change after first ingestion, gated by content hash (see `plans/dev-streams.md`)
-- GitHub ingestion (issues, PRs, reviews, releases) as mutable items
-- Jira ingestion (issues, comments, status changes) as mutable items
-- Source-specific metadata preservation (threads, senders, attendees, dates)
+- [x] Mutable-item support: re-ingest items that change after first ingestion, gated by content hash (see `docs/plans/dev-streams.md`)
+- [x] GitHub PR ingestion as mutable items
+- [x] Jira issue ingestion as mutable items
+- [x] Secret-backed connector setup for email, GitHub, and Jira
+- [x] Stream item triage: admission control, quarantine, rejection, and stream-specific labeling (see `docs/plans/stream-triage.md`)
+- Source-specific metadata preservation beyond current stream metadata, especially calendar-specific attendees and event fields
 - Cross-source relationship discovery (e.g., email references a document discussed in a meeting; GitHub PR ↔ Jira ticket reference links)
-- Stream item triage: admission control and stream-specific labeling (see `plans/stream-triage.md`)
-- Selective email capture by user signal (label/star/folder): for capture-mode email streams, ingest only messages the user marks important in their own mail client rather than the whole mailbox. Requires re-evaluating items already seen and discarded — if a message was polled, judged unimportant, and skipped, later starring it must trigger ingestion this time. That breaks the current insert-or-skip dedup assumption (a seen `external_id` is permanently skipped), so the ledger must distinguish "skipped, may return" from "done," and a changed importance signal must re-open admission. Related to the mutable-item model in `plans/dev-streams.md`, but the trigger is a metadata/importance change, not a content change. Independent of the inbox-mode/archive work.
+- Selective email capture by user signal (label/star/folder): for capture-mode email streams, ingest only messages the user marks important in their own mail client rather than the whole mailbox. Requires re-evaluating items already seen and discarded — if a message was polled, judged unimportant, and skipped, later starring it must trigger ingestion this time. That breaks the current insert-or-skip dedup assumption (a seen `external_id` is permanently skipped), so the ledger must distinguish "skipped, may return" from "done," and a changed importance signal must re-open admission. Related to the mutable-item model in `docs/plans/dev-streams.md`, but the trigger is a metadata/importance change, not a content change. Independent of the inbox-mode/archive work.
 - Aspirational: Slack ingestion, gated on triage being proven on lower-noise sources
 
 ## Milestone 4: Exploration UX
@@ -59,10 +123,13 @@ Purpose-built interface for navigating and discovering knowledge.
 - [x] FastAPI HTTP API (`src/hermione/api/`) wrapping the service functions
 - [x] React web app: inbox-first three-pane shell, item detail, Ask, Library, entity pages
 - [x] Search and filter UI beyond what MCP clients provide
+- [x] Command Center drawer for note, URL, file, and stream setup entry
+- [x] Named theme system with Settings picker and theme-development guide
+- [x] Local desktop shell work completed through Tauri sidecar prototype; current runtime direction later split backend and frontend again
 - Graph visualization for entities and relationships (entity pages exist; force-directed view pending)
 - Timeline views across source types
 - Collection and workspace management
-- Handled-state (archive / read / unread) so the inbox can reach empty — needs a `documents` column + migration
+- [x] Handled-state via binary archive state so the inbox can reach empty
 
 The web UI and API design is documented in `docs/architecture/web-ui.md`; the route
 reference and run instructions in `docs/guides/api.md`.
@@ -87,34 +154,38 @@ stream, not an email client — an item is either done with (archived) or not. A
 ### Inbox & triage
 
 - **[P0] Bulk actions on multi-select.** `useSelection` tracks a single `selectedId`. Add shift-click and an `x` keybinding to mark a range, then archive or re-triage the whole set at once. Single-item triage doesn't scale to inbox-zero.
-- **[P0] Undo toast for archive/reject.** Archiving advances selection immediately (`selectAdjacentId`) with no recovery. A short "Archived — Undo" toast plus a `u` keybinding removes the risk of fast keyboard triage.
+- [x] **[P0] Undo toast for archive/reject.** Archive/reject undo shipped via `UndoToast`; keep e2e coverage as a separate backlog item.
 - **[P1] Snooze / remind-later.** Disposition exists (`pending`/`admitted`/`rejected`) but nothing defers. Let an item drop out of the inbox until a chosen time, then resurface at top. Pairs with the `needs-reply` triage label.
 - **[P1] Saved filter combos.** Triage tab + stream filter + segment already live in URL search params. Let the user name and pin a combination (e.g. "Urgent · email stream") to the left rail instead of re-clicking three controls.
 - **[P1] Explain a triage label.** `classifier_score` and `triage_labels` are on every item but invisible. A hover/`?` popover showing why something was tagged (score + matched rule) builds trust and speeds quarantine review.
 
 ### Reading & detail pane
 
-- **[P0] In-document find and citation jump.** When chat/ask returns a `CitedChunk`, clicking it should open the document scrolled to and highlighting that chunk, not just the top. Chunk `section_path`/`page` metadata already exists to anchor this.
+- [x] **[P0] Citation jump.** Ask/chat citations now open the document and highlight the cited chunk.
+- **[P1] In-document find.** Add reader-local find over normalized content; citation jump is already shipped.
 - **[P2] Reader font/width/density controls.** Extend the existing theme system in Settings with reading-pane width and font-size toggles for long `normalized_content`.
 
 ### Intelligence (ask / search / chat)
 
 - **[P0] Scoped queries.** Constrain ask/search to the current stream, an entity, or a saved filter. The `LibraryFilters` shape (entity, stream_id, date range) already expresses these scopes. "Ask, but only over this entity's docs."
-- **[P1] Resume / re-run a recent session.** `RecentIntelligenceItem` is already stored. Add one-click "ask again" and "continue as chat" so a search can graduate into a conversation without retyping.
+- [x] **[P1] Recent Intelligence history rail.** Ask/search sessions and chat conversations are persisted and shown in recent history.
+- **[P1] Resume / re-run a recent session.** Add one-click "ask again" and "continue as chat" so a search can graduate into a conversation without retyping.
 - **[P1] Copy answer with citations as markdown.** One button exporting the answer plus its citation list as linked markdown — the most common thing to do with a good answer.
+- **[P1] Richer search result cards.** Score badges, latency, metadata, and pagination remain from `docs/plans/intelligence-page.md`.
+- **[P2] Synthesized report view.** Long-form structured synthesis remains from `docs/plans/intelligence-page.md`.
 
 ### Library & entities
 
-- **[P0] Failed-document reprocess.** `Document.error_message` exists but there's no surfaced retry. A "reprocess" action on failed docs (and quarantine items) closes the loop without dropping to the CLI.
+- [x] **[P0] Failed-document reprocess.** Failed documents can be reprocessed from Library/Settings/detail surfaces.
 - **[P1] Entity merge / alias.** Extraction produces duplicates ("OpenAI" vs "Open AI"). A merge action that re-points `EntityDocument` mentions, or even a manual "these are the same," gets valuable as the corpus grows.
 - **[P1] Column sort + density toggle on Library.** Sort by `created_at`/`updated_at`/source, plus a compact row mode for scanning hundreds of docs.
 
 ### Cross-cutting
 
 - **[P0] Command palette with verbs.** Extend `CommandPalette` from page navigation to running actions — "archive selected", "reprocess", "ask about X", "open theme settings". One keyboard surface for everything.
-- **[P1] Live keyboard-shortcut overlay.** `KeyboardHelp` exists; make `?` open a complete cheat sheet generated from the same keymap `useKeyboardNav` uses, so docs can't drift from behavior.
-- **[P1] Processing visibility.** A `processing` router and `streams` SSE exist, but the inbox doesn't show in-flight work. A subtle top-bar indicator with counts ("3 enriching") reassures that pending items are moving.
-- **[P2] First-run onboarding.** The "No streams configured yet" empty state is the only guidance. A short checklist (add a source → wait for processing → try a question) orients a new corpus.
+- [x] **[P1] Live keyboard-shortcut overlay.** `KeyboardHelp` and shared shortcut registry now exist.
+- [x] **[P1] Processing visibility.** Settings exposes the processing queue and retry path; a top-bar count remains optional polish.
+- [x] **[P2] First-run onboarding.** Backend onboarding exists for connecting the web UI to an API endpoint.
 
 ### E2E coverage backlog
 

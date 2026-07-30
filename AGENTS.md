@@ -86,3 +86,11 @@ Rules:
 - Architecture docs describe how the system works or why it was designed that way. They stay current.
 - Guides describe how to do something. They stay current.
 - Future docs are time-stamped implicitly by git. Revisit or delete when acted on.
+
+## Roadmap Management
+
+When asked to act as product manager, maintain the roadmap, prioritize work, or
+drive the project, read `docs/guides/roadmap-management.md` first. Treat
+`docs/roadmap.md` as the product source of truth, use `docs/plans/` for
+implementation-ready work, and move completed plans to `docs/history/` only
+after verification.
