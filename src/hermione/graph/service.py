@@ -1,6 +1,7 @@
 """Graph service — entity and relationship CRUD for GraphRAG-lite."""
 
 import logging
+import re
 import uuid
 from dataclasses import dataclass, field
 
@@ -10,9 +11,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
 from hermione.db import async_session
-from hermione.models.knowledge import Document, DocumentEntity, Entity, Link
+from hermione.models.knowledge import Document, DocumentEntity, Entity, Link, Stream, StreamKind
 
 log = logging.getLogger(__name__)
+
+_JIRA_KEY_PATTERN = re.compile(r"\b([A-Z][A-Z0-9]{1,9}-\d+)\b")
+_GITHUB_REF_PATTERN = re.compile(r"\b([\w.-]+/[\w.-]+#\d+)\b")
 
 
 async def delete_orphan_entities(session: AsyncSession) -> int:
@@ -204,6 +208,89 @@ async def compute_document_links(
             count += 1
 
     return count
+
+
+async def extract_cross_source_links(
+    session: AsyncSession,
+    document_id: uuid.UUID,
+    text: str,
+) -> int:
+    """Create resolved cross-source ``references`` links for GitHub/Jira docs."""
+    if not text.strip():
+        return 0
+
+    stream_kind = (
+        await session.execute(
+            select(Stream.kind)
+            .join(Document, Document.stream_id == Stream.id)
+            .where(Document.id == document_id)
+        )
+    ).scalar_one_or_none()
+
+    if stream_kind == StreamKind.github:
+        references = list(dict.fromkeys(_JIRA_KEY_PATTERN.findall(text)))
+        target_kind = StreamKind.jira
+    elif stream_kind == StreamKind.jira:
+        references = list(dict.fromkeys(_GITHUB_REF_PATTERN.findall(text)))
+        target_kind = StreamKind.github
+    else:
+        return 0
+
+    if not references:
+        return 0
+
+    target_rows = (
+        await session.execute(
+            select(Document.id, Document.external_id)
+            .join(Stream, Document.stream_id == Stream.id)
+            .where(
+                Document.external_id.in_(references),
+                Stream.kind == target_kind,
+                Document.id != document_id,
+            )
+            .order_by(Document.created_at, Document.id)
+        )
+    ).all()
+    if not target_rows:
+        return 0
+
+    targets_by_reference: dict[str, list[uuid.UUID]] = {}
+    all_target_ids: list[uuid.UUID] = []
+    for row in target_rows:
+        if row.external_id is None:
+            continue
+        targets_by_reference.setdefault(row.external_id, []).append(row.id)
+        all_target_ids.append(row.id)
+
+    existing_target_ids = set(
+        (
+            await session.execute(
+                select(Link.to_document_id).where(
+                    Link.from_document_id == document_id,
+                    Link.link_type == "references",
+                    Link.to_document_id.in_(all_target_ids),
+                )
+            )
+        ).scalars()
+    )
+
+    created = 0
+    for reference in references:
+        for target_id in targets_by_reference.get(reference, []):
+            if target_id in existing_target_ids:
+                continue
+            session.add(
+                Link(
+                    from_document_id=document_id,
+                    to_document_id=target_id,
+                    link_type="references",
+                    evidence=f"Mentioned {reference}",
+                )
+            )
+            existing_target_ids.add(target_id)
+            created += 1
+
+    return created
 
 
 async def get_entities(

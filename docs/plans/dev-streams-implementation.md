@@ -275,10 +275,10 @@ Option A (simple): scan is one-directional only. A reference in PR description c
 Option B (the plan's intent): after creating a link from doc A → doc B, also check if B's content mentions A. If yes, create B→A. This is a small upsweep after ingestion completes. Overkill for now; stick with Option A.
 
 ### Acceptance
-- [ ] A PR whose description contains `ABC-123` creates a `references` link to the Jira document.
-- [ ] A Jira issue whose description contains `hermione/main#42` creates a `references` link to the PR document.
-- [ ] No link is created if the target document does not exist.
-- [ ] Re-processing a document idempotently creates missing links (does not duplicate existing ones).
+- [x] A PR whose description contains `ABC-123` creates a `references` link to the Jira document.
+- [x] A Jira issue whose description contains `hermione/main#42` creates a `references` link to the PR document.
+- [x] No link is created if the target document does not exist.
+- [x] Re-processing a document idempotently creates missing links (does not duplicate existing ones).
 
 ---
 

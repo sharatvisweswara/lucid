@@ -179,7 +179,8 @@ async def _run_pipeline(
         doc.error_message = traceback.format_exc()
         log.exception("failed to process document %s", doc_id)
 
-    # Entity extraction is non-fatal: failures leave the document in ready status.
+    # Entity extraction and cross-source links are non-fatal: failures leave the
+    # document in ready status.
     if doc.status == DocumentStatus.ready:
         try:
             from hermione.graph.service import compute_document_links, upsert_entities
@@ -196,12 +197,28 @@ async def _run_pipeline(
                 )
         except Exception:
             log.exception("entity extraction failed for document %s (non-fatal)", doc_id)
+        try:
+            from hermione.graph.service import extract_cross_source_links
+
+            references_created = await extract_cross_source_links(
+                session,
+                doc_id,
+                doc.normalized_content or "",
+            )
+            if references_created:
+                log.info(
+                    "document %s: %d cross-source reference links",
+                    doc_id,
+                    references_created,
+                )
+        except Exception:
+            log.exception("cross-source link extraction failed for document %s", doc_id)
 
 
 async def _clear_document_derivatives(session: AsyncSession, document_id: uuid.UUID) -> None:
     """Remove derived rows for a document before reprocessing it."""
+    from sqlalchemy import and_, or_
     from sqlalchemy import delete as sa_delete
-    from sqlalchemy import or_
 
     from hermione.graph.service import delete_orphan_entities
     from hermione.models.knowledge import DocumentEntity, Link
@@ -215,7 +232,10 @@ async def _clear_document_derivatives(session: AsyncSession, document_id: uuid.U
         sa_delete(Link).where(
             or_(
                 Link.from_document_id == document_id,
-                Link.to_document_id == document_id,
+                and_(
+                    Link.to_document_id == document_id,
+                    Link.link_type != "references",
+                ),
             )
         )
     )

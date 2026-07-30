@@ -21,6 +21,7 @@ from hermione.models.knowledge import (
     Chunk,
     Document,
     DocumentStatus,
+    Link,
     Source,
     StreamKind,
     StreamTriageLedger,
@@ -84,6 +85,15 @@ _ACQUIRED_V2 = AcquiredContent(
     title="Test Article v2",
     meta={"url": "https://example.com/1"},
 )
+
+
+def _markdown_acquired(*, title: str, body: str, url: str) -> AcquiredContent:
+    return AcquiredContent(
+        raw_bytes=f"# {title}\n\n{body}\n".encode(),
+        content_type="text/markdown",
+        title=title,
+        meta={"url": url},
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -303,3 +313,259 @@ async def test_ledger_update_source_version_and_hash():
         assert row.source_version == "v2"
         assert row.content_hash == "hash-v2"
         assert row.last_ingested_at is not None
+
+
+# ---------------------------------------------------------------------------
+# Stage 5: cross-source reference links
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_github_pr_reference_creates_link_to_existing_jira_document():
+    jira_stream = await create_stream(kind=StreamKind.jira, url="https://jira.example.com/projects/ABC")
+    github_stream = await create_stream(
+        kind=StreamKind.github,
+        url="https://github.com/owner/repo/pulls",
+    )
+
+    jira_doc_id = await upsert_stream_item(
+        _markdown_acquired(
+            title="ABC-123",
+            body="Backend work item.",
+            url="https://jira.example.com/browse/ABC-123",
+        ),
+        "jira",
+        jira_stream.id,
+        "ABC-123",
+    )
+    github_doc_id = await upsert_stream_item(
+        _markdown_acquired(
+            title="owner/repo#42",
+            body="Implements ABC-123.",
+            url="https://github.com/owner/repo/pull/42",
+        ),
+        "github",
+        github_stream.id,
+        "owner/repo#42",
+    )
+
+    async with async_session() as session:
+        links = (
+            await session.execute(
+                select(Link).where(
+                    Link.from_document_id == github_doc_id,
+                    Link.link_type == "references",
+                )
+            )
+        ).scalars().all()
+
+    assert len(links) == 1
+    assert links[0].to_document_id == jira_doc_id
+
+
+@pytest.mark.asyncio
+async def test_jira_reference_creates_link_to_existing_github_document():
+    github_stream = await create_stream(
+        kind=StreamKind.github,
+        url="https://github.com/acme/platform/pulls",
+    )
+    jira_stream = await create_stream(kind=StreamKind.jira, url="https://jira.example.com/projects/PLAT")
+
+    github_doc_id = await upsert_stream_item(
+        _markdown_acquired(
+            title="acme/platform#42",
+            body="Refactor the stream polling worker.",
+            url="https://github.com/acme/platform/pull/42",
+        ),
+        "github",
+        github_stream.id,
+        "acme/platform#42",
+    )
+    jira_doc_id = await upsert_stream_item(
+        _markdown_acquired(
+            title="PLAT-9",
+            body="Follow-up for acme/platform#42.",
+            url="https://jira.example.com/browse/PLAT-9",
+        ),
+        "jira",
+        jira_stream.id,
+        "PLAT-9",
+    )
+
+    async with async_session() as session:
+        links = (
+            await session.execute(
+                select(Link).where(
+                    Link.from_document_id == jira_doc_id,
+                    Link.link_type == "references",
+                )
+            )
+        ).scalars().all()
+
+    assert len(links) == 1
+    assert links[0].to_document_id == github_doc_id
+
+
+@pytest.mark.asyncio
+async def test_cross_source_reference_skips_missing_target():
+    github_stream = await create_stream(
+        kind=StreamKind.github,
+        url="https://github.com/missing/repo/pulls",
+    )
+
+    github_doc_id = await upsert_stream_item(
+        _markdown_acquired(
+            title="missing/repo#7",
+            body="Depends on ABC-999.",
+            url="https://github.com/missing/repo/pull/7",
+        ),
+        "github",
+        github_stream.id,
+        "missing/repo#7",
+    )
+
+    async with async_session() as session:
+        links = (
+            await session.execute(
+                select(Link).where(
+                    Link.from_document_id == github_doc_id,
+                    Link.link_type == "references",
+                )
+            )
+        ).scalars().all()
+
+    assert links == []
+
+
+@pytest.mark.asyncio
+async def test_reprocessing_creates_missing_reference_once_without_duplicates():
+    github_stream = await create_stream(
+        kind=StreamKind.github,
+        url="https://github.com/late/link/pulls",
+    )
+    jira_stream = await create_stream(kind=StreamKind.jira, url="https://jira.example.com/projects/LATE")
+
+    external_id = "late/link#5"
+    github_doc_id = await upsert_stream_item(
+        _markdown_acquired(
+            title=external_id,
+            body="Tracks LATE-55.",
+            url="https://github.com/late/link/pull/5",
+        ),
+        "github",
+        github_stream.id,
+        external_id,
+    )
+
+    async with async_session() as session:
+        initial_links = (
+            await session.execute(
+                select(Link).where(
+                    Link.from_document_id == github_doc_id,
+                    Link.link_type == "references",
+                )
+            )
+        ).scalars().all()
+    assert initial_links == []
+
+    jira_doc_id = await upsert_stream_item(
+        _markdown_acquired(
+            title="LATE-55",
+            body="Imported after the PR.",
+            url="https://jira.example.com/browse/LATE-55",
+        ),
+        "jira",
+        jira_stream.id,
+        "LATE-55",
+    )
+
+    await upsert_stream_item(
+        _markdown_acquired(
+            title=external_id,
+            body="Tracks LATE-55 with a refreshed description.",
+            url="https://github.com/late/link/pull/5",
+        ),
+        "github",
+        github_stream.id,
+        external_id,
+    )
+    await upsert_stream_item(
+        _markdown_acquired(
+            title=external_id,
+            body="Tracks LATE-55 with another refresh.",
+            url="https://github.com/late/link/pull/5",
+        ),
+        "github",
+        github_stream.id,
+        external_id,
+    )
+
+    async with async_session() as session:
+        links = (
+            await session.execute(
+                select(Link).where(
+                    Link.from_document_id == github_doc_id,
+                    Link.link_type == "references",
+                )
+            )
+        ).scalars().all()
+
+    assert len(links) == 1
+    assert links[0].to_document_id == jira_doc_id
+
+
+@pytest.mark.asyncio
+async def test_reprocessing_target_preserves_existing_incoming_reference():
+    github_stream = await create_stream(
+        kind=StreamKind.github,
+        url="https://github.com/preserve/link/pulls",
+    )
+    jira_stream = await create_stream(
+        kind=StreamKind.jira,
+        url="https://jira.example.com/projects/PRESERVE",
+    )
+
+    jira_doc_id = await upsert_stream_item(
+        _markdown_acquired(
+            title="PRESERVE-8",
+            body="Imported before the PR.",
+            url="https://jira.example.com/browse/PRESERVE-8",
+        ),
+        "jira",
+        jira_stream.id,
+        "PRESERVE-8",
+    )
+    github_doc_id = await upsert_stream_item(
+        _markdown_acquired(
+            title="preserve/link#8",
+            body="Implements PRESERVE-8.",
+            url="https://github.com/preserve/link/pull/8",
+        ),
+        "github",
+        github_stream.id,
+        "preserve/link#8",
+    )
+
+    await upsert_stream_item(
+        _markdown_acquired(
+            title="PRESERVE-8",
+            body="Issue details refreshed without a GitHub reference.",
+            url="https://jira.example.com/browse/PRESERVE-8",
+        ),
+        "jira",
+        jira_stream.id,
+        "PRESERVE-8",
+    )
+
+    async with async_session() as session:
+        links = (
+            await session.execute(
+                select(Link).where(
+                    Link.from_document_id == github_doc_id,
+                    Link.to_document_id == jira_doc_id,
+                    Link.link_type == "references",
+                )
+            )
+        ).scalars().all()
+
+    assert len(links) == 1

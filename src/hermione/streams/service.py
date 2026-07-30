@@ -62,6 +62,26 @@ def _sanitize_error(error: str) -> str:
     return sanitized[:2000]
 
 
+async def _tag_stream_document(
+    document_id: uuid.UUID,
+    stream_id: uuid.UUID,
+    external_id: str,
+) -> None:
+    """Attach stream identity to a document and extract any resolved references."""
+    from hermione.graph.service import extract_cross_source_links
+
+    async with async_session() as session:
+        await session.execute(
+            update(Document)
+            .where(Document.id == document_id)
+            .values(stream_id=stream_id, external_id=external_id)
+        )
+        doc = await session.get(Document, document_id)
+        if doc is not None:
+            await extract_cross_source_links(session, document_id, doc.normalized_content or "")
+        await session.commit()
+
+
 async def ingest_stream_item(
     acquired: AcquiredContent,
     source_name: str,
@@ -112,13 +132,7 @@ async def ingest_stream_item(
     doc_id, _status = await ingest_and_process(acquired, source_name)
 
     try:
-        async with async_session() as session:
-            await session.execute(
-                update(Document)
-                .where(Document.id == doc_id)
-                .values(stream_id=stream_id, external_id=external_id)
-            )
-            await session.commit()
+        await _tag_stream_document(doc_id, stream_id, external_id)
     except IntegrityError:
         # Race condition: another worker tagged the same (stream_id, external_id) between
         # our pre-flight check and our patch. Return the existing document.
@@ -177,13 +191,7 @@ async def upsert_stream_item(
     doc_id, _status = await ingest_and_process(acquired, source_name)
 
     try:
-        async with async_session() as session:
-            await session.execute(
-                update(Document)
-                .where(Document.id == doc_id)
-                .values(stream_id=stream_id, external_id=external_id)
-            )
-            await session.commit()
+        await _tag_stream_document(doc_id, stream_id, external_id)
     except IntegrityError:
         # Concurrent poll won the race. Delete the orphaned document we just
         # created (stream_id/external_id were never set on it) and return the
