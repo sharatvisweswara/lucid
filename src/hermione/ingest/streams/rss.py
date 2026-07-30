@@ -164,7 +164,8 @@ async def acquire_rss_entry(entry, feed_meta) -> AcquiredContent:
     Returns AcquiredContent with empty bytes if no content is available at all.
     """
     link = (getattr(entry, "link", "") or "").strip()
-    title = (getattr(entry, "title", "") or entry.id or link or "Untitled").strip()
+    entry_title = (getattr(entry, "title", "") or "").strip()
+    title = (entry_title or entry.id or link or "Untitled").strip()
     author = (getattr(entry, "author", "") or "").strip()
     published = (getattr(entry, "published", "") or "").strip()
     updated = (getattr(entry, "updated", "") or "").strip()
@@ -188,7 +189,10 @@ async def acquire_rss_entry(entry, feed_meta) -> AcquiredContent:
             acquired = await acquire_url(link)
             acquired.meta.update(meta)
             acquired.meta["original_link"] = link
-            if not acquired.title or acquired.title == link.rsplit("/", 1)[-1]:
+            # The feed entry identifies the article. A fetched page may expose
+            # a generic publisher title (for example, "Medium"), which must
+            # not replace it. Keep the feed label in metadata for display.
+            if entry_title or not acquired.title or acquired.title == link.rsplit("/", 1)[-1]:
                 acquired.title = title  # type: ignore[attr-defined]
             return acquired
         except Exception:
