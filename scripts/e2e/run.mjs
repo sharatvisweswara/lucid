@@ -13,7 +13,9 @@ const artifactsDir = path.join(rootDir, ".e2e-artifacts", "e2e");
 const screenshotDir = path.join(artifactsDir, "screenshots");
 const logDir = path.join(artifactsDir, "logs");
 const uploadFixturePath = path.join(rootDir, "scripts", "e2e", "fixtures", "Apollo Project Checklist.txt");
-const databaseUrl = "postgresql+psycopg://hermione:hermione@127.0.0.1:19432/hermione_e2e";
+const defaultDatabaseUrl = "postgresql+psycopg://hermione:hermione@127.0.0.1:19432/hermione_e2e";
+const databaseUrl = process.env.E2E_DATABASE_URL || defaultDatabaseUrl;
+const usesExistingPostgres = Boolean(process.env.E2E_DATABASE_URL);
 
 const childProcesses = [];
 
@@ -163,8 +165,12 @@ async function main() {
   };
 
   try {
-    writeBanner("Starting Docker Postgres.");
-    await runCommand("docker-postgres", "docker", ["compose", "up", "-d", "postgres"]);
+    if (usesExistingPostgres) {
+      writeBanner("Using configured Postgres for hermione_e2e.");
+    } else {
+      writeBanner("Starting Docker Postgres.");
+      await runCommand("docker-postgres", "docker", ["compose", "up", "-d", "postgres"]);
+    }
 
     writeBanner("Resetting hermione_e2e.");
     await runCommand("reset-db", "uv", ["run", "python", "scripts/e2e/reset_db.py", "reset"], {

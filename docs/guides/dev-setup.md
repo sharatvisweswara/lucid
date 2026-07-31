@@ -136,6 +136,19 @@ Run both together:
 task check
 ```
 
+## End-To-End Tests
+
+`task e2e` starts its default Docker Postgres service and resets only the
+disposable `hermione_e2e` database. When a local Postgres container is already
+running on a different host port, point the harness at it instead; it will not
+start a second container:
+
+```sh
+E2E_DATABASE_URL=postgresql+psycopg://hermione:hermione@127.0.0.1:19532/hermione_e2e task e2e
+```
+
+The harness rejects any database name other than `hermione_e2e` before reset.
+
 ## Style Notes
 
 - SQL keywords are lower-case throughout.

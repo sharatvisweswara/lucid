@@ -13,6 +13,7 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import create_async_engine
 
 SAFE_DATABASE_NAME = re.compile(r"^[A-Za-z0-9_]+$")
+E2E_DATABASE_NAME = "hermione_e2e"
 
 
 def _database_url() -> str:
@@ -27,6 +28,11 @@ def _validate_database_name(database_url: str) -> str:
     if not database or not SAFE_DATABASE_NAME.fullmatch(database):
         raise RuntimeError(
             "DATABASE_URL must point at a simple named Postgres database, "
+            f"got {database!r}."
+        )
+    if database != E2E_DATABASE_NAME:
+        raise RuntimeError(
+            f"DATABASE_URL must point at the disposable {E2E_DATABASE_NAME!r} database, "
             f"got {database!r}."
         )
     return database
