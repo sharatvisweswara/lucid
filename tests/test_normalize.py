@@ -53,6 +53,35 @@ def test_normalize_html_returns_no_canonical_json():
     assert result.canonical_json is None
 
 
+def test_normalize_html_prefers_medium_article_metadata_over_generic_title():
+    """Medium article pages expose a generic first document title."""
+    raw = b"""
+    <html>
+      <head>
+        <title>Medium</title>
+        <meta property="og:title" content="Modeling Device Capabilities for Analytics" />
+        <title>Modeling Device Capabilities for Analytics | Netflix TechBlog</title>
+      </head>
+      <body>
+        <h1>Modeling Device Capabilities for Analytics</h1>
+        <p>Netflix supports a diverse ecosystem of devices.</p>
+      </body>
+    </html>
+    """
+
+    result = normalize(raw, "text/html")
+
+    assert result.extracted_title == "Modeling Device Capabilities for Analytics"
+
+
+def test_normalize_html_falls_back_to_document_title_without_article_metadata():
+    raw = b"<html><head><title>Ordinary Article</title></head><body><p>Body</p></body></html>"
+
+    result = normalize(raw, "text/html")
+
+    assert result.extracted_title == "Ordinary Article"
+
+
 def test_normalize_email_html_preserves_message_structure():
     raw = (
         b"<html><body><h1>Project Update</h1><p>Hello <strong>Ada</strong>,</p>"

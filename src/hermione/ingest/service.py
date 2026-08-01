@@ -160,7 +160,11 @@ async def _run_pipeline(
                 Summary(document_id=doc_id, abstract=result.abstract, summary=result.summary)
             )
 
-        if acquired.content_type != "text/x-note":
+        # An RSS entry title is the feed's explicit label for this article.
+        # Keep it over a fetched publisher-shell title (for example, Medium)
+        # while still allowing page title extraction for entries without one.
+        rss_entry_title = str(acquired.meta.get("rss_entry_title") or "").strip()
+        if acquired.content_type != "text/x-note" and not rss_entry_title:
             if normalized.extracted_title:
                 doc.title = normalized.extracted_title
             else:

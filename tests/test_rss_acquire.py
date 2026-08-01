@@ -214,6 +214,7 @@ async def test_acquire_rss_entry_fetches_article():
     assert result.title == "My Article"
     assert result.meta["original_link"] == "https://example.com/article"
     assert result.meta["feed_title"] == "Test Feed"
+    assert result.meta["rss_entry_title"] == "My Article"
 
 
 @pytest.mark.asyncio

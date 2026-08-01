@@ -175,6 +175,7 @@ async def acquire_rss_entry(entry, feed_meta) -> AcquiredContent:
 
     meta: dict = {
         "feed_title": feed_title,
+        "rss_entry_title": entry_title,
         "author": author,
         "published": published,
         "updated": updated,

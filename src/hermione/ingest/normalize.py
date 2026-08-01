@@ -55,12 +55,22 @@ def _extract_html_title(raw: bytes) -> str | None:
         from lxml import etree
 
         tree = etree.fromstring(raw, parser=etree.HTMLParser())
-        titles = tree.xpath("//title/text()")
-        if titles and titles[0].strip():
-            return titles[0].strip()
-        h1s = tree.xpath("//h1/text()")
-        if h1s and h1s[0].strip():
-            return h1s[0].strip()
+        # Publisher shells can provide a generic document title (for example,
+        # Medium renders an initial ``<title>Medium</title>`` before the
+        # article title). Prefer metadata intended to identify the shared page
+        # before falling back to the document title.
+        for xpath in (
+            "//meta[translate(@property, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', "
+            "'abcdefghijklmnopqrstuvwxyz')='og:title']/@content",
+            "//meta[translate(@name, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', "
+            "'abcdefghijklmnopqrstuvwxyz')='twitter:title']/@content",
+            "(//h1)[1]//text()",
+            "//title/text()",
+        ):
+            values = tree.xpath(xpath)
+            text = " ".join(str(value).strip() for value in values if str(value).strip())
+            if text:
+                return text
     except Exception:
         pass
     return None

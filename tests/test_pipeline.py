@@ -170,3 +170,37 @@ async def test_non_email_pipeline_does_not_clean_markdown():
 
     assert status == DocumentStatus.ready
     mock_clean.assert_not_awaited()
+
+
+async def test_rss_pipeline_keeps_medium_entry_title_over_generic_page_title():
+    acquired = AcquiredContent(
+        raw_bytes=b"Medium article body",
+        content_type="text/html",
+        title="Modeling Device Capabilities for Analytics",
+        meta={"rss_entry_title": "Modeling Device Capabilities for Analytics"},
+    )
+
+    with (
+        patch(
+            "hermione.ingest.service.normalize",
+            return_value=NormalizedDocument(
+                markdown="Netflix supports a diverse ecosystem of devices.",
+                canonical_json=None,
+                extracted_title="Medium",
+            ),
+        ),
+        patch("hermione.ingest.service.embed_texts", new_callable=AsyncMock) as mock_embed,
+        patch("hermione.ingest.service.summarize", new_callable=AsyncMock) as mock_summarize,
+        patch("hermione.ingest.service.extract_entities", new_callable=AsyncMock) as mock_entities,
+    ):
+        mock_embed.side_effect = _fake_embeddings
+        mock_summarize.side_effect = _fake_summary
+        mock_entities.return_value = []
+
+        doc_id, status = await ingest_and_process(acquired, source_name="rss")
+
+    assert status == DocumentStatus.ready
+    async with async_session() as session:
+        doc = await session.get(Document, doc_id)
+        assert doc is not None
+        assert doc.title == "Modeling Device Capabilities for Analytics"
