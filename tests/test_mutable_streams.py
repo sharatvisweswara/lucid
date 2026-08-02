@@ -28,7 +28,7 @@ from hermione.models.knowledge import (
     Summary,
     TriageDisposition,
 )
-from hermione.streams.service import create_stream, upsert_stream_item
+from hermione.streams.service import create_stream, ingest_stream_item, upsert_stream_item
 from hermione.triage.service import (
     ledger_entry_exists,
     write_ledger_entry,
@@ -230,6 +230,39 @@ async def test_upsert_stream_item_existing_doc_no_content_change_short_circuits(
     doc_id_second = await upsert_stream_item(_ACQUIRED_V1, "test-source", stream.id, external_id)
 
     assert doc_id_second == doc_id_first
+
+
+@pytest.mark.asyncio
+async def test_rss_entry_title_repairs_legacy_publisher_title():
+    """A later RSS poll corrects old generic publisher-shell document titles."""
+    stream = await create_stream(kind=StreamKind.rss, url="https://example.com/feed")
+    acquired = AcquiredContent(
+        raw_bytes=b"article body",
+        content_type="text/plain",
+        title="Modeling Device Capabilities for Analytics",
+        meta={
+            "url": "https://example.com/article",
+            "rss_entry_title": "Modeling Device Capabilities for Analytics",
+        },
+    )
+    external_id = "article-001"
+    doc_id = await ingest_stream_item(acquired, "rss", stream.id, external_id)
+
+    async with async_session() as session:
+        await session.execute(
+            Document.__table__.update()
+            .where(Document.id == doc_id)
+            .values(title="Medium")
+        )
+        await session.commit()
+
+    repaired_id = await ingest_stream_item(acquired, "rss", stream.id, external_id)
+
+    assert repaired_id == doc_id
+    async with async_session() as session:
+        repaired = await session.get(Document, doc_id)
+        assert repaired is not None
+        assert repaired.title == "Modeling Device Capabilities for Analytics"
 
 
 # ---------------------------------------------------------------------------

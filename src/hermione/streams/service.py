@@ -95,29 +95,33 @@ async def ingest_stream_item(
     2. source_meta['url'] match — same URL ingested via another stream or manually.
 
     In case 2 the existing document is tagged with this stream's (stream_id, external_id)
-    so subsequent polls skip it via check 1.
+    so subsequent polls skip it via check 1. RSS entries are the exception: if a
+    newly acquired entry provides a title that differs from the stored document,
+    reprocess it so older publisher-shell titles can be corrected in place.
 
     After ingest, patches stream_id/external_id unconditionally (even on failed status)
     so the item is not re-ingested on the next poll.
     """
     url = acquired.meta.get("url") or acquired.meta.get("original_link")
 
+    existing_id: uuid.UUID | None = None
+    existing_title: str | None = None
     async with async_session() as session:
         result = await session.execute(
-            select(Document.id).where(
+            select(Document.id, Document.title).where(
                 Document.stream_id == stream_id,
                 Document.external_id == external_id,
             )
         )
-        existing_id = result.scalar_one_or_none()
-        if existing_id is not None:
-            return existing_id
+        existing = result.one_or_none()
+        if existing is not None:
+            existing_id, existing_title = existing
 
-        if url:
+        if existing_id is None and url:
             from sqlalchemy import or_
 
             url_result = await session.execute(
-                select(Document.id).where(
+                select(Document.id, Document.title).where(
                     or_(
                         Document.url == url,
                         Document.source_meta["url"].as_string() == url,
@@ -125,9 +129,19 @@ async def ingest_stream_item(
                     )
                 )
             )
-            existing_id = url_result.scalar_one_or_none()
-            if existing_id is not None:
-                return existing_id
+            existing = url_result.one_or_none()
+            if existing is not None:
+                existing_id, existing_title = existing
+
+    if existing_id is not None:
+        rss_entry_title = str(acquired.meta.get("rss_entry_title") or "").strip()
+        if source_name == "rss" and rss_entry_title and rss_entry_title != existing_title:
+            from hermione.ingest.service import reprocess_document_from_stream
+
+            result = await reprocess_document_from_stream(existing_id, acquired)
+            if result is not None:
+                return result[0]
+        return existing_id
 
     doc_id, _status = await ingest_and_process(acquired, source_name)
 
