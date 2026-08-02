@@ -44,6 +44,7 @@ export function ItemDetailPane({
   const archive = useArchiveInboxItem();
   const reprocess = useReprocessDocument();
   const [showAllEntities, setShowAllEntities] = useState(false);
+  const [reprocessError, setReprocessError] = useState<string | null>(null);
   const articleRef = useRef<HTMLElement | null>(null);
   const { target: citationTarget, clear: clearCitationJump } = useCitationJump();
 
@@ -131,6 +132,14 @@ export function ItemDetailPane({
     ? stripDuplicateLeadingTitle(doc.normalized_content, doc.title)
     : null;
   const intelligenceSummary = doc.summary?.abstract ?? doc.summary?.summary ?? null;
+  const retryDocument = () => {
+    setReprocessError(null);
+    reprocess.mutate(doc.id, {
+      onError: () => {
+        setReprocessError("Retry could not be queued. Refresh this item and try again.");
+      },
+    });
+  };
 
   return (
     <TooltipProvider>
@@ -153,14 +162,6 @@ export function ItemDetailPane({
                 ARCHIVE
               </button>
             )}
-            <button
-              type="button"
-              className="font-label text-micro font-bold tracking-widest text-on-surface-variant transition-colors hover:text-secondary"
-              onClick={() => reprocess.mutate(doc.id)}
-              disabled={reprocess.isPending}
-            >
-              {reprocess.isPending ? "QUEUING…" : "REPROCESS"}
-            </button>
           </div>
           {sourceUrl && (
             <a
@@ -212,14 +213,14 @@ export function ItemDetailPane({
                     <div className="space-y-2">
                       <StatusMarker status="failed" />
                       <p className="text-body text-status-failed">{doc.error_message}</p>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => reprocess.mutate(doc.id)}
-                        disabled={reprocess.isPending}
-                      >
+                      <Button size="sm" variant="outline" onClick={retryDocument} disabled={reprocess.isPending}>
                         {reprocess.isPending ? "Queuing…" : "Retry"}
                       </Button>
+                      {reprocessError && (
+                        <p role="alert" className="text-body-sm text-status-failed">
+                          {reprocessError}
+                        </p>
+                      )}
                     </div>
                   )}
                   {doc.status === "pending" && (

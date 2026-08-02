@@ -58,13 +58,27 @@ describe("ItemDetailPane actions", () => {
   });
 
   it.each<DetailMode>(["inbox", "library", "ask"])(
-    "shows reprocess in %s mode",
+    "does not show retry for a ready document in %s mode",
     (mode) => {
       const html = renderPane(mode);
 
-      expect(html).toContain("REPROCESS");
+      expect(html).not.toContain("REPROCESS");
+      expect(html).not.toContain("Retry");
     },
   );
+
+  it("shows retry only for a failed document", () => {
+    mocks.useDocument.mockReturnValue({
+      data: { ...baseDoc, status: "failed", error_message: "Conversion failed" },
+      isLoading: false,
+      isError: false,
+      error: null,
+    });
+
+    const html = renderPane("library");
+
+    expect(html).toContain("Retry");
+  });
 
   it("does not render a delete action in library mode", () => {
     const html = renderPane("library");
