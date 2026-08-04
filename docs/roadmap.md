@@ -1,7 +1,7 @@
 # Roadmap
 
-Last PM review: 2026-07-30
-Recent history audit: last 100 commits through `40788ce`
+Last PM review: 2026-08-04
+Recent history audit: inbox bulk-action delivery through `69dbcb9`
 
 ## Product Management Operating Model
 
@@ -22,7 +22,6 @@ daily workflow reliable and finish the partially shipped stream/platform work."
 
 Current execution candidates:
 
-- **Inbox throughput:** bulk multi-select actions and e2e inbox triage coverage.
 - **Trust-loop coverage:** e2e coverage for citation jump, failed-document
   recovery, and quarantine review/disposition.
 - **Intelligence ergonomics:** scoped queries, richer search cards, synthesized
@@ -54,6 +53,7 @@ implementation, still needs product shaping, or should be retired.
 |---|---|---|
 | `docs/plans/agentic-chat-agno.md` | Milestone 5 / Intelligence | Durable agentic chat and streaming UI shipped; chat-specific model overrides now fall back cleanly to shared LLM settings. Remaining follow-ups are local Ollama smoke coverage and background-job strategy. |
 | `docs/plans/intelligence-page.md` | Milestone 5 / Intelligence | Phase 1 history rail/API and Phase 2 richer search cards shipped; synthesized report view remains. |
+| `docs/history/inbox-bulk-actions.md` | Milestone 5 / Inbox & triage | Shipped and verified: `x` marking, Shift-click visible-range selection, atomic bulk archive/restore, batch undo, and deterministic inbox triage e2e coverage. |
 | `docs/plans/command-center.md` | Milestone 5 / Command surface | Implemented in web UI and covered by e2e ingestion flow; move to history after plan-status cleanup. |
 | `docs/plans/full-themeability-plan.md` | Milestone 5 / UX polish | Implemented with named theme registry, runtime, Settings picker, tests, and `docs/guides/theme-development.md`; move to history after plan-status cleanup. |
 | `docs/plans/dev-streams.md` | Milestone 3 / Personal Streams | GitHub/Jira mutable-item model and cross-source reference extraction shipped; broader developer-source scope remains deferred. |
@@ -157,11 +157,11 @@ stream, not an email client — an item is either done with (archived) or not. A
 
 ### Inbox & triage
 
-- **[P0] Bulk actions on multi-select.** `useSelection` tracks a single
-  `selectedId`. Add shift-click and an `x` keybinding to mark a range, then
-  archive or restore the whole set at once. Single-item triage doesn't scale to
-  inbox-zero. Re-triage remains separately scoped until its user action and
-  server semantics are defined; see `docs/plans/inbox-bulk-actions.md`.
+- [x] **[P0] Bulk actions on multi-select.** Inbox and Archive now support
+  `x` marking, Shift-click visible-range selection, atomic bulk archive/restore,
+  and a batch-level undo. Re-triage remains separately scoped until its user
+  action and server semantics are defined; see
+  `docs/history/inbox-bulk-actions.md`.
 - [x] **[P0] Undo toast for archive/reject.** Archive/reject undo shipped via `UndoToast`; keep e2e coverage as a separate backlog item.
 - **[P1] Snooze / remind-later.** Disposition exists (`pending`/`admitted`/`rejected`) but nothing defers. Let an item drop out of the inbox until a chosen time, then resurface at top. Pairs with the `needs-reply` triage label.
 - **[P1] Saved filter combos.** Triage tab + stream filter + segment already live in URL search params. Let the user name and pin a combination (e.g. "Urgent · email stream") to the left rail instead of re-clicking three controls.
@@ -200,8 +200,9 @@ stream, not an email client — an item is either done with (archived) or not. A
 These are product-critical flows that should be rolled into `task e2e` as the
 features stabilize.
 
-- **[P0] Inbox triage loop.** Cover seeded inbox items through select → inspect
-  → archive, because inbox-zero is the core daily workflow.
+- [x] **[P0] Inbox triage loop.** Deterministic seeded coverage now proves
+  inspect → multi-select → archive → undo/restore against the real API, worker,
+  and web UI.
 - **[P0] Failure + reprocess path.** Seed or induce one failed document, verify
   the error state is visible, then recover it through `REPROCESS`.
 - **[P0] Quarantine review action.** The harness already proves page coverage
