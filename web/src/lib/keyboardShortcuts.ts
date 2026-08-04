@@ -64,7 +64,7 @@ export const KEYBOARD_SHORTCUTS = {
   mark: {
     id: "mark",
     label: "x",
-    description: "Mark focused inbox item for a bulk action",
+    description: "Mark focused inbox item; Shift-click selects a visible range",
     combos: [{ key: "x", metaKey: false, ctrlKey: false }],
   },
   admit: {
