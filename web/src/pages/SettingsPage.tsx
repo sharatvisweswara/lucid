@@ -1,5 +1,6 @@
 import { Icon } from "@/components/ui/icon";
 import { useState } from "react";
+import { useSearch } from "@tanstack/react-router";
 import { AppShell } from "@/components/shell/AppShell";
 import { SourceIcon } from "@/components/shared/SourceIcon";
 import { StatusMarker } from "@/components/shared/StatusMarker";
@@ -16,6 +17,7 @@ import {
 } from "@/data/hooks";
 import type { Stream } from "@/data/types";
 import { cn, formatRelativeTime } from "@/lib/utils";
+import { usePatchSearch } from "@/lib/navigation";
 import { getMockErrorInjection, setMockErrorInjection } from "@/data/mock/config";
 import { DEFAULT_BACKEND_ORIGIN, useBackendRuntime } from "@/data/runtime-context";
 import { useTheme } from "@/hooks/useTheme";
@@ -49,7 +51,8 @@ function streamConfigSummary(stream: Stream): string {
 }
 
 export function SettingsPage() {
-  const [tab, setTab] = useState("backend");
+  const search = useSearch({ strict: false }) as { tab?: string };
+  const patchSearch = usePatchSearch();
   const { data: streamsRaw = [], isLoading: streamsLoading } = useStreams();
   const streams = [...streamsRaw].sort((a, b) => a.created_at.localeCompare(b.created_at));
   const { data: capabilities } = useCapabilities();
@@ -85,6 +88,7 @@ export function SettingsPage() {
     { id: "processing", label: "Processing" },
     { id: "dev", label: "Dev" },
   ] as const;
+  const tab = sections.some((section) => section.id === search.tab) ? search.tab! : "backend";
 
   const testBackend = async (persist: boolean) => {
     setBackendBusy(true);
@@ -112,7 +116,7 @@ export function SettingsPage() {
           {sections.map((s) => (
             <button
               key={s.id}
-              onClick={() => setTab(s.id)}
+              onClick={() => patchSearch({ tab: s.id === "backend" ? undefined : s.id })}
               className={cn(
                 "rounded-md px-3 py-2 text-left text-body-dense transition-colors",
                 tab === s.id

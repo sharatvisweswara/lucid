@@ -27,7 +27,6 @@ Current execution candidates:
   recovery, and quarantine review/disposition.
 - **Intelligence ergonomics:** scoped queries, richer search cards, synthesized
   report view, and copy answer with citations.
-- **Action surface:** command palette verbs tied to common actions.
 
 Strategic next platform focus: **Milestone 3: Personal Streams**.
 
@@ -54,7 +53,7 @@ implementation, still needs product shaping, or should be retired.
 |---|---|---|
 | `docs/plans/agentic-chat-agno.md` | Milestone 5 / Intelligence | Durable agentic chat and streaming UI shipped; chat-specific model overrides now fall back cleanly to shared LLM settings. Remaining follow-ups are local Ollama smoke coverage and background-job strategy. |
 | `docs/plans/intelligence-page.md` | Milestone 5 / Intelligence | Phase 1 history rail/API and Phase 2 richer search cards shipped; synthesized report view remains. |
-| `docs/plans/command-center.md` | Milestone 5 / Command surface | Implemented in web UI and covered by e2e ingestion flow; move to history after plan-status cleanup. |
+| `docs/plans/command-center.md` | Milestone 4 / Command Center | Implemented in web UI and covered by e2e ingestion flow. Its scope is ingestion entry, not the independently shipped command-palette verbs. |
 | `docs/plans/full-themeability-plan.md` | Milestone 5 / UX polish | Implemented with named theme registry, runtime, Settings picker, tests, and `docs/guides/theme-development.md`; move to history after plan-status cleanup. |
 | `docs/plans/dev-streams.md` | Milestone 3 / Personal Streams | GitHub/Jira mutable-item model and cross-source reference extraction shipped; broader developer-source scope remains deferred. |
 | `docs/plans/dev-streams-implementation.md` | Milestone 3 / Personal Streams | Stages 1-5 shipped, including cross-reference links in `7526d4a`; retain as the as-built implementation record. |
@@ -190,7 +189,7 @@ stream, not an email client — an item is either done with (archived) or not. A
 
 ### Cross-cutting
 
-- **[P0] Command palette with verbs.** Extend `CommandPalette` from page navigation to running actions — "archive selected", "reprocess", "ask about X", "open theme settings". One keyboard surface for everything.
+- [x] **[P0] Command palette with verbs.** `CommandPalette` now runs archive for an eligible selected inbox item, reprocess for a failed selected document, ask about the selected content, and opens the Theme settings tab. Ineligible contextual actions are absent and archive is disabled while pending.
 - [x] **[P1] Live keyboard-shortcut overlay.** `KeyboardHelp` and shared shortcut registry now exist.
 - [x] **[P1] Processing visibility.** Settings exposes the processing queue and retry path; a top-bar count remains optional polish.
 - [x] **[P2] First-run onboarding.** Backend onboarding exists for connecting the web UI to an API endpoint.

@@ -6,6 +6,11 @@ import { Icon } from "@/components/ui/icon";
 interface CommandPaletteProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  selectedDocument: { id: string; title: string; status: string } | null;
+  canArchiveSelected: boolean;
+  archivePending: boolean;
+  onArchiveSelected: () => void;
+  onReprocessSelected: () => void;
 }
 
 const NAV_ITEMS = [
@@ -16,7 +21,15 @@ const NAV_ITEMS = [
   { label: "Settings", to: "/settings", icon: "settings" },
 ] as const;
 
-export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
+export function CommandPalette({
+  open,
+  onOpenChange,
+  selectedDocument,
+  canArchiveSelected,
+  archivePending,
+  onArchiveSelected,
+  onReprocessSelected,
+}: CommandPaletteProps) {
   const navigate = useNavigate();
   const search = useSearch({ strict: false }) as Record<string, string | undefined>;
 
@@ -57,6 +70,61 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
               ))}
             </Command.Group>
             <Command.Group heading="Actions">
+              {canArchiveSelected && (
+                <Command.Item
+                  value="archive-selected"
+                  disabled={archivePending}
+                  onSelect={() => run(onArchiveSelected)}
+                  className="flex cursor-pointer items-center gap-4 rounded-xl p-4 font-label font-bold text-on-surface aria-selected:bg-surface-container data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50"
+                >
+                  <Icon name="archive" className="text-base text-secondary" />
+                  {archivePending ? "Archiving selected…" : "Archive selected"}
+                </Command.Item>
+              )}
+              {selectedDocument?.status === "failed" && (
+                <Command.Item
+                  value="reprocess-selected"
+                  onSelect={() => run(onReprocessSelected)}
+                  className="flex cursor-pointer items-center gap-4 rounded-xl p-4 font-label font-bold text-on-surface aria-selected:bg-surface-container"
+                >
+                  <Icon name="refresh" className="text-base text-secondary" />
+                  Reprocess selected
+                </Command.Item>
+              )}
+              {selectedDocument && (
+                <Command.Item
+                  value="ask-about-selected"
+                  onSelect={() =>
+                    run(() =>
+                      void navigate({
+                        to: "/intelligence",
+                        search: {
+                          ...search,
+                          mode: "ask",
+                          q: `What should I know about “${selectedDocument.title}”?`,
+                          selected: selectedDocument.id,
+                        },
+                      }),
+                    )
+                  }
+                  className="flex cursor-pointer items-center gap-4 rounded-xl p-4 font-label font-bold text-on-surface aria-selected:bg-surface-container"
+                >
+                  <Icon name="chat_bubble" className="text-base text-secondary" />
+                  Ask about selected content
+                </Command.Item>
+              )}
+              <Command.Item
+                value="open-theme-settings"
+                onSelect={() =>
+                  run(() =>
+                    void navigate({ to: "/settings", search: { ...search, tab: "appearance" } }),
+                  )
+                }
+                className="flex cursor-pointer items-center gap-4 rounded-xl p-4 font-label font-bold text-on-surface aria-selected:bg-surface-container"
+              >
+                <Icon name="palette" className="text-base text-secondary" />
+                Open theme settings
+              </Command.Item>
               <Command.Item
                 value="search-action"
                 onSelect={() =>

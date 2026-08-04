@@ -6,6 +6,7 @@ import { LeftRail } from "./LeftRail";
 import { ResizeHandle } from "./ResizeHandle";
 import { TopBar } from "./TopBar";
 import { ItemDetailPane, type DetailMode } from "@/components/detail/ItemDetailPane";
+import { useArchiveInboxItem, useDocument, useInbox, useReprocessDocument } from "@/data/hooks";
 import { useSelectedId, useSetSelectedId } from "@/hooks/useSelection";
 import { KEYBOARD_SHORTCUTS, matchesShortcut } from "@/lib/keyboardShortcuts";
 import { cn } from "@/lib/utils";
@@ -44,6 +45,10 @@ export function AppShell({
 }: AppShellProps) {
   const selectedId = useSelectedId();
   const setSelected = useSetSelectedId();
+  const { data: selectedDocument } = useDocument(selectedId);
+  const { data: inbox } = useInbox("all");
+  const archiveSelected = useArchiveInboxItem();
+  const reprocessSelected = useReprocessDocument();
   const [railCollapsed, setRailCollapsed] = useState(
     () => localStorage.getItem(RAIL_KEY) === "true",
   );
@@ -119,6 +124,9 @@ export function AppShell({
   const openCommandCenter = () => setCommandCenterOpen(true);
   const content =
     typeof children === "function" ? children({ openCommandCenter }) : children;
+  const canArchiveSelected = Boolean(
+    selectedId && inbox?.items.some((item) => item.document.id === selectedId),
+  );
 
   return (
     <div
@@ -177,7 +185,20 @@ export function AppShell({
           )}
         </div>
       </section>
-      <CommandPalette open={commandOpen} onOpenChange={setCommandOpen} />
+      <CommandPalette
+        open={commandOpen}
+        onOpenChange={setCommandOpen}
+        selectedDocument={selectedDocument ?? null}
+        canArchiveSelected={canArchiveSelected}
+        archivePending={archiveSelected.isPending}
+        onArchiveSelected={() => {
+          if (!selectedId || !canArchiveSelected) return;
+          archiveSelected.mutate(selectedId, { onSuccess: () => setSelected(null) });
+        }}
+        onReprocessSelected={() => {
+          if (selectedDocument?.status === "failed") reprocessSelected.mutate(selectedDocument.id);
+        }}
+      />
       <CommandCenter open={commandCenterOpen} onOpenChange={setCommandCenterOpen} />
       <KeyboardHelp open={helpOpen} onOpenChange={setHelpOpen} />
     </div>

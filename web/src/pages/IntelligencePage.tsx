@@ -60,9 +60,11 @@ export function IntelligencePage() {
   const mode: IntelligenceMode = search.mode ?? "ask";
   const activeSessionId = mode === "chat" ? null : (search.session ?? null);
   const activeConversationId = mode === "chat" ? (search.session ?? null) : null;
+  const routeQuery = search.q ?? "";
 
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(routeQuery);
   const [syncedQuery, setSyncedQuery] = useState<string | null>(null);
+  const [syncedRouteQuery, setSyncedRouteQuery] = useState(routeQuery);
   const [pendingChatText, setPendingChatText] = useState<string | null>(null);
   const [liveChatTurn, setLiveChatTurn] = useState<LiveChatTurn | null>(null);
   const [completedAssistantTurn, setCompletedAssistantTurn] = useState<{
@@ -123,6 +125,10 @@ export function IntelligencePage() {
     setSyncedQuery(session.query);
     setQuery(session.query);
   }
+  if (!session && routeQuery !== syncedRouteQuery) {
+    setSyncedRouteQuery(routeQuery);
+    setQuery(routeQuery);
+  }
 
   // Drop a stale completed turn when leaving chat mode or switching conversations.
   // Adjusting state during render (the same pattern used for syncedQuery above)
@@ -166,7 +172,7 @@ export function IntelligencePage() {
     liveChatTurnRef.current = null;
     setCompletedAssistantTurn(null);
     setSelected(null);
-    patchSearch({ mode: "chat", session: undefined, selected: undefined });
+    patchSearch({ mode: "chat", session: undefined, selected: undefined, q: undefined });
   };
 
   const submit = () => {

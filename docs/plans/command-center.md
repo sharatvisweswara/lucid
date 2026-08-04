@@ -4,8 +4,9 @@
 
 Implemented. The web app now has `CommandCenter`, note/URL/file ingest hooks,
 Command Center sections, shell wiring, a top-bar "New Entry" trigger, and e2e
-coverage for the note, URL, and file ingestion path. Keep this plan as context
-until it is moved to `docs/history/`.
+coverage for the note, URL, and file ingestion path. This plan does not cover
+command-palette verbs; those are independently tracked in the Milestone 5
+roadmap item.
 
 ## Goal
 
