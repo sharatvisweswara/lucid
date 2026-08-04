@@ -101,33 +101,25 @@ function inboxItemsForSegment(segment: InboxSegment): InboxItem[] {
   const inboxStreamIds = new Set(
     store.streams.filter((s) => s.mode === "inbox").map((s) => s.id),
   );
-  let ids = streamIds.filter(
-    (id) => store.inboxMeta[id] && inboxStreamIds.has(store.documents[id]?.stream_id ?? ""),
-  );
+  let ids = streamIds.filter((id) => inboxStreamIds.has(store.documents[id]?.stream_id ?? ""));
 
   if (segment === "archived") {
-    ids = ids.filter((id) => store.inboxMeta[id]?.archived_at !== null);
+    ids = ids.filter((id) => (store.inboxMeta[id]?.archived_at ?? null) !== null);
   } else if (segment.startsWith("stream:")) {
     const streamId = segment.slice("stream:".length);
     ids = ids.filter(
       (id) =>
         store.documents[id]?.stream_id === streamId &&
-        store.inboxMeta[id]?.archived_at === null &&
-        store.inboxMeta[id]?.disposition !== "pending",
+        (store.inboxMeta[id]?.archived_at ?? null) === null,
     );
   } else {
-    // active: non-quarantine, non-archived
-    ids = ids.filter(
-      (id) =>
-        store.inboxMeta[id]?.disposition !== "pending" &&
-        store.inboxMeta[id]?.archived_at === null,
-    );
+    ids = ids.filter((id) => (store.inboxMeta[id]?.archived_at ?? null) === null);
   }
 
   return ids
     .map((id) => {
       const doc = store.documents[id]!;
-      const meta = store.inboxMeta[id]!;
+      const meta = store.inboxMeta[id] ?? { archived_at: null, triage_labels: [] };
       return {
         document: doc,
         archived_at: meta.archived_at,
@@ -196,10 +188,8 @@ function transitionInboxItems(ids: string[], archived: boolean): string[] {
     const meta = store.inboxMeta[id];
     return (
       !document ||
-      !meta ||
       !inboxStreamIds.has(document.stream_id ?? "") ||
-      meta.disposition === "pending" ||
-      (archived ? meta.archived_at !== null : meta.archived_at === null)
+      (archived ? (meta?.archived_at ?? null) !== null : (meta?.archived_at ?? null) === null)
     );
   });
 
@@ -212,7 +202,8 @@ function transitionInboxItems(ids: string[], archived: boolean): string[] {
 
   const archivedAt = archived ? new Date().toISOString() : null;
   for (const id of affectedIds) {
-    store.inboxMeta[id]!.archived_at = archivedAt;
+    store.inboxMeta[id] ??= { archived_at: null, triage_labels: [] };
+    store.inboxMeta[id].archived_at = archivedAt;
   }
   return affectedIds;
 }

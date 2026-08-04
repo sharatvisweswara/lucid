@@ -2,8 +2,12 @@
 
 ## Status
 
-Proposed P0 plan. Implementation is blocked on the scope decision recorded in
-[Review decision](#review-decision) below.
+Implemented and verified on 2026-08-04.
+
+The approved P0 scope shipped: keyboard `x` marking, Shift-click visible-range
+selection, atomic batch archive/restore contracts, batch undo, accessible
+selection state, and deterministic end-to-end coverage of the inbox triage
+loop. The explicit non-goals remain deferred.
 
 ## User outcome
 

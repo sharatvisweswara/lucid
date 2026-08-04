@@ -10,6 +10,7 @@ describe("keyboardShortcuts", () => {
     expect(labels).toContain("/ or Cmd+K or Ctrl+K");
     expect(labels).toContain("g then i / a / l / g / s");
     expect(labels).toContain("x");
+    expect(KEYBOARD_SHORTCUTS.mark.description).toContain("Shift-click selects a visible range");
     expect(labels).not.toContain("Enter");
   });
 

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { mockDataClient } from "./client";
+import { DOC_IDS, STREAM_IDS } from "./fixtures";
 
 describe("mockDataClient quarantine reject undo", () => {
   it("restores a rejected item when unreject is called afterwards (undo)", async () => {
@@ -52,6 +53,20 @@ describe("mockDataClient inbox batch archive", () => {
       code: "INVALID_INBOX_TRANSITION",
     });
     expect((await mockDataClient.inbox("all")).items.map((item) => item.document.id)).toContain(id);
+  });
+
+  it("matches the API by allowing an inbox-stream document without a completed triage disposition", async () => {
+    await mockDataClient.updateStream(STREAM_IDS.workEmail, { mode: "inbox" });
+    try {
+      await expect(mockDataClient.archiveInboxItems([DOC_IDS.quarantineSpam])).resolves.toEqual([
+        DOC_IDS.quarantineSpam,
+      ]);
+      await expect(mockDataClient.unarchiveInboxItems([DOC_IDS.quarantineSpam])).resolves.toEqual([
+        DOC_IDS.quarantineSpam,
+      ]);
+    } finally {
+      await mockDataClient.updateStream(STREAM_IDS.workEmail, { mode: "capture" });
+    }
   });
 });
 
