@@ -175,7 +175,10 @@ stream, not an email client — an item is either done with (archived) or not. A
 
 ### Intelligence (ask / search / chat)
 
-- **[P0] Scoped queries.** Constrain ask/search to the current stream, an entity, or a saved filter. The `LibraryFilters` shape (entity, stream_id, date range) already expresses these scopes. "Ask, but only over this entity's docs."
+- [x] **[P0] Scoped queries.** Ask/Search can be constrained to the current
+  stream, an entity, or active `LibraryFilters` (including date range); scope
+  is visible, persisted with the session, and applied by retrieval. Saved
+  filters remain separately scoped. "Ask, but only over this entity's docs."
 - [x] **[P1] Recent Intelligence history rail.** Ask/search sessions and chat conversations are persisted and shown in recent history.
 - **[P1] Resume / re-run a recent session.** Add one-click "ask again" and "continue as chat" so a search can graduate into a conversation without retyping.
 - **[P1] Copy answer with citations as markdown.** One button exporting the answer plus its citation list as linked markdown — the most common thing to do with a good answer.

@@ -12,6 +12,7 @@ import type {
   IntelligenceMode,
   IntelligenceSession,
   LibraryFilters,
+  QueryScope,
   LibraryResponse,
   QuarantineItem,
   QuarantineResponse,
@@ -295,7 +296,7 @@ export const mockDataClient: DataClient = {
     delete store.inboxMeta[id];
   },
 
-  async search(query, limit, offset = 0): Promise<SearchResponse> {
+  async search(query, limit, offset = 0, _scope?: QueryScope): Promise<SearchResponse> {
     await mockDelay();
     const q = query.toLowerCase();
     const matches = searchResults.filter(
@@ -311,11 +312,14 @@ export const mockDataClient: DataClient = {
     };
   },
 
-  async createSession(mode, query) {
+  async createSession(mode, query, scope?: QueryScope) {
     await mockDelay();
     const cleaned = query.trim();
     const existing = mockSessions.find(
-      (s) => s.mode === mode && s.query.toLowerCase() === cleaned.toLowerCase(),
+      (s) =>
+        s.mode === mode &&
+        s.query.toLowerCase() === cleaned.toLowerCase() &&
+        JSON.stringify(s.scope ?? {}) === JSON.stringify(scope ?? {}),
     );
     if (existing) {
       existing.updated_at = new Date().toISOString();
@@ -326,6 +330,7 @@ export const mockDataClient: DataClient = {
       id: `sess-${mockSessions.length + 1}`,
       mode,
       query: cleaned,
+      scope,
       preview,
       status: "ready",
       result,

@@ -28,6 +28,7 @@ async def search(body: SearchRequest) -> SearchResponseModel:
         limit=body.limit,
         offset=body.offset,
         source_type=body.source_type,
+        scope=body.scope.to_query_scope() if body.scope else None,
     )
     return SearchResponseModel.model_validate(page)
 
@@ -35,7 +36,12 @@ async def search(body: SearchRequest) -> SearchResponseModel:
 @router.post("/answer", response_model=AnswerResponse)
 async def answer(body: AnswerRequest) -> AnswerResponse:
     """Answer a question with retrieval-augmented generation and cite sources."""
-    result = await _answer(body.question, limit=body.limit, source_type=body.source_type)
+    result = await _answer(
+        body.question,
+        limit=body.limit,
+        source_type=body.source_type,
+        scope=body.scope.to_query_scope() if body.scope else None,
+    )
     citations = [
         Citation(
             document_id=s.document_id,

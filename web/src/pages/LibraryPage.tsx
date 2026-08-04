@@ -76,7 +76,9 @@ export function LibraryPage() {
       filters.stream_id ||
       filters.stream_kind ||
       filters.origin ||
-      filters.entity,
+      filters.entity ||
+      filters.from ||
+      filters.to,
   );
 
   const { data, isLoading, isError, error } = useLibrary(filters);
@@ -97,6 +99,8 @@ export function LibraryPage() {
       source_type: undefined,
       status: undefined,
       entity: undefined,
+      from: undefined,
+      to: undefined,
       stream_id: undefined,
       stream_kind: undefined,
       origin: undefined,
@@ -180,6 +184,8 @@ export function LibraryPage() {
     filters.source_type && `type: ${filters.source_type}`,
     filters.status && `status: ${filters.status}`,
     search.entity_name && `entity: ${search.entity_name}`,
+    filters.from && `from: ${filters.from}`,
+    filters.to && `to: ${filters.to}`,
   ]
     .filter(Boolean)
     .join(" · ");
@@ -305,6 +311,22 @@ export function LibraryPage() {
             className="h-8 text-primary hover:bg-primary/5"
           >
             Clear
+          </Button>
+        )}
+
+        {hasActiveFilters && (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() =>
+              void navigate({
+                to: "/intelligence",
+                search: { ...filters, entity_name: search.entity_name, mode: "ask" },
+              })
+            }
+          >
+            <Icon name="auto_awesome" className="text-base" />
+            Ask this scope
           </Button>
         )}
 

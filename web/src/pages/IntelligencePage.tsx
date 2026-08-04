@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearch } from "@tanstack/react-router";
 import { dataClient } from "@/data";
 import { AppShell } from "@/components/shell/AppShell";
@@ -21,6 +21,7 @@ import {
   useRedoSession,
   useRetryChatMessage,
   useStreamChatMessage,
+  useStreams,
 } from "@/data/hooks";
 import type {
   AskSessionResult,
@@ -30,17 +31,37 @@ import type {
   IntelligenceSession,
   SearchResult,
   SearchSessionResult,
+  QueryScope,
 } from "@/data/types";
 import { usePatchSearch } from "@/lib/navigation";
 import { useSelectedId, useSetSelectedId } from "@/hooks/useSelection";
 import { requestCitationJump } from "@/hooks/useCitationJump";
 
-type IntelligenceSearch = {
+type IntelligenceSearch = QueryScope & {
   selected?: string;
   q?: string;
   mode?: IntelligenceMode;
   session?: string;
+  entity_name?: string;
 };
+
+const SCOPE_KEYS: (keyof QueryScope)[] = [
+  "source_type",
+  "status",
+  "entity",
+  "from",
+  "to",
+  "stream_id",
+  "stream_kind",
+  "origin",
+];
+
+function queryScope(search: IntelligenceSearch): QueryScope | undefined {
+  const scope = Object.fromEntries(
+    SCOPE_KEYS.flatMap((key) => (search[key] ? [[key, search[key]]] : [])),
+  ) as QueryScope;
+  return Object.keys(scope).length ? scope : undefined;
+}
 
 const MODES: { value: IntelligenceMode; label: string; icon: string; placeholder: string }[] = [
   { value: "ask", label: "Ask", icon: "chat_bubble", placeholder: "Ask a question…" },
@@ -77,6 +98,9 @@ export function IntelligencePage() {
   const redoSession = useRedoSession();
   const sessionQuery = useIntelligenceSession(activeSessionId);
   const session = sessionQuery.data;
+  const { data: streams = [] } = useStreams();
+  const requestedScope = useMemo(() => queryScope(search), [search]);
+  const activeScope = session?.scope ?? requestedScope;
   const conversationQuery = useChatConversation(activeConversationId);
   const streamChatMessage = useStreamChatMessage();
   const retryChatMessage = useRetryChatMessage(activeConversationId);
@@ -230,7 +254,7 @@ export function IntelligencePage() {
     }
     // Find-or-create a session, then view it; the worker fills it in.
     createSession.mutate(
-      { mode, query: text },
+      { mode, query: text, scope: requestedScope },
       { onSuccess: (s) => patchSearch({ mode, session: s.id }) },
     );
   };
@@ -242,25 +266,48 @@ export function IntelligencePage() {
   };
 
   const composer = (
-    <div className="flex gap-2">
-      <Input
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-        placeholder={modeMeta.placeholder}
-        onKeyDown={(e) => e.key === "Enter" && submit()}
-        className="flex-1"
-      />
-      <Button
-        onClick={submit}
-        disabled={
-          createSession.isPending ||
-          streamChatMessage.isPending ||
-          retryChatMessage.isPending
-        }
-      >
-        <Icon name={mode === "chat" ? "send" : "search"} className="text-base" />
-        {mode === "chat" ? "Send" : "Go"}
-      </Button>
+    <div className="space-y-2">
+      {mode !== "chat" && activeScope && (
+        <ScopeIndicator
+          scope={activeScope}
+          entityName={search.entity_name}
+          streamName={streams.find((stream) => stream.id === activeScope.stream_id)?.title}
+          onClear={() =>
+            patchSearch({
+              source_type: undefined,
+              status: undefined,
+              entity: undefined,
+              from: undefined,
+              to: undefined,
+              stream_id: undefined,
+              stream_kind: undefined,
+              origin: undefined,
+              entity_name: undefined,
+              session: undefined,
+            })
+          }
+        />
+      )}
+      <div className="flex gap-2">
+        <Input
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder={modeMeta.placeholder}
+          onKeyDown={(e) => e.key === "Enter" && submit()}
+          className="flex-1"
+        />
+        <Button
+          onClick={submit}
+          disabled={
+            createSession.isPending ||
+            streamChatMessage.isPending ||
+            retryChatMessage.isPending
+          }
+        >
+          <Icon name={mode === "chat" ? "send" : "search"} className="text-base" />
+          {mode === "chat" ? "Send" : "Go"}
+        </Button>
+      </div>
     </div>
   );
 
@@ -373,7 +420,9 @@ function SessionView({
   const [loadingMore, setLoadingMore] = useState(false);
   const [loadMoreError, setLoadMoreError] = useState<string | null>(null);
 
+  /* eslint-disable react-hooks/set-state-in-effect -- reset local pagination for a new session */
   useEffect(() => {
+    // This synchronizes locally paginated results when the persisted session changes.
     if (session.mode === "search" && session.status === "ready") {
       setSearchResult((session.result as SearchSessionResult | null) ?? null);
     } else {
@@ -383,6 +432,7 @@ function SessionView({
     setLoadingMore(false);
     setLoadMoreError(null);
   }, [session.id, session.mode, session.result, session.status, session.updated_at]);
+  /* eslint-enable react-hooks/set-state-in-effect */
 
   if (session.status === "pending" || session.status === "processing") {
     return <Working />;
@@ -419,7 +469,12 @@ function SessionView({
       setLoadingMore(true);
       setLoadMoreError(null);
       try {
-        const nextPage = await dataClient.search(session.query, result.limit, visibleResults.length);
+        const nextPage = await dataClient.search(
+          session.query,
+          result.limit,
+          visibleResults.length,
+          session.scope,
+        );
         setExtraResults((current) => [...current, ...nextPage.results]);
         setSearchResult((current) =>
           current
@@ -461,6 +516,38 @@ function SessionView({
         </Button>
       </div>
       <div className="min-h-0 flex-1 overflow-auto">{content}</div>
+    </div>
+  );
+}
+
+function ScopeIndicator({
+  scope,
+  entityName,
+  streamName,
+  onClear,
+}: {
+  scope: QueryScope;
+  entityName?: string;
+  streamName?: string | null;
+  onClear: () => void;
+}) {
+  const labels = [
+    scope.stream_id && `Stream: ${streamName ?? scope.stream_id}`,
+    scope.entity && `Entity: ${entityName ?? `#${scope.entity}`}`,
+    scope.source_type && `Type: ${scope.source_type}`,
+    scope.status && `Status: ${scope.status}`,
+    scope.stream_kind && `Kind: ${scope.stream_kind}`,
+    scope.origin && `Origin: ${scope.origin}`,
+    scope.from && `From: ${new Date(scope.from).toLocaleDateString()}`,
+    scope.to && `To: ${new Date(scope.to).toLocaleDateString()}`,
+  ].filter(Boolean);
+  return (
+    <div className="flex items-center gap-2 text-caption text-on-surface-variant" aria-label="Active query scope">
+      <Icon name="filter_alt" className="text-base text-secondary" />
+      <span>Scoped to {labels.join(" · ")}</span>
+      <Button variant="ghost" size="sm" className="h-6 px-1" onClick={onClear}>
+        Clear scope
+      </Button>
     </div>
   );
 }

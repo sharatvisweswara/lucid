@@ -36,6 +36,7 @@ def test_model_exists():
         "error",
         "created_at",
         "updated_at",
+        "scope",
     }
 
 
@@ -108,6 +109,18 @@ async def test_create_session_reuses_ready_without_running():
     assert should_run is False
     assert second.id == first.id
     assert second.status == "ready"
+
+
+async def test_create_session_keeps_same_query_in_distinct_scopes():
+    """A scoped query must not reuse a corpus-wide session with the same text."""
+    from hermione.intelligence.service import create_session
+
+    unscoped, _ = await create_session("ask", "What changed?", {})
+    scoped, should_run = await create_session("ask", "What changed?", {"entity": 7})
+
+    assert scoped.id != unscoped.id
+    assert should_run is True
+    assert scoped.scope == {"entity": 7}
 
 
 async def test_create_session_reuses_pending_without_running():
@@ -351,6 +364,35 @@ async def test_create_endpoint_new_returns_202_and_defers(client):
     assert body["status"] == "pending"
     assert body["mode"] == "ask"
     defer.assert_awaited_once()
+
+
+async def test_create_endpoint_accepts_and_returns_scope(client):
+    """The typed session API carries LibraryFilters into persisted work."""
+    stream_id = str(_uuid.uuid4())
+    with patch(
+        "hermione.api.routers.intelligence.run_intelligence_session.defer_async",
+        new_callable=AsyncMock,
+    ):
+        resp = await client.post(
+            "/api/intelligence/sessions",
+            json={
+                "mode": "search",
+                "query": "new question",
+                "scope": {
+                    "stream_id": stream_id,
+                    "entity": 4,
+                    "from": "2026-01-01T00:00:00+00:00",
+                    "to": "2026-01-31T23:59:59+00:00",
+                },
+            },
+        )
+
+    assert resp.status_code == 202
+    scope = resp.json()["scope"]
+    assert scope["stream_id"] == stream_id
+    assert scope["entity"] == 4
+    assert scope["from"] == "2026-01-01T00:00:00Z"
+    assert scope["to"] == "2026-01-31T23:59:59Z"
 
 
 async def test_create_endpoint_reuse_returns_200_no_defer(client):

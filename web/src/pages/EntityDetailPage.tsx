@@ -47,6 +47,13 @@ export function EntityDetailPage() {
         {entity.description && (
           <p className="mt-2 text-body">{entity.description}</p>
         )}
+        <Link
+          to="/intelligence"
+          search={{ mode: "ask", entity: String(entity.entity_id), entity_name: entity.name }}
+          className="mt-4 inline-flex items-center rounded-md border border-outline-variant px-3 py-2 font-label text-body-sm font-bold text-primary hover:bg-primary/5"
+        >
+          Ask about this entity
+        </Link>
 
         <section className="mt-6">
           <h3 className="mb-2 text-small font-medium text-muted-foreground">

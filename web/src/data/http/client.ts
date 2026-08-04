@@ -16,6 +16,7 @@ import type {
   IntelligenceMode,
   IntelligenceSession,
   LibraryFilters,
+  QueryScope,
   LibraryResponse,
   QuarantineItem,
   QuarantineResponse,
@@ -222,17 +223,17 @@ export function createHttpDataClient(backendOrigin: string): DataClient {
     await apiFetch<unknown>(baseUrl, `/documents/${id}`, { method: "DELETE" });
   },
 
-  search(query: string, limit: number, offset = 0): Promise<SearchResponse> {
+  search(query: string, limit: number, offset = 0, scope?: QueryScope): Promise<SearchResponse> {
     return apiFetch<SearchResponse>(baseUrl, "/search", {
       method: "POST",
-      body: JSON.stringify({ query, limit, offset }),
+      body: JSON.stringify({ query, limit, offset, scope }),
     });
   },
 
-  createSession(mode: IntelligenceMode, query: string): Promise<IntelligenceSession> {
+  createSession(mode: IntelligenceMode, query: string, scope?: QueryScope): Promise<IntelligenceSession> {
     return apiFetch<IntelligenceSession>(baseUrl, "/intelligence/sessions", {
       method: "POST",
-      body: JSON.stringify({ mode, query }),
+      body: JSON.stringify({ mode, query, scope }),
     });
   },
 

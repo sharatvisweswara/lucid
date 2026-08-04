@@ -9,7 +9,7 @@ stored payload matches what those endpoints return.
 import logging
 import uuid
 
-from hermione.api.schemas import Citation, SearchResponseModel
+from hermione.api.schemas import Citation, QueryScopeModel, SearchResponseModel
 from hermione.intelligence.service import (
     complete_session,
     fail_session,
@@ -24,9 +24,9 @@ from hermione.workers import app
 log = logging.getLogger(__name__)
 
 
-async def _run_ask(query: str) -> tuple[dict, str]:
+async def _run_ask(query: str, scope: QueryScopeModel | None = None) -> tuple[dict, str]:
     """Generate an answer and shape it into a stored result + preview."""
-    result = await _answer(query)
+    result = await _answer(query, scope=scope.to_query_scope() if scope else None)
     citations = [
         Citation(
             document_id=s.document_id,
@@ -45,9 +45,9 @@ async def _run_ask(query: str) -> tuple[dict, str]:
     return payload, preview
 
 
-async def _run_search(query: str) -> tuple[dict, str]:
+async def _run_search(query: str, scope: QueryScopeModel | None = None) -> tuple[dict, str]:
     """Run hybrid search and shape it into a stored result + preview."""
-    page = await _search_page(query)
+    page = await _search_page(query, scope=scope.to_query_scope() if scope else None)
     payload = SearchResponseModel.model_validate(page).model_dump(mode="json")
     count = payload["total_count"]
     preview = f"{count} result{'s' if count != 1 else ''} found"
@@ -71,10 +71,11 @@ async def run_intelligence_session(session_id: str) -> None:
 
     await mark_processing(sid)
     try:
+        scope = QueryScopeModel.model_validate(session.scope) if session.scope else None
         if session.mode == "ask":
-            payload, preview = await _run_ask(session.query)
+            payload, preview = await _run_ask(session.query, scope)
         else:
-            payload, preview = await _run_search(session.query)
+            payload, preview = await _run_search(session.query, scope)
         await complete_session(sid, payload, preview)
     except Exception as e:  # noqa: BLE001 — record any failure on the session
         log.exception("intelligence session %s failed", session_id)

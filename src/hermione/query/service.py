@@ -3,6 +3,7 @@
 import logging
 import uuid
 from dataclasses import dataclass, field
+from datetime import datetime
 from time import perf_counter
 
 from sqlalchemy import func, literal_column, or_, select, text
@@ -11,7 +12,7 @@ from sqlalchemy.orm import joinedload
 
 from hermione.db import async_session
 from hermione.embed import embed_query
-from hermione.models.knowledge import Chunk, Document, DocumentStatus
+from hermione.models.knowledge import Chunk, Document, DocumentEntity, DocumentStatus, StreamKind
 
 log = logging.getLogger(__name__)
 
@@ -63,14 +64,31 @@ class ChunkResult:
     page: int | None = None
 
 
+@dataclass(frozen=True)
+class QueryScope:
+    """Optional document constraints shared by Library, Ask, and Search."""
+
+    source_type: str | None = None
+    status: DocumentStatus | None = None
+    entity: int | None = None
+    created_from: datetime | None = None
+    created_to: datetime | None = None
+    stream_id: uuid.UUID | None = None
+    stream_kind: StreamKind | None = None
+    origin: str | None = None
+
+
 async def search(
     query: str,
     limit: int = 10,
     source_type: str | None = None,
     expand: bool = False,
+    scope: QueryScope | None = None,
 ) -> list[SearchResult]:
     """Search for documents and return only the current page of results."""
-    page = await search_page(query, limit=limit, offset=0, source_type=source_type, expand=expand)
+    page = await search_page(
+        query, limit=limit, offset=0, source_type=source_type, expand=expand, scope=scope
+    )
     return page.results
 
 
@@ -80,6 +98,7 @@ async def search_page(
     offset: int = 0,
     source_type: str | None = None,
     expand: bool = False,
+    scope: QueryScope | None = None,
 ) -> SearchPage:
     """Search for documents. Returns one result per document, deduplicated.
 
@@ -94,6 +113,7 @@ async def search_page(
         query,
         max(safe_limit + safe_offset, 10),
         source_type,
+        scope,
         include_all_scored=True,
     )
 
@@ -195,9 +215,10 @@ async def search_chunks(
     query: str,
     limit: int = 20,
     source_type: str | None = None,
+    scope: QueryScope | None = None,
 ) -> list[ChunkResult]:
     """Search for individual chunks. Intended for RAG retrieval."""
-    ranked = await _ranked_chunks(query, limit, source_type)
+    ranked = await _ranked_chunks(query, limit, source_type, scope)
 
     if not ranked:
         return []
@@ -253,11 +274,12 @@ async def answer(
     question: str,
     limit: int = 10,
     source_type: str | None = None,
+    scope: QueryScope | None = None,
 ) -> AnswerResult:
     """Answer a question using RAG: retrieve chunks, inject as context, generate answer."""
     from hermione.llm import answer as llm_answer
 
-    chunks = await search_chunks(question, limit=limit, source_type=source_type)
+    chunks = await search_chunks(question, limit=limit, source_type=source_type, scope=scope)
     if not chunks:
         return AnswerResult(text="No relevant content found in the knowledge base.", sources=[])
 
@@ -304,6 +326,7 @@ async def _ranked_chunks(
     query: str,
     limit: int,
     source_type: str | None,
+    scope: QueryScope | None = None,
     *,
     include_all_scored: bool = False,
 ) -> list[tuple[int, uuid.UUID, str, float, str | None, str | None, int | None]]:
@@ -317,9 +340,9 @@ async def _ranked_chunks(
 
     async with async_session() as session:
         vector_results = await _vector_search(
-            session, query_embedding, candidate_limit, source_type
+            session, query_embedding, candidate_limit, source_type, scope
         )
-        fts_results = await _fulltext_search(session, cleaned, candidate_limit, source_type)
+        fts_results = await _fulltext_search(session, cleaned, candidate_limit, source_type, scope)
 
     fused = _rrf_fuse(vector_results, fts_results)
     ranked = sorted(fused.items(), key=lambda kv: kv[1], reverse=True)
@@ -357,11 +380,49 @@ class _RankedChunk:
     text_rank: float | None = None
 
 
+def _apply_scope(stmt, source_type: str | None, scope: QueryScope | None):
+    """Apply Library-compatible constraints to a query already joined to Document."""
+    if source_type:
+        stmt = stmt.where(Document.source.has(name=source_type))
+    if scope is None:
+        return stmt
+    if scope.source_type:
+        stmt = stmt.where(Document.source.has(name=scope.source_type))
+    # Searchable chunks only exist for ready documents; retain that invariant
+    # even when a Library status filter is carried into the request.
+    if scope.status is not None and scope.status != DocumentStatus.ready:
+        stmt = stmt.where(Document.status == scope.status)
+    if scope.entity is not None:
+        stmt = stmt.where(
+            Document.id.in_(
+                select(DocumentEntity.document_id).where(DocumentEntity.entity_id == scope.entity)
+            )
+        )
+    if scope.created_from is not None:
+        stmt = stmt.where(Document.created_at >= scope.created_from)
+    if scope.created_to is not None:
+        stmt = stmt.where(Document.created_at <= scope.created_to)
+    if scope.stream_id is not None:
+        stmt = stmt.where(Document.stream_id == scope.stream_id)
+    if scope.stream_kind is not None:
+        from hermione.models.knowledge import Stream
+
+        stmt = stmt.join(Stream, Stream.id == Document.stream_id).where(
+            Stream.kind == scope.stream_kind
+        )
+    if scope.origin == "stream":
+        stmt = stmt.where(Document.stream_id.is_not(None))
+    elif scope.origin == "manual":
+        stmt = stmt.where(Document.stream_id.is_(None))
+    return stmt
+
+
 async def _vector_search(
     session: AsyncSession,
     embedding: list[float],
     limit: int,
     source_type: str | None,
+    scope: QueryScope | None = None,
 ) -> list[_RankedChunk]:
     """Cosine similarity search over chunk embeddings."""
     distance = Chunk.embedding.cosine_distance(embedding)
@@ -383,13 +444,8 @@ async def _vector_search(
         .limit(limit)
     )
 
-    if source_type:
-        stmt = stmt.join(Document).where(
-            Document.status == DocumentStatus.ready,
-            Document.source.has(name=source_type),
-        )
-    else:
-        stmt = stmt.join(Document).where(Document.status == DocumentStatus.ready)
+    stmt = stmt.join(Document).where(Document.status == DocumentStatus.ready)
+    stmt = _apply_scope(stmt, source_type, scope)
 
     rows = (await session.execute(stmt)).all()
     return [
@@ -412,6 +468,7 @@ async def _fulltext_search(
     query: str,
     limit: int,
     source_type: str | None,
+    scope: QueryScope | None = None,
 ) -> list[_RankedChunk]:
     """Postgres full-text search over chunk content."""
     tsquery = func.websearch_to_tsquery("english", query)
@@ -448,13 +505,8 @@ async def _fulltext_search(
         .limit(limit)
     )
 
-    if source_type:
-        stmt = stmt.where(
-            Document.status == DocumentStatus.ready,
-            Document.source.has(name=source_type),
-        )
-    else:
-        stmt = stmt.where(Document.status == DocumentStatus.ready)
+    stmt = stmt.where(Document.status == DocumentStatus.ready)
+    stmt = _apply_scope(stmt, source_type, scope)
 
     rows = (await session.execute(stmt)).all()
     return [
