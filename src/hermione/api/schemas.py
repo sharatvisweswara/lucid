@@ -10,6 +10,9 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from hermione.models.knowledge import DocumentStatus, StreamKind
+from hermione.query.service import QueryScope
+
 # Allow building response models directly from service dataclasses by attribute.
 _from_attrs = ConfigDict(from_attributes=True)
 
@@ -36,6 +39,32 @@ class BootstrapModel(BaseModel):
 # --- search & answer ---------------------------------------------------------
 
 
+class QueryScopeModel(BaseModel):
+    """LibraryFilters carried into retrieval for a scoped Ask or Search."""
+
+    source_type: str | None = None
+    status: DocumentStatus | None = None
+    entity: int | None = None
+    from_: datetime | None = Field(default=None, alias="from", serialization_alias="from")
+    to: datetime | None = None
+    stream_id: uuid.UUID | None = None
+    stream_kind: StreamKind | None = None
+    origin: str | None = None
+
+    def to_query_scope(self) -> QueryScope:
+        """Convert the API shape to the retrieval service's typed scope."""
+        return QueryScope(
+            source_type=self.source_type,
+            status=self.status,
+            entity=self.entity,
+            created_from=self.from_,
+            created_to=self.to,
+            stream_id=self.stream_id,
+            stream_kind=self.stream_kind,
+            origin=self.origin,
+        )
+
+
 class SearchRequest(BaseModel):
     """Request body for ``POST /api/search``."""
 
@@ -43,6 +72,7 @@ class SearchRequest(BaseModel):
     limit: int = 10
     offset: int = 0
     source_type: str | None = None
+    scope: QueryScopeModel | None = None
 
 
 class SearchResultModel(BaseModel):
@@ -78,6 +108,7 @@ class AnswerRequest(BaseModel):
     question: str
     limit: int = 10
     source_type: str | None = None
+    scope: QueryScopeModel | None = None
 
 
 class Citation(BaseModel):
@@ -123,6 +154,7 @@ class CreateSessionRequest(BaseModel):
 
     mode: str
     query: str
+    scope: QueryScopeModel | None = None
 
 
 class IntelligenceSessionModel(BaseModel):
@@ -131,6 +163,7 @@ class IntelligenceSessionModel(BaseModel):
     id: uuid.UUID
     mode: str
     query: str
+    scope: QueryScopeModel | None = None
     preview: str
     status: str
     # Computed payload, present once status is ready. ask → {answer, citations};

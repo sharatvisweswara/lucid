@@ -42,7 +42,9 @@ def first_sentence(text: str) -> str:
     return stripped[:120].strip()
 
 
-async def create_session(mode: str, query: str) -> tuple[IntelligenceSession, bool]:
+async def create_session(
+    mode: str, query: str, scope: dict | None = None
+) -> tuple[IntelligenceSession, bool]:
     """Find-or-create the session for *(mode, query)*, deduped case-insensitively.
 
     Stores the original-case *query* (stripped + truncated to 500 chars) for
@@ -60,8 +62,9 @@ async def create_session(mode: str, query: str) -> tuple[IntelligenceSession, bo
     resolved by the unique ``lower(query)`` index: the loser re-reads and reuses.
     """
     cleaned = query.strip()[:_QUERY_MAX_LEN]
+    cleaned_scope = scope or {}
     async with async_session() as session:
-        existing = await _find_by_query(session, mode, cleaned)
+        existing = await _find_by_query(session, mode, cleaned, cleaned_scope)
         if existing is not None:
             should_run = existing.status == "failed"
             if should_run:
@@ -74,14 +77,16 @@ async def create_session(mode: str, query: str) -> tuple[IntelligenceSession, bo
             await session.refresh(existing)
             return existing, should_run
 
-        row = IntelligenceSession(mode=mode, query=cleaned, preview="", status="pending")
+        row = IntelligenceSession(
+            mode=mode, query=cleaned, scope=cleaned_scope, preview="", status="pending"
+        )
         session.add(row)
         try:
             await session.commit()
         except Exception:
             # Lost a race to insert the same query — reuse the winner's row.
             await session.rollback()
-            existing = await _find_by_query(session, mode, cleaned)
+            existing = await _find_by_query(session, mode, cleaned, cleaned_scope)
             if existing is None:
                 raise
             return existing, False
@@ -89,12 +94,15 @@ async def create_session(mode: str, query: str) -> tuple[IntelligenceSession, bo
         return row, True
 
 
-async def _find_by_query(session, mode: str, cleaned: str) -> IntelligenceSession | None:
+async def _find_by_query(
+    session, mode: str, cleaned: str, scope: dict
+) -> IntelligenceSession | None:
     """Look up a session by mode and case-insensitive query."""
     result = await session.execute(
         select(IntelligenceSession).where(
             IntelligenceSession.mode == mode,
             func.lower(IntelligenceSession.query) == cleaned.lower(),
+            IntelligenceSession.scope == scope,
         )
     )
     return result.scalar_one_or_none()

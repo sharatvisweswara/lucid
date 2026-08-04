@@ -28,6 +28,30 @@ Reference prototypes: `local/intelligence_unified_ask_mode/`, `local/intelligenc
 
 ## Remaining work
 
+### Phase 3 — Scoped queries — shipped
+
+Ask and Search must be able to run over the document set currently being
+explored, without changing the default corpus-wide behavior. Scope uses the
+existing `LibraryFilters` vocabulary: entity, stream, source/origin, and
+created-date bounds. The Intelligence page exposes the active scope as a
+visible, removable control and accepts scope from Library and entity contexts.
+
+Implementation sequence:
+
+1. Carry a typed optional filter scope through the web data client, API request
+   models, persisted Intelligence sessions, worker, and retrieval service.
+   Session reuse must distinguish scopes, and redo/pagination must retain it.
+2. Apply the scope to both vector and full-text candidate queries, including
+   entity association, stream identity, and inclusive date bounds; retain
+   unscoped search/answer behavior unchanged.
+3. Add scoped-entry actions from Library and entity pages and a clear scope
+   indicator/control on Intelligence. Cover the backend constraints and typed
+   web-client calls, then run focused backend/web validation and the web build.
+
+Shipped on 2026-08-03 with persisted session scopes, scoped hybrid retrieval,
+and Library/entity entry actions. Validation: focused backend tests, backend
+lint, focused web tests, web lint, and production build passed.
+
 ### Phase 1 — Recent Intelligence history rail — shipped
 
 Both prototypes show a history list as a secondary column inside the Intelligence page (not the global nav). The `intelligence_search_mode_results` prototype renders it most clearly: a scrollable center column with one card per past session, each card showing:

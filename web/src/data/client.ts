@@ -15,6 +15,7 @@ import type {
   IntelligenceMode,
   IntelligenceSession,
   LibraryFilters,
+  QueryScope,
   LibraryResponse,
   QuarantineItem,
   QuarantineResponse,
@@ -40,8 +41,8 @@ export interface DataClient {
   getDocumentLinks(id: string): Promise<DocumentLink[]>;
   reprocessDocument(id: string): Promise<Document>;
   deleteDocument(id: string): Promise<void>;
-  search(query: string, limit: number, offset?: number): Promise<SearchResponse>;
-  createSession(mode: IntelligenceMode, query: string): Promise<IntelligenceSession>;
+  search(query: string, limit: number, offset?: number, scope?: QueryScope): Promise<SearchResponse>;
+  createSession(mode: IntelligenceMode, query: string, scope?: QueryScope): Promise<IntelligenceSession>;
   getSession(id: string): Promise<IntelligenceSession>;
   redoSession(id: string): Promise<IntelligenceSession>;
   chat(messages: ChatMessage[], sourceType?: string): Promise<ChatResponse>;

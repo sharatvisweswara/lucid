@@ -13,6 +13,7 @@ import type {
   IntelligenceMode,
   IntelligenceSession,
   LibraryFilters,
+  QueryScope,
   SendChatMessageResponse,
   StreamMode,
 } from "./types";
@@ -117,8 +118,8 @@ export function useProcessingQueue() {
 export function useCreateSession() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ mode, query }: { mode: IntelligenceMode; query: string }) =>
-      dataClient.createSession(mode, query),
+    mutationFn: ({ mode, query, scope }: { mode: IntelligenceMode; query: string; scope?: QueryScope }) =>
+      dataClient.createSession(mode, query, scope),
     onSuccess: (session) => {
       qc.setQueryData(queryKeys.intelligenceSession(session.id), session);
       void qc.invalidateQueries({ queryKey: queryKeys.recentIntelligence });

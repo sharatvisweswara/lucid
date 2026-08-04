@@ -104,6 +104,11 @@ export interface LibraryFilters {
   origin?: "stream" | "manual";
 }
 
+export type QueryScope = Pick<
+  LibraryFilters,
+  "source_type" | "status" | "entity" | "from" | "to" | "stream_id" | "stream_kind" | "origin"
+>;
+
 export interface LibraryResponse {
   items: Document[];
   cursor: string | null;
@@ -290,7 +295,7 @@ export interface AskSessionResult {
 }
 
 /** Stored payload for a ready search session. */
-export interface SearchSessionResult extends SearchResponse {}
+export type SearchSessionResult = SearchResponse;
 
 export type IntelligenceSessionResult = AskSessionResult | SearchSessionResult;
 
@@ -299,6 +304,7 @@ export interface IntelligenceSession {
   id: string;
   mode: IntelligenceMode;
   query: string;
+  scope?: QueryScope;
   preview: string;
   status: IntelligenceStatus;
   result?: IntelligenceSessionResult | null;

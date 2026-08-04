@@ -350,6 +350,8 @@ class IntelligenceSession(Base):
     # Original-case query for display. Uniqueness is enforced case-insensitively
     # via the lower(query) index below.
     query: Mapped[str] = mapped_column(Text, nullable=False)
+    # Canonical LibraryFilters carried with this session's retrieval work.
+    scope: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
     preview: Mapped[str] = mapped_column(Text, nullable=False, default="")
     # Job status: pending → processing → ready | failed. A row is created
     # pending; the worker fills result and flips it to ready (or failed).
@@ -371,9 +373,10 @@ class IntelligenceSession(Base):
             name="ck_intelligence_sessions_status",
         ),
         Index(
-            "uq_intelligence_sessions_mode_query_ci",
+            "uq_intelligence_sessions_mode_query_scope_ci",
             "mode",
             text("lower(query)"),
+            "scope",
             unique=True,
         ),
         Index("ix_intelligence_sessions_updated_at", text("updated_at DESC")),

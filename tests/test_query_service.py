@@ -1,7 +1,17 @@
 from unittest.mock import AsyncMock, patch
 
 from hermione.db import async_session
-from hermione.models.knowledge import Chunk, Document, DocumentStatus, Link, Source
+from hermione.models.knowledge import (
+    Chunk,
+    Document,
+    DocumentEntity,
+    DocumentStatus,
+    Entity,
+    Link,
+    Source,
+    Stream,
+    StreamKind,
+)
 from hermione.query.service import search, search_chunks, search_page
 
 
@@ -152,3 +162,53 @@ async def test_search_page_reports_total_count_and_offset():
     assert len(first_page.results) == 1
     assert len(second_page.results) == 1
     assert second_page.results[0].document_id != first_page.results[0].document_id
+
+
+async def test_search_scope_limits_results_by_stream_entity_and_date():
+    """Scoped hybrid retrieval excludes otherwise matching documents."""
+    from datetime import UTC, datetime, timedelta
+
+    from hermione.query.service import QueryScope
+
+    source = await _source()
+    stream = Stream(kind=StreamKind.rss, url="https://example.test/scoped")
+    in_scope = await _document(
+        source.id,
+        title="Scoped retrieval notes",
+        content="RRF combines vector and full text search.",
+        embedding=[1.0, 0.0, 0.0],
+    )
+    other = await _document(
+        source.id,
+        title="Other retrieval notes",
+        content="RRF combines vector and full text search.",
+        embedding=[1.0, 0.0, 0.0],
+    )
+    entity = Entity(name="Scoped project", entity_type="project")
+    now = datetime.now(UTC)
+    async with async_session() as session:
+        session.add(stream)
+        await session.flush()
+        scoped_doc = await session.get(Document, in_scope.id)
+        assert scoped_doc is not None
+        scoped_doc.stream_id = stream.id
+        scoped_doc.created_at = now
+        other_doc = await session.get(Document, other.id)
+        assert other_doc is not None
+        other_doc.created_at = now - timedelta(days=30)
+        session.add(entity)
+        await session.flush()
+        session.add(DocumentEntity(document_id=in_scope.id, entity_id=entity.id, mention_count=1))
+        await session.commit()
+
+    scope = QueryScope(
+        stream_id=stream.id,
+        entity=entity.id,
+        created_from=now - timedelta(days=1),
+        created_to=now + timedelta(days=1),
+    )
+    with patch("hermione.query.service.embed_query", new_callable=AsyncMock) as embed:
+        embed.return_value = [1.0, 0.0, 0.0]
+        results = await search("RRF retrieval", limit=10, scope=scope)
+
+    assert [result.document_id for result in results] == [in_scope.id]

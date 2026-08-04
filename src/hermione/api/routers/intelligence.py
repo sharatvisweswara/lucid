@@ -52,6 +52,7 @@ def _to_model(s) -> IntelligenceSessionModel:
         id=s.id,
         mode=s.mode,
         query=s.query,
+        scope=s.scope or None,
         preview=s.preview,
         status=s.status,
         result=s.result,
@@ -149,7 +150,12 @@ async def create(body: CreateSessionRequest, response: Response) -> Intelligence
     if not body.query.strip():
         raise APIError("validation_error", "query must not be empty", 422)
 
-    session, should_run = await create_session(body.mode, body.query)
+    scope = (
+        body.scope.model_dump(mode="json", by_alias=True, exclude_none=True)
+        if body.scope
+        else {}
+    )
+    session, should_run = await create_session(body.mode, body.query, scope)
     if should_run:
         await run_intelligence_session.defer_async(session_id=str(session.id))
     else:

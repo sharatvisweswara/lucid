@@ -93,3 +93,21 @@ describe("mockDataClient chat conversations", () => {
     ]);
   });
 });
+
+describe("mockDataClient scoped intelligence sessions", () => {
+  it("carries scope and does not reuse the same query from another scope", async () => {
+    const unscoped = await mockDataClient.createSession("search", "Scoped query");
+    const scoped = await mockDataClient.createSession("search", "Scoped query", {
+      entity: "4",
+      from: "2026-01-01T00:00:00Z",
+      to: "2026-01-31T23:59:59Z",
+    });
+
+    expect(scoped.id).not.toBe(unscoped.id);
+    expect(scoped.scope).toEqual({
+      entity: "4",
+      from: "2026-01-01T00:00:00Z",
+      to: "2026-01-31T23:59:59Z",
+    });
+  });
+});
