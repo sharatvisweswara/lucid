@@ -102,6 +102,14 @@ async def seed_database() -> None:
             session.add(source)
             await session.flush()
 
+        file_source = (
+            await session.execute(select(Source).where(Source.name == "file"))
+        ).scalar_one_or_none()
+        if file_source is None:
+            file_source = Source(name="file")
+            session.add(file_source)
+            await session.flush()
+
         stream = (
             await session.execute(
                 select(Stream).where(Stream.kind == StreamKind.email, Stream.url == "imap://e2e.local")
@@ -274,6 +282,51 @@ async def seed_database() -> None:
                             "and Ada Lovelace so the quarantine page has one seeded row."
                         ),
                     },
+                )
+            )
+
+        recoverable_failure = (
+            await session.execute(
+                select(Document).where(
+                    Document.external_id == "seeded-reprocess-recoverable"
+                )
+            )
+        ).scalar_one_or_none()
+        if recoverable_failure is None:
+            session.add(
+                Document(
+                    title="Apollo Project Recoverable Failure",
+                    content_type="text/plain",
+                    raw_content=(
+                        b"Apollo Project recovery evidence lets Ada Lovelace verify "
+                        b"Hermione's deterministic retry path."
+                    ),
+                    status=DocumentStatus.failed,
+                    error_message="seeded recovery failure: retry is required",
+                    source_id=file_source.id,
+                    source_meta={"filename": "apollo-recovery.txt"},
+                    external_id="seeded-reprocess-recoverable",
+                )
+            )
+
+        terminal_failure = (
+            await session.execute(
+                select(Document).where(
+                    Document.external_id == "seeded-reprocess-terminal"
+                )
+            )
+        ).scalar_one_or_none()
+        if terminal_failure is None:
+            session.add(
+                Document(
+                    title="Apollo Project Terminal Retry Failure",
+                    content_type="text/plain",
+                    raw_content=b"",
+                    status=DocumentStatus.failed,
+                    error_message="seeded terminal failure: retry will re-run the worker",
+                    source_id=file_source.id,
+                    source_meta={"filename": "apollo-empty.txt"},
+                    external_id="seeded-reprocess-terminal",
                 )
             )
 

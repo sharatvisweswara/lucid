@@ -19,6 +19,8 @@ const fileTitle = "Apollo Project Checklist";
 const seededInboxTitle = "Apollo Project Inbox Status";
 const secondSeededInboxTitle = "Apollo Project Inbox Decisions";
 const quarantineSubject = "Apollo Project launch giveaway";
+const recoverableFailureTitle = "Apollo Project Recoverable Failure";
+const terminalFailureTitle = "Apollo Project Terminal Retry Failure";
 const manualTitles = [noteTitle, urlTitle, fileTitle];
 const seededInboxTitles = [seededInboxTitle, secondSeededInboxTitle];
 
@@ -72,6 +74,30 @@ async function inboxTitles(segment: "all" | "archived") {
     items: Array<{ document: { title: string | null } }>;
   };
   return body.items.map((item) => item.document.title);
+}
+
+async function documentByTitle(title: string) {
+  const response = await fetch(`${backendOrigin}/api/library?status=failed`);
+  expect(response.ok).toBeTruthy();
+  const body = (await response.json()) as {
+    items: Array<{ id: string; title: string; status: string; error_message: string | null }>;
+  };
+  const document = body.items.find((item) => item.title === title);
+  if (!document) {
+    throw new Error(`Failed document ${JSON.stringify(title)} was not returned by the API.`);
+  }
+  return document;
+}
+
+async function documentDetail(id: string) {
+  const response = await fetch(`${backendOrigin}/api/documents/${id}`);
+  expect(response.ok).toBeTruthy();
+  return (await response.json()) as {
+    id: string;
+    title: string;
+    status: string;
+    error_message: string | null;
+  };
 }
 
 test.beforeEach(async ({ context }) => {
@@ -211,4 +237,66 @@ test("walks Hermione through deterministic e2e ingestion and review", async ({
   await page.getByRole("button", { name: "Processing" }).click();
   await expect(page.getByText("No items processing or failed")).toBeVisible();
   await saveShot(page, "10-settings.png");
+});
+
+test("recovers a failed document and surfaces a terminal retry failure", async ({ page, baseURL }) => {
+  if (!baseURL) throw new Error("Playwright baseURL is required.");
+
+  await page.goto(baseURL);
+  await page.locator('input[type="url"]').first().fill(backendOrigin);
+  await page.getByRole("button", { name: "Connect Backend" }).click();
+  await page.goto(`${baseURL}/library`);
+
+  const recoverable = await documentByTitle(recoverableFailureTitle);
+  expect(recoverable.status).toBe("failed");
+  expect(recoverable.error_message).toContain("seeded recovery failure");
+
+  const recoverableRow = page.getByRole("option", { name: recoverableFailureTitle });
+  await expect(recoverableRow).toBeVisible();
+  await expect(recoverableRow).toContainText("seeded recovery failure");
+  await recoverableRow.click();
+  const detailPane = page.locator("aside");
+  await expect(detailPane.locator("article > header h2")).toHaveText(recoverableFailureTitle);
+  await expect(detailPane.getByText("seeded recovery failure")).toBeVisible();
+  await expect(detailPane.getByRole("button", { name: "Retry" })).toBeVisible();
+  await saveShot(page, "11-failed-document-visible.png");
+
+  const queuedRecovery = page.waitForResponse(
+    (response) => response.url().endsWith(`/api/documents/${recoverable.id}/reprocess`) && response.request().method() === "POST",
+  );
+  await detailPane.getByRole("button", { name: "Retry" }).click();
+  const recoveryResponse = await queuedRecovery;
+  expect(recoveryResponse.status()).toBe(202);
+  expect((await recoveryResponse.json()).status).toBe("pending");
+  await expect.poll(async () => (await documentDetail(recoverable.id)).status, { timeout: 90_000 }).toBe("ready");
+
+  await page.reload();
+  await expect(detailPane.locator("article > header h2")).toHaveText(recoverableFailureTitle);
+  await expect(detailPane.getByText("Automated Intelligence")).toBeVisible();
+  await expect(detailPane.getByText("seeded recovery failure")).not.toBeVisible();
+  await saveShot(page, "12-reprocess-ready.png");
+
+  const terminal = await documentByTitle(terminalFailureTitle);
+  expect(terminal.status).toBe("failed");
+  const terminalRow = page.getByRole("option", { name: terminalFailureTitle });
+  await terminalRow.click();
+  await expect(detailPane.locator("article > header h2")).toHaveText(terminalFailureTitle);
+  await expect(detailPane.getByRole("button", { name: "Retry" })).toBeVisible();
+
+  const queuedTerminalRetry = page.waitForResponse(
+    (response) => response.url().endsWith(`/api/documents/${terminal.id}/reprocess`) && response.request().method() === "POST",
+  );
+  await detailPane.getByRole("button", { name: "Retry" }).click();
+  const terminalResponse = await queuedTerminalRetry;
+  expect(terminalResponse.status()).toBe(202);
+  expect((await terminalResponse.json()).status).toBe("pending");
+  await expect.poll(async () => (await documentDetail(terminal.id)).status, { timeout: 90_000 }).toBe("failed");
+  const terminalDetail = await documentDetail(terminal.id);
+  expect(terminalDetail.error_message).toContain("normalization produced empty content");
+
+  await page.reload();
+  await expect(detailPane.locator("article > header h2")).toHaveText(terminalFailureTitle);
+  await expect(detailPane.getByText("normalization produced empty content")).toBeVisible();
+  await expect(detailPane.getByRole("button", { name: "Retry" })).toBeVisible();
+  await saveShot(page, "13-reprocess-terminal-failure.png");
 });
