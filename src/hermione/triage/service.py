@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import contextlib
 import logging
 import uuid
@@ -547,47 +548,63 @@ async def admit_quarantined(ledger_id: int) -> uuid.UUID:
         external_id = row.external_id
         message_ref = row.message_ref or {}
 
-    message_id_header = message_ref.get("message_id", "")
-    mailbox = message_ref.get("mailbox", "INBOX")
-
-    if not message_id_header:
-        raise RuntimeError(
-            f"Ledger entry {ledger_id} has no message_ref.message_id — cannot re-fetch from IMAP"
-        )
-
-    config = stream.config or {}
-    password = await resolve_stream_secret(stream, legacy_account=config.get("username", ""))
-    if not password:
-        raise RuntimeError(f"No stored IMAP password found for stream {stream_id}")
-
-    conn = await connect_imap(config, password)
-    try:
-        await conn.select(mailbox)
-        search_resp = await conn.uid("SEARCH", f'HEADER Message-Id "{message_id_header}"')
-        if search_resp.result != "OK":
-            raise RuntimeError(f"IMAP SEARCH failed for Message-ID {message_id_header!r}")
-
-        uid_bytes = b" ".join(
-            line for line in search_resp.lines if isinstance(line, (bytes, bytearray))
-        )
-        uids = [int(u) for u in uid_bytes.split() if u.isdigit()]
-        if not uids:
+    retained_rfc822 = message_ref.get("raw_rfc822_b64")
+    if retained_rfc822:
+        try:
+            raw_rfc822 = base64.b64decode(retained_rfc822, validate=True)
+        except (ValueError, TypeError) as exc:
             raise RuntimeError(
-                f"Message {message_id_header!r} not found in mailbox {mailbox!r}"
-                " — may have been deleted"
+                f"Ledger entry {ledger_id} has invalid retained RFC822 content"
+            ) from exc
+        acquired = await acquire_email_message(
+            raw_rfc822,
+            stream_id,
+            int(message_ref.get("uid", 0)),
+            int(message_ref.get("uidvalidity", 0)),
+        )
+    else:
+        message_id_header = message_ref.get("message_id", "")
+        mailbox = message_ref.get("mailbox", "INBOX")
+
+        if not message_id_header:
+            raise RuntimeError(
+                f"Ledger entry {ledger_id} has no message_ref.message_id"
+                " — cannot re-fetch from IMAP"
             )
 
-        uid = uids[0]
-        fetch_resp = await conn.uid("FETCH", str(uid), "(RFC822 UID)")
-        if fetch_resp.result != "OK" or len(fetch_resp.lines) < 2:
-            raise RuntimeError(f"IMAP FETCH failed for uid={uid}")
+        config = stream.config or {}
+        password = await resolve_stream_secret(stream, legacy_account=config.get("username", ""))
+        if not password:
+            raise RuntimeError(f"No stored IMAP password found for stream {stream_id}")
 
-        raw_rfc822 = bytes(fetch_resp.lines[1])
-        uidvalidity = message_ref.get("uidvalidity", 0)
-        acquired = await acquire_email_message(raw_rfc822, stream_id, uid, uidvalidity)
-    finally:
-        with contextlib.suppress(Exception):
-            await conn.logout()
+        conn = await connect_imap(config, password)
+        try:
+            await conn.select(mailbox)
+            search_resp = await conn.uid("SEARCH", f'HEADER Message-Id "{message_id_header}"')
+            if search_resp.result != "OK":
+                raise RuntimeError(f"IMAP SEARCH failed for Message-ID {message_id_header!r}")
+
+            uid_bytes = b" ".join(
+                line for line in search_resp.lines if isinstance(line, (bytes, bytearray))
+            )
+            uids = [int(u) for u in uid_bytes.split() if u.isdigit()]
+            if not uids:
+                raise RuntimeError(
+                    f"Message {message_id_header!r} not found in mailbox {mailbox!r}"
+                    " — may have been deleted"
+                )
+
+            uid = uids[0]
+            fetch_resp = await conn.uid("FETCH", str(uid), "(RFC822 UID)")
+            if fetch_resp.result != "OK" or len(fetch_resp.lines) < 2:
+                raise RuntimeError(f"IMAP FETCH failed for uid={uid}")
+
+            raw_rfc822 = bytes(fetch_resp.lines[1])
+            uidvalidity = message_ref.get("uidvalidity", 0)
+            acquired = await acquire_email_message(raw_rfc822, stream_id, uid, uidvalidity)
+        finally:
+            with contextlib.suppress(Exception):
+                await conn.logout()
 
     doc_id = await ingest_stream_item(acquired, "email", stream_id, external_id)
 

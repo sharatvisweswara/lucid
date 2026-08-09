@@ -18,7 +18,9 @@ const urlTitle = "Apollo Project Field Research";
 const fileTitle = "Apollo Project Checklist";
 const seededInboxTitle = "Apollo Project Inbox Status";
 const secondSeededInboxTitle = "Apollo Project Inbox Decisions";
-const quarantineSubject = "Apollo Project launch giveaway";
+const admittedQuarantineSubject = "Apollo Project retained launch brief";
+const rejectedQuarantineSubject = "Apollo Project launch giveaway";
+const admittedQuarantineDocumentTitle = "Apollo Project Briefing";
 const recoverableFailureTitle = "Apollo Project Recoverable Failure";
 const terminalFailureTitle = "Apollo Project Terminal Retry Failure";
 const manualTitles = [noteTitle, urlTitle, fileTitle];
@@ -98,6 +100,28 @@ async function documentDetail(id: string) {
     status: string;
     error_message: string | null;
   };
+}
+
+async function quarantineItems() {
+  const response = await fetch(`${backendOrigin}/api/quarantine`);
+  expect(response.ok).toBeTruthy();
+  return (await response.json()) as {
+    items: Array<{
+      ledger_id: number;
+      subject: string | null;
+      sender: string | null;
+      labels: string[];
+      scores: Record<string, number>;
+      decided_by_rule: string;
+    }>;
+  };
+}
+
+async function libraryTitles(origin: "manual" | "stream") {
+  const response = await fetch(`${backendOrigin}/api/library?origin=${origin}`);
+  expect(response.ok).toBeTruthy();
+  const body = (await response.json()) as { items: Array<{ title: string }> };
+  return body.items.map((item) => item.title);
 }
 
 test.beforeEach(async ({ context }) => {
@@ -224,10 +248,101 @@ test("walks Hermione through deterministic e2e ingestion and review", async ({
   await saveShot(page, "08-intelligence.png");
 
   await page.goto(`${baseURL}/quarantine`);
-  await expect(page.getByText(quarantineSubject)).toBeVisible();
-  await page.getByText(quarantineSubject).click();
-  await expect(page.getByText("Message preview")).toBeVisible();
-  await saveShot(page, "09-quarantine.png");
+  const initialQuarantine = await quarantineItems();
+  const admittedItem = initialQuarantine.items.find(
+    (item) => item.subject === admittedQuarantineSubject,
+  );
+  const rejectedItem = initialQuarantine.items.find(
+    (item) => item.subject === rejectedQuarantineSubject,
+  );
+  expect(admittedItem).toMatchObject({
+    sender: "briefing@apollo.test",
+    labels: ["informational", "urgent"],
+    scores: { informational: 0.72, urgent: 0.64 },
+    decided_by_rule: "seeded:e2e:quarantine-admit",
+  });
+  expect(rejectedItem).toMatchObject({
+    sender: "promotions@apollo.test",
+    labels: ["promotional"],
+    scores: { promotional: 0.91, informational: 0.09 },
+    decided_by_rule: "seeded:e2e:quarantine-reject",
+  });
+  if (!admittedItem || !rejectedItem) throw new Error("Expected both seeded quarantine items.");
+
+  const admittedRow = page.getByRole("button", { name: new RegExp(admittedQuarantineSubject) });
+  await expect(admittedRow).toBeVisible();
+  await admittedRow.click();
+  const quarantineDetail = page.locator("aside");
+  await expect(quarantineDetail.getByRole("heading", { name: admittedQuarantineSubject })).toBeVisible();
+  await expect(quarantineDetail.getByText("From:")).toContainText("briefing@apollo.test");
+  await expect(quarantineDetail.getByText("Labels")).toBeVisible();
+  const labelsSection = quarantineDetail.locator("section").filter({ hasText: "Labels" });
+  await expect(labelsSection.getByText("informational", { exact: true })).toBeVisible();
+  await expect(labelsSection.getByText("urgent", { exact: true })).toBeVisible();
+  await expect(quarantineDetail.getByText("Classifier scores")).toBeVisible();
+  await expect(quarantineDetail.getByText("72%", { exact: true })).toBeVisible();
+  await expect(quarantineDetail.getByText("64%", { exact: true })).toBeVisible();
+  await expect(quarantineDetail.getByText("Message preview")).toBeVisible();
+  await expect(quarantineDetail.getByText("seeded:e2e:quarantine-admit", { exact: false })).toBeVisible();
+  await saveShot(page, "09-quarantine-review-visible.png");
+
+  const admittedResponse = page.waitForResponse(
+    (response) =>
+      response.url().endsWith(`/api/quarantine/${admittedItem.ledger_id}/admit`) &&
+      response.request().method() === "POST",
+  );
+  await quarantineDetail.getByRole("button", { name: "Admit (a)" }).click();
+  const admitResponse = await admittedResponse;
+  expect(admitResponse.status()).toBe(200);
+  const admittedDocument = (await admitResponse.json()) as { admitted: boolean; document_id: string };
+  expect(admittedDocument.admitted).toBe(true);
+  await expect.poll(async () => (await documentDetail(admittedDocument.document_id)).status).toBe("ready");
+  expect((await documentDetail(admittedDocument.document_id)).title).toBe(
+    admittedQuarantineDocumentTitle,
+  );
+  await expect.poll(async () => (await quarantineItems()).items.map((item) => item.ledger_id)).not.toContain(
+    admittedItem.ledger_id,
+  );
+  await expect.poll(() => inboxTitles("all")).toEqual(
+    expect.arrayContaining([admittedQuarantineDocumentTitle]),
+  );
+  await expect.poll(() => libraryTitles("stream")).toEqual(
+    expect.arrayContaining([admittedQuarantineDocumentTitle]),
+  );
+  await page.goto(baseURL);
+  await expect(page.getByRole("option", { name: admittedQuarantineDocumentTitle })).toBeVisible();
+  await page.goto(`${baseURL}/library`);
+  await expect(page.getByRole("option", { name: admittedQuarantineDocumentTitle })).toBeVisible();
+  await saveShot(page, "10-quarantine-admitted.png");
+
+  await page.goto(`${baseURL}/quarantine`);
+  const rejectedRow = page.getByRole("button", { name: new RegExp(rejectedQuarantineSubject) });
+  await expect(rejectedRow).toBeVisible();
+  await rejectedRow.click();
+  const rejectedDetail = page.locator("aside");
+  await expect(rejectedDetail.getByRole("heading", { name: rejectedQuarantineSubject })).toBeVisible();
+  await rejectedDetail.locator("select").selectOption("spam");
+  const rejectedResponse = page.waitForResponse(
+    (response) =>
+      response.url().endsWith(`/api/quarantine/${rejectedItem.ledger_id}/reject`) &&
+      response.request().method() === "POST",
+  );
+  await rejectedDetail.getByRole("button", { name: "Reject (r)" }).click();
+  const rejectResponse = await rejectedResponse;
+  expect(rejectResponse.status()).toBe(200);
+  expect((await rejectResponse.json()).rejected).toBe(true);
+  await expect(page.getByRole("status").filter({ hasText: "Rejected" })).toBeVisible();
+  await expect.poll(async () => (await quarantineItems()).items.map((item) => item.ledger_id)).not.toContain(
+    rejectedItem.ledger_id,
+  );
+
+  const rejectUndo = page.getByRole("status").filter({ hasText: "Rejected" });
+  await rejectUndo.getByRole("button", { name: /^Undo/ }).click();
+  await expect.poll(async () => (await quarantineItems()).items.map((item) => item.ledger_id)).toContain(
+    rejectedItem.ledger_id,
+  );
+  await expect(page.getByRole("button", { name: new RegExp(rejectedQuarantineSubject) })).toBeVisible();
+  await saveShot(page, "11-quarantine-reject-undo.png");
 
   await page.goto(`${baseURL}/settings`);
   await expect(page.getByRole("heading", { name: "Backend endpoint" })).toBeVisible();

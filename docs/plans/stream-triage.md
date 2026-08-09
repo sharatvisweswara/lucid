@@ -4,8 +4,10 @@
 
 Core flow implemented. The ledger, inbox/quarantine queue, admit/reject review
 actions, undo for rejected quarantine items, and stream-specific labels/scores
-are present in code and tests. The feedback learning loop remains deferred, and
-the deeper review-loop product decisions below remain useful design context.
+are present in code and tests. Deterministic end-to-end coverage now proves the
+visible review state, admission into the document/inbox/library surfaces, and
+reject/undo disposition behavior. The feedback learning loop remains deferred,
+and the deeper review-loop product decisions below remain useful design context.
 This document is referenced by `docs/architecture/personal-streams.md`.
 
 ## Problem

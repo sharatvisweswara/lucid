@@ -209,9 +209,10 @@ features stabilize.
   recoverable and terminal failed documents, proves the visible error and retry
   action, verifies the real worker reaches `ready`, and keeps a terminal retry
   failure visibly actionable without external services.
-- **[P0] Quarantine review action.** The harness already proves page coverage
-  with a seeded quarantine row; extend it to verify the actual review/disposition
-  path once that action model is settled.
+- [x] **[P0] Quarantine review action.** Deterministic e2e coverage now seeds
+  distinct review rows, verifies their visible detail, admits one through the
+  UI into the document/inbox/library surfaces, and proves reject plus undo
+  against the real API.
 - **[P1] Stream ingestion.** Add at least one real RSS or email fixture once the
   stream model is stable, so polling/admission/ready-state are covered end to
   end instead of only manual ingestion.

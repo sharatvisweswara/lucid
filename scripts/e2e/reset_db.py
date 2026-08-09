@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import base64
 import os
 import re
 from collections.abc import Awaitable, Callable
@@ -94,6 +95,16 @@ async def seed_database() -> None:
     )
 
     async with async_session() as session:
+        retained_admission_message = base64.b64encode(
+            b"From: briefing@apollo.test\r\n"
+            b"To: ada@apollo.test\r\n"
+            b"Message-ID: <seeded-quarantine-apollo-admit@e2e.local>\r\n"
+            b"Subject: Apollo Project retained launch brief\r\n"
+            b"Date: Thu, 01 Jan 2026 12:00:00 +0000\r\n"
+            b"Content-Type: text/plain; charset=utf-8\r\n"
+            b"\r\n"
+            b"The retained Apollo Project launch brief is ready for Ada Lovelace to review.\r\n"
+        ).decode("ascii")
         source = (
             await session.execute(select(Source).where(Source.name == "email"))
         ).scalar_one_or_none()
@@ -256,6 +267,39 @@ async def seed_database() -> None:
                 )
             )
 
+        admitted_quarantine = (
+            await session.execute(
+                select(StreamTriageLedger).where(
+                    StreamTriageLedger.stream_id == stream.id,
+                    StreamTriageLedger.external_id == "seeded-quarantine-apollo-admit",
+                )
+            )
+        ).scalar_one_or_none()
+        if admitted_quarantine is None:
+            session.add(
+                StreamTriageLedger(
+                    stream_id=stream.id,
+                    external_id="seeded-quarantine-apollo-admit",
+                    disposition=TriageDisposition.quarantined,
+                    labels=["informational", "urgent"],
+                    scores={"informational": 0.72, "urgent": 0.64},
+                    decided_by_rule="seeded:e2e:quarantine-admit",
+                    policy_version="e2e-v1",
+                    message_ref={
+                        "message_id": "<seeded-quarantine-apollo-admit@e2e.local>",
+                        "mailbox": "INBOX",
+                        "uidvalidity": 1,
+                        "subject": "Apollo Project retained launch brief",
+                        "from": "briefing@apollo.test",
+                        "body": (
+                            "The retained Apollo Project launch brief is ready for Ada Lovelace "
+                            "to review."
+                        ),
+                        "raw_rfc822_b64": retained_admission_message,
+                    },
+                )
+            )
+
         quarantined = (
             await session.execute(
                 select(StreamTriageLedger).where(
@@ -272,7 +316,7 @@ async def seed_database() -> None:
                     disposition=TriageDisposition.quarantined,
                     labels=["promotional"],
                     scores={"promotional": 0.91, "informational": 0.09},
-                    decided_by_rule="seeded:e2e:quarantine",
+                    decided_by_rule="seeded:e2e:quarantine-reject",
                     policy_version="e2e-v1",
                     message_ref={
                         "subject": "Apollo Project launch giveaway",
