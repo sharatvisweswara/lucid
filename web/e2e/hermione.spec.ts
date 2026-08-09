@@ -235,7 +235,7 @@ test("walks Hermione through deterministic e2e ingestion and review", async ({
   await page.getByRole("button", { name: "Test" }).click();
   await expect(page.getByText(/Hermione 0\.1\.0/)).toBeVisible();
   await page.getByRole("button", { name: "Processing" }).click();
-  await expect(page.getByText("No items processing or failed")).toBeVisible();
+  await expect(page.getByText(recoverableFailureTitle)).toBeVisible();
   await saveShot(page, "10-settings.png");
 });
 
@@ -245,7 +245,8 @@ test("recovers a failed document and surfaces a terminal retry failure", async (
   await page.goto(baseURL);
   await page.locator('input[type="url"]').first().fill(backendOrigin);
   await page.getByRole("button", { name: "Connect Backend" }).click();
-  await page.goto(`${baseURL}/library`);
+  await expect(page.getByRole("button", { name: "New Entry" })).toBeVisible();
+  await page.goto(`${baseURL}/library?status=failed`);
 
   const recoverable = await documentByTitle(recoverableFailureTitle);
   expect(recoverable.status).toBe("failed");
@@ -270,14 +271,16 @@ test("recovers a failed document and surfaces a terminal retry failure", async (
   expect((await recoveryResponse.json()).status).toBe("pending");
   await expect.poll(async () => (await documentDetail(recoverable.id)).status, { timeout: 90_000 }).toBe("ready");
 
-  await page.reload();
+  await page.goto(`${baseURL}/library?selected=${recoverable.id}`);
   await expect(detailPane.locator("article > header h2")).toHaveText(recoverableFailureTitle);
-  await expect(detailPane.getByText("Automated Intelligence")).toBeVisible();
+  await expect(detailPane.getByText("Full Article")).toBeVisible();
   await expect(detailPane.getByText("seeded recovery failure")).not.toBeVisible();
+  await expect(detailPane.getByRole("button", { name: "Retry" })).not.toBeVisible();
   await saveShot(page, "12-reprocess-ready.png");
 
   const terminal = await documentByTitle(terminalFailureTitle);
   expect(terminal.status).toBe("failed");
+  await page.goto(`${baseURL}/library?status=failed`);
   const terminalRow = page.getByRole("option", { name: terminalFailureTitle });
   await terminalRow.click();
   await expect(detailPane.locator("article > header h2")).toHaveText(terminalFailureTitle);
@@ -294,7 +297,7 @@ test("recovers a failed document and surfaces a terminal retry failure", async (
   const terminalDetail = await documentDetail(terminal.id);
   expect(terminalDetail.error_message).toContain("normalization produced empty content");
 
-  await page.reload();
+  await page.goto(`${baseURL}/library?status=failed&selected=${terminal.id}`);
   await expect(detailPane.locator("article > header h2")).toHaveText(terminalFailureTitle);
   await expect(detailPane.getByText("normalization produced empty content")).toBeVisible();
   await expect(detailPane.getByRole("button", { name: "Retry" })).toBeVisible();

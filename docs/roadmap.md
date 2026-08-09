@@ -205,8 +205,10 @@ features stabilize.
 - [x] **[P0] Inbox triage loop.** Deterministic seeded coverage now proves
   inspect → multi-select → archive → undo/restore against the real API, worker,
   and web UI.
-- **[P0] Failure + reprocess path.** Seed or induce one failed document, verify
-  the error state is visible, then recover it through `REPROCESS`.
+- [x] **[P0] Failure + reprocess path.** Deterministic e2e coverage seeds
+  recoverable and terminal failed documents, proves the visible error and retry
+  action, verifies the real worker reaches `ready`, and keeps a terminal retry
+  failure visibly actionable without external services.
 - **[P0] Quarantine review action.** The harness already proves page coverage
   with a seeded quarantine row; extend it to verify the actual review/disposition
   path once that action model is settled.
