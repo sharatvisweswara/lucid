@@ -2,10 +2,9 @@
 
 ## Status
 
-Implemented. The current app has a typed theme contract, runtime theme
-application, built-in theme registry, Settings theme picker, persistence tests,
-contrast tests, and `docs/guides/theme-development.md`. Keep this plan as
-context until it is moved to `docs/history/`.
+Implemented and verified. The current app has a typed theme contract, runtime
+theme application, built-in theme registry, Settings theme picker, persistence
+tests, contrast tests, and `docs/guides/theme-development.md`.
 
 ## Goal
 

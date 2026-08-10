@@ -2,9 +2,9 @@
 
 ## Status
 
-Plan for upcoming work. Target audience is developers and collaborators who can
-run Docker and `uv`. Non-technical end users are explicitly out of scope here
-(see Deferred section).
+Superseded. The current Docker stack, Tauri shell, and backend/frontend split
+made this proposed launcher unnecessary as a near-term roadmap item. Retained
+for context if multi-instance developer workflows become a demonstrated need.
 
 ## Problem
 

@@ -9,8 +9,8 @@ Hermione now has a deterministic end-to-end product harness driven by
 
 ## What shipped
 
-- Root runner at `scripts/e2e/run.mjs` that starts:
-  - Docker Postgres
+- Root runner at `scripts/e2e/run.mjs` that uses:
+  - Docker Postgres by default, or a configured isolated Postgres instance
   - disposable `hermione_e2e` database reset + migrations
   - deterministic fake OpenAI-compatible server
   - local fixture server
@@ -25,7 +25,7 @@ Hermione now has a deterministic end-to-end product harness driven by
 - Root-level ignored artifact output in `.e2e-artifacts/e2e/`
 - Screenshot capture on every run
 - No video or trace capture for v1
-- Seeded quarantine row for page coverage
+- Seeded Inbox, failed-document, and distinct quarantine-review fixtures
 
 ## Current covered walk
 
@@ -40,9 +40,13 @@ The harness proves the smallest useful end-to-end product flow:
 7. Verify Library and document detail rendering.
 8. Verify entities/graph alias coverage.
 9. Verify deterministic Intelligence search.
-10. Verify Quarantine page coverage.
-11. Verify Settings backend connection + processing surface.
-12. Save screenshots for each major screen.
+10. Verify bulk Inbox triage: multi-select, archive, and undo/restore.
+11. Verify recoverable and terminal failed-document states, Retry behavior, and
+    worker recovery.
+12. Verify Quarantine review details, admission into Inbox/Library, and reject
+    undo.
+13. Verify Settings backend connection + processing surface.
+14. Save screenshots for each major screen.
 
 ## Key design choices kept
 
@@ -57,9 +61,6 @@ The harness proves the smallest useful end-to-end product flow:
 The harness exists now. The next work is product-flow coverage, not new test
 infrastructure.
 
-- Inbox triage loop: inspect → archive → next item
-- Failed-document recovery via `REPROCESS`
-- Quarantine review/disposition actions once finalized
 - At least one true stream flow such as RSS or email polling
 - Citation jump from intelligence answer/search into the right document section
 - Force-directed graph view once shipped
@@ -69,5 +70,5 @@ infrastructure.
 
 - Screenshots live in `.e2e-artifacts/`, not under `web/`.
 - The first version intentionally skips traces/videos.
-- The quarantine page is covered today through a seeded row, not a natural
-  ingestion path.
+- The harness can reuse a configured isolated Postgres instance through
+  `E2E_DATABASE_URL`; this avoids colliding with a running development stack.

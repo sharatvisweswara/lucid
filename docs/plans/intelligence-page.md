@@ -4,8 +4,9 @@
 
 Partially implemented. The mode switcher, Ask answer + Foundational Sources
 card, Search results list, Chat thread, Recent Intelligence history rail,
-history persistence/API, and richer search result cards are working. The
-remaining major prototype surface is the synthesized report view.
+history persistence/API, richer search result cards, and scoped queries are
+working. Remaining work is resume/re-run, copy answer with citations, and the
+synthesized report view.
 
 Reference prototypes: `local/intelligence_unified_ask_mode/`, `local/intelligence_search_mode_results/`, `local/intelligence_history_left_nav/`.
 

@@ -1,5 +1,11 @@
 # Docling integration plan
 
+## Status
+
+Implemented in `33217d8`. Docling is the canonical document parser; canonical
+JSON, derived markdown, and structure-aware chunk metadata are stored by the
+current ingestion pipeline. This plan is retained as the implementation record.
+
 Replace markitdown with Docling as the document parsing layer. Store the structured `DoclingDocument` JSON as the canonical representation; markdown becomes a derived view. Switch from fixed-size chunking to structure-aware chunking using Docling's `HybridChunker`.
 
 ## Docling API reference (for implementor)

@@ -1,5 +1,11 @@
 # Web App vs Prototype Gap Analysis and Remediation Plan
 
+## Status
+
+Parked. This proposal predates substantial shell, theme, Command Center, and
+Inbox work. Re-audit the current UI against the prototype before reactivating
+any gap; do not treat the inventory below as an active implementation backlog.
+
 ## Goal
 
 Close the gaps between the shipped web UI and the original prototype in `stitch_interface_style_explorer/`, covering both layout behavior and visual styling.

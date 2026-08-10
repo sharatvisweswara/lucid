@@ -154,17 +154,17 @@ review loop, so a fresh classifier can't silently lose anything important. Hard
 the authority to hard-reject a given pattern or sender only once the ledger shows
 it reliable there.
 
-## Deferred: review loop
+## Implemented: review action
 
-A human reviews quarantined items and decides admit or reject. On admit, the
-pipeline runs against the retained raw content. The review prompts for a reason
-chosen from a controlled vocabulary (a small enum or lookup), because free text
-won't aggregate into anything learnable. The reason column is reserved now; the
-picklist is finalized when this is built.
+A human can review quarantined items and decide admit or reject. Admission runs
+the pipeline against retained raw content; rejection records the decision and
+can be undone from the Quarantine surface. The deterministic e2e harness covers
+both outcomes. Review reasons use the existing controlled UI selection; turning
+those decisions into learning signals remains deferred.
 
-Quarantined items are the only source of feedback signal, because they're the
-only declined items a human inspects. (Implicit signals from indexed-but-ignored
-items are a possible later extension, out of scope here.)
+Quarantined items are the source of future feedback signal because they are the
+only declined items a human explicitly inspects. Implicit signals from
+indexed-but-ignored items remain out of scope.
 
 ## Deferred: feedback loop
 
@@ -180,7 +180,7 @@ mechanism first:
 - Only if volume ever justifies it, train a small local classifier on ledger
   features. Likely never necessary for a single user.
 
-## Open forks (deferred with the review loop)
+## Open forks (deferred with the feedback loop)
 
 - Whether a confirmed review decision **auto-updates** the allow/deny lists or
   only **suggests** an update the user approves. Auto is less work but can drift;

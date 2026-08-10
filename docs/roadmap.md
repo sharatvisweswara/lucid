@@ -1,7 +1,7 @@
 # Roadmap
 
-Last PM review: 2026-08-04
-Recent history audit: inbox bulk-action delivery through `69dbcb9`
+Last PM review: 2026-08-09
+Recent history audit: last 100 commits through `7bb165a`
 
 ## Product Management Operating Model
 
@@ -22,10 +22,11 @@ daily workflow reliable and finish the partially shipped stream/platform work."
 
 Current execution candidates:
 
-- **Trust-loop coverage:** e2e coverage for citation jump, failed-document
-  recovery, and quarantine review/disposition.
-- **Intelligence ergonomics:** scoped queries, richer search cards, synthesized
-  report view, and copy answer with citations.
+- **Reading flow:** in-document find over long normalized content.
+- **Intelligence ergonomics:** resume or re-run recent sessions, copy answers
+  with citations, and a synthesized report view.
+- **Trust-loop expansion:** P1 e2e coverage for citation jump and a real RSS or
+  email stream fixture.
 
 Strategic next platform focus: **Milestone 3: Personal Streams**.
 
@@ -38,7 +39,7 @@ matches. Calendar ingestion, selective email capture by user signal, broader
 source-specific metadata preservation, and Slack remain open. Relevant docs:
 
 - `docs/plans/dev-streams.md`
-- `docs/plans/dev-streams-implementation.md`
+- `docs/history/dev-streams-implementation.md`
 - `docs/plans/stream-triage.md`
 - `specs/personal-streams/STATUS.md`
 - `specs/email-readable-body/STATUS.md`
@@ -51,16 +52,17 @@ implementation, still needs product shaping, or should be retired.
 | Plan | Roadmap Area | Status |
 |---|---|---|
 | `docs/plans/agentic-chat-agno.md` | Milestone 5 / Intelligence | Durable agentic chat and streaming UI shipped; chat-specific model overrides now fall back cleanly to shared LLM settings. Remaining follow-ups are local Ollama smoke coverage and background-job strategy. |
-| `docs/plans/intelligence-page.md` | Milestone 5 / Intelligence | Phase 1 history rail/API and Phase 2 richer search cards shipped; synthesized report view remains. |
+| `docs/plans/intelligence-page.md` | Milestone 5 / Intelligence | History rail, richer cards, and scoped queries shipped. Resume/re-run, copy-with-citations, and synthesized report remain. |
 | `docs/history/inbox-bulk-actions.md` | Milestone 5 / Inbox & triage | Shipped and verified: `x` marking, Shift-click visible-range selection, atomic bulk archive/restore, batch undo, and deterministic inbox triage e2e coverage. |
-| `docs/plans/command-center.md` | Milestone 4 / Command Center | Implemented in web UI and covered by e2e ingestion flow. Its scope is ingestion entry, not the independently shipped command-palette verbs. |
-| `docs/plans/full-themeability-plan.md` | Milestone 5 / UX polish | Implemented with named theme registry, runtime, Settings picker, tests, and `docs/guides/theme-development.md`; move to history after plan-status cleanup. |
+| `docs/history/e2e-integration-test.md` | Milestone 5 / Quality | Inbox bulk triage, failed-document recovery, and quarantine review/disposition are covered end to end. |
+| `docs/history/command-center.md` | Milestone 4 / Command Center | Implemented in web UI and covered by e2e ingestion flow. Its scope is ingestion entry, not the independently shipped command-palette verbs. |
+| `docs/history/full-themeability-plan.md` | Milestone 5 / UX polish | Implemented with named theme registry, runtime, Settings picker, tests, and `docs/guides/theme-development.md`. |
 | `docs/plans/dev-streams.md` | Milestone 3 / Personal Streams | GitHub/Jira mutable-item model and cross-source reference extraction shipped; broader developer-source scope remains deferred. |
-| `docs/plans/dev-streams-implementation.md` | Milestone 3 / Personal Streams | Stages 1-5 shipped, including cross-reference links in `7526d4a`; retain as the as-built implementation record. |
-| `docs/plans/stream-triage.md` | Milestone 3 / Personal Streams | Core ledger/quarantine/admit/reject flow exists; review feedback loop remains deferred. |
-| `docs/plans/multi-instance-launcher.md` | Developer experience | Partly superseded by Tauri shell, pgembed rollback, and backend/frontend split; review before use. |
-| `docs/plans/web-prototype-gap-remediation-plan.md` | Web UI polish | Review before use; likely partially superseded by shipped UI work. |
-| `docs/plans/docling-integration.md` | Milestone 1 / Core Corpus | Likely shipped; move to history after verification. |
+| `docs/history/dev-streams-implementation.md` | Milestone 3 / Personal Streams | Completed as-built record for stages 1-5, including `7526d4a` cross-reference links. |
+| `docs/plans/stream-triage.md` | Milestone 3 / Personal Streams | Core ledger/quarantine/admit/reject flow and deterministic review e2e coverage shipped; feedback learning remains deferred. |
+| `docs/history/docling-integration.md` | Milestone 1 / Core Corpus | Shipped in `33217d8`: Docling canonical JSON, derived markdown, and structure-aware chunking. |
+| `docs/history/multi-instance-launcher.md` | Developer experience | Superseded by the current Docker/Tauri/backend-frontend runtime direction; retained for context. |
+| `docs/future/web-prototype-gap-remediation.md` | Web UI polish | Parked; requires a fresh visual audit before any prototype-parity work is reactivated. |
 
 ## Milestone 0: Foundation ✓
 
@@ -149,6 +151,9 @@ Shipped quality baseline:
   API, worker, web app, and browser with local fixtures, fake OpenAI-compatible
   AI responses, a disposable `hermione_e2e` database, saved screenshots in
   `.e2e-artifacts/`, and seeded quarantine coverage.
+
+All current P0 workflow and trust-loop items are shipped and verified. The
+remaining e2e backlog is P1/P2 regression coverage.
 
 Product note: read/unread status is deliberately excluded. This is an information
 stream, not an email client — an item is either done with (archived) or not. Any
