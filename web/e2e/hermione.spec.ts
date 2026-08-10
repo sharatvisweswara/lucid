@@ -4,6 +4,7 @@ import path from "node:path";
 
 const backendOrigin = requiredEnv("E2E_BACKEND_ORIGIN");
 const fixtureUrl = requiredEnv("E2E_FIXTURE_URL");
+const rssFixtureUrl = requiredEnv("E2E_RSS_FIXTURE_URL");
 const uploadFile = requiredEnv("E2E_UPLOAD_FILE");
 const screenshotDir = requiredEnv("E2E_SCREENSHOT_DIR");
 
@@ -23,6 +24,8 @@ const rejectedQuarantineSubject = "Apollo Project launch giveaway";
 const admittedQuarantineDocumentTitle = "Apollo Project Briefing";
 const recoverableFailureTitle = "Apollo Project Recoverable Failure";
 const terminalFailureTitle = "Apollo Project Terminal Retry Failure";
+const rssStreamTitle = "Apollo Project RSS Stream";
+const rssItemTitle = "Apollo Project RSS Field Report";
 const manualTitles = [noteTitle, urlTitle, fileTitle];
 const seededInboxTitles = [seededInboxTitle, secondSeededInboxTitle];
 
@@ -124,6 +127,14 @@ async function libraryTitles(origin: "manual" | "stream") {
   return body.items.map((item) => item.title);
 }
 
+async function streamLibraryItems() {
+  const response = await fetch(`${backendOrigin}/api/library?origin=stream`);
+  expect(response.ok).toBeTruthy();
+  return (await response.json()) as {
+    items: Array<{ title: string; status: string; stream_kind: string | null }>;
+  };
+}
+
 test.beforeEach(async ({ context }) => {
   await context.addInitScript(() => {
     if (window.sessionStorage.getItem("__hermione_e2e_reset__") === "1") {
@@ -211,7 +222,30 @@ test("walks Hermione through deterministic e2e ingestion and review", async ({
 
   await waitForManualDocumentsReady();
 
+  const createStreamResponse = await fetch(`${backendOrigin}/api/streams`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ kind: "rss", url: rssFixtureUrl, title: rssStreamTitle }),
+  });
+  expect(createStreamResponse.status).toBe(200);
+  const rssStream = (await createStreamResponse.json()) as { id: string; title: string };
+  expect(rssStream.title).toBe(rssStreamTitle);
+
+  const pollResponse = await fetch(`${backendOrigin}/api/streams/${rssStream.id}/poll`, {
+    method: "POST",
+  });
+  expect(pollResponse.status).toBe(200);
+  const polledStream = (await pollResponse.json()) as { last_success_at: string | null };
+  expect(polledStream.last_success_at).not.toBeNull();
+  await expect
+    .poll(async () => (await streamLibraryItems()).items.find((item) => item.title === rssItemTitle), {
+      timeout: 90_000,
+    })
+    .toMatchObject({ title: rssItemTitle, status: "ready", stream_kind: "rss" });
+
   await page.goto(`${baseURL}/library`);
+  await page.getByRole("tab", { name: "Streams" }).click();
+  await expect(page.getByText(rssItemTitle, { exact: true })).toBeVisible();
   await page.getByRole("tab", { name: "Manual" }).click();
   await expect(page.getByText(noteTitle)).toBeVisible();
   await expect(page.getByText(urlTitle)).toBeVisible();

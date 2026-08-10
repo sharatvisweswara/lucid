@@ -3,6 +3,7 @@
 import asyncio
 import hashlib
 import logging
+import os
 import socket
 from ipaddress import ip_address
 
@@ -57,6 +58,12 @@ def _is_private_ip(host: str) -> bool:
 def _assert_public(url: str) -> None:
     """Raise ValueError if url's host resolves to a private/loopback address."""
     from urllib.parse import urlparse
+
+    # The deterministic e2e harness serves its RSS fixture from loopback. Keep
+    # the production SSRF guard intact and make this opt-in escape hatch
+    # available only to that isolated test process.
+    if os.environ.get("HERMIONE_E2E_ALLOW_PRIVATE_URLS") == "1":
+        return
 
     host = urlparse(url).hostname or ""
     if not host:
