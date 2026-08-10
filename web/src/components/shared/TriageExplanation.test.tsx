@@ -19,8 +19,16 @@ describe("TriageExplanation", () => {
     expect(html).toContain("classifier:needs_reply");
   });
 
-  it("does not render an explanation trigger without real rationale data", () => {
+  it("shows a degraded explanation when labels exist without recorded rationale", () => {
     const html = renderToStaticMarkup(<TriageExplanation labels={["informational"]} />);
+
+    expect(html).toContain('aria-label="Why this item has triage labels: Informational"');
+    expect(html).toContain("Classifier rationale unavailable");
+    expect(html).toContain("no score or matched rule was recorded");
+  });
+
+  it("does not render an explanation trigger without labels or rationale data", () => {
+    const html = renderToStaticMarkup(<TriageExplanation labels={[]} />);
 
     expect(html).toBe("");
   });

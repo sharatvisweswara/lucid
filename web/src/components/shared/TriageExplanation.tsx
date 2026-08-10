@@ -24,7 +24,8 @@ export function TriageExplanation({
   classifierScore,
   decidedByRule,
 }: TriageExplanationProps) {
-  if (classifierScore === undefined && !decidedByRule) return null;
+  const hasRecordedRationale = classifierScore !== undefined || Boolean(decidedByRule);
+  if (labels.length === 0 && !hasRecordedRationale) return null;
 
   const labelText = labels.map((label) => LABEL_NAMES[label]).join(", ");
   const triggerLabel = labelText
@@ -71,6 +72,11 @@ export function TriageExplanation({
         {decidedByRule && (
           <p className="mt-1 font-label text-caption text-on-surface-variant">
             Matched rule: <code className="break-all text-on-surface">{decidedByRule}</code>
+          </p>
+        )}
+        {!hasRecordedRationale && (
+          <p className="mt-2 font-label text-caption text-on-surface-variant">
+            Classifier rationale unavailable — no score or matched rule was recorded.
           </p>
         )}
       </div>
