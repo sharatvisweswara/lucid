@@ -174,7 +174,7 @@ stream, not an email client — an item is either done with (archived) or not. A
 ### Reading & detail pane
 
 - [x] **[P0] Citation jump.** Ask/chat citations now open the document and highlight the cited chunk.
-- **[P1] In-document find.** Add reader-local find over normalized content; citation jump is already shipped.
+- [x] **[P1] In-document find.** Reader-local find now searches normalized content with match navigation and active-match highlighting; citation jump remains supported.
 - **[P2] Reader font/width/density controls.** Extend the existing theme system in Settings with reading-pane width and font-size toggles for long `normalized_content`.
 
 ### Intelligence (ask / search / chat)

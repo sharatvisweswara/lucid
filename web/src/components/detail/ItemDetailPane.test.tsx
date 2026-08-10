@@ -106,6 +106,19 @@ describe("ItemDetailPane actions", () => {
     expect(html).toContain("Deterministic summary for the detail pane.");
   });
 
+  it("exposes find only when normalized reader content is available", () => {
+    mocks.useDocument.mockReturnValue({
+      data: { ...baseDoc, normalized_content: "# Detail pane test document\n\nFindable reader text." },
+      isLoading: false,
+      isError: false,
+      error: null,
+    });
+
+    expect(renderPane("library")).toContain("Find");
+    mocks.useDocument.mockReturnValue({ data: baseDoc, isLoading: false, isError: false, error: null });
+    expect(renderPane("library")).not.toContain("Find");
+  });
+
   it("keeps Open source as a normal external browser link", () => {
     mocks.useDocument.mockReturnValue({
       data: { ...baseDoc, url: "https://example.com/source" },

@@ -215,4 +215,16 @@
     border-radius: var(--radius);
     transition: background-color 700ms ease-out;
   }
+
+  .reader-find-match {
+    background-color: color-mix(in srgb, var(--secondary) 28%, transparent);
+    border-radius: 0.125rem;
+    color: inherit;
+  }
+
+  .reader-find-match-active {
+    background-color: var(--secondary);
+    color: var(--on-secondary);
+    outline: 2px solid color-mix(in srgb, var(--secondary) 55%, transparent);
+  }
 }

@@ -22,6 +22,7 @@ import { cn, stripDuplicateLeadingTitle, unescapeMarkdown } from "@/lib/utils";
 import { useSetSelectedId } from "@/hooks/useSelection";
 import { useCitationJump } from "@/hooks/useCitationJump";
 import { isTauriRuntime, openExternalUrl } from "@/lib/external-navigation";
+import { ReaderFind } from "./readerFind";
 
 export type DetailMode = "inbox" | "library" | "ask";
 
@@ -46,6 +47,7 @@ export function ItemDetailPane({
   const [showAllEntities, setShowAllEntities] = useState(false);
   const [reprocessError, setReprocessError] = useState<string | null>(null);
   const articleRef = useRef<HTMLElement | null>(null);
+  const readerContentRef = useRef<HTMLElement | null>(null);
   const { target: citationTarget, clear: clearCitationJump } = useCitationJump();
 
   // When a citation is clicked, the matching document is opened via the URL
@@ -163,23 +165,26 @@ export function ItemDetailPane({
               </button>
             )}
           </div>
-          {sourceUrl && (
-            <a
-              href={sourceUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1 font-label text-caption text-on-surface-variant hover:text-secondary"
-              onClick={(event) => {
-                if (!isTauriRuntime()) return;
+          <div className="flex items-center gap-4">
+            {articleContent && <ReaderFind contentRef={readerContentRef} contentKey={articleContent} />}
+            {sourceUrl && (
+              <a
+                href={sourceUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 font-label text-caption text-on-surface-variant hover:text-secondary"
+                onClick={(event) => {
+                  if (!isTauriRuntime()) return;
 
-                event.preventDefault();
-                void openExternalUrl(sourceUrl);
-              }}
-            >
-              <Icon name="open_in_new" className="text-sm" />
-              Open source
-            </a>
-          )}
+                  event.preventDefault();
+                  void openExternalUrl(sourceUrl);
+                }}
+              >
+                <Icon name="open_in_new" className="text-sm" />
+                Open source
+              </a>
+            )}
+          </div>
         </div>
 
         <ScrollArea className="flex-1">
@@ -240,7 +245,7 @@ export function ItemDetailPane({
             )}
 
             {articleContent ? (
-              <section data-article-body>
+              <section ref={readerContentRef} data-article-body>
                 <h3 className="mb-6 border-b border-outline-variant pb-3 font-display text-3xl text-on-surface">
                   Full Article
                 </h3>
