@@ -1,5 +1,8 @@
 export type DocumentStatus = "pending" | "processing" | "ready" | "failed";
 
+export type LibrarySort = "created_at" | "updated_at" | "source";
+export type LibraryOrder = "asc" | "desc";
+
 export type StreamMode = "inbox" | "capture";
 
 export type TriageLabel =
@@ -103,6 +106,8 @@ export interface LibraryFilters {
   stream_id?: string;
   stream_kind?: string;
   origin?: "stream" | "manual";
+  sort?: LibrarySort;
+  order?: LibraryOrder;
 }
 
 export type QueryScope = Pick<

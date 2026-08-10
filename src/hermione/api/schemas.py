@@ -359,7 +359,7 @@ class LibraryResponseModel(BaseModel):
     """Matches TypeScript ``LibraryResponse``."""
 
     items: list[LibraryDocumentModel]
-    cursor: None = None
+    cursor: str | None = None
 
 
 class DocumentDetailModel(BaseModel):

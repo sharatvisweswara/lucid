@@ -198,6 +198,8 @@ export function createHttpDataClient(backendOrigin: string): DataClient {
         stream_id: filters.stream_id,
         stream_kind: filters.stream_kind,
         origin: filters.origin,
+        sort: filters.sort,
+        order: filters.order,
         cursor,
       })}`,
     );
