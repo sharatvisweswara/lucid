@@ -7,6 +7,7 @@ import { AppShell } from "@/components/shell/AppShell";
 import { UndoToast } from "@/components/shell/UndoToast";
 import { VirtualList } from "@/components/shared/VirtualList";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   useArchiveInboxItem,
@@ -22,6 +23,10 @@ import { useSelectedId, useSetSelectedId } from "@/hooks/useSelection";
 import { GO_TO_ROUTES } from "@/lib/keyboardShortcuts";
 import { cn } from "@/lib/utils";
 import { selectAdjacentId, selectNextVisibleIdAfterRemoval } from "@/lib/selection";
+import {
+  buildInboxViewFilters,
+  useSavedInboxViews,
+} from "@/components/inbox/savedViews";
 
 const TRIAGE_TABS = [
   { value: "all", label: "All" },
@@ -67,6 +72,10 @@ export function InboxPage() {
   const unarchiveItems = useUnarchiveInboxItems();
   const [undo, setUndo] = useState<{ kind: "archive" | "unarchive"; ids: string[] } | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [saveViewOpen, setSaveViewOpen] = useState(false);
+  const [saveViewName, setSaveViewName] = useState("");
+  const [saveViewError, setSaveViewError] = useState<string | null>(null);
+  const savedInboxViews = useSavedInboxViews();
 
   const items = useMemo(() => data?.items ?? [], [data?.items]);
   const inboxStreams = useMemo(
@@ -82,6 +91,11 @@ export function InboxPage() {
     if (!selectedStreamId) return items;
     return items.filter((item) => item.document.stream_id === selectedStreamId);
   }, [items, selectedStreamId]);
+  const currentViewFilters = buildInboxViewFilters({
+    segment: stateSegment,
+    triage: activeTriageTab,
+    stream: selectedStreamId,
+  });
   const isArchived = stateSegment === "archived";
   const visibleItemIds = useMemo(() => visibleItems.map((item) => item.document.id), [visibleItems]);
   const multiSelection = useInboxMultiSelection(visibleItemIds);
@@ -106,6 +120,17 @@ export function InboxPage() {
       stream: selectedStreamId === streamId ? undefined : streamId,
       selected: undefined,
     });
+  };
+
+  const saveCurrentView = () => {
+    const result = savedInboxViews.save(saveViewName, currentViewFilters);
+    if (result.ok) {
+      setSaveViewName("");
+      setSaveViewError(null);
+      setSaveViewOpen(false);
+    } else {
+      setSaveViewError(result.error);
+    }
   };
 
   const moveSelection = useCallback(
@@ -194,7 +219,22 @@ export function InboxPage() {
             </button>
           ))}
           <div className="ml-auto shrink-0">
-            <div className="inline-flex items-center gap-1 rounded-lg bg-surface-container p-1">
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setSaveViewOpen((open) => !open);
+                  setSaveViewError(null);
+                }}
+                aria-expanded={saveViewOpen}
+                aria-controls="save-inbox-view"
+              >
+                <Icon name="bookmark_add" className="text-base" />
+                Save view
+              </Button>
+              <div className="inline-flex items-center gap-1 rounded-lg bg-surface-container p-1">
               <button
                 type="button"
                 className={cn(
@@ -219,9 +259,37 @@ export function InboxPage() {
               >
                 Streams
               </button>
+              </div>
             </div>
           </div>
         </div>
+        {saveViewOpen && (
+          <div
+            id="save-inbox-view"
+            className="flex flex-wrap items-end gap-2 border-t border-outline-variant/60 bg-surface-container-low px-4 py-3"
+            role="region"
+            aria-label="Save current Inbox view"
+          >
+            <label className="min-w-48 flex-1 font-label text-caption font-semibold text-on-surface" htmlFor="saved-inbox-view-name">
+              View name
+              <Input
+                id="saved-inbox-view-name"
+                value={saveViewName}
+                onChange={(event) => setSaveViewName(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") saveCurrentView();
+                  if (event.key === "Escape") setSaveViewOpen(false);
+                }}
+                placeholder="e.g. Urgent follow-up"
+                className="mt-1"
+                autoFocus
+              />
+            </label>
+            <Button type="button" onClick={saveCurrentView}>Save</Button>
+            <Button type="button" variant="ghost" onClick={() => setSaveViewOpen(false)}>Cancel</Button>
+            {saveViewError && <p className="basis-full text-caption text-status-failed" role="alert">{saveViewError}</p>}
+          </div>
+        )}
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-outline-variant/60 px-4 py-2 font-label text-caption text-on-surface-variant">
           <span className="uppercase tracking-widest text-outline">Keyboard</span>
           <span className="flex items-center gap-1.5">

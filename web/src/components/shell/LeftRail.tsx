@@ -15,6 +15,12 @@ import type { IntelligenceMode, RecentIntelligenceItem } from "@/data/types";
 import { cn, formatRelativeTime } from "@/lib/utils";
 import { RecentIntelligenceActions } from "./RecentIntelligenceActions";
 import { buildChatContinuationMessage } from "./recentIntelligenceActionContext";
+import { SavedInboxViews } from "@/components/inbox/SavedInboxViews";
+import {
+  buildInboxViewFilters,
+  toInboxViewSearch,
+  useSavedInboxViews,
+} from "@/components/inbox/savedViews";
 
 const BASE_NAV = [
   { to: "/", label: "Inbox", icon: "inbox" },
@@ -52,11 +58,18 @@ export function LeftRail({
   const { data: capabilities } = useCapabilities({ staleTime: Infinity });
   const { data: inbox } = useInbox("all");
   const { data: recents = [] } = useRecentIntelligence();
+  const savedInboxViews = useSavedInboxViews();
   const redoSession = useRedoSession();
   const streamChatMessage = useStreamChatMessage();
   const [continuingId, setContinuingId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<{ id: string; message: string } | null>(null);
   const activeStreams = streams.filter((s) => s.enabled && s.mode === "inbox");
+  const activeInboxFilters = buildInboxViewFilters(search);
+  const availableStreamIds = new Set(activeStreams.map((stream) => stream.id));
+
+  const restoreSavedView = (filters: Parameters<typeof toInboxViewSearch>[0]) => {
+    void navigate({ to: "/", search: toInboxViewSearch(filters) as never });
+  };
 
   const askAgain = (item: RecentIntelligenceItem) => {
     if (redoSession.isPending || streamChatMessage.isPending) return;
@@ -191,6 +204,16 @@ export function LeftRail({
             </ul>
           </div>
         )}
+
+        <SavedInboxViews
+          views={savedInboxViews.views}
+          activeFilters={activeInboxFilters}
+          availableStreamIds={availableStreamIds}
+          collapsed={collapsed}
+          onRestore={restoreSavedView}
+          onRename={savedInboxViews.rename}
+          onDelete={savedInboxViews.remove}
+        />
       </nav>
 
       {!collapsed && (
