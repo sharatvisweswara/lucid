@@ -150,6 +150,7 @@ async function main() {
   const backendOrigin = `http://127.0.0.1:${apiPort}`;
   const webOrigin = `http://127.0.0.1:${webPort}`;
   const fixtureUrl = `http://127.0.0.1:${fixturePort}/apollo-project.html`;
+  const rssFixtureUrl = `http://127.0.0.1:${fixturePort}/apollo-stream.xml`;
 
   const sharedEnv = {
     DATABASE_URL: databaseUrl,
@@ -162,6 +163,7 @@ async function main() {
     LLM_OLLAMA_API_KEY: "e2e",
     LLM_OLLAMA_MODEL: "hermione-e2e-chat",
     HERMIONE_LOG_LEVEL: "INFO",
+    HERMIONE_E2E_ALLOW_PRIVATE_URLS: "1",
   };
 
   try {
@@ -222,6 +224,7 @@ async function main() {
         PLAYWRIGHT_BASE_URL: webOrigin,
         E2E_BACKEND_ORIGIN: backendOrigin,
         E2E_FIXTURE_URL: fixtureUrl,
+        E2E_RSS_FIXTURE_URL: rssFixtureUrl,
         E2E_UPLOAD_FILE: uploadFixturePath,
         E2E_SCREENSHOT_DIR: screenshotDir,
       },

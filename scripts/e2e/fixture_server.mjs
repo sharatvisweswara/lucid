@@ -11,6 +11,7 @@ const CONTENT_TYPES = {
   ".html": "text/html; charset=utf-8",
   ".md": "text/markdown; charset=utf-8",
   ".txt": "text/plain; charset=utf-8",
+  ".xml": "application/rss+xml; charset=utf-8",
 };
 
 function contentTypeFor(filePath) {

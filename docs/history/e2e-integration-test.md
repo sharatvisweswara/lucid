@@ -47,6 +47,8 @@ The harness proves the smallest useful end-to-end product flow:
     undo.
 13. Verify Settings backend connection + processing surface.
 14. Save screenshots for each major screen.
+15. Create and force-poll a local RSS stream, then verify its admitted item
+    reaches `ready` and is visible in the Streams Library view.
 
 ## Key design choices kept
 
@@ -61,7 +63,8 @@ The harness proves the smallest useful end-to-end product flow:
 The harness exists now. The next work is product-flow coverage, not new test
 infrastructure.
 
-- At least one true stream flow such as RSS or email polling
+- RSS polling/import, admission, ready-state processing, and visible Library
+  rendering are covered by a local fixture; email polling remains a follow-up.
 - Citation jump from intelligence answer/search into the right document section
 - Force-directed graph view once shipped
 - Theme/settings persistence as low-priority regression coverage

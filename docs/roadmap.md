@@ -218,9 +218,9 @@ features stabilize.
   distinct review rows, verifies their visible detail, admits one through the
   UI into the document/inbox/library surfaces, and proves reject plus undo
   against the real API.
-- **[P1] Stream ingestion.** Add at least one real RSS or email fixture once the
-  stream model is stable, so polling/admission/ready-state are covered end to
-  end instead of only manual ingestion.
+- [x] **[P1] Stream ingestion.** Deterministic local RSS fixture coverage now
+  proves stream creation, polling/admission, ready-state processing, and the
+  resulting visible Library item through the real API, worker, and browser.
 - **[P1] Graph visualization.** When the force-directed graph ships, add a real
   assertion there instead of only the entities/graph alias page.
 - **[P1] Citation jump.** Once ask/chat citations reliably open the right
