@@ -135,6 +135,23 @@ async function streamLibraryItems() {
   };
 }
 
+async function intelligenceSession(id: string) {
+  const response = await fetch(`${backendOrigin}/api/intelligence/sessions/${id}`);
+  expect(response.ok).toBeTruthy();
+  return (await response.json()) as {
+    id: string;
+    status: string;
+    result: {
+      citations: Array<{
+        document_id: string;
+        title: string;
+        section_path: string | null;
+        text: string | null;
+      }>;
+    } | null;
+  };
+}
+
 test.beforeEach(async ({ context }) => {
   await context.addInitScript(() => {
     if (window.sessionStorage.getItem("__hermione_e2e_reset__") === "1") {
@@ -272,9 +289,42 @@ test("walks Hermione through deterministic e2e ingestion and review", async ({
   await saveShot(page, "07-entity-detail.png");
 
   await page.goto(`${baseURL}/intelligence`);
+  const askSessionResponse = page.waitForResponse(
+    (response) =>
+      response.url().endsWith("/api/intelligence/sessions") && response.request().method() === "POST",
+  );
+  await page.getByPlaceholder("Ask a question…").fill("Which field week recorded thermal soak tests?");
+  await page.getByRole("button", { name: "Go" }).click();
+  const askResponse = await askSessionResponse;
+  expect([200, 202]).toContain(askResponse.status());
+  const askSession = (await askResponse.json()) as { id: string };
+  await expect
+    .poll(() => intelligenceSession(askSession.id), { timeout: 90_000 })
+    .toMatchObject({ status: "ready" });
+  const askResult = (await intelligenceSession(askSession.id)).result;
+  const citedFieldResearch = askResult?.citations.find((citation) => citation.title === urlTitle);
+  expect(citedFieldResearch).toMatchObject({
+    title: urlTitle,
+    section_path: null,
+  });
+  expect(citedFieldResearch?.text).toContain("thermal soak tests");
+  await expect(page.getByRole("button", { name: new RegExp(urlTitle) }).first()).toBeVisible();
+  await page.getByRole("button", { name: new RegExp(urlTitle) }).first().click();
+  const citationDetailPane = page.locator("aside");
+  await expect(citationDetailPane.locator("article > header h2")).toHaveText(urlTitle);
+  const citationAnchorText = citedFieldResearch?.text?.trim().slice(0, 80);
+  expect(citationAnchorText).toBeTruthy();
+  const citedPassage = citationDetailPane
+    .locator("p")
+    .filter({ hasText: citationAnchorText! })
+    .first();
+  await expect(citedPassage).toBeVisible();
+  await expect(citedPassage).toHaveClass(/citation-flash/, { timeout: 2_000 });
+  await saveShot(page, "08-intelligence-citation-jump.png");
+
   await page.getByRole("tab", { name: "Search" }).click();
   await page.getByPlaceholder("Search the corpus…").fill("Apollo Project");
-  await page.getByRole("button", { name: "Go" }).click();
+  await page.getByRole("button", { name: "Go", exact: true }).click();
   await expect(page.getByText(/results? found/i)).toBeVisible({ timeout: 60_000 });
   await expect(
     page.locator("main").getByRole("button", { name: new RegExp(urlTitle) }).first(),

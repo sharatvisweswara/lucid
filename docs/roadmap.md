@@ -223,9 +223,8 @@ features stabilize.
   resulting visible Library item through the real API, worker, and browser.
 - **[P1] Graph visualization.** When the force-directed graph ships, add a real
   assertion there instead of only the entities/graph alias page.
-- **[P1] Citation jump.** Once ask/chat citations reliably open the right
-  section in the detail pane, make that a browser assertion; it is the most
-  important trust loop in the intelligence surface.
+- [x] **[P1] Citation jump.** Deterministic browser coverage now proves an Ask
+  citation opens the intended document and flashes the cited passage.
 - **[P2] Theme/settings persistence.** Verify a non-default theme and backend
   settings survive reload, because that is useful regression coverage but not a
   core corpus workflow.
