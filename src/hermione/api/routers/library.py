@@ -1,5 +1,9 @@
-"""Library endpoint — filtered document list, newest-first."""
+"""Library endpoint — filtered document list with stable keyset pagination."""
 
+import base64
+import binascii
+import json
+import uuid
 from datetime import datetime
 from typing import Annotated
 
@@ -8,7 +12,7 @@ from fastapi import APIRouter, Query
 from hermione.api.errors import APIError
 from hermione.api.routers._common import parse_status, parse_stream_kind, parse_uuid
 from hermione.api.schemas import DocumentSummary, LibraryDocumentModel, LibraryResponseModel
-from hermione.docs.service import query_library
+from hermione.docs.service import LibraryOrder, LibraryRow, LibrarySort, query_library
 
 router = APIRouter()
 
@@ -25,6 +29,60 @@ def _parse_dt(value: str | None, field: str) -> datetime | None:
         ) from None
 
 
+def _parse_sort(value: str | None) -> LibrarySort:
+    if not value or value == "created_at":
+        return "created_at"
+    if value in {"updated_at", "source"}:
+        return value
+    raise APIError(
+        "invalid_sort",
+        f"unknown sort {value!r}; valid: created_at, updated_at, source",
+        400,
+    )
+
+
+def _parse_order(value: str | None) -> LibraryOrder:
+    if not value or value == "desc":
+        return "desc"
+    if value == "asc":
+        return "asc"
+    raise APIError("invalid_order", f"unknown order {value!r}; valid: asc, desc", 400)
+
+
+def _encode_cursor(row: LibraryRow, sort: LibrarySort, order: LibraryOrder) -> str:
+    key = getattr(row, sort if sort != "source" else "source_kind")
+    if isinstance(key, datetime):
+        key = key.isoformat()
+    payload = json.dumps(
+        {"v": 1, "sort": sort, "order": order, "key": key, "id": str(row.document_id)},
+        separators=(",", ":"),
+    ).encode()
+    return base64.urlsafe_b64encode(payload).decode().rstrip("=")
+
+
+def _decode_cursor(
+    value: str | None, sort: LibrarySort, order: LibraryOrder
+) -> tuple[datetime | str | None, uuid.UUID | None]:
+    if not value:
+        return None, None
+    try:
+        padded = value + "=" * (-len(value) % 4)
+        payload = json.loads(base64.urlsafe_b64decode(padded).decode())
+        if (
+            payload["v"] != 1
+            or payload["sort"] != sort
+            or payload["order"] != order
+            or not isinstance(payload["key"], str)
+        ):
+            raise ValueError
+        key: datetime | str = payload["key"]
+        if sort in {"created_at", "updated_at"}:
+            key = datetime.fromisoformat(key)
+        return key, uuid.UUID(payload["id"])
+    except (KeyError, TypeError, ValueError, UnicodeDecodeError, binascii.Error):
+        raise APIError("invalid_cursor", "cursor is invalid for this sort order", 400) from None
+
+
 @router.get("/library", response_model=LibraryResponseModel)
 async def get_library(
     source_type: str | None = None,
@@ -36,13 +94,11 @@ async def get_library(
     from_: Annotated[str | None, Query(alias="from")] = None,
     to: str | None = None,
     cursor: str | None = None,
+    sort: str | None = None,
+    order: str | None = None,
     limit: int = 50,
 ) -> LibraryResponseModel:
-    """Return documents newest-first, filtered by source, status, entity, and date range.
-
-    ``cursor`` is the ISO-8601 ``created_at`` of the last row from the previous
-    page; only documents created before it are returned.
-    """
+    """Return a filtered, stably sorted page of library documents."""
     if origin not in (None, "", "manual", "stream"):
         raise APIError(
             "invalid_origin",
@@ -50,6 +106,9 @@ async def get_library(
             400,
         )
 
+    parsed_sort = _parse_sort(sort)
+    parsed_order = _parse_order(order)
+    cursor_key, cursor_id = _decode_cursor(cursor, parsed_sort, parsed_order)
     rows = await query_library(
         source_type=source_type or None,
         status=parse_status(status),
@@ -59,9 +118,13 @@ async def get_library(
         origin=origin or None,
         created_from=_parse_dt(from_, "from"),
         created_to=_parse_dt(to, "to"),
-        before=_parse_dt(cursor, "cursor"),
-        limit=limit,
+        sort=parsed_sort,
+        order=parsed_order,
+        cursor_key=cursor_key,
+        cursor_id=cursor_id,
+        limit=limit + 1,
     )
+    page_rows = rows[:limit]
     return LibraryResponseModel(
         items=[
             LibraryDocumentModel(
@@ -82,7 +145,11 @@ async def get_library(
                 else None,
                 error_message=r.error_message,
             )
-            for r in rows
+            for r in page_rows
         ],
-        cursor=None,
+        cursor=(
+            _encode_cursor(page_rows[-1], parsed_sort, parsed_order)
+            if len(rows) > limit and page_rows
+            else None
+        ),
     )

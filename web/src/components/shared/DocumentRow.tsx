@@ -18,6 +18,7 @@ interface DocumentRowProps {
   decided_by_rule?: string;
   showClassifier?: boolean;
   action?: ReactNode;
+  compact?: boolean;
 }
 
 export function DocumentRow({
@@ -32,6 +33,7 @@ export function DocumentRow({
   decided_by_rule,
   showClassifier,
   action,
+  compact = false,
 }: DocumentRowProps) {
   const isArchived = archived_at != null;
   const origin = originLabel(doc.source_meta);
@@ -59,7 +61,8 @@ export function DocumentRow({
         }
       }}
       className={cn(
-        "group flex w-full flex-col border-b border-outline-variant px-5 py-4 text-left transition-colors",
+        "group flex w-full flex-col border-b border-outline-variant text-left transition-colors",
+        compact ? "px-4 py-2.5" : "px-5 py-4",
         selected
           ? "active-left-border cursor-pointer bg-surface-container-low"
           : "cursor-pointer hover:bg-surface-container",
@@ -67,7 +70,7 @@ export function DocumentRow({
         marked && "bg-primary-container/40 ring-1 ring-inset ring-primary",
       )}
     >
-      <div className="mb-2 flex items-center justify-between gap-3">
+      <div className={cn("flex items-center justify-between gap-3", compact ? "mb-1" : "mb-2")}>
         <div className="flex min-w-0 items-center gap-2">
           <SourceIcon sourceName={doc.source_name} streamKind={doc.stream_kind} />
           <span className="truncate font-label text-micro font-bold uppercase tracking-wider text-outline">
@@ -83,18 +86,28 @@ export function DocumentRow({
         </div>
       </div>
 
-      <h3 className="line-clamp-2 font-display text-lg font-bold leading-snug text-on-surface transition-colors group-hover:text-secondary">
+      <h3
+        className={cn(
+          "font-display font-bold text-on-surface transition-colors group-hover:text-secondary",
+          compact ? "line-clamp-1 text-base leading-snug" : "line-clamp-2 text-lg leading-snug",
+        )}
+      >
         {unescapeMarkdown(doc.title ?? "")}
       </h3>
 
       {subtitleText && (
-        <p className="mt-1.5 line-clamp-1 font-body text-sm leading-relaxed text-on-surface-variant">
+        <p
+          className={cn(
+            "line-clamp-1 font-body text-sm text-on-surface-variant",
+            compact ? "mt-1 leading-normal" : "mt-1.5 leading-relaxed",
+          )}
+        >
           {subtitleText}
         </p>
       )}
 
       {showMetaRow && (
-        <div className="mt-3 flex flex-wrap items-center gap-1.5">
+        <div className={cn("flex flex-wrap items-center gap-1.5", compact ? "mt-1.5" : "mt-3")}>
           <StatusMarker status={doc.status} />
           {labels.length > 0 && <TriageBadges labels={labels} />}
           {showClassifier && classifier_score !== undefined && (
@@ -111,7 +124,7 @@ export function DocumentRow({
       )}
 
       {doc.status === "failed" && doc.error_message && (
-        <p className="mt-2 line-clamp-2 font-body text-sm text-status-failed">
+        <p className={cn("line-clamp-2 font-body text-sm text-status-failed", compact ? "mt-1" : "mt-2")}>
           {doc.error_message}
         </p>
       )}

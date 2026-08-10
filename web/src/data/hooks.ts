@@ -21,7 +21,7 @@ import type {
 export const queryKeys = {
   capabilities: ["capabilities"] as const,
   inbox: (segment: InboxSegment, label?: string) => ["inbox", segment, label] as const,
-  library: (filters: LibraryFilters) => ["library", filters] as const,
+  library: (filters: LibraryFilters, cursor?: string) => ["library", filters, cursor] as const,
   document: (id: string) => ["document", id] as const,
   documentEntities: (id: string) => ["document", id, "entities"] as const,
   documentLinks: (id: string) => ["document", id, "links"] as const,
@@ -54,10 +54,11 @@ export function useInbox(segment: InboxSegment, label?: string) {
 export function useLibrary(
   filters: LibraryFilters,
   options?: Partial<UseQueryOptions<Awaited<ReturnType<typeof dataClient.library>>>>,
+  cursor?: string,
 ) {
   return useQuery({
-    queryKey: queryKeys.library(filters),
-    queryFn: () => dataClient.library(filters),
+    queryKey: queryKeys.library(filters, cursor),
+    queryFn: () => dataClient.library(filters, cursor),
     ...options,
   });
 }

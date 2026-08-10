@@ -5,6 +5,7 @@ so requests run on the same event loop as the patched test-DB session factory.
 """
 
 import uuid
+from datetime import UTC, datetime
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -88,6 +89,17 @@ async def _seed_document(
         await session.commit()
         await session.refresh(doc)
         return doc.id
+
+
+async def _set_document_dates(
+    document_id: uuid.UUID, *, created_at: datetime, updated_at: datetime
+) -> None:
+    async with async_session() as session:
+        doc = await session.get(Document, document_id)
+        assert doc is not None
+        doc.created_at = created_at
+        doc.updated_at = updated_at
+        await session.commit()
 
 
 # --- capabilities ------------------------------------------------------------
@@ -312,6 +324,94 @@ async def test_library_stream_filters(client):
     resp = await client.get("/api/library", params={"origin": "manual"})
     assert resp.status_code == 200, resp.text
     assert [row["id"] for row in resp.json()["items"]] == [str(manual_doc_id)]
+
+
+@pytest.mark.parametrize(
+    ("sort", "order"),
+    [
+        ("created_at", "asc"),
+        ("created_at", "desc"),
+        ("updated_at", "asc"),
+        ("updated_at", "desc"),
+        ("source", "asc"),
+        ("source", "desc"),
+    ],
+)
+async def test_library_sorting_uses_stable_composite_cursors(client, sort, order):
+    document_ids = [
+        await _seed_document(title=f"Equal time {index}", source_name="note")
+        for index in range(4)
+    ]
+    equal_time = datetime(2026, 6, 1, 12, tzinfo=UTC)
+    for document_id in document_ids:
+        await _set_document_dates(document_id, created_at=equal_time, updated_at=equal_time)
+
+    first = await client.get(
+        "/api/library", params={"sort": sort, "order": order, "limit": 2}
+    )
+    assert first.status_code == 200, first.text
+    first_body = first.json()
+    assert first_body["cursor"]
+
+    second = await client.get(
+        "/api/library",
+        params={
+            "sort": sort,
+            "order": order,
+            "limit": 2,
+            "cursor": first_body["cursor"],
+        },
+    )
+    assert second.status_code == 200, second.text
+
+    first_ids = [row["id"] for row in first_body["items"]]
+    second_ids = [row["id"] for row in second.json()["items"]]
+    assert set(first_ids).isdisjoint(second_ids)
+    assert first_ids + second_ids == sorted(first_ids + second_ids, reverse=order == "desc")
+    assert set(first_ids + second_ids) == {str(document_id) for document_id in document_ids}
+
+
+async def test_library_sorts_by_updated_at_and_source(client):
+    old_note = await _seed_document(title="Old note", source_name="note")
+    current_email = await _seed_document(title="Current email", source_name="email")
+    new_url = await _seed_document(title="New URL", source_name="url")
+    await _set_document_dates(
+        old_note,
+        created_at=datetime(2026, 1, 1, tzinfo=UTC),
+        updated_at=datetime(2026, 1, 2, tzinfo=UTC),
+    )
+    await _set_document_dates(
+        current_email,
+        created_at=datetime(2026, 1, 2, tzinfo=UTC),
+        updated_at=datetime(2026, 1, 3, tzinfo=UTC),
+    )
+    await _set_document_dates(
+        new_url,
+        created_at=datetime(2026, 1, 3, tzinfo=UTC),
+        updated_at=datetime(2026, 1, 4, tzinfo=UTC),
+    )
+
+    updated = await client.get("/api/library", params={"sort": "updated_at", "order": "asc"})
+    assert updated.status_code == 200, updated.text
+    assert [row["title"] for row in updated.json()["items"]] == [
+        "Old note",
+        "Current email",
+        "New URL",
+    ]
+
+    source = await client.get("/api/library", params={"sort": "source", "order": "desc"})
+    assert source.status_code == 200, source.text
+    assert [row["source_name"] for row in source.json()["items"]] == ["url", "note", "email"]
+
+
+async def test_library_rejects_invalid_sort_values(client):
+    bad_sort = await client.get("/api/library", params={"sort": "title"})
+    assert bad_sort.status_code == 400
+    assert bad_sort.json()["error"]["code"] == "invalid_sort"
+
+    bad_order = await client.get("/api/library", params={"order": "sideways"})
+    assert bad_order.status_code == 400
+    assert bad_order.json()["error"]["code"] == "invalid_order"
 
 
 async def test_document_detail_not_found(client):

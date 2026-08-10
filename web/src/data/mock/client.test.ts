@@ -136,3 +136,17 @@ describe("mockDataClient scoped intelligence sessions", () => {
     });
   });
 });
+
+describe("mockDataClient library sorting", () => {
+  it("uses the same source and date sorting contract as the HTTP client", async () => {
+    const sourceAscending = await mockDataClient.library({ sort: "source", order: "asc" });
+    const createdAscending = await mockDataClient.library({ sort: "created_at", order: "asc" });
+
+    expect(sourceAscending.items.map((document) => document.source_name)).toEqual(
+      [...sourceAscending.items.map((document) => document.source_name)].sort(),
+    );
+    expect(createdAscending.items.map((document) => document.created_at)).toEqual(
+      [...createdAscending.items.map((document) => document.created_at)].sort(),
+    );
+  });
+});

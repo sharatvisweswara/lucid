@@ -1,9 +1,10 @@
 import uuid
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from typing import Literal
 
 from sqlalchemy import delete as sa_delete
-from sqlalchemy import select, update
+from sqlalchemy import or_, select, update
 from sqlalchemy.orm import joinedload
 
 from hermione.db import async_session
@@ -98,6 +99,10 @@ async def get_document(document_id: uuid.UUID) -> DocumentDetail | None:
         )
 
 
+LibrarySort = Literal["created_at", "updated_at", "source"]
+LibraryOrder = Literal["asc", "desc"]
+
+
 async def query_library(
     source_type: str | None = None,
     status: DocumentStatus | None = None,
@@ -108,20 +113,34 @@ async def query_library(
     created_from: datetime | None = None,
     created_to: datetime | None = None,
     limit: int = 50,
-    before: datetime | None = None,
+    sort: LibrarySort = "created_at",
+    order: LibraryOrder = "desc",
+    cursor_key: datetime | str | None = None,
+    cursor_id: uuid.UUID | None = None,
 ) -> list[LibraryRow]:
-    """Return documents newest-first, filtered by the given criteria.
+    """Return a stably ordered library page filtered by the given criteria.
 
-    ``entity`` is an entity ID. ``before`` is a keyset-pagination cursor:
-    only documents created strictly before it are returned.
+    ``entity`` is an entity ID. ``cursor_key`` and ``cursor_id`` form a
+    composite keyset cursor. Document ID is always the deterministic secondary
+    ordering key, so matching primary sort values do not skip or repeat rows.
     """
+    sort_column = {
+        "created_at": Document.created_at,
+        "updated_at": Document.updated_at,
+        "source": Source.name,
+    }[sort]
+    order_by = (
+        (sort_column.asc(), Document.id.asc())
+        if order == "asc"
+        else (sort_column.desc(), Document.id.desc())
+    )
     async with async_session() as session:
         stmt = (
             select(Document, Source.name, Summary.abstract, Summary.summary, Stream.kind)
             .join(Source, Source.id == Document.source_id)
             .outerjoin(Summary, Summary.document_id == Document.id)
             .outerjoin(Stream, Stream.id == Document.stream_id)
-            .order_by(Document.created_at.desc(), Document.id.desc())
+            .order_by(*order_by)
             .limit(limit)
         )
         if source_type is not None:
@@ -132,8 +151,21 @@ async def query_library(
             stmt = stmt.where(Document.created_at >= created_from)
         if created_to is not None:
             stmt = stmt.where(Document.created_at <= created_to)
-        if before is not None:
-            stmt = stmt.where(Document.created_at < before)
+        if cursor_key is not None and cursor_id is not None:
+            if order == "asc":
+                stmt = stmt.where(
+                    or_(
+                        sort_column > cursor_key,
+                        (sort_column == cursor_key) & (Document.id > cursor_id),
+                    )
+                )
+            else:
+                stmt = stmt.where(
+                    or_(
+                        sort_column < cursor_key,
+                        (sort_column == cursor_key) & (Document.id < cursor_id),
+                    )
+                )
         if stream_id is not None:
             stmt = stmt.where(Document.stream_id == stream_id)
         if stream_kind is not None:

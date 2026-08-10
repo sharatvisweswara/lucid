@@ -172,11 +172,17 @@ function filterLibrary(filters: LibraryFilters): Document[] {
     ids = ids.filter((id) => store.documents[id]!.stream_id === null);
   }
 
-  return ids
-    .map((id) => store.documents[id]!)
-    .sort(
-      (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
-    );
+  const sort = filters.sort ?? "created_at";
+  const direction = filters.order === "asc" ? 1 : -1;
+  const sortValue = (document: Document): string => {
+    if (sort === "source") return document.source_name;
+    return sort === "created_at" ? document.created_at : document.updated_at;
+  };
+
+  return ids.map((id) => store.documents[id]!).sort((a, b) => {
+    const valueComparison = sortValue(a).localeCompare(sortValue(b));
+    return (valueComparison || a.id.localeCompare(b.id)) * direction;
+  });
 }
 
 function transitionInboxItems(ids: string[], archived: boolean): string[] {

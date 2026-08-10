@@ -16,13 +16,25 @@ import {
 } from "@/components/ui/select";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
 import { dataClient } from "@/data";
-import type { DocumentStatus, EntityResult, LibraryFilters } from "@/data/types";
+import type {
+  DocumentStatus,
+  EntityResult,
+  LibraryFilters,
+  LibraryOrder,
+  LibrarySort,
+} from "@/data/types";
 import { useLibrary, useReprocessDocument, useStreams } from "@/data/hooks";
 import { useKeyboardNav } from "@/hooks/useKeyboardNav";
 import { useSelectedId, useSetSelectedId } from "@/hooks/useSelection";
+import {
+  persistLibraryDensity,
+  readLibraryDensity,
+  type LibraryDensity,
+} from "./libraryPreferences";
 
-type LibrarySearch = LibraryFilters & { selected?: string; entity_name?: string };
+type LibrarySearch = LibraryFilters & { selected?: string; entity_name?: string; cursor?: string };
 
 const SOURCE_TYPES = ["document", "url", "note", "email", "rss", "calendar", "github", "jira"];
 const STATUSES: DocumentStatus[] = ["pending", "processing", "ready", "failed"];
@@ -32,6 +44,11 @@ const ORIGIN_FILTERS = [
   { value: "stream", label: "Streams" },
   { value: "manual", label: "Manual" },
 ] as const;
+const SORT_OPTIONS: { value: LibrarySort; label: string }[] = [
+  { value: "created_at", label: "Created" },
+  { value: "updated_at", label: "Updated" },
+  { value: "source", label: "Source" },
+];
 
 function flattenEntityMatches(groups: { entities: EntityResult[] }[]): EntityResult[] {
   return groups.flatMap((group) => group.entities);
@@ -55,6 +72,10 @@ export function LibraryPage() {
 
   const [entityLookupError, setEntityLookupError] = useState<string | null>(null);
   const [isResolvingEntity, setIsResolvingEntity] = useState(false);
+  const [density, setDensity] = useState<LibraryDensity>(readLibraryDensity);
+  const sort: LibrarySort =
+    search.sort === "updated_at" || search.sort === "source" ? search.sort : "created_at";
+  const order: LibraryOrder = search.order === "asc" ? "asc" : "desc";
 
   const filters: LibraryFilters = useMemo(
     () => ({
@@ -66,8 +87,10 @@ export function LibraryPage() {
       stream_id: search.stream_id || undefined,
       stream_kind: search.stream_kind || undefined,
       origin: search.origin || undefined,
+      sort,
+      order,
     }),
-    [search],
+    [search, sort, order],
   );
 
   const hasActiveFilters = Boolean(
@@ -81,7 +104,7 @@ export function LibraryPage() {
       filters.to,
   );
 
-  const { data, isLoading, isError, error } = useLibrary(filters);
+  const { data, isLoading, isError, error } = useLibrary(filters, undefined, search.cursor);
   const items = useMemo(() => data?.items ?? [], [data?.items]);
 
   const setFilter = (key: keyof LibraryFilters, value: string) => {
@@ -89,6 +112,7 @@ export function LibraryPage() {
     patchSearch({
       [key]: value === "all" ? undefined : value || undefined,
       selected: undefined,
+      cursor: undefined,
     } as Record<string, string | undefined>);
   };
 
@@ -106,6 +130,7 @@ export function LibraryPage() {
       origin: undefined,
       entity_name: undefined,
       selected: undefined,
+      cursor: undefined,
     });
   };
 
@@ -115,7 +140,7 @@ export function LibraryPage() {
       setEntityLookupError(null);
 
       if (!value) {
-        patchSearch({ entity: undefined, entity_name: undefined, selected: undefined });
+        patchSearch({ entity: undefined, entity_name: undefined, selected: undefined, cursor: undefined });
         return;
       }
 
@@ -130,7 +155,7 @@ export function LibraryPage() {
           matches[0];
 
         if (!resolved) {
-          patchSearch({ entity: undefined, entity_name: value, selected: undefined });
+          patchSearch({ entity: undefined, entity_name: value, selected: undefined, cursor: undefined });
           setEntityLookupError(`No entity found for "${value}"`);
           return;
         }
@@ -140,6 +165,7 @@ export function LibraryPage() {
           entity: String(resolved.entity_id),
           entity_name: resolved.name,
           selected: undefined,
+          cursor: undefined,
         });
       } catch {
         setEntityLookupError("Failed to resolve entity name");
@@ -189,6 +215,19 @@ export function LibraryPage() {
   ]
     .filter(Boolean)
     .join(" · ");
+
+  const setSort = (nextSort: LibrarySort) => {
+    patchSearch({ sort: nextSort, selected: undefined, cursor: undefined });
+  };
+
+  const setOrder = (nextOrder: LibraryOrder) => {
+    patchSearch({ order: nextOrder, selected: undefined, cursor: undefined });
+  };
+
+  const setLibraryDensity = (nextDensity: LibraryDensity) => {
+    setDensity(nextDensity);
+    persistLibraryDensity(nextDensity);
+  };
 
   return (
     <AppShell
@@ -277,6 +316,38 @@ export function LibraryPage() {
               ))}
             </SelectContent>
           </Select>
+
+          <Select value={sort} onValueChange={(value) => setSort(value as LibrarySort)}>
+            <SelectTrigger className="w-[130px]" aria-label="Sort library documents">
+              <SelectValue placeholder="Sort by" />
+            </SelectTrigger>
+            <SelectContent>
+              {SORT_OPTIONS.map((option) => (
+                <SelectItem key={option.value} value={option.value}>
+                  {option.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+
+          <Select value={order} onValueChange={(value) => setOrder(value as LibraryOrder)}>
+            <SelectTrigger className="w-[115px]" aria-label="Sort direction">
+              <SelectValue placeholder="Order" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="desc">Descending</SelectItem>
+              <SelectItem value="asc">Ascending</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <span className="font-label text-micro text-outline">Compact</span>
+          <Switch
+            aria-label="Use compact library rows"
+            checked={density === "compact"}
+            onCheckedChange={(compact) => setLibraryDensity(compact ? "compact" : "comfortable")}
+          />
         </div>
 
         <div className="relative flex-1 min-w-[200px]">
@@ -372,11 +443,12 @@ export function LibraryPage() {
         <div className="min-h-0 flex-1 bg-surface-container-lowest">
           <VirtualList
             items={items}
-            estimateSize={140}
+            estimateSize={density === "compact" ? 88 : 140}
             getKey={(doc) => doc.id}
             renderItem={(doc) => (
               <DocumentRow
                 document={doc}
+                compact={density === "compact"}
                 selected={doc.id === selectedId}
                 onClick={() => setSelected(doc.id)}
                 action={
