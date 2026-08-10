@@ -415,6 +415,7 @@ class InboxItemModel(BaseModel):
     triage_labels: list[str] = Field(default_factory=list)
     snippet: str = ""
     classifier_score: float | None = None
+    decided_by_rule: str | None = None
     disposition: str | None = None
 
 

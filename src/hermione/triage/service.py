@@ -49,6 +49,7 @@ class FeedItem:
     stream_id: uuid.UUID | None
     stream_title: str | None
     created_at: datetime | None
+    decided_by_rule: str | None = None
     archived_at: datetime | None = None
     doc_summary: str | None = None
     url: str | None = None
@@ -292,6 +293,7 @@ async def get_inbox_feed(
                     stream_id=doc.stream_id,
                     stream_title=stream_title,
                     created_at=doc.created_at,
+                    decided_by_rule=ledger.decided_by_rule if ledger else None,
                     archived_at=doc.archived_at,
                     doc_summary=doc_summary,
                 )
