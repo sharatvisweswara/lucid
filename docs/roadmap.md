@@ -185,7 +185,7 @@ stream, not an email client — an item is either done with (archived) or not. A
   filters remain separately scoped. "Ask, but only over this entity's docs."
 - [x] **[P1] Recent Intelligence history rail.** Ask/search sessions and chat conversations are persisted and shown in recent history.
 - **[P1] Resume / re-run a recent session.** Add one-click "ask again" and "continue as chat" so a search can graduate into a conversation without retyping.
-- **[P1] Copy answer with citations as markdown.** One button exporting the answer plus its citation list as linked markdown — the most common thing to do with a good answer.
+- [x] **[P1] Copy answer with citations as markdown.** Ask answers can be copied as Markdown with a linked source list; empty answers omit the action and clipboard failures are actionable.
 - [x] **[P1] Richer search result cards.** Score badges, latency, metadata, and pagination shipped from `docs/plans/intelligence-page.md`.
 - **[P2] Synthesized report view.** Long-form structured synthesis remains from `docs/plans/intelligence-page.md`.
 

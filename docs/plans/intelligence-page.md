@@ -5,8 +5,7 @@
 Partially implemented. The mode switcher, Ask answer + Foundational Sources
 card, Search results list, Chat thread, Recent Intelligence history rail,
 history persistence/API, richer search result cards, and scoped queries are
-working. Remaining work is resume/re-run, copy answer with citations, and the
-synthesized report view.
+working. Remaining work is resume/re-run and the synthesized report view.
 
 Reference prototypes: `local/intelligence_unified_ask_mode/`, `local/intelligence_search_mode_results/`, `local/intelligence_history_left_nav/`.
 
@@ -24,6 +23,7 @@ Reference prototypes: `local/intelligence_unified_ask_mode/`, `local/intelligenc
 - Ask/search session persistence and chat conversation rows in recent history
 - `POST /api/search` pagination (`limit`, `offset`) plus `total_count` and
   `search_latency_ms`
+- Ask answer Markdown copy with linked citation list and clipboard failure feedback
 
 ---
 
