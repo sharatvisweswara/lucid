@@ -22,9 +22,9 @@ daily workflow reliable and finish the partially shipped stream/platform work."
 
 Current execution candidates:
 
-- **Inbox ergonomics:** snooze/remind-later and saved filter combinations.
+- **Inbox ergonomics:** snooze/remind-later.
 - **Intelligence ergonomics:** shape and implement the synthesized report view.
-- **Library quality:** entity merge/alias and Library sorting/density controls.
+- **Library quality:** entity merge/alias.
 
 Strategic next platform focus: **Milestone 3: Personal Streams**.
 
@@ -166,7 +166,9 @@ stream, not an email client — an item is either done with (archived) or not. A
   `docs/history/inbox-bulk-actions.md`.
 - [x] **[P0] Undo toast for archive/reject.** Archive/reject undo shipped via `UndoToast`; keep e2e coverage as a separate backlog item.
 - **[P1] Snooze / remind-later.** Disposition exists (`pending`/`admitted`/`rejected`) but nothing defers. Let an item drop out of the inbox until a chosen time, then resurface at top. Pairs with the `needs-reply` triage label.
-- **[P1] Saved filter combos.** Triage tab + stream filter + segment already live in URL search params. Let the user name and pin a combination (e.g. "Urgent · email stream") to the left rail instead of re-clicking three controls.
+- [x] **[P1] Saved filter combos.** Inbox and Archive filter combinations can
+  be named, persisted locally, restored from the left rail, renamed, and
+  deleted; invalid stored data and unavailable streams degrade safely.
 - [x] **[P1] Explain a triage label.** Inbox items expose an accessible
   explanation with labels, classifier score, and matched rule; missing
   classifier rationale is reported explicitly rather than guessed.
@@ -195,7 +197,9 @@ stream, not an email client — an item is either done with (archived) or not. A
 
 - [x] **[P0] Failed-document reprocess.** Failed documents can be reprocessed from Library/Settings/detail surfaces.
 - **[P1] Entity merge / alias.** Extraction produces duplicates ("OpenAI" vs "Open AI"). A merge action that re-points `EntityDocument` mentions, or even a manual "these are the same," gets valuable as the corpus grows.
-- **[P1] Column sort + density toggle on Library.** Sort by `created_at`/`updated_at`/source, plus a compact row mode for scanning hundreds of docs.
+- [x] **[P1] Column sort + density toggle on Library.** Library sorting by
+  `created_at`, `updated_at`, or source now uses stable server-side pagination,
+  URL-backed direction controls, and a locally persisted compact row mode.
 
 ### Cross-cutting
 
