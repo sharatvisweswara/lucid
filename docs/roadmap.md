@@ -1,6 +1,6 @@
 # Roadmap
 
-Last PM review: 2026-08-09
+Last PM review: 2026-08-10
 Recent history audit: last 100 commits through `7bb165a`
 
 ## Product Management Operating Model
@@ -22,11 +22,9 @@ daily workflow reliable and finish the partially shipped stream/platform work."
 
 Current execution candidates:
 
-- **Reading flow:** in-document find over long normalized content.
-- **Intelligence ergonomics:** resume or re-run recent sessions, copy answers
-  with citations, and a synthesized report view.
-- **Trust-loop expansion:** P1 e2e coverage for citation jump and a real RSS or
-  email stream fixture.
+- **Inbox ergonomics:** snooze/remind-later and saved filter combinations.
+- **Intelligence ergonomics:** shape and implement the synthesized report view.
+- **Library quality:** entity merge/alias and Library sorting/density controls.
 
 Strategic next platform focus: **Milestone 3: Personal Streams**.
 
@@ -52,9 +50,9 @@ implementation, still needs product shaping, or should be retired.
 | Plan | Roadmap Area | Status |
 |---|---|---|
 | `docs/plans/agentic-chat-agno.md` | Milestone 5 / Intelligence | Durable agentic chat and streaming UI shipped; chat-specific model overrides now fall back cleanly to shared LLM settings. Remaining follow-ups are local Ollama smoke coverage and background-job strategy. |
-| `docs/plans/intelligence-page.md` | Milestone 5 / Intelligence | History rail, richer cards, and scoped queries shipped. Resume/re-run, copy-with-citations, and synthesized report remain. |
+| `docs/plans/intelligence-page.md` | Milestone 5 / Intelligence | History rail, richer cards, scoped queries, resume/re-run, and copy-with-citations shipped. Synthesized report remains. |
 | `docs/history/inbox-bulk-actions.md` | Milestone 5 / Inbox & triage | Shipped and verified: `x` marking, Shift-click visible-range selection, atomic bulk archive/restore, batch undo, and deterministic inbox triage e2e coverage. |
-| `docs/history/e2e-integration-test.md` | Milestone 5 / Quality | Inbox bulk triage, failed-document recovery, and quarantine review/disposition are covered end to end. |
+| `docs/history/e2e-integration-test.md` | Milestone 5 / Quality | Inbox bulk triage, failed-document recovery, quarantine review, RSS ingestion, and citation jump are covered end to end. |
 | `docs/history/command-center.md` | Milestone 4 / Command Center | Implemented in web UI and covered by e2e ingestion flow. Its scope is ingestion entry, not the independently shipped command-palette verbs. |
 | `docs/history/full-themeability-plan.md` | Milestone 5 / UX polish | Implemented with named theme registry, runtime, Settings picker, tests, and `docs/guides/theme-development.md`. |
 | `docs/plans/dev-streams.md` | Milestone 3 / Personal Streams | GitHub/Jira mutable-item model and cross-source reference extraction shipped; broader developer-source scope remains deferred. |
@@ -169,7 +167,9 @@ stream, not an email client — an item is either done with (archived) or not. A
 - [x] **[P0] Undo toast for archive/reject.** Archive/reject undo shipped via `UndoToast`; keep e2e coverage as a separate backlog item.
 - **[P1] Snooze / remind-later.** Disposition exists (`pending`/`admitted`/`rejected`) but nothing defers. Let an item drop out of the inbox until a chosen time, then resurface at top. Pairs with the `needs-reply` triage label.
 - **[P1] Saved filter combos.** Triage tab + stream filter + segment already live in URL search params. Let the user name and pin a combination (e.g. "Urgent · email stream") to the left rail instead of re-clicking three controls.
-- **[P1] Explain a triage label.** `classifier_score` and `triage_labels` are on every item but invisible. A hover/`?` popover showing why something was tagged (score + matched rule) builds trust and speeds quarantine review.
+- [x] **[P1] Explain a triage label.** Inbox items expose an accessible
+  explanation with labels, classifier score, and matched rule; missing
+  classifier rationale is reported explicitly rather than guessed.
 
 ### Reading & detail pane
 
@@ -184,7 +184,9 @@ stream, not an email client — an item is either done with (archived) or not. A
   is visible, persisted with the session, and applied by retrieval. Saved
   filters remain separately scoped. "Ask, but only over this entity's docs."
 - [x] **[P1] Recent Intelligence history rail.** Ask/search sessions and chat conversations are persisted and shown in recent history.
-- **[P1] Resume / re-run a recent session.** Add one-click "ask again" and "continue as chat" so a search can graduate into a conversation without retyping.
+- [x] **[P1] Resume / re-run a recent session.** Recent Ask/Search entries now
+  offer one-click "Ask again" and "Continue as chat" actions with busy and
+  failure feedback.
 - [x] **[P1] Copy answer with citations as markdown.** Ask answers can be copied as Markdown with a linked source list; empty answers omit the action and clipboard failures are actionable.
 - [x] **[P1] Richer search result cards.** Score badges, latency, metadata, and pagination shipped from `docs/plans/intelligence-page.md`.
 - **[P2] Synthesized report view.** Long-form structured synthesis remains from `docs/plans/intelligence-page.md`.

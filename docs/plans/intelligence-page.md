@@ -4,8 +4,9 @@
 
 Partially implemented. The mode switcher, Ask answer + Foundational Sources
 card, Search results list, Chat thread, Recent Intelligence history rail,
-history persistence/API, richer search result cards, and scoped queries are
-working. Remaining work is resume/re-run and the synthesized report view.
+history persistence/API, richer search result cards, scoped queries, and
+resume/re-run actions are working. Remaining work is the synthesized report
+view.
 
 Reference prototypes: `local/intelligence_unified_ask_mode/`, `local/intelligence_search_mode_results/`, `local/intelligence_history_left_nav/`.
 
@@ -24,6 +25,7 @@ Reference prototypes: `local/intelligence_unified_ask_mode/`, `local/intelligenc
 - `POST /api/search` pagination (`limit`, `offset`) plus `total_count` and
   `search_latency_ms`
 - Ask answer Markdown copy with linked citation list and clipboard failure feedback
+- Recent Ask/Search actions for one-click re-run and continuation as chat
 
 ---
 
@@ -68,8 +70,8 @@ The `intelligence_unified_ask_mode` prototype shows a narrower version of the sa
 Shipped across the June 11 intelligence-history commits and later chat commits:
 `intelligence_sessions`, `GET /api/intelligence/recent`, the
 `RecentIntelligenceRail`, ask/search history persistence, and chat rows in recent
-history all exist. Remaining work under this theme is product polish: one-click
-"ask again" and "continue as chat" behavior.
+history all exist. One-click "Ask again" and "Continue as chat" actions shipped
+on 2026-08-10 with focused interaction coverage and preserved session scope.
 
 ---
 
