@@ -1,10 +1,20 @@
-import { Link, useRouterState, useSearch } from "@tanstack/react-router";
+import { Link, useNavigate, useRouterState, useSearch } from "@tanstack/react-router";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { SourceIcon } from "@/components/shared/SourceIcon";
-import { useCapabilities, useInbox, useRecentIntelligence, useStreams } from "@/data/hooks";
-import type { IntelligenceMode } from "@/data/types";
+import {
+  useCapabilities,
+  useInbox,
+  useRecentIntelligence,
+  useRedoSession,
+  useStreamChatMessage,
+  useStreams,
+} from "@/data/hooks";
+import type { IntelligenceMode, RecentIntelligenceItem } from "@/data/types";
 import { cn, formatRelativeTime } from "@/lib/utils";
+import { RecentIntelligenceActions } from "./RecentIntelligenceActions";
+import { buildChatContinuationMessage } from "./recentIntelligenceActionContext";
 
 const BASE_NAV = [
   { to: "/", label: "Inbox", icon: "inbox" },
@@ -35,13 +45,53 @@ export function LeftRail({
   width,
   resizing,
 }: LeftRailProps) {
+  const navigate = useNavigate();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const search = useSearch({ strict: false }) as Record<string, string | undefined>;
   const { data: streams = [] } = useStreams();
   const { data: capabilities } = useCapabilities({ staleTime: Infinity });
   const { data: inbox } = useInbox("all");
   const { data: recents = [] } = useRecentIntelligence();
+  const redoSession = useRedoSession();
+  const streamChatMessage = useStreamChatMessage();
+  const [continuingId, setContinuingId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<{ id: string; message: string } | null>(null);
   const activeStreams = streams.filter((s) => s.enabled && s.mode === "inbox");
+
+  const askAgain = (item: RecentIntelligenceItem) => {
+    if (redoSession.isPending || streamChatMessage.isPending) return;
+    setActionError(null);
+    redoSession.mutate(item.id, {
+      onSuccess: (session) => {
+        void navigate({ to: "/intelligence", search: { mode: session.mode, session: session.id } });
+      },
+      onError: () => setActionError({ id: item.id, message: "Couldn't ask again. Try again." }),
+    });
+  };
+
+  const continueAsChat = (item: RecentIntelligenceItem) => {
+    if (redoSession.isPending || streamChatMessage.isPending) return;
+    setActionError(null);
+    setContinuingId(item.id);
+    streamChatMessage.mutate(
+      {
+        conversationId: null,
+        message: buildChatContinuationMessage(item),
+        onEvent: (event) => {
+          if (event.event === "message_started") {
+            void navigate({
+              to: "/intelligence",
+              search: { mode: "chat", session: event.data.conversation.id },
+            });
+          }
+        },
+      },
+      {
+        onError: () => setActionError({ id: item.id, message: "Couldn't open chat. Try again." }),
+        onSettled: () => setContinuingId(null),
+      },
+    );
+  };
 
   const streamCounts = activeStreams.reduce<Record<string, number>>((acc, stream) => {
     acc[stream.id] = 0;
@@ -183,6 +233,14 @@ export function LeftRail({
                       </span>
                     </span>
                   </Link>
+                  <RecentIntelligenceActions
+                    item={item}
+                    onAskAgain={askAgain}
+                    onContinueAsChat={continueAsChat}
+                    askingAgain={redoSession.isPending && redoSession.variables === item.id}
+                    continuingAsChat={continuingId === item.id}
+                    error={actionError?.id === item.id ? actionError.message : null}
+                  />
                 </li>
               ))}
             </ul>
