@@ -49,6 +49,8 @@ The harness proves the smallest useful end-to-end product flow:
 14. Save screenshots for each major screen.
 15. Create and force-poll a local RSS stream, then verify its admitted item
     reaches `ready` and is visible in the Streams Library view.
+16. Run a deterministic Ask query, verify the worker-produced citation anchor,
+    open its document, and assert the cited passage receives the visual flash.
 
 ## Key design choices kept
 
@@ -66,6 +68,7 @@ infrastructure.
 - RSS polling/import, admission, ready-state processing, and visible Library
   rendering are covered by a local fixture; email polling remains a follow-up.
 - Citation jump from intelligence answer/search into the right document section
+  is covered by the deterministic Ask flow above.
 - Force-directed graph view once shipped
 - Theme/settings persistence as low-priority regression coverage
 

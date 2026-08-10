@@ -7,6 +7,7 @@
   <body>
     <main>
       <h1>Apollo Project Field Research</h1>
+      <h2>Research Overview</h2>
       <p>
         Hermione keeps Apollo Project field notes searchable so Ada Lovelace can
         review one shared trail of evidence before each launch checkpoint. The
@@ -22,6 +23,28 @@
         source document the worker pipeline can index and embed.
       </p>
       <p>
+        The field research archive preserves a long calibration narrative for
+        each instrument, including setup conditions, baseline readings,
+        operator notes, and handoff details. This stable background keeps the
+        deterministic fixture large enough to exercise structure-aware chunking
+        while retaining the exact evidence phrases used by the integration
+        query. Every calibration record is reviewed by Ada Lovelace before it
+        enters the Apollo Project evidence trail, and each record is kept
+        alongside its corresponding checklist item for later verification.
+        The archive also records the instrument owner, the calibration window,
+        the environmental readings, the checksum of the captured report, and
+        the reviewer initials. These fields are deliberately verbose because
+        the local fixture must exercise the same paragraph boundaries as a
+        real field report without contacting an external service. The worker
+        stores the normalized markdown, derives embeddings from each chunk,
+        and retains the original wording so a later Ask answer can point back
+        to the exact evidence passage. Ada Lovelace compares the baseline
+        readings with the launch checklist, notes any discrepancy, and signs
+        the review only after the evidence trail is complete. This repeatable
+        calibration record is part of the Apollo Project's deterministic
+        integration corpus and remains unchanged between test runs.
+      </p>
+      <p>
         During the first field week the Apollo Project team recorded sensor
         calibration runs, thermal soak tests, and a full dress rehearsal of the
         launch sequence. Hermione ingested each report, derived a markdown
@@ -31,6 +54,7 @@
         was resolved, keeping the evidence trail complete for the integration
         test.
       </p>
+      <h2>Field Week Two</h2>
       <p>
         The second field week focused on integration between the Apollo Project
         avionics stack and the ground control software. Hermione tracked the
@@ -39,6 +63,7 @@
         Ada Lovelace reviewed those links to confirm the relationship graph
         matched the engineering reality observed in the field.
       </p>
+      <h2>Readiness Review</h2>
       <p>
         Risk analysis for the Apollo Project covered propulsion margins, comms
         blackout windows, and the recovery plan for an aborted launch. Each risk
