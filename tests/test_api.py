@@ -477,6 +477,37 @@ async def test_inbox_segments(client):
     assert (await client.get("/api/inbox", params={"segment": "bogus"})).status_code == 400
 
 
+async def test_inbox_exposes_triage_score_and_matched_rule(client):
+    stream_id = await _seed_stream(kind=StreamKind.rss, mode=StreamMode.inbox)
+    doc_id = await _seed_document(
+        title="Needs reply",
+        source_name="rss",
+        stream_id=stream_id,
+        external_id="triage-1",
+    )
+    async with async_session() as session:
+        session.add(
+            StreamTriageLedger(
+                stream_id=stream_id,
+                external_id="triage-1",
+                document_id=doc_id,
+                disposition=TriageDisposition.indexed,
+                decided_by_rule="classifier:needs_reply",
+                policy_version="v1",
+                labels=["needs-reply"],
+                scores={"needs-reply": 0.83},
+            )
+        )
+        await session.commit()
+
+    resp = await client.get("/api/inbox", params={"segment": "all"})
+
+    assert resp.status_code == 200
+    item = next(row for row in resp.json()["items"] if row["document"]["id"] == str(doc_id))
+    assert item["classifier_score"] == 0.83
+    assert item["decided_by_rule"] == "classifier:needs_reply"
+
+
 async def test_quarantine_queue_and_reject(client):
     # capture-mode email stream — quarantine must list it (proves mode filter is gone)
     capture_stream_id = await _seed_stream(kind=StreamKind.email, mode=StreamMode.capture)

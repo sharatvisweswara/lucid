@@ -1,6 +1,7 @@
 import { SourceIcon } from "@/components/shared/SourceIcon";
 import { StatusMarker } from "@/components/shared/StatusMarker";
 import { TriageBadges } from "@/components/shared/TriageBadges";
+import { TriageExplanation } from "@/components/shared/TriageExplanation";
 import type { ReactNode } from "react";
 import type { Document, TriageLabel } from "@/data/types";
 import { cn, formatRelativeTime, originLabel, unescapeMarkdown } from "@/lib/utils";
@@ -14,6 +15,7 @@ interface DocumentRowProps {
   archived_at?: string | null;
   snippet?: string;
   classifier_score?: number;
+  decided_by_rule?: string;
   showClassifier?: boolean;
   action?: ReactNode;
 }
@@ -27,6 +29,7 @@ export function DocumentRow({
   archived_at,
   snippet,
   classifier_score,
+  decided_by_rule,
   showClassifier,
   action,
 }: DocumentRowProps) {
@@ -34,10 +37,12 @@ export function DocumentRow({
   const origin = originLabel(doc.source_meta);
   const subtitleText = doc.summary?.summary?.trim() || snippet?.trim() || undefined;
   const labels = triage_labels ?? [];
+  const hasTriageExplanation = classifier_score !== undefined || Boolean(decided_by_rule);
   const showMetaRow =
     doc.status !== "ready" ||
     labels.length > 0 ||
-    (showClassifier && classifier_score !== undefined);
+    (showClassifier && classifier_score !== undefined) ||
+    hasTriageExplanation;
   const sourceLabel = origin || doc.source_name;
 
   return (
@@ -97,6 +102,11 @@ export function DocumentRow({
               score {(classifier_score * 100).toFixed(0)}%
             </span>
           )}
+          <TriageExplanation
+            labels={labels}
+            classifierScore={classifier_score}
+            decidedByRule={decided_by_rule}
+          />
         </div>
       )}
 

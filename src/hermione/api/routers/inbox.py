@@ -62,6 +62,7 @@ def _to_inbox_item(item: FeedItem) -> InboxItemModel:
         archived_at=archived_at,
         triage_labels=item.labels or [],
         classifier_score=classifier_score,
+        decided_by_rule=item.decided_by_rule,
         disposition=disposition,
     )
 

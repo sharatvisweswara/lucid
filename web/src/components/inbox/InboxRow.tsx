@@ -20,6 +20,7 @@ export function InboxRow({ item, selected, marked, onClick, showClassifier }: In
       archived_at={item.archived_at}
       snippet={item.snippet}
       classifier_score={item.classifier_score}
+      decided_by_rule={item.decided_by_rule}
       showClassifier={showClassifier}
     />
   );

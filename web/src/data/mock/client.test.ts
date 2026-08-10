@@ -32,6 +32,16 @@ describe("mockDataClient quarantine reject undo", () => {
 });
 
 describe("mockDataClient inbox batch archive", () => {
+  it("returns the classifier score and matched rule for triaged inbox items", async () => {
+    const inbox = await mockDataClient.inbox("all");
+    const item = inbox.items.find((entry) => entry.document.id === DOC_IDS.rssArticle);
+
+    expect(item).toMatchObject({
+      classifier_score: 0.72,
+      decided_by_rule: "classifier",
+    });
+  });
+
   it("archives and restores a normalized batch, returning its affected ids", async () => {
     const active = await mockDataClient.inbox("all");
     const ids = active.items.slice(0, 1).map((item) => item.document.id);

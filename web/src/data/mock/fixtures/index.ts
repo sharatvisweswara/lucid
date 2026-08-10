@@ -536,11 +536,18 @@ export const inboxMeta: Record<
     archived_at: InboxItem["archived_at"];
     triage_labels: TriageLabel[];
     classifier_score?: number;
+    decided_by_rule?: string;
     disposition?: InboxItem["disposition"];
   }
 > = {
   // RSS (inbox-mode stream) — active items
-  [DOC_IDS.rssArticle]: { archived_at: null, triage_labels: ["informational"] },
+  [DOC_IDS.rssArticle]: {
+    archived_at: null,
+    triage_labels: ["informational"],
+    classifier_score: 0.72,
+    decided_by_rule: "classifier",
+    disposition: "admitted",
+  },
   // RSS quarantine items (email streams are capture-mode, so quarantine only for inbox-mode streams)
   [DOC_IDS.quarantineSpam]: {
     archived_at: null,

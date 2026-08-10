@@ -84,6 +84,7 @@ export interface InboxItem {
   triage_labels: TriageLabel[];
   snippet: string;
   classifier_score?: number;
+  decided_by_rule?: string;
   disposition?: "pending" | "admitted" | "rejected";
 }
 

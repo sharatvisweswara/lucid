@@ -126,6 +126,7 @@ function inboxItemsForSegment(segment: InboxSegment): InboxItem[] {
         triage_labels: meta.triage_labels,
         snippet: snippetFor(doc),
         classifier_score: meta.classifier_score,
+        decided_by_rule: meta.decided_by_rule,
         disposition: meta.disposition,
       } satisfies InboxItem;
     })
