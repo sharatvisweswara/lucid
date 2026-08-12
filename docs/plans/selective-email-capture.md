@@ -38,8 +38,9 @@ capture intent; Hermione remains a read-only IMAP client.
 - Recheck skipped messages under a bounded, fair polling budget and reopen them
   when a signal appears.
 - Preserve one ledger row and at most one document per
-  `(stream_id, external_id)`, even when a message is visible in multiple
-  mailboxes or moves between mailboxes.
+  `(stream_id, external_id)`. When `Message-ID` is present, mailbox copies and
+  moves share that identity; without it, each mailbox/UID namespace is a
+  deliberately separate identity rather than a potentially unsafe merge.
 - Add strict API contracts and web setup/settings controls for the policy.
 - Add deterministic backend, web, and real-stack UI coverage without relying on
   a live mailbox or external AI service.
@@ -53,7 +54,7 @@ parallel stream system.
 |---|---|
 | Email discovery | `poll_imap_mailbox()` in `src/hermione/ingest/streams/imap.py` tracks `UIDVALIDITY` plus `highest_uid` and returns only newly observed UIDs. It cannot see a flag change on an older UID. |
 | Poll orchestration | `_poll_email_stream()` in `src/hermione/streams/service.py` fetches full `RFC822` content before deriving `external_id` or deciding admission. It calls `ledger_entry_exists()` and permanently skips every existing ledger row. |
-| Identity | `external_id_for_message()` prefers `Message-ID` and falls back to `UIDVALIDITY:UID`. `documents` and `stream_triage_ledger` both enforce one row per stream/external id. These guarantees stay in place. |
+| Identity | `external_id_for_message()` prefers `Message-ID` and currently falls back to `UIDVALIDITY:UID`. Because both values are mailbox-scoped, that fallback can collide across watched mailboxes and must be replaced. The unique `(stream_id, external_id)` constraints on `documents` and `stream_triage_ledger` stay in place. |
 | Triage ledger | `StreamTriageLedger` currently has `indexed`, `quarantined`, and `rejected` dispositions. It has no state for “not selected yet” or for durable ingest retry after a signal match. |
 | Mutable-item support | `source_version`, `content_hash`, and `last_ingested_at` support GitHub/Jira content changes. Email signal metadata must not be written into `content_hash` or trigger `upsert_stream_item()`. |
 | Stream configuration | Non-secret connector settings live in `streams.config`; credentials are referenced by `secret_id` and encrypted through `src/hermione/secrets.py`. The stream API filters secret-shaped config keys. |
@@ -128,10 +129,27 @@ temporary provider errors, and a quick star/unstar sequence.
 - Continue to derive `external_id` from `Message-ID`, capped exactly as today.
   Fetch only the `Message-ID` header plus UID/flags for a newly observed message;
   do not fetch the MIME body merely to establish identity.
-- Preserve the existing `UIDVALIDITY:UID` fallback for messages without
-  `Message-ID`. Such messages retain the existing limitation that a folder move
-  after UID renumbering can look like a new item; do not introduce a heuristic
-  subject/sender hash that could merge unrelated mail.
+- Replace the unsafe `UIDVALIDITY:UID` fallback with this versioned,
+  mailbox-safe format:
+
+  ```text
+  imap-fallback:v1:<base64url(canonical_mailbox_utf8), no padding>:<uidvalidity>:<uid>
+  ```
+
+  `canonical_mailbox_utf8` is the UTF-8 encoding of the mailbox name after
+  Unicode NFC normalization; the case-insensitive IMAP name `INBOX` is
+  canonicalized to uppercase, while every other mailbox remains exact and
+  case-sensitive. Validate the normalized mailbox at no more than 255 UTF-8
+  bytes so the versioned id remains below the existing 512-character cap.
+  Base64url makes delimiters and non-ASCII names unambiguous and stable across
+  config parsing, `SELECT`, cursor keys, locations, and identity derivation.
+- Change `external_id_for_message()` to require the canonical mailbox identity
+  alongside UID and UIDVALIDITY, and make every polling/acquisition call site
+  use the same helper. Never derive a selective fallback id without mailbox.
+- Do not try to match a no-Message-ID message across mailboxes or UIDVALIDITY
+  epochs with subject/sender/date heuristics. A move/copy or UIDVALIDITY reset
+  can therefore produce a separate ledger row and document for such a message;
+  that is safer than merging unrelated messages that happen to reuse a UID.
 - Keep the unique constraints on both `documents` and the ledger. Continue to
   use `ingest_stream_item()`, not `upsert_stream_item()`, when materializing an
   email body.
@@ -184,6 +202,9 @@ Rules:
   keywords/mailbox names. Add one tested mailbox quoting/encoding helper and use
   it for both `SELECT` and metadata fetches; the current adapter passes mailbox
   strings directly to `conn.select()` and has no shared encoding helper yet.
+  The helper must also return the canonical mailbox string used by cursor,
+  location, and fallback-identity code; wire encoding must not create a second
+  logical spelling of the same mailbox.
 - `initial_backfill_count` defaults to `settings.stream_backfill_count` (20),
   accepts `0..500`, and limits only first-time discovery. It does not cap later
   fair rechecks of rows Hermione already recorded.
@@ -234,7 +255,7 @@ different UIDs, and those locations change independently.
 | `id` | bigint PK | Row identity. |
 | `ledger_id` | bigint FK, cascade | Canonical message/decision row. |
 | `stream_id` | UUID FK, cascade | Efficient stream-scoped polling and uniqueness. |
-| `mailbox` | text | Exact watched IMAP mailbox. |
+| `mailbox` | text | Canonical logical mailbox identity (NFC, with `INBOX` uppercased) used by locations, cursor keys, and fallback ids; wire encoding exists only at the adapter boundary. |
 | `uidvalidity` | bigint | Namespace for `uid`. |
 | `uid` | bigint | Provider UID within mailbox/UIDVALIDITY. |
 | `flags` | text array, not null default `{}` | Last observed system flags and keywords. |
@@ -259,6 +280,11 @@ attachment data before capture.
   need signal rechecking.
 - Existing email streams with no `email_capture` config remain `all` and behave
   exactly as before.
+- Leave historical `UIDVALIDITY:UID` external ids untouched: the stored rows do
+  not reliably contain the mailbox needed for a safe bulk rewrite. New
+  discoveries always use `imap-fallback:v1`. A later cursor reset may rediscover
+  a historical no-Message-ID message under the new id and create a separate
+  item; do not risk cross-mailbox conflation by guessing a migration mapping.
 - Enabling `signals` affects future discovery and creates new skipped rows from
   the configured bounded backfill. It does not download historical bodies.
 - Changing the signal list causes existing `skipped` rows to be re-evaluated by
@@ -276,6 +302,11 @@ Replace the UID-only adapter return with a typed metadata record containing:
 ```text
 mailbox, uidvalidity, uid, message_id | null, flags
 ```
+
+`mailbox` is always the canonical logical identity defined above, never a
+provider wire-encoded spelling. Persist that exact value in the location row,
+use it as the cursor key, and pass it unchanged to
+`external_id_for_message()` when `message_id` is absent.
 
 For new messages use a metadata-only IMAP fetch equivalent to:
 
@@ -298,7 +329,9 @@ Under the existing `stream_poll_lock`:
    discovery backlog cannot starve messages the user already marked.
 4. For each watched mailbox, discover new UIDs up to
    `imap_new_metadata_batch_size`. Fetch only UID, flags, and Message-ID; derive
-   the canonical `external_id`; transactionally upsert the ledger plus location.
+   the canonical `external_id` using Message-ID or the versioned canonical
+   mailbox/UIDVALIDITY/UID fallback; transactionally upsert the ledger plus
+   location.
 5. Evaluate the configured any-of signals over all currently present locations
    for that ledger row. Write `skipped` for no match or atomically claim
    `pending` for a match.
@@ -346,8 +379,10 @@ Keep cursor state per mailbox, but extend it to make bounded work resumable:
   skipped messages are eventually rebound without fetching bodies or blocking
   new arrivals.
 - A destination mailbox's normal new-UID discovery detects folder moves/copies.
-  Its Message-ID attaches the new location to the existing ledger row, so a
-  folder signal can reopen the row without creating a second document.
+  When Message-ID is present, it attaches the new location to the existing
+  ledger row, so a folder signal can reopen the row without creating a second
+  document. Without Message-ID, the destination location gets its own
+  mailbox-safe fallback id and may become a separate item.
 
 Do not require IMAP CONDSTORE/QRESYNC in v1. Re-fetching flags for a bounded set
 of known skipped UIDs is portable, cheap, fair, and sufficient for eventual
@@ -428,8 +463,8 @@ the shared response/service shape exists.
 - Retry pending captures independently with exponential backoff. Continue
   scanning other messages while one item is failing.
 - Never store full RFC822, body previews, attachments, or subject/sender for a
-  `skipped` row. Store only Message-ID identity, mailbox/UID locator, flags,
-  signal audit state, and timestamps.
+  `skipped` row. Store only Message-ID or the canonical mailbox-safe fallback
+  identity, mailbox/UID locator, flags, signal audit state, and timestamps.
 - Use `BODY.PEEK` for header discovery and flags-only fetches for rechecks so
   Hermione does not alter `\Seen`.
 - Keep the current public-host validation at every connection. TLS remains
@@ -492,7 +527,9 @@ diagnostics:
 1. Extend scripted `aioimaplib` response fixtures in
    `tests/test_imap_acquire.py` first: parse batched UID/FLAGS/Message-ID,
    preserve `BODY.PEEK`, handle missing Message-ID, missing UIDs, keyword flags,
-   mailbox names, chunk limits, and UIDVALIDITY changes.
+   mailbox names, chunk limits, and UIDVALIDITY changes. Assert the exact
+   `imap-fallback:v1` output for ASCII, Unicode, delimiter-containing, and
+   case-insensitive `INBOX` names.
 2. Return typed metadata records and resumable cursor progress from focused
    adapter helpers. Keep `acquire_email_message()` and attachment behavior
    unchanged.
@@ -536,8 +573,10 @@ diagnostics:
    reopens and indexes once, and third poll plus unstar causes no duplicate or
    reprocessing.
 2. Add equivalent deterministic cases for keyword match, folder move/copy,
-   duplicate Message-ID across mailboxes, pending body-fetch failure/retry,
-   recheck fairness, and UIDVALIDITY resync.
+   duplicate Message-ID across mailboxes, distinct no-Message-ID messages with
+   the same UIDVALIDITY/UID in different mailboxes, no-Message-ID move/copy
+   separation, pending body-fetch failure/retry, recheck fairness, and
+   UIDVALIDITY resync.
 3. Extend Playwright's real API/web run with a seeded selective email stream to
    prove setup/settings persistence, safe config rendering, accessible capture
    status, edit flow, and the backlog confirmation. Keep the external flag edge
@@ -556,9 +595,11 @@ diagnostics:
 | Later star | Bounded recheck sees `\Flagged`, atomically moves `skipped -> pending -> indexed`, and produces one ready/failed pipeline document under the existing processing contract. |
 | Unstar after capture | Ledger/document remain indexed; no delete, archive, metadata rewrite, or enrichment call. |
 | Keyword/label | Exact configured IMAP keyword matches; unrelated flags do not. |
-| Folder move/copy | Destination mailbox discovery attaches a new location by Message-ID and captures once if that mailbox is a signal. |
-| Multiple locations | One ledger row/document with multiple location rows; a match at any present location admits. |
-| No Message-ID | Fallback remains `UIDVALIDITY:UID` and is deterministic within that namespace. |
+| Folder move/copy with Message-ID | Destination mailbox discovery attaches a new location by Message-ID and captures once if that mailbox is a signal. |
+| Multiple locations with Message-ID | One ledger row/document with multiple location rows; a match at any present location admits. |
+| No Message-ID, same UID in two mailboxes | Exact ids differ because the versioned fallback includes canonical base64url mailbox identity; unrelated messages cannot collide. |
+| No Message-ID move/copy | Source and destination locations may become separate ledger rows/documents; no heuristic merge is attempted. |
+| Fallback canonicalization | ASCII, Unicode, delimiter-containing, and case variants of `INBOX` produce deterministic, delimiter-safe ids under the documented rules. |
 | Poll crash before body | Pending intent survives and retries. |
 | Crash after document creation | Unique document identity returns the existing id; ledger completes without a second enrichment. |
 | Body/item failure | Pending row records sanitized error/backoff; later items still progress. |
@@ -579,7 +620,8 @@ diagnostics:
 - A signal added after the first poll is detected eventually under a documented,
   fair metadata budget and triggers exactly one durable document ingest.
 - Folder moves/copies and multiple mailbox locations do not create duplicate
-  ledger rows or documents when Message-ID is present.
+  ledger rows or documents when Message-ID is present; without Message-ID,
+  mailbox-safe separation prevents collisions but cannot deduplicate the move.
 - Pending intent and document identity survive process failure at every boundary;
   item failures retry without blocking unrelated mail.
 - Removing a signal never removes or reprocesses an indexed document.
@@ -620,7 +662,9 @@ diagnostics:
   skips.
 - Full historical mailbox/body import when enabling selective mode.
 - Automated triage labels for signal-captured messages.
-- Fixing the pre-existing identity limitation for messages without Message-ID.
+- Deduplicating moves/copies or UIDVALIDITY resets for messages without
+  Message-ID. This plan fixes cross-mailbox collisions, not the absence of a
+  provider-stable cross-location identity.
 - New scheduler infrastructure, a provider webhook service, or a separate email
   ingestion queue.
 
@@ -632,6 +676,8 @@ diagnostics:
 | Reset the UID cursor and rescan full RFC822 every poll | Detects changes but repeatedly downloads private bodies and can re-run expensive work. Metadata-only rechecks are sufficient. |
 | Search only for currently starred messages | Avoids skipped rows but cannot provide an auditable ledger, fair retry, folder-copy identity, or robust transition handling across rule changes and failures. |
 | Store one mailbox/UID in `message_ref` | A Message-ID can have several live locations; JSON mutation is fragile under moves/copies and cannot enforce location uniqueness. |
+| Keep `UIDVALIDITY:UID` as the fallback | Both components are mailbox-scoped; two unrelated messages in different watched mailboxes can collide. The versioned fallback must include canonical mailbox identity. |
+| Heuristically merge missing-Message-ID mail by subject/sender/date | False merges are worse than an occasional duplicate and would weaken the database identity guarantee. |
 | Use signal metadata as `source_version`/`content_hash` | Would conflate admission with content mutability and risks re-enriching on every star/label change. |
 | Require CONDSTORE/QRESYNC | Efficient but not provider-neutral enough for the first version. Bounded flags-only fetches over known skipped UIDs provide eventual detection on ordinary IMAP. |
 | Add Gmail/Graph adapters now | Expands auth, provider semantics, and test surface before the provider-neutral ledger contract is proven. |
