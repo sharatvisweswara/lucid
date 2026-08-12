@@ -22,8 +22,11 @@ daily workflow reliable and finish the partially shipped stream/platform work."
 
 Current execution candidates:
 
-- **Library quality:** shape and implement entity merge/alias.
-- **Personal Streams planning:** shape selective email capture by user signal.
+- **Library quality:** entity merge/alias has a reviewed implementation plan in
+  `docs/plans/entity-merge-alias.md` and is awaiting implementation approval.
+- **Personal Streams:** selective email capture has a reviewed implementation
+  plan in `docs/plans/selective-email-capture.md` and is awaiting implementation
+  approval.
 - **Intelligence ergonomics:** shape the synthesized report view after the
   higher-priority entity and stream work.
 
@@ -56,6 +59,8 @@ implementation, still needs product shaping, or should be retired.
 | `docs/history/e2e-integration-test.md` | Milestone 5 / Quality | Inbox bulk triage, failed-document recovery, quarantine review, RSS ingestion, and citation jump are covered end to end. |
 | `docs/history/command-center.md` | Milestone 4 / Command Center | Implemented in web UI and covered by e2e ingestion flow. Its scope is ingestion entry, not the independently shipped command-palette verbs. |
 | `docs/history/full-themeability-plan.md` | Milestone 5 / UX polish | Implemented with named theme registry, runtime, Settings picker, tests, and `docs/guides/theme-development.md`. |
+| `docs/plans/entity-merge-alias.md` | Milestone 5 / Library & entities | Reviewed implementation plan ready for approval; the feature is not yet shipped. |
+| `docs/plans/selective-email-capture.md` | Milestone 3 / Personal Streams | Reviewed implementation plan ready for approval; the feature is not yet shipped. |
 | `docs/plans/dev-streams.md` | Milestone 3 / Personal Streams | GitHub/Jira mutable-item model and cross-source reference extraction shipped; broader developer-source scope remains deferred. |
 | `docs/history/dev-streams-implementation.md` | Milestone 3 / Personal Streams | Completed as-built record for stages 1-5, including `7526d4a` cross-reference links. |
 | `docs/plans/stream-triage.md` | Milestone 3 / Personal Streams | Core ledger/quarantine/admit/reject flow and deterministic review e2e coverage shipped; feedback learning remains deferred. |
@@ -232,6 +237,6 @@ features stabilize.
   assertion there instead of only the entities/graph alias page.
 - [x] **[P1] Citation jump.** Deterministic browser coverage now proves an Ask
   citation opens the intended document and flashes the cited passage.
-- **[P2] Theme/settings persistence.** Verify a non-default theme and backend
-  settings survive reload, because that is useful regression coverage but not a
-  core corpus workflow.
+- [x] **[P2] Theme/settings persistence.** Deterministic browser coverage now
+  verifies a non-default theme, backend endpoint, and persisted stream setting
+  survive reload, with mutated backend state restored after the test.
