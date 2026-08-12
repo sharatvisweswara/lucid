@@ -9,6 +9,7 @@ import os
 from dataclasses import dataclass
 from typing import Literal
 
+from pydantic import Field
 from pydantic_settings import BaseSettings
 
 # Allow a deployment-specific env file. Falls back to the repo-level ``.env``.
@@ -85,6 +86,9 @@ class Settings(BaseSettings):
     imap_connection_timeout: float = 30.0
     imap_keyring_prefix: str = "hermione/imap"
     imap_max_attachment_size_mb: int = 50
+    imap_new_metadata_batch_size: int = Field(default=200, ge=1, le=1000)
+    imap_signal_recheck_batch_size: int = Field(default=200, ge=1, le=1000)
+    imap_capture_batch_size: int = Field(default=20, ge=1, le=100)
 
     # ``extra="ignore"`` so deployment-specific env files may carry extra keys
     # without failing to load.

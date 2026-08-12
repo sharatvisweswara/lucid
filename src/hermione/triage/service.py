@@ -458,11 +458,13 @@ async def write_ledger_entry(
             row.scores = scores.to_dict() if scores else (row.scores if row.scores else None)
             row.labels = labels if labels is not None else row.labels
             row.classifier_version = classifier_version or row.classifier_version
-            row.document_id = document_id or row.document_id
+            if document_id is not None:
+                row.document_id = document_id
             row.message_ref = message_ref if message_ref is not None else row.message_ref
             row.source_version = source_version or row.source_version
             row.content_hash = content_hash or row.content_hash
-            row.last_ingested_at = datetime.now(UTC)
+            if document_id is not None:
+                row.last_ingested_at = datetime.now(UTC)
             await session.commit()
             return row.id
 
@@ -479,7 +481,7 @@ async def write_ledger_entry(
             message_ref=message_ref,
             source_version=source_version,
             content_hash=content_hash,
-            last_ingested_at=datetime.now(UTC),
+            last_ingested_at=datetime.now(UTC) if document_id is not None else None,
         )
         session.add(row)
         await session.commit()
@@ -492,7 +494,7 @@ async def update_ledger_document_id(ledger_id: int, document_id: uuid.UUID) -> N
         await session.execute(
             update(StreamTriageLedger)
             .where(StreamTriageLedger.id == ledger_id)
-            .values(document_id=document_id)
+            .values(document_id=document_id, last_ingested_at=datetime.now(UTC))
         )
         await session.commit()
 

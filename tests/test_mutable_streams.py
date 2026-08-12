@@ -31,6 +31,7 @@ from hermione.models.knowledge import (
 from hermione.streams.service import create_stream, ingest_stream_item, upsert_stream_item
 from hermione.triage.service import (
     ledger_entry_exists,
+    update_ledger_document_id,
     write_ledger_entry,
 )
 
@@ -273,7 +274,7 @@ async def test_rss_entry_title_repairs_legacy_publisher_title():
 @pytest.mark.asyncio
 async def test_write_ledger_entry_populates_new_columns():
     """write_ledger_entry must accept and store source_version, content_hash,
-    last_ingested_at."""
+    while reserving last_ingested_at for successful document ingestion."""
     stream = await create_stream(kind=StreamKind.rss, url="https://ledger.example.com")
     external_id = "ledger-item-001"
 
@@ -292,6 +293,40 @@ async def test_write_ledger_entry_populates_new_columns():
         assert row is not None
         assert row.source_version == "2024-06-01T00:00:00Z"
         assert row.content_hash == "abc123"
+        assert row.last_ingested_at is None
+
+
+@pytest.mark.asyncio
+async def test_updating_ledger_document_sets_last_ingested_at_after_success():
+    stream = await create_stream(kind=StreamKind.rss, url="https://ingested.example.com")
+    ledger_id = await write_ledger_entry(
+        stream_id=stream.id,
+        external_id="ledger-item-ingested",
+        disposition=TriageDisposition.indexed,
+        decided_by_rule="test_rule",
+        policy_version="1.0",
+    )
+
+    async with async_session() as session:
+        source = Source(name="rss")
+        session.add(source)
+        await session.flush()
+        document = Document(
+            title="Ingested item",
+            content_type="text/plain",
+            source_id=source.id,
+            status=DocumentStatus.ready,
+        )
+        session.add(document)
+        await session.commit()
+        document_id = document.id
+
+    await update_ledger_document_id(ledger_id, document_id)
+
+    async with async_session() as session:
+        row = await session.get(StreamTriageLedger, ledger_id)
+        assert row is not None
+        assert row.document_id == document_id
         assert row.last_ingested_at is not None
 
 

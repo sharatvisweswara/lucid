@@ -3,11 +3,20 @@
 import uuid
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.exc import IntegrityError
 
 from hermione.db import async_session
-from hermione.models.knowledge import Document, DocumentStatus, Source, Stream, StreamKind
+from hermione.models.knowledge import (
+    Document,
+    DocumentStatus,
+    EmailMessageLocation,
+    Source,
+    Stream,
+    StreamKind,
+    StreamTriageLedger,
+    TriageDisposition,
+)
 
 
 async def _make_source(session, name: str) -> int:
@@ -151,3 +160,191 @@ async def test_stream_delete_nullifies_document_stream_id():
         doc = await session.get(Document, doc_id)
         assert doc is not None
         assert doc.stream_id is None
+
+
+@pytest.mark.parametrize("disposition", [TriageDisposition.skipped, TriageDisposition.pending])
+async def test_selective_email_ledger_states_require_no_document(disposition):
+    """Uncaptured selective rows cannot be linked to a document prematurely."""
+    stream_id = uuid.uuid4()
+    async with async_session() as session:
+        stream = Stream(id=stream_id, kind=StreamKind.email, url="imap://mail.example.com")
+        session.add(stream)
+        source_id = await _make_source(session, "email")
+        document = await _make_document(session, source_id)
+        await session.flush()
+
+        session.add(
+            StreamTriageLedger(
+                stream_id=stream_id,
+                external_id="unflagged",
+                disposition=TriageDisposition.skipped,
+                decided_by_rule="imap-flagged",
+                policy_version="1.0",
+            )
+        )
+        session.add(
+            StreamTriageLedger(
+                stream_id=stream_id,
+                external_id="flagged-awaiting-capture",
+                disposition=TriageDisposition.pending,
+                decided_by_rule="imap-flagged",
+                policy_version="1.0",
+            )
+        )
+        await session.commit()
+
+    async with async_session() as session:
+        session.add(
+            StreamTriageLedger(
+                stream_id=stream_id,
+                external_id=f"invalid-{disposition.value}-document",
+                disposition=disposition,
+                decided_by_rule="imap-flagged",
+                policy_version="1.0",
+                document_id=document.id,
+            )
+        )
+        with pytest.raises(IntegrityError):
+            await session.commit()
+
+
+async def test_email_message_locations_are_unique_and_cascade_with_ledger():
+    """Locations are one-per-mailbox UID namespace and are ledger-owned."""
+    async with async_session() as session:
+        stream = Stream(kind=StreamKind.email, url="imap://locations.example.com")
+        session.add(stream)
+        await session.flush()
+        ledger = StreamTriageLedger(
+            stream_id=stream.id,
+            external_id="<message@example.com>",
+            disposition=TriageDisposition.skipped,
+            decided_by_rule="imap-flagged",
+            policy_version="1.0",
+        )
+        session.add(ledger)
+        await session.flush()
+        session.add(
+            EmailMessageLocation(
+                ledger_id=ledger.id,
+                stream_id=stream.id,
+                mailbox="INBOX",
+                uidvalidity=7,
+                uid=42,
+                flags=[],
+            )
+        )
+        await session.commit()
+        ledger_id = ledger.id
+        stream_id = stream.id
+
+    async with async_session() as session:
+        session.add(
+            EmailMessageLocation(
+                ledger_id=ledger_id,
+                stream_id=stream_id,
+                mailbox="INBOX",
+                uidvalidity=7,
+                uid=42,
+                flags=[],
+            )
+        )
+        with pytest.raises(IntegrityError):
+            await session.commit()
+
+    async with async_session() as session:
+        ledger = await session.get(StreamTriageLedger, ledger_id)
+        assert ledger is not None
+        await session.delete(ledger)
+        await session.commit()
+        count = await session.scalar(select(func.count()).select_from(EmailMessageLocation))
+        assert count == 0
+
+
+async def test_email_message_location_defaults_are_database_backed():
+    """Raw SQL inserts receive the same defaults promised by the ORM model."""
+    async with async_session() as session:
+        stream = Stream(kind=StreamKind.email, url="imap://defaults.example.com")
+        session.add(stream)
+        await session.flush()
+        ledger_result = await session.execute(
+            text(
+                """
+                insert into stream_triage_ledger
+                    (stream_id, external_id, disposition, decided_by_rule, policy_version)
+                values
+                    (:stream_id, 'defaults@example.com', 'skipped', 'imap-flagged', '1.0')
+                returning id, capture_attempts
+                """
+            ),
+            {"stream_id": stream.id},
+        )
+        ledger_id, capture_attempts = ledger_result.one()
+        assert capture_attempts == 0
+        result = await session.execute(
+            text(
+                """
+                insert into email_message_locations
+                    (ledger_id, stream_id, mailbox, uidvalidity, uid)
+                values
+                    (:ledger_id, :stream_id, 'INBOX', 9, 10)
+                returning id
+                """
+            ),
+            {"ledger_id": ledger_id, "stream_id": stream.id},
+        )
+        location_id = result.scalar_one()
+        await session.commit()
+
+    async with async_session() as session:
+        location = await session.get(EmailMessageLocation, location_id)
+        assert location is not None
+        assert location.flags == []
+        assert location.present is True
+        assert location.last_seen_at is not None
+        assert location.last_checked_at is not None
+
+
+async def test_location_identity_separates_mailboxes_and_stream_delete_cascades():
+    async with async_session() as session:
+        stream = Stream(kind=StreamKind.email, url="imap://cascade.example.com")
+        session.add(stream)
+        await session.flush()
+        ledger = StreamTriageLedger(
+            stream_id=stream.id,
+            external_id="multi-location@example.com",
+            disposition=TriageDisposition.skipped,
+            decided_by_rule="imap-flagged",
+            policy_version="1.0",
+        )
+        session.add(ledger)
+        await session.flush()
+        session.add_all(
+            [
+                EmailMessageLocation(
+                    ledger_id=ledger.id,
+                    stream_id=stream.id,
+                    mailbox=mailbox,
+                    uidvalidity=7,
+                    uid=42,
+                )
+                for mailbox in ("INBOX", "Archive")
+            ]
+        )
+        await session.commit()
+        stream_id = stream.id
+
+    async with async_session() as session:
+        count = await session.scalar(select(func.count()).select_from(EmailMessageLocation))
+        assert count == 2
+        stream = await session.get(Stream, stream_id)
+        assert stream is not None
+        await session.delete(stream)
+        await session.commit()
+
+    async with async_session() as session:
+        ledger_count = await session.scalar(select(func.count()).select_from(StreamTriageLedger))
+        location_count = await session.scalar(
+            select(func.count()).select_from(EmailMessageLocation)
+        )
+        assert ledger_count == 0
+        assert location_count == 0

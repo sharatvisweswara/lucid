@@ -33,6 +33,8 @@ class DocumentStatus(enum.Enum):
 
 
 class TriageDisposition(enum.Enum):
+    skipped = "skipped"
+    pending = "pending"
     indexed = "indexed"
     quarantined = "quarantined"
     rejected = "rejected"
@@ -326,6 +328,14 @@ class StreamTriageLedger(Base):
     source_version: Mapped[str | None] = mapped_column(Text, nullable=True)
     content_hash: Mapped[str | None] = mapped_column(Text, nullable=True)
     last_ingested_at: Mapped[datetime | None] = mapped_column(_ts, nullable=True)
+    signal_snapshot: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    last_signal_checked_at: Mapped[datetime | None] = mapped_column(_ts, nullable=True)
+    signal_matched_at: Mapped[datetime | None] = mapped_column(_ts, nullable=True)
+    capture_attempts: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default=text("0")
+    )
+    capture_last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    next_capture_retry_at: Mapped[datetime | None] = mapped_column(_ts, nullable=True)
     reviewed_at: Mapped[datetime | None] = mapped_column(_ts, nullable=True)
     review_decision: Mapped[str | None] = mapped_column(Text, nullable=True)
     review_reason_code: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -337,6 +347,73 @@ class StreamTriageLedger(Base):
         UniqueConstraint("stream_id", "external_id", name="uq_triage_ledger_stream_external"),
         Index("ix_triage_ledger_stream_disposition", "stream_id", "disposition"),
         Index("ix_triage_ledger_content_hash", "content_hash"),
+        Index(
+            "ix_triage_ledger_stream_disposition_signal_checked",
+            "stream_id",
+            "disposition",
+            "last_signal_checked_at",
+        ),
+        Index(
+            "ix_triage_ledger_stream_disposition_capture_retry",
+            "stream_id",
+            "disposition",
+            "next_capture_retry_at",
+        ),
+        CheckConstraint(
+            "disposition::text not in ('skipped', 'pending') or document_id is null",
+            name="ck_triage_ledger_selective_without_document",
+        ),
+    )
+
+
+class EmailMessageLocation(Base):
+    """A mailbox/UID locator for a selectively captured email message."""
+
+    __tablename__ = "email_message_locations"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    ledger_id: Mapped[int] = mapped_column(
+        BigInteger,
+        ForeignKey("stream_triage_ledger.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    stream_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("streams.id", ondelete="CASCADE"), nullable=False
+    )
+    mailbox: Mapped[str] = mapped_column(Text, nullable=False)
+    uidvalidity: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    uid: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    flags: Mapped[list[str]] = mapped_column(
+        ARRAY(Text), nullable=False, default=list, server_default=text("'{}'::text[]")
+    )
+    present: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default=text("true")
+    )
+    last_seen_at: Mapped[datetime] = mapped_column(
+        _ts, nullable=False, server_default=func.now()
+    )
+    last_checked_at: Mapped[datetime] = mapped_column(
+        _ts, nullable=False, server_default=func.now()
+    )
+
+    ledger: Mapped["StreamTriageLedger"] = relationship()
+    stream: Mapped["Stream"] = relationship()
+
+    __table_args__ = (
+        UniqueConstraint(
+            "stream_id",
+            "mailbox",
+            "uidvalidity",
+            "uid",
+            name="uq_email_message_locations_stream_mailbox_uid",
+        ),
+        Index("ix_email_message_locations_ledger_id", "ledger_id"),
+        Index(
+            "ix_email_message_locations_stream_present_checked",
+            "stream_id",
+            "present",
+            "last_checked_at",
+        ),
     )
 
 
