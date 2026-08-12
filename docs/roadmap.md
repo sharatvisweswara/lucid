@@ -1,6 +1,6 @@
 # Roadmap
 
-Last PM review: 2026-08-10
+Last PM review: 2026-08-11
 Recent history audit: last 100 commits through `7bb165a`
 
 ## Product Management Operating Model
@@ -22,9 +22,10 @@ daily workflow reliable and finish the partially shipped stream/platform work."
 
 Current execution candidates:
 
-- **Inbox ergonomics:** snooze/remind-later.
-- **Intelligence ergonomics:** shape and implement the synthesized report view.
-- **Library quality:** entity merge/alias.
+- **Library quality:** shape and implement entity merge/alias.
+- **Personal Streams planning:** shape selective email capture by user signal.
+- **Intelligence ergonomics:** shape the synthesized report view after the
+  higher-priority entity and stream work.
 
 Strategic next platform focus: **Milestone 3: Personal Streams**.
 
@@ -165,7 +166,7 @@ stream, not an email client — an item is either done with (archived) or not. A
   action and server semantics are defined; see
   `docs/history/inbox-bulk-actions.md`.
 - [x] **[P0] Undo toast for archive/reject.** Archive/reject undo shipped via `UndoToast`; keep e2e coverage as a separate backlog item.
-- **[P1] Snooze / remind-later.** Disposition exists (`pending`/`admitted`/`rejected`) but nothing defers. Let an item drop out of the inbox until a chosen time, then resurface at top. Pairs with the `needs-reply` triage label.
+- **[P2] Snooze / remind-later.** Disposition exists (`pending`/`admitted`/`rejected`) but nothing defers. Let an item drop out of the inbox until a chosen time, then resurface at top. Pairs with the `needs-reply` triage label; intentionally deferred behind entity quality and Personal Streams work.
 - [x] **[P1] Saved filter combos.** Inbox and Archive filter combinations can
   be named, persisted locally, restored from the left rail, renamed, and
   deleted; invalid stored data and unavailable streams degrade safely.
