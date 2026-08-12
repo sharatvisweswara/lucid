@@ -547,7 +547,7 @@ diagnostics:
    add contract tests before UI wiring.
 3. Add focused component tests for Email connector validation, the two capture
    modes, secret-field clearing, accessible controls, Settings summary/status,
-   mode edits, and backlog warning. Do not add color or signal-rule UI.
+   mode edits, and backlog warning. Do not add color UI or deferred controls.
 4. Implement the Command Center Email connector and Settings editor without
    changing RSS/GitHub/Jira setup behavior.
 
@@ -593,8 +593,7 @@ diagnostics:
 | Auth/transport failure | Auth disables immediately; transport increments current stream failure state; no credential leaks. |
 | Budget exhaustion | Cursor/recheck progress resumes next poll and oldest skipped rows eventually receive a turn. |
 | UIDVALIDITY change | Metadata-only resync rebuilds current locations under budget without bulk body download. |
-| Rule edit | Skipped rows are fairly re-evaluated; indexed rows remain terminal. |
-| Signals to all | Explicit confirmation promotes skipped backlog gradually under capture budget. |
+| Starred to all | Explicit confirmation promotes skipped backlog gradually under capture budget. |
 | Secret safety | API/UI/log assertions contain no password, ciphertext, raw body, or secret id. |
 
 ## Acceptance criteria
@@ -635,11 +634,14 @@ diagnostics:
 4. During rollout, compare structured counts: skipped rows should correspond to
    metadata fetches, and body fetches should equal pending capture attempts, not
    all discovered mail.
-5. Operational rollback disables affected streams or changes them back to
-   `all`. Preserve new ledger/location rows so forward recovery remains
-   possible. Code rollback is safe while old code ignores unknown config, but a
-   database downgrade that removes enum-backed skipped/pending data is a
-   deliberate data-loss operation and must not be automated.
+5. Before rolling code back, disable email streams that use `starred` or omit
+   `email_capture` and therefore implicitly default to Starred / Flagged, unless
+   the user explicitly accepts capture-all behavior. Old code ignores
+   `email_capture` and would otherwise resume full ingestion, violating the
+   privacy requirement. Preserve ledger/location rows so forward recovery
+   remains possible. A database downgrade that removes enum-backed
+   `skipped`/`pending` data is a deliberate data-loss operation and must not be
+   automated.
 
 ## Non-goals
 
