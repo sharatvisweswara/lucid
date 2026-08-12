@@ -1,16 +1,20 @@
 """IMAP email acquire adapter."""
 
+import base64
 import email
 import html
 import logging
 import re
 import socket
 import uuid
+from dataclasses import dataclass
 from email.header import decode_header
 from email.message import Message
 from ipaddress import IPv4Network, IPv6Network, ip_address, ip_network
+from typing import TypedDict
 
 from hermione.ingest.acquire import AcquiredContent
+from hermione.ingest.streams.email_capture import canonicalize_mailbox
 
 log = logging.getLogger(__name__)
 
@@ -112,23 +116,532 @@ async def connect_imap(config: dict, password: str):
 
 
 _UID_RE = re.compile(rb"UID\s+(\d+)", re.IGNORECASE)
-_EXISTS_RE = re.compile(r"^(\d+)\s+EXISTS", re.IGNORECASE)
+_FETCH_RECORD_RE = re.compile(rb"^\s*(?:\*\s+)?\d+\s+FETCH\s+\(", re.IGNORECASE)
+_SEQUENCE_UID_RE = re.compile(
+    rb"^\s*(?:\*\s+)?(?P<sequence>\d+)\s+FETCH\s+\(.*\bUID\s+(?P<uid>\d+)\b",
+    re.IGNORECASE,
+)
+_EXISTS_RE = re.compile(r"^(?:\*\s+)?(\d+)\s+EXISTS", re.IGNORECASE)
+_FLAGS_RE = re.compile(rb"FLAGS\s*\(([^)]*)\)", re.IGNORECASE)
+_MESSAGE_ID_HEADER_RE = re.compile(
+    rb"^Message-ID[ \t]*:[ \t]*(.*(?:\r?\n[ \t]+.*)*)",
+    re.IGNORECASE | re.MULTILINE,
+)
 
 # aioimaplib's _handle_responses is recursive (one frame per response line).
 # Python's default recursion limit is 1000, so cap each FETCH call to well
 # below that to avoid a RecursionError on large mailboxes or burst arrivals.
 _FETCH_CHUNK = 200
+_METADATA_BATCH_HARD_CAP = 1000
+_INITIAL_BACKFILL_HARD_CAP = 500
+_IMAP_IDENTIFIER_MAX = 2**32 - 1
+
+
+class ImapResyncCursor(TypedDict):
+    """Resumable newest-to-oldest sequence walk after UIDVALIDITY changes."""
+
+    uidvalidity: int
+    next_sequence: int
+
+
+class ImapMetadataCursor(TypedDict):
+    """JSON-safe mailbox cursor consumed later by Phase 3 persistence."""
+
+    uidvalidity: int
+    highest_uid: int
+    pending_metadata_uids: list[int]
+    resync: ImapResyncCursor | None
+
+
+@dataclass(frozen=True)
+class ImapMessageMetadata:
+    """The minimal IMAP state needed to decide later selective capture work."""
+
+    mailbox: str
+    uidvalidity: int
+    uid: int
+    message_id: str | None
+    flags: tuple[str, ...]
+
+    @property
+    def external_id(self) -> str:
+        """Return the later-ledger identity without ever reading the MIME body."""
+        return metadata_external_id(
+            self.message_id,
+            mailbox=self.mailbox,
+            uidvalidity=self.uidvalidity,
+            uid=self.uid,
+        )
+
+
+@dataclass(frozen=True)
+class ImapMetadataPoll:
+    """Metadata fetched during one bounded mailbox poll plus resumable state."""
+
+    records: tuple[ImapMessageMetadata, ...]
+    cursor: ImapMetadataCursor
+
+
+def _validated_imap_identifier(value: int, name: str) -> int:
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ValueError(f"{name} must be an integer")
+    if not 1 <= value <= _IMAP_IDENTIFIER_MAX:
+        raise ValueError(f"{name} must be between 1 and {_IMAP_IDENTIFIER_MAX}")
+    return value
+
+
+def _validated_budget(value: int, name: str, maximum: int, *, minimum: int) -> int:
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ValueError(f"{name} must be an integer")
+    if not minimum <= value <= maximum:
+        raise ValueError(f"{name} must be between {minimum} and {maximum}")
+    return value
+
+
+def _modified_utf7(value: str) -> str:
+    """Encode a canonical mailbox using IMAP4rev1 modified UTF-7."""
+    encoded: list[str] = []
+    non_ascii: list[str] = []
+
+    def flush_non_ascii() -> None:
+        if not non_ascii:
+            return
+        raw = "".join(non_ascii).encode("utf-16be")
+        token = base64.b64encode(raw).decode("ascii").rstrip("=").replace("/", ",")
+        encoded.append(f"&{token}-")
+        non_ascii.clear()
+
+    for character in value:
+        if " " <= character <= "~":
+            flush_non_ascii()
+            encoded.append("&-" if character == "&" else character)
+        else:
+            non_ascii.append(character)
+    flush_non_ascii()
+    return "".join(encoded)
+
+
+def imap_mailbox_wire_name(mailbox: str) -> str:
+    """Return a quoted wire spelling while retaining canonical identity separately."""
+    canonical = canonicalize_mailbox(mailbox)
+    encoded = _modified_utf7(canonical)
+    escaped = encoded.replace("\\", "\\\\").replace('"', '\\"')
+    return f'"{escaped}"'
+
+
+def metadata_external_id(
+    message_id: str | None,
+    *,
+    mailbox: str,
+    uidvalidity: int,
+    uid: int,
+) -> str:
+    """Return the stable identity for a metadata record without fetching its body."""
+    uidvalidity = _validated_imap_identifier(uidvalidity, "uidvalidity")
+    uid = _validated_imap_identifier(uid, "uid")
+    normalized_message_id = (message_id or "").strip()
+    if normalized_message_id:
+        return normalized_message_id[:512]
+
+    canonical_mailbox = canonicalize_mailbox(mailbox)
+    encoded_mailbox = base64.urlsafe_b64encode(canonical_mailbox.encode("utf-8")).decode(
+        "ascii"
+    ).rstrip("=")
+    return f"imap-fallback:v1:{encoded_mailbox}:{uidvalidity}:{uid}"
+
+
+def parse_metadata_fetch_lines(
+    lines: list,
+    *,
+    mailbox: str,
+    uidvalidity: int,
+) -> list[ImapMessageMetadata]:
+    """Parse batched UID/FLAGS/Message-ID FETCH responses without MIME bodies."""
+    canonical_mailbox = canonicalize_mailbox(mailbox)
+    uidvalidity = _validated_imap_identifier(uidvalidity, "uidvalidity")
+    records: list[ImapMessageMetadata] = []
+    current: dict[str, object] | None = None
+
+    def finish_current() -> None:
+        nonlocal current
+        if current is None:
+            current = None
+            return
+        header_bytes = b"".join(current["header_fragments"])
+        message_match = _MESSAGE_ID_HEADER_RE.search(header_bytes)
+        message_id: str | None = None
+        if message_match:
+            unfolded = re.sub(rb"\r?\n[ \t]+", b" ", message_match.group(1)).strip()
+            try:
+                message_id = unfolded.decode("utf-8").strip() or None
+            except UnicodeDecodeError:
+                # Invalid octets are not safe as a cross-mailbox identity: replacement
+                # decoding could collapse distinct raw values onto the same string.
+                message_id = None
+        records.append(
+            ImapMessageMetadata(
+                mailbox=canonical_mailbox,
+                uidvalidity=uidvalidity,
+                uid=int(current["uid"]),
+                message_id=message_id or None,
+                flags=tuple(current["flags"]),
+            )
+        )
+        current = None
+
+    for raw_line in lines:
+        if isinstance(raw_line, str):
+            line = raw_line.encode("utf-8")
+        elif isinstance(raw_line, (bytes, bytearray)):
+            line = bytes(raw_line)
+        else:
+            continue
+
+        if _FETCH_RECORD_RE.match(line):
+            finish_current()
+            uid_match = _UID_RE.search(line)
+            if uid_match is None:
+                continue
+            uid = int(uid_match.group(1))
+            if not 1 <= uid <= _IMAP_IDENTIFIER_MAX:
+                continue
+            flags_match = _FLAGS_RE.search(line)
+            flags = (
+                tuple(flags_match.group(1).decode("utf-8", errors="replace").split())
+                if flags_match
+                else ()
+            )
+            current = {"uid": uid, "flags": flags, "header_fragments": []}
+            continue
+        if current is not None:
+            if line.strip() == b")":
+                finish_current()
+            else:
+                current["header_fragments"].append(line)
+
+    finish_current()
+    return records
+
+
+def _uid_set(uids: list[int]) -> str:
+    """Format a small UID collection without interpolating mailbox input."""
+    ordered = sorted(set(uids))
+    ranges: list[str] = []
+    start = end = ordered[0]
+    for uid in ordered[1:]:
+        if uid == end + 1:
+            end = uid
+            continue
+        ranges.append(str(start) if start == end else f"{start}:{end}")
+        start = end = uid
+    ranges.append(str(start) if start == end else f"{start}:{end}")
+    return ",".join(ranges)
+
+
+async def _fetch_metadata_records(
+    conn,
+    *,
+    mailbox: str,
+    uidvalidity: int,
+    uids: list[int],
+) -> list[ImapMessageMetadata]:
+    if not uids:
+        return []
+    records: list[ImapMessageMetadata] = []
+    for offset in range(0, len(uids), _FETCH_CHUNK):
+        chunk = uids[offset : offset + _FETCH_CHUNK]
+        response = await conn.uid(
+            "FETCH",
+            _uid_set(chunk),
+            "(UID FLAGS BODY.PEEK[HEADER.FIELDS (MESSAGE-ID)])",
+        )
+        if response.result != "OK":
+            continue
+        requested = set(chunk)
+        records.extend(
+            record
+            for record in parse_metadata_fetch_lines(
+                response.lines,
+                mailbox=mailbox,
+                uidvalidity=uidvalidity,
+            )
+            if record.uid in requested
+        )
+    return records
+
+
+async def _fetch_uids_by_seq_chunked(conn, seq_start: int, seq_end: int) -> list[int]:
+    """Fetch every requested sequence UID or fail without advancing its cursor."""
+    uids: list[int] = []
+    for chunk_start in range(seq_start, seq_end + 1, _FETCH_CHUNK):
+        chunk_end = min(chunk_start + _FETCH_CHUNK - 1, seq_end)
+        response = await conn.fetch(
+            str(chunk_start) if chunk_start == chunk_end else f"{chunk_start}:{chunk_end}",
+            "(UID)",
+        )
+        if response.result != "OK":
+            raise RuntimeError("IMAP sequence UID discovery failed")
+        sequence_uids = _parse_sequence_uids(response.lines)
+        expected_sequences = set(range(chunk_start, chunk_end + 1))
+        if set(sequence_uids) != expected_sequences:
+            raise RuntimeError("IMAP sequence UID discovery returned an incomplete response")
+        uids.extend(sequence_uids[sequence] for sequence in range(chunk_start, chunk_end + 1))
+    return uids
+
+
+async def _search_uids_after(conn, highest_uid: int) -> list[int]:
+    """Return extant UIDs above a high-water mark without assuming UID density."""
+    response = await conn.uid_search("UID", f"{highest_uid + 1}:*")
+    if response.result != "OK":
+        raise RuntimeError("IMAP UID discovery search failed")
+
+    discovered: list[int] = []
+    for raw_line in response.lines:
+        if isinstance(raw_line, str):
+            decoded = raw_line
+        elif isinstance(raw_line, (bytes, bytearray)):
+            decoded = bytes(raw_line).decode("ascii", errors="ignore")
+        else:
+            continue
+        tokens = decoded.split()
+        if tokens and tokens[0].casefold() == "search":
+            tokens = tokens[1:]
+        if not all(token.isdecimal() for token in tokens):
+            continue
+        for token in tokens:
+            uid = int(token)
+            if highest_uid < uid <= _IMAP_IDENTIFIER_MAX:
+                discovered.append(uid)
+    return sorted(set(discovered))
+
+
+def _selected_uidvalidity_and_exists(response, mailbox: str) -> tuple[int, int]:
+    server_uidvalidity: int | None = None
+    exists_count = 0
+    for line in response.lines:
+        decoded = (
+            line.decode(errors="replace") if isinstance(line, (bytes, bytearray)) else str(line)
+        )
+        if server_uidvalidity is None:
+            uidvalidity_match = re.search(r"\[UIDVALIDITY\s+(\d+)\]", decoded, re.IGNORECASE)
+            if uidvalidity_match:
+                server_uidvalidity = int(uidvalidity_match.group(1))
+        if not exists_count:
+            exists_match = _EXISTS_RE.search(decoded)
+            if exists_match:
+                exists_count = int(exists_match.group(1))
+    if server_uidvalidity is None:
+        raise RuntimeError(f"Could not determine UIDVALIDITY for mailbox {mailbox!r}")
+    _validated_imap_identifier(server_uidvalidity, "uidvalidity")
+    if not 0 <= exists_count <= _IMAP_IDENTIFIER_MAX:
+        raise RuntimeError(f"Invalid EXISTS count for mailbox {mailbox!r}")
+    return server_uidvalidity, exists_count
+
+
+def _ordered_unique_uids(values: list[int]) -> list[int]:
+    return list(dict.fromkeys(values))
+
+
+def _parse_sequence_uids(lines: list) -> dict[int, int]:
+    sequence_uids: dict[int, int] = {}
+    for raw_line in lines:
+        if isinstance(raw_line, str):
+            line = raw_line.encode("ascii", errors="ignore")
+        elif isinstance(raw_line, (bytes, bytearray)):
+            line = bytes(raw_line)
+        else:
+            continue
+        match = _SEQUENCE_UID_RE.search(line)
+        if match is None:
+            continue
+        sequence = int(match.group("sequence"))
+        uid = int(match.group("uid"))
+        if 1 <= sequence <= _IMAP_IDENTIFIER_MAX and 1 <= uid <= _IMAP_IDENTIFIER_MAX:
+            sequence_uids[sequence] = uid
+    return sequence_uids
+
+
+async def poll_imap_metadata(
+    conn,
+    mailbox: str,
+    cursor: dict,
+    *,
+    initial_backfill_count: int,
+    metadata_batch_size: int,
+) -> ImapMetadataPoll:
+    """Fetch one bounded metadata-only mailbox batch and return resumable progress.
+
+    This adapter performs no persistence or admission decisions.  It intentionally
+    exposes enough cursor state for Phase 3 to persist after each successful batch.
+    """
+    metadata_batch_size = _validated_budget(
+        metadata_batch_size,
+        "metadata_batch_size",
+        _METADATA_BATCH_HARD_CAP,
+        minimum=1,
+    )
+    initial_backfill_count = _validated_budget(
+        initial_backfill_count,
+        "initial_backfill_count",
+        _INITIAL_BACKFILL_HARD_CAP,
+        minimum=0,
+    )
+
+    canonical_mailbox = canonicalize_mailbox(mailbox)
+    selected = await conn.select(imap_mailbox_wire_name(canonical_mailbox))
+    if selected.result != "OK":
+        raise RuntimeError(f"IMAP SELECT {canonical_mailbox!r} failed: {selected.result}")
+    uidvalidity, exists_count = _selected_uidvalidity_and_exists(selected, canonical_mailbox)
+
+    old_uidvalidity = cursor.get("uidvalidity")
+    if old_uidvalidity is not None:
+        old_uidvalidity = _validated_imap_identifier(old_uidvalidity, "cursor uidvalidity")
+    same_uidvalidity = old_uidvalidity == uidvalidity
+    is_initial = old_uidvalidity is None
+    uidvalidity_changed = not is_initial and not same_uidvalidity
+
+    raw_highest_uid = cursor.get("highest_uid", 0) if same_uidvalidity else 0
+    if isinstance(raw_highest_uid, bool) or not isinstance(raw_highest_uid, int):
+        raise ValueError("cursor highest_uid must be an integer")
+    highest_uid = raw_highest_uid
+    if not 0 <= highest_uid <= _IMAP_IDENTIFIER_MAX:
+        raise ValueError(f"cursor highest_uid must be between 0 and {_IMAP_IDENTIFIER_MAX}")
+
+    pending: list[int] = []
+    if same_uidvalidity:
+        for pending_uid in cursor.get("pending_metadata_uids", []):
+            pending.append(_validated_imap_identifier(pending_uid, "pending metadata UID"))
+    pending = _ordered_unique_uids(pending)
+
+    raw_resync = cursor.get("resync") if same_uidvalidity else None
+    resync: ImapResyncCursor | None = None
+    if raw_resync and raw_resync.get("uidvalidity") == uidvalidity:
+        next_sequence = int(raw_resync.get("next_sequence", 0))
+        if next_sequence > 0:
+            resync = {
+                "uidvalidity": uidvalidity,
+                "next_sequence": min(next_sequence, exists_count),
+            }
+    if uidvalidity_changed and exists_count:
+        resync = {"uidvalidity": uidvalidity, "next_sequence": exists_count}
+
+    candidates: list[int] = []
+    remaining_pending: list[int] = []
+
+    if is_initial:
+        initial_count = min(initial_backfill_count, exists_count)
+        if exists_count and initial_count == 0:
+            highest_uid = max(
+                await _fetch_uids_by_seq_chunked(conn, exists_count, exists_count)
+            )
+        elif initial_count:
+            seq_start = exists_count - initial_count + 1
+            initial_uids = sorted(
+                set(await _fetch_uids_by_seq_chunked(conn, seq_start, exists_count)),
+                reverse=True,
+            )
+            highest_uid = max(initial_uids)
+            candidates = initial_uids[:metadata_batch_size]
+            remaining_pending = initial_uids[metadata_batch_size:]
+    elif uidvalidity_changed:
+        if resync is not None:
+            seq_end = resync["next_sequence"]
+            seq_start = max(1, seq_end - metadata_batch_size + 1)
+            candidates = sorted(
+                set(await _fetch_uids_by_seq_chunked(conn, seq_start, seq_end)),
+                reverse=True,
+            )
+            highest_uid = max(candidates)
+            resync = (
+                {"uidvalidity": uidvalidity, "next_sequence": seq_start - 1}
+                if seq_start > 1
+                else None
+            )
+    else:
+        new_uids = await _search_uids_after(conn, highest_uid) if exists_count else []
+        has_resync_work = resync is not None and resync["next_sequence"] > 0
+        forward_lanes = int(bool(new_uids)) + int(has_resync_work)
+        pending_quota = (
+            metadata_batch_size
+            if not forward_lanes
+            else max(0, metadata_batch_size - min(forward_lanes, metadata_batch_size))
+        )
+        candidates.extend(pending[:pending_quota])
+        remaining_pending = pending[pending_quota:]
+
+        available = metadata_batch_size - len(candidates)
+        if new_uids and has_resync_work and available:
+            # Both walks must make progress under sustained arrivals. With the
+            # normal budget this divides the remaining slots approximately evenly.
+            new_quota = max(1, available // 2)
+            if available == 1:
+                new_quota = 0  # finish the finite resync before admitting more arrivals
+        elif new_uids:
+            new_quota = available
+        else:
+            new_quota = 0
+
+        selected_new_uids = new_uids[:new_quota]
+        candidates.extend(selected_new_uids)
+        if selected_new_uids:
+            highest_uid = max(highest_uid, max(selected_new_uids))
+
+        available = metadata_batch_size - len(candidates)
+        if has_resync_work and available:
+            seq_end = min(resync["next_sequence"], exists_count)
+            seq_start = max(1, seq_end - available + 1)
+            resync_uids = sorted(
+                set(await _fetch_uids_by_seq_chunked(conn, seq_start, seq_end)),
+                reverse=True,
+            )
+            candidates.extend(resync_uids)
+            resync = (
+                {"uidvalidity": uidvalidity, "next_sequence": seq_start - 1}
+                if seq_start > 1
+                else None
+            )
+
+    candidates = _ordered_unique_uids(candidates)
+    requested = sorted(candidates)
+    records = await _fetch_metadata_records(
+        conn,
+        mailbox=canonical_mailbox,
+        uidvalidity=uidvalidity,
+        uids=requested,
+    )
+    records_by_uid = {record.uid: record for record in records if record.uid in requested}
+    # Initial discovery and UIDVALIDITY resync walk from the newest sequence down.
+    # Preserve that priority despite the server's own FETCH response ordering.
+    records = [records_by_uid[uid] for uid in candidates if uid in records_by_uid]
+    returned_uids = set(records_by_uid)
+    missing_uids = [uid for uid in candidates if uid not in returned_uids]
+    next_pending = _ordered_unique_uids(remaining_pending + missing_uids)
+
+    return ImapMetadataPoll(
+        records=tuple(records),
+        cursor={
+            "uidvalidity": uidvalidity,
+            "highest_uid": highest_uid,
+            "pending_metadata_uids": next_pending,
+            "resync": resync,
+        },
+    )
 
 
 def _parse_uids_from_fetch_lines(lines: list, min_uid: int = 0) -> list[int]:
     uids = []
-    for line in lines:
-        if isinstance(line, (bytes, bytearray)):
-            m = _UID_RE.search(line)
-            if m:
-                uid_val = int(m.group(1))
-                if uid_val >= min_uid:
-                    uids.append(uid_val)
+    for raw_line in lines:
+        if isinstance(raw_line, str):
+            line = raw_line.encode("ascii", errors="ignore")
+        elif isinstance(raw_line, (bytes, bytearray)):
+            line = bytes(raw_line)
+        else:
+            continue
+        m = _UID_RE.search(line)
+        if m:
+            uid_val = int(m.group(1))
+            if min_uid <= uid_val <= _IMAP_IDENTIFIER_MAX:
+                uids.append(uid_val)
     return uids
 
 
