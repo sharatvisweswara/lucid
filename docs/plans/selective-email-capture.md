@@ -606,7 +606,7 @@ diagnostics:
   `\Flagged`.
 - Hermione records an unselected message as recheckable without downloading its
   body or invoking the pipeline.
-+ `\Flagged` added after the first poll is detected eventually under a
+- `\Flagged` added after the first poll is detected eventually under a
   documented, fair metadata budget and triggers exactly one durable document
   ingest.
 - Folder moves/copies and multiple mailbox locations do not create duplicate
@@ -614,7 +614,7 @@ diagnostics:
   mailbox-safe separation prevents collisions but cannot deduplicate the move.
 - Pending intent and document identity survive process failure at every boundary;
   item failures retry without blocking unrelated mail.
-+ Removing `\Flagged` never removes or reprocesses an indexed document.
+- Removing `\Flagged` never removes or reprocesses an indexed document.
 - `source_version` and `content_hash` retain their mutable-content meanings and
   are not used for flag changes.
 - Setup and Settings expose the configured policy, safe status/backlog, clear
@@ -629,8 +629,9 @@ diagnostics:
 2. Ship the selective poller behind `strategy=starred`; exercise it with the
    deterministic fixtures before exposing the web selector. Keep `all` behind
    explicit opt-in.
-3. Ship API/web setup and status. Do not auto-enable selective mode on existing
-   accounts.
+3. Ship API/web setup and status. Existing streams without `email_capture` use
+   the Starred / Flagged default; only explicit `strategy=all` remains
+   capture-all.
 4. During rollout, compare structured counts: skipped rows should correspond to
    metadata fetches, and body fetches should equal pending capture attempts, not
    all discovered mail.
