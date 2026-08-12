@@ -26,11 +26,13 @@ automatic entity-resolution model.
   `(document_id, entity_id)` pair and `mention_count` represent document
   evidence. “Connected entities” in `get_entity_detail()` are a derived
   co-occurrence query, not rows in an entity-to-entity relationship table.
-- `compute_document_links()` derives `same-topic` document links from shared
-  entity IDs. It only adds links today; a merge changes the distinct shared
-  entity set, so a correct merge must reconcile affected generated links rather
-  than merely re-point mentions. Explicit `references` links are independent
-  evidence and must not be changed.
+- `compute_document_links()` derives directional `same-topic`
+  `from_document_id → to_document_id` rows from shared entity IDs, while
+  `get_document_links()` presents both outgoing and incoming rows. It only adds
+  links today; a merge changes the distinct shared-entity set, so a correct
+  merge must reconcile every directional generated row whose validity or score
+  can change, not merely re-point mentions. Explicit `references` links are
+  independent evidence and must not be changed.
 - Entity extraction is non-fatal in `_run_pipeline()` in
   `src/hermione/ingest/service.py`. Reprocessing first deletes a document’s
   `DocumentEntity` rows and calls `delete_orphan_entities()`. The latter must
@@ -136,11 +138,11 @@ SQLAlchemy models in `src/hermione/models/knowledge.py`.
    and write `migration_normalization` events. Preserve the selected existing
    display name. This is limited to NFKC/case/whitespace equivalence; it must
    never infer that distinct keys such as `OpenAI` and `Open AI` are equal.
-5. Generate the new `same-topic` reconciliation after the migration’s entity
-   transfer (or run the same graph service routine as a post-migration
-   backfill), then assert no active-name or alias-key collisions remain. The
-   migration must be one transaction and be safe to rerun only through
-   Alembic’s normal single-application guarantee.
+5. Generate the complete directional `same-topic` reconciliation after the
+   migration’s entity transfer (or run the same graph service routine as a
+   post-migration backfill), then assert no active-name or alias-key collisions
+   remain. The migration must be one transaction and be safe to rerun only
+   through Alembic’s normal single-application guarantee.
 
 For deployment rollback, take the normal local Postgres backup first. A schema
 downgrade is supported only before curation data is relied upon; it drops
@@ -182,13 +184,31 @@ CLI, and React remain adapters.
    and retirement timestamp, then reconcile generated links before commit.
    Do not delete the source row and do not call orphan cleanup on it.
 5. Replace the add-only behavior behind `compute_document_links()` with a
-   deterministic helper that accepts affected document IDs, deletes only their
-   outgoing `same-topic` links, and recomputes them from current canonical
-   associations. Call it after merge and from the ordinary ingest/reprocess
-   pipeline for its document. This updates links newly enabled or invalidated
-   by a merge while retaining `references` and all other link types. No stored
-   entity-to-entity relationship needs rewriting: the existing co-occurrence
-   query recalculates from the moved rows.
+   deterministic directional reconciler. Its complete impact set is
+   `P = P_pre ∪ P_post`, where `P_pre` is every document mentioning either the
+   source or destination before the transfer and `P_post` is every document
+   mentioning the destination after it. Capture `P_pre` under the same locks as
+   the transfer, calculate `P_post` after the upsert, and preserve both sets in
+   the merge audit payload.
+
+   For every document in `P`, delete all of its outgoing `same-topic` rows and
+   recompute its outgoing rows against the full current document set, including
+   every other member of `P`; update an existing row’s score/evidence when it
+   remains eligible and insert newly eligible rows. This covers both visible
+   directions: a stale or newly eligible *incoming* row on document A is the
+   outgoing row of its source B, and is reconciled whenever B is in `P`.
+   Conversely, an existing row `B → A` with `B` outside `P` is left untouched:
+   B mentions neither source nor destination before or after the transaction,
+   so B’s denominator and its intersection with A’s changed entity IDs cannot
+   change. This proof keeps the operation bounded without an unnecessary
+   corpus-wide delete, while still reconciling every directional row whose
+   existence, score, or evidence can change. Delete/filter only `link_type =
+   "same-topic"`; preserve `references` and every other link type exactly.
+
+   Call the same reconciler after merge and from ordinary ingest/reprocess for
+   the processed document. No stored entity-to-entity relationship needs
+   rewriting: the existing co-occurrence query recalculates from the moved
+   rows.
 6. Change `delete_orphan_entities()` so it deletes only active canonical
    entities with neither document associations nor aliases; retired merge
    sources and audit-referenced rows stay resolvable. Make `get_entities()`,
@@ -303,9 +323,11 @@ for no duplicate canonical search rows and merge count aggregation.
 1. Add focused graph-service tests first in `tests/test_graph.py` for the
    resolution helper, alias lifecycle, same-type constraints, idempotent
    replays, concurrent-key conflict handling, source/target document overlap
-   count summing, retained retired sources, and `same-topic` link removal plus
-   recomputation. Add scoped retrieval tests in `tests/test_query_service.py`
-   and document-library coverage where appropriate.
+   count summing, retained retired sources, and the complete pre/post
+   directional `same-topic` impact-set reconciliation. Cover stale incoming
+   removal and newly eligible incoming creation, not only outgoing links. Add
+   scoped retrieval tests in `tests/test_query_service.py` and document-library
+   coverage where appropriate.
 2. Implement model fields, the post-`7b8c9d0e1f2a` migration, normalized-key
    backfill, conservative collision reconciliation, and migration upgrade /
    fresh-database tests. Verify database uniqueness/index definitions rather
@@ -336,10 +358,16 @@ for no duplicate canonical search rows and merge count aggregation.
    leaves exactly one destination association with count 5 and no source
    association. Repeating the same merge leaves the count at 5; attempting a
    different destination is 409.
-3. After the merge, all affected outgoing `same-topic` links exactly match a
-   clean recomputation; no `references` link is removed or altered. Connected
-   entities update from their derived co-occurrence query without a separate
-   entity-edge migration.
+3. Construct a directional regression fixture in which B and A both belong to
+   `P`, and a pre-merge `B → A` row is displayed as an incoming link on A. In
+   one case the source/destination collapse drops the shared count below two,
+   so that stale incoming row is removed; in a second case the collapse makes
+   B and A newly share two canonical entities, so a new `B → A` incoming row
+   appears on A with the recomputed score/evidence. Assert the reconciler uses
+   `P_pre ∪ P_post`, updates every `from ∈ P` row, leaves a proven-unaffected
+   `from ∉ P` incoming row intact, and never removes or alters `references`.
+   Connected entities update from their derived co-occurrence query without a
+   separate entity-edge migration.
 4. Adding `Open AI Labs` as an alias leaves all existing mention rows unchanged.
    A later extraction of that spelling links its document to canonical `OpenAI`;
    entity search for the alias returns only `OpenAI`. A conflicting alias is
