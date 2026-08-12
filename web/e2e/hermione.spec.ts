@@ -135,6 +135,27 @@ async function streamLibraryItems() {
   };
 }
 
+type E2EStream = {
+  id: string;
+  title: string | null;
+  mode: "inbox" | "capture";
+  enabled: boolean;
+};
+
+async function streams() {
+  const response = await fetch(`${backendOrigin}/api/streams`);
+  expect(response.ok).toBeTruthy();
+  return (await response.json()) as E2EStream[];
+}
+
+async function streamByTitle(title: string) {
+  const stream = (await streams()).find((item) => item.title === title);
+  if (!stream) {
+    throw new Error(`Stream ${JSON.stringify(title)} was not returned by the API.`);
+  }
+  return stream;
+}
+
 async function intelligenceSession(id: string) {
   const response = await fetch(`${backendOrigin}/api/intelligence/sessions/${id}`);
   expect(response.ok).toBeTruthy();
@@ -161,6 +182,15 @@ test.beforeEach(async ({ context }) => {
     window.sessionStorage.clear();
     window.sessionStorage.setItem("__hermione_e2e_reset__", "1");
   });
+});
+
+test.afterEach(async ({ page }, testInfo) => {
+  if (testInfo.status === testInfo.expectedStatus) {
+    return;
+  }
+
+  const safeTitle = testInfo.title.replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "");
+  await saveShot(page, `failure-${safeTitle || "test"}-${testInfo.retry}.png`);
 });
 
 test("walks Hermione through deterministic e2e ingestion and review", async ({
@@ -431,11 +461,94 @@ test("walks Hermione through deterministic e2e ingestion and review", async ({
   await page.goto(`${baseURL}/settings`);
   await expect(page.getByRole("heading", { name: "Backend endpoint" })).toBeVisible();
   await expect(page.locator(`input[value="${backendOrigin}"]`)).toBeVisible();
-  await page.getByRole("button", { name: "Test" }).click();
+  await page.getByRole("button", { name: "Test", exact: true }).click();
   await expect(page.getByText(/Hermione 0\.1\.0/)).toBeVisible();
   await page.getByRole("button", { name: "Processing" }).click();
   await expect(page.getByText(recoverableFailureTitle)).toBeVisible();
   await saveShot(page, "10-settings.png");
+});
+
+test("persists theme and backend settings across browser reload", async ({ page, baseURL }) => {
+  if (!baseURL) throw new Error("Playwright baseURL is required.");
+
+  const launchMailboxTitle = "Launch Mailbox";
+  const originalStream = await streamByTitle(launchMailboxTitle);
+  let restorationError: string | null = null;
+
+  try {
+    await page.goto(baseURL);
+    await expect(page.getByRole("heading", { name: "Point Hermione at a backend." })).toBeVisible();
+    await page.locator('input[type="url"]').first().fill(backendOrigin);
+    const bootstrapResponse = page.waitForResponse(
+      (response) =>
+        response.url() === `${backendOrigin}/api/bootstrap` && response.request().method() === "GET",
+    );
+    await page.getByRole("button", { name: "Connect Backend" }).click();
+    expect((await bootstrapResponse).status()).toBe(200);
+    await expect(page.getByRole("button", { name: "New Entry" })).toBeVisible();
+
+    await page.reload();
+    await expect(page.getByRole("button", { name: "New Entry" })).toBeVisible();
+    await page.goto(`${baseURL}/settings`);
+    await expect(page.getByRole("heading", { name: "Backend endpoint" })).toBeVisible();
+    await expect(page.locator(`input[value="${backendOrigin}"]`)).toBeVisible();
+    await expect
+      .poll(() => page.evaluate(() => window.localStorage.getItem("hermione-backend-origin")))
+      .toBe(backendOrigin);
+
+    await page.getByRole("button", { name: "Theme", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Theme", exact: true })).toBeVisible();
+    await page.locator('label[for="theme-sage-ledger"]').click();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "sage-ledger");
+    await expect
+      .poll(() => page.evaluate(() => window.localStorage.getItem("hermione-theme-id")))
+      .toBe("sage-ledger");
+
+    await page.reload();
+    await expect(page.getByRole("heading", { name: "Theme", exact: true })).toBeVisible();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "sage-ledger");
+    await expect(page.locator("#theme-sage-ledger")).toBeChecked();
+
+    await page.getByRole("button", { name: "Sources" }).click();
+    await expect(page.getByRole("heading", { name: "Subscriptions" })).toBeVisible();
+    const launchMailbox = page.locator("li").filter({ hasText: launchMailboxTitle });
+    const inboxModeSwitch = launchMailbox.getByRole("switch", { name: "Inbox mode" });
+    await expect(inboxModeSwitch).toBeChecked();
+
+    const updateResponse = page.waitForResponse(
+      (response) =>
+        response.url() === `${backendOrigin}/api/streams/${originalStream.id}` &&
+        response.request().method() === "PATCH",
+    );
+    await inboxModeSwitch.click();
+    const updatedResponse = await updateResponse;
+    expect(updatedResponse.status()).toBe(200);
+    await expect.poll(() => streamByTitle(launchMailboxTitle)).toMatchObject({ mode: "capture" });
+
+    await page.reload();
+    await expect(page.getByRole("heading", { name: "Subscriptions" })).toBeVisible();
+    await expect(
+      page.locator("li").filter({ hasText: launchMailboxTitle }).getByRole("switch", { name: "Inbox mode" }),
+    ).not.toBeChecked();
+    await expect.poll(() => streamByTitle(launchMailboxTitle)).toMatchObject({ mode: "capture" });
+    await saveShot(page, "12-settings-persistence.png");
+  } finally {
+    const currentStream = await streamByTitle(launchMailboxTitle);
+    if (currentStream.mode !== originalStream.mode) {
+      const response = await fetch(`${backendOrigin}/api/streams/${originalStream.id}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ mode: originalStream.mode }),
+      });
+      if (!response.ok) {
+        restorationError = `Failed to restore ${launchMailboxTitle} mode: ${response.status}`;
+      }
+    }
+  }
+
+  if (restorationError) {
+    throw new Error(restorationError);
+  }
 });
 
 test("recovers a failed document and surfaces a terminal retry failure", async ({ page, baseURL }) => {
