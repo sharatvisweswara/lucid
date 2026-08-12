@@ -2,46 +2,42 @@
 
 ## Status
 
-Ready for implementation after approval. This plan covers SHA-33 only: opt-in
-email capture driven by a user's IMAP star, keyword/label, or folder placement,
-including eventual ingestion when a previously skipped message later gains a
-matching signal.
+Ready for implementation after approval. This plan covers SHA-33 v1 only:
+email capture selected by the standard IMAP `\Flagged` flag, including eventual
+ingestion when a previously skipped message is later flagged.
 
 No production code has been changed by this planning work.
 
 ## User outcome
 
-A user can connect an IMAP mailbox and choose **Capture all mail** or
-**Capture only mail I mark**. In selective mode Hermione watches the configured
-mailboxes, remembers messages that do not yet match, and ingests a message once
-the user stars it, gives it a configured IMAP keyword/label, or moves/copies it
-into a configured capture folder. The user does not need to re-send, forward,
-or manually import the message.
+A user can connect an IMAP mailbox and choose **Starred / Flagged** or explicitly
+opt into **Capture all mail**. Starred / Flagged is the default for both new
+streams and existing streams whose configuration lacks `email_capture`. In the
+default mode Hermione watches the configured mailboxes, remembers messages that
+are not flagged, and ingests a message once the standard IMAP `\Flagged` flag
+appears. The user does not need to re-send, forward, or manually import it.
 
-Selective capture is monotonic: once a signal causes a message to be admitted,
-later removing the signal does not delete, archive, or reprocess the Hermione
-document. The external mail client remains the place where the user expresses
-capture intent; Hermione remains a read-only IMAP client.
+Selective capture is monotonic: once `\Flagged` causes a message to be
+admitted, later removing the flag does not delete, archive, or reprocess the
+Hermione document. The external mail client remains the place where the user
+expresses capture intent; Hermione remains a read-only IMAP client.
 
 ## Scope
 
-- Add an opt-in, provider-neutral selective-capture policy to email stream
-  configuration. Existing and newly created email streams continue to capture
-  all mail unless the user explicitly selects signal-based capture.
-- Support any-of matching for:
-  - the standard IMAP `\Flagged` flag, presented as **Starred**;
-  - one or more IMAP keywords, presented as **Keyword / label**;
-  - membership in one or more configured IMAP mailboxes, presented as
-    **Folder**.
-- Record messages that lack a matching signal without downloading their body,
+- Add a provider-neutral selective-capture policy to email stream configuration.
+  Starred / Flagged is the default for missing configuration; capture-all is
+  available only through explicit opt-in.
+- Support only the standard IMAP `\Flagged` system flag, presented as
+  **Starred**. No color UI is part of v1.
+- Record messages that are not flagged without downloading their body,
   creating a document, or invoking triage/enrichment.
 - Recheck skipped messages under a bounded, fair polling budget and reopen them
-  when a signal appears.
+  when `\Flagged` appears.
 - Preserve one ledger row and at most one document per
   `(stream_id, external_id)`. When `Message-ID` is present, mailbox copies and
   moves share that identity; without it, each mailbox/UID namespace is a
   deliberately separate identity rather than a potentially unsafe merge.
-- Add strict API contracts and web setup/settings controls for the policy.
+- Add strict API contracts and web setup/settings controls for the two policies.
 - Add deterministic backend, web, and real-stack UI coverage without relying on
   a live mailbox or external AI service.
 
@@ -55,8 +51,8 @@ parallel stream system.
 | Email discovery | `poll_imap_mailbox()` in `src/hermione/ingest/streams/imap.py` tracks `UIDVALIDITY` plus `highest_uid` and returns only newly observed UIDs. It cannot see a flag change on an older UID. |
 | Poll orchestration | `_poll_email_stream()` in `src/hermione/streams/service.py` fetches full `RFC822` content before deriving `external_id` or deciding admission. It calls `ledger_entry_exists()` and permanently skips every existing ledger row. |
 | Identity | `external_id_for_message()` prefers `Message-ID` and currently falls back to `UIDVALIDITY:UID`. Because both values are mailbox-scoped, that fallback can collide across watched mailboxes and must be replaced. The unique `(stream_id, external_id)` constraints on `documents` and `stream_triage_ledger` stay in place. |
-| Triage ledger | `StreamTriageLedger` currently has `indexed`, `quarantined`, and `rejected` dispositions. It has no state for “not selected yet” or for durable ingest retry after a signal match. |
-| Mutable-item support | `source_version`, `content_hash`, and `last_ingested_at` support GitHub/Jira content changes. Email signal metadata must not be written into `content_hash` or trigger `upsert_stream_item()`. |
+| Triage ledger | `StreamTriageLedger` currently has `indexed`, `quarantined`, and `rejected` dispositions. It has no state for “not selected yet” or for durable ingest retry after a flag match. |
+| Mutable-item support | `source_version`, `content_hash`, and `last_ingested_at` support GitHub/Jira content changes. Email flag metadata must not be written into `content_hash` or trigger `upsert_stream_item()`. |
 | Stream configuration | Non-secret connector settings live in `streams.config`; credentials are referenced by `secret_id` and encrypted through `src/hermione/secrets.py`. The stream API filters secret-shaped config keys. |
 | Workers | `scheduler_tick` and `poll_stream` already provide queueing locks and dispatch email polls through the shared service. No new scheduler or queue is needed. |
 | Web setup | The API and typed data-client seam can create email streams, and Settings lists them. The Command Center currently renders only the RSS connector even though `useAddEmailStream()` exists. |
@@ -75,36 +71,36 @@ The two supported strategies are:
 
 | Strategy | Behavior |
 |---|---|
-| `all` | Preserve today's behavior: fetch each newly discovered message and run the existing email triage/admission path. This is the default when configuration is absent. |
-| `signals` | Fetch only minimal identity/flag metadata first. A non-match becomes recheckable; a match is admitted because of the explicit user signal. |
+| `starred` | Fetch only minimal identity/flag metadata first. An unflagged message becomes recheckable; `\Flagged` is an explicit user signal that admits it. This is the default when configuration is absent. |
+| `all` | Explicit opt-in. Fetch each newly discovered message and run the existing email triage/admission path. |
 
 This distinction avoids overloading `StreamMode.capture`, whose existing meaning
 is “Library-only rather than Inbox-visible.”
 
-### User signals are authoritative admission
+### The Starred / Flagged signal is authoritative admission
 
-In `signals` strategy, a matching star/keyword/folder is an explicit user
-decision to capture. It therefore bypasses the email triage admission verdict:
-Hermione must not quarantine or reject a message that the user explicitly
-marked for capture. The ledger records the matching signal in
+In `starred` strategy, `\Flagged` is an explicit user decision to capture. It
+therefore bypasses the email triage admission verdict: Hermione must not
+quarantine or reject a message that the user explicitly marked for capture. The
+ledger records the standard flag in
 `decided_by_rule` and `signal_snapshot`; the normal document pipeline still
 performs normalization, email cleanup, attachment handling, summarization,
 embedding, entity extraction, and relationship extraction.
 
 The existing classifier-driven triage flow remains unchanged for `all`
-strategy. Automated triage labels for signal-captured mail are a non-goal of
-this plan; the matched capture signals are provenance, not the
-`urgent`/`needs-reply` label classifier.
+strategy. Automated triage labels for Starred / Flagged-captured mail are a
+non-goal of this plan; the flag is provenance, not the `urgent`/`needs-reply`
+label classifier.
 
 ### Ledger state machine
 
-Extend `TriageDisposition` with two values instead of treating a missing signal
-as `rejected`:
+Extend `TriageDisposition` with two values instead of treating an unflagged
+message as `rejected`:
 
 | State | Meaning | Document | Rechecked automatically | Exit |
 |---|---|---:|---:|---|
-| `skipped` | Seen in selective mode, but no configured signal currently matches. | no | yes | `pending` when any signal matches |
-| `pending` | A signal matched and capture intent is durable, but body ingest has not completed. | no until success | retry only | `indexed` after successful ingest |
+| `skipped` | Seen in Starred / Flagged mode, but `\Flagged` does not currently match. | no | yes | `pending` when `\Flagged` matches |
+| `pending` | `\Flagged` matched and capture intent is durable, but body ingest has not completed. | no until success | retry only | `indexed` after successful ingest |
 | `indexed` | The document exists. Capture is complete. | yes | no | terminal for this feature |
 | `quarantined` | Existing all-mail triage review state. | no | no | existing manual admit/reject flow |
 | `rejected` | Existing terminal all-mail triage decision. | no | no | existing manual undo behavior where supported |
@@ -112,17 +108,17 @@ as `rejected`:
 Transitions are monotonic for selective capture:
 
 ```text
-unseen + no signal      -> skipped
-unseen + signal         -> pending -> indexed
-skipped + no signal     -> skipped
-skipped + signal        -> pending -> indexed
+unseen + unflagged      -> skipped
+unseen + \Flagged       -> pending -> indexed
+skipped + unflagged     -> skipped
+skipped + \Flagged      -> pending -> indexed
 pending + ingest error  -> pending (retry with backoff)
-indexed + signal change -> indexed (no delete or re-enrichment)
+indexed + flag change   -> indexed (no delete or re-enrichment)
 ```
 
-Once a row becomes `pending`, removing or changing the configured signal does
-not cancel it. This makes the observed user intent durable across worker crashes,
-temporary provider errors, and a quick star/unstar sequence.
+Once a row becomes `pending`, removing `\Flagged` does not cancel it. This makes
+the observed user intent durable across worker crashes, temporary provider
+errors, and a quick star/unstar sequence.
 
 ### Identity and content-hash rules
 
@@ -153,7 +149,7 @@ temporary provider errors, and a quick star/unstar sequence.
 - Keep the unique constraints on both `documents` and the ledger. Continue to
   use `ingest_stream_item()`, not `upsert_stream_item()`, when materializing an
   email body.
-- Do not put flags, folders, keywords, or a signal fingerprint into
+- Do not put flags or a signal fingerprint into
   `content_hash`. A signal change is an admission event, not a content change,
   and must never clear/rebuild chunks or re-run the LLM for an indexed message.
 - Do not overload `source_version`. Per-location IMAP UIDs and flags belong to
@@ -162,8 +158,8 @@ temporary provider errors, and a quick star/unstar sequence.
 
 ## Provider-neutral configuration
 
-Add strict Pydantic/domain models for this JSON shape and reject unknown signal
-kinds, empty values, control characters, invalid limits, and duplicate rules:
+Add strict Pydantic/domain models for this JSON shape and reject unknown
+strategies, invalid limits, and control characters in mailbox values:
 
 ```json
 {
@@ -172,13 +168,7 @@ kinds, empty values, control characters, invalid limits, and duplicate rules:
   "username": "ada@example.com",
   "mailboxes": ["INBOX", "Knowledge"],
   "email_capture": {
-    "strategy": "signals",
-    "match": "any",
-    "signals": [
-      {"kind": "star"},
-      {"kind": "keyword", "value": "hermione"},
-      {"kind": "mailbox", "value": "Knowledge"}
-    ],
+    "strategy": "starred",
     "initial_backfill_count": 20
   }
 }
@@ -186,22 +176,17 @@ kinds, empty values, control characters, invalid limits, and duplicate rules:
 
 Rules:
 
-- `email_capture` absent means `{strategy: "all"}` for backward compatibility.
-- `signals` requires at least one signal. V1 supports `match: "any"` only; an
-  explicit field leaves room for a future `all` mode without accepting it now.
-- `star` maps only to the standard IMAP system flag `\Flagged`.
-- `keyword` maps to an IMAP keyword/custom flag. It does not use Gmail
-  `X-GM-LABELS`, Microsoft Graph categories, or provider APIs. The UI calls out
-  that a provider may expose a visual label as a folder instead of a keyword.
-- `mailbox` matches membership in that exact IMAP mailbox. Every mailbox signal
-  is automatically added to the watched mailbox union, so moving/copying a
-  message there can be discovered.
-- `mailboxes` remains the discovery scope. Star/keyword changes outside the
-  watched union are intentionally not observed.
-- Matching is case-insensitive for IMAP system flags and exact for custom
-  keywords/mailbox names. Add one tested mailbox quoting/encoding helper and use
-  it for both `SELECT` and metadata fetches; the current adapter passes mailbox
-  strings directly to `conn.select()` and has no shared encoding helper yet.
+- `email_capture` absent means `{strategy: "starred"}`. This default applies to
+  new streams and existing streams whose config predates this field.
+- `starred` maps only to the standard IMAP system flag `\Flagged`. There is no
+  keyword, label, folder, color, or rule-combination configuration in v1.
+- `all` is accepted only when explicitly selected by the user or an explicit
+  API/configuration update; it is never the missing-config default.
+- `mailboxes` remains the discovery scope. Flag changes outside the watched
+  union are intentionally not observed.
+- Add one tested mailbox quoting/encoding helper and use it for both `SELECT`
+  and metadata fetches; the current adapter passes mailbox strings directly to
+  `conn.select()` and has no shared encoding helper yet.
   The helper must also return the canonical mailbox string used by cursor,
   location, and fallback-identity code; wire encoding must not create a second
   logical spelling of the same mailbox.
@@ -230,7 +215,7 @@ Create one additive Alembic migration after the current head.
 
 | Field | Type | Purpose |
 |---|---|---|
-| `signal_snapshot` | JSONB nullable | Last evaluated `{matched, matched_signals}` decision; contains no body or credentials. |
+| `signal_snapshot` | JSONB nullable | Last evaluated `{matched, flag}` decision; contains no body or credentials. |
 | `last_signal_checked_at` | timestamptz nullable | Fair recheck ordering and user-visible freshness. |
 | `signal_matched_at` | timestamptz nullable | Audit timestamp for the `skipped -> pending` edge. |
 | `capture_attempts` | integer not null default 0 | Per-message full-body/ingest retry count. |
@@ -258,7 +243,7 @@ different UIDs, and those locations change independently.
 | `mailbox` | text | Canonical logical mailbox identity (NFC, with `INBOX` uppercased) used by locations, cursor keys, and fallback ids; wire encoding exists only at the adapter boundary. |
 | `uidvalidity` | bigint | Namespace for `uid`. |
 | `uid` | bigint | Provider UID within mailbox/UIDVALIDITY. |
-| `flags` | text array, not null default `{}` | Last observed system flags and keywords. |
+| `flags` | text array, not null default `{}` | Last observed IMAP flags, including whether `\Flagged` is present. |
 | `present` | boolean not null default true | Whether the location still existed at its last refresh. |
 | `last_seen_at` | timestamptz not null | Last discovery/refresh that returned this location. |
 | `last_checked_at` | timestamptz not null | Fair metadata recheck ordering. |
@@ -268,7 +253,7 @@ index `(stream_id, present, last_checked_at)`. Validate in the service that the
 location stream matches its ledger stream.
 
 `message_ref` remains the quarantine re-fetch mechanism for the existing
-all-mail triage flow. New selective rows retain no subject, sender, body, or
+all-mail triage flow. New Starred / Flagged rows retain no subject, sender, body, or
 attachment data before capture.
 
 ### Migration/backfill policy
@@ -278,20 +263,20 @@ attachment data before capture.
   a selective skip.
 - Do not create location rows for already indexed documents; indexed rows never
   need signal rechecking.
-- Existing email streams with no `email_capture` config remain `all` and behave
-  exactly as before.
+- Existing email streams with no `email_capture` config use the Starred / Flagged
+  default. They do not silently retain the former capture-all behavior.
 - Leave historical `UIDVALIDITY:UID` external ids untouched: the stored rows do
   not reliably contain the mailbox needed for a safe bulk rewrite. New
   discoveries always use `imap-fallback:v1`. A later cursor reset may rediscover
   a historical no-Message-ID message under the new id and create a separate
   item; do not risk cross-mailbox conflation by guessing a migration mapping.
-- Enabling `signals` affects future discovery and creates new skipped rows from
-  the configured bounded backfill. It does not download historical bodies.
-- Changing the signal list causes existing `skipped` rows to be re-evaluated by
-  the normal fair metadata scan. Changing `signals -> all` explicitly promotes
-  skipped rows with a present location to `pending` under the same capture
-  budget; unavailable rows remain skipped until rediscovered. The Settings UI
-  must warn and require confirmation because this can ingest a backlog.
+- Applying the Starred / Flagged default affects future discovery and creates
+  new skipped rows from the configured bounded backfill. It does not download
+  historical bodies.
+- Changing `starred -> all` explicitly promotes skipped rows with a present
+  location to `pending` under the same capture budget; unavailable rows remain
+  skipped until rediscovered. The Settings UI must warn and require
+  confirmation because this can ingest a backlog.
 
 ## IMAP polling design
 
@@ -324,7 +309,7 @@ Under the existing `stream_poll_lock`:
 1. Resolve the encrypted secret and connect with the existing public-host/TLS
    checks. Authentication failure still disables immediately; transport failure
    still increments the stream failure counter.
-2. Build the watched mailbox union from `mailboxes` and mailbox signals.
+2. Build the watched mailbox set from configured `mailboxes`.
 3. Drain due `pending` retries first, up to `imap_capture_batch_size`, so a large
    discovery backlog cannot starve messages the user already marked.
 4. For each watched mailbox, discover new UIDs up to
@@ -332,9 +317,9 @@ Under the existing `stream_poll_lock`:
    the canonical `external_id` using Message-ID or the versioned canonical
    mailbox/UIDVALIDITY/UID fallback; transactionally upsert the ledger plus
    location.
-5. Evaluate the configured any-of signals over all currently present locations
-   for that ledger row. Write `skipped` for no match or atomically claim
-   `pending` for a match.
+5. Evaluate `\Flagged` over all currently present locations for that ledger
+   row. Write `skipped` when no present location is flagged or atomically claim
+   `pending` when one is flagged.
 6. Select the oldest `skipped` locations by `last_checked_at`, up to
    `imap_signal_recheck_batch_size`, group them into bounded UID sets per
    mailbox/UIDVALIDITY, and fetch `(UID FLAGS)` only. Mark missing UIDs
@@ -345,7 +330,7 @@ Under the existing `stream_poll_lock`:
    `acquire_email_message()`, `ingest_stream_item()`, and
    `ingest_email_attachments()`, then transition to `indexed` in the ledger.
    Before ingest, add safe provenance to `AcquiredContent.meta`: the matched
-   signal descriptors and the mailbox used for capture. Do not copy the
+   `\Flagged` provenance and the mailbox used for capture. Do not copy the
    credential or the complete remote flag set into the document.
 8. Persist mailbox cursors and one structured poll summary, then call
    `record_stream_success()` only if stream-level discovery/recheck completed
@@ -380,9 +365,9 @@ Keep cursor state per mailbox, but extend it to make bounded work resumable:
   new arrivals.
 - A destination mailbox's normal new-UID discovery detects folder moves/copies.
   When Message-ID is present, it attaches the new location to the existing
-  ledger row, so a folder signal can reopen the row without creating a second
-  document. Without Message-ID, the destination location gets its own
-  mailbox-safe fallback id and may become a separate item.
+  ledger row, so a `\Flagged` state at any present location can reopen the row
+  without creating a second document. Without Message-ID, the destination
+  location gets its own mailbox-safe fallback id and may become a separate item.
 
 Do not require IMAP CONDSTORE/QRESYNC in v1. Re-fetching flags for a bounded set
 of known skipped UIDs is portable, cheap, fair, and sufficient for eventual
@@ -416,8 +401,9 @@ returns its id without re-enrichment, and completes the same ledger row.
 
 ### Backend contracts
 
-1. Add nested `EmailCaptureConfigModel` and discriminated signal models to
-   `src/hermione/api/schemas.py` and domain-level parsing shared by API and poller.
+1. Add nested `EmailCaptureConfigModel` with `starred` and explicit `all`
+   strategies to `src/hermione/api/schemas.py` and domain-level parsing shared
+   by API and poller.
 2. Extend `EmailStreamCreateRequest` with `email_capture`; store only the
    validated non-secret structure in `Stream.config`.
 3. Add `PATCH /api/streams/{stream_id}/email-capture` with a dedicated request
@@ -425,34 +411,34 @@ returns its id without re-enrichment, and completes the same ledger row.
    credential and does not permit arbitrary config replacement.
 4. Keep `PATCH /api/streams/{id}` for enabled/interval/presentation mode only.
 5. Add a safe `capture_status` object to email `StreamModel` responses:
-   `strategy`, configured signal summary, `skipped_count`, `pending_count`,
+   `strategy`, the safe Starred / Flagged or Capture all label, `skipped_count`,
+   `pending_count`,
    oldest skipped check age, and most recent `signal_matched_at`. Compute counts
    with one grouped ledger query for the stream list, not per-row queries.
 6. Continue filtering secret-shaped config keys and add response tests proving
    password/ciphertext/secret ids never appear.
 
-MCP remains read-only for email credentials and does not gain signal mutation in
-this scope. `list_mailboxes` may display the safe strategy/signal summary once
-the shared response/service shape exists.
+MCP remains read-only for email credentials and does not gain capture-policy
+mutation in this scope. `list_mailboxes` may display the safe strategy summary
+once the shared response/service shape exists.
 
 ### Web setup and settings
 
 - Add `email` to `ConnectorKind` and render an Email connector in the Command
   Center. Reuse `useAddEmailStream()` and add accessible fields for host, port,
   username, password, watched mailboxes, and capture strategy.
-- When **Only mail I mark** is selected, show an any-of rule editor with:
-  a Starred checkbox, repeatable keyword/label text fields, and repeatable folder
-  fields. Show helper text that keywords/folders depend on the IMAP provider and
-  that only watched mailboxes are observed.
+- Present exactly two accessible choices: **Starred / Flagged** (selected by
+  default) and **Capture all mail** (explicit opt-in). Explain that Starred /
+  Flagged uses only the standard IMAP `\Flagged` system flag.
 - Use proper labels/fieldsets/legends, announce validation and submission errors,
   preserve entered non-secret values after failure, clear the password field,
-  and keep keyboard/focus order logical when rules are added or removed.
-- In Settings > Sources, display the capture strategy and signal summary on each
-  email stream plus skipped/pending counts and recheck freshness. Add an **Edit
-  capture rules** action using the dedicated endpoint.
-- Warn before `signals -> all`: “This will capture the skipped backlog gradually.”
+  and keep keyboard/focus order logical.
+- In Settings > Sources, display the capture strategy on each email stream plus
+  skipped/pending counts and recheck freshness. Add an **Edit capture mode**
+  action using the dedicated endpoint.
+- Warn before `starred -> all`: “This will capture the skipped backlog gradually.”
   The confirm action sends the explicit strategy change; cancel makes no request.
-- A rule edit never asks for or redisplays the stored password. Existing enable,
+- A capture-mode edit never asks for or redisplays the stored password. Existing enable,
   Inbox-mode, Poll, and Remove controls remain unchanged.
 
 ## Failure, retry, and security behavior
@@ -470,9 +456,9 @@ the shared response/service shape exists.
 - Keep the current public-host validation at every connection. TLS remains
   required; plaintext IMAP, certificate-bypass settings, OAuth/provider tokens,
   and mailbox writes (`STORE`, move, delete, mark-read) are out of scope.
-- Validate mailbox/keyword values before they reach an IMAP command: reject CR,
-  LF, NUL, unbounded length, and unsupported system-flag syntax. Use the IMAP
-  client's quoting/encoding path rather than interpolating raw search commands.
+- Validate mailbox values before they reach an IMAP command: reject CR, LF, NUL,
+  and unbounded length. Use the IMAP client's quoting/encoding path rather than
+  interpolating raw search commands.
 - Do not log credentials, message subjects, bodies, or raw Message-IDs at info
   level. Poll summaries use counts; item diagnostics use ledger id/stream id and
   sanitized errors.
@@ -516,9 +502,9 @@ diagnostics:
    dropping the new table/columns is supported only before new-state data must
    be preserved; PostgreSQL enum value removal requires enum recreation and is
    not an in-place operational rollback.
-3. Add pure, strict capture-config parsing and signal evaluation tests covering
-   default `all`, any-of matching, duplicate normalization, invalid values, and
-   watched-mailbox union.
+3. Add pure, strict capture-config parsing and flag evaluation tests covering
+   the missing-config `starred` default, explicit `all`, invalid values, and
+   watched-mailbox handling.
 4. Refine ledger write helpers so `last_ingested_at` reflects successful ingest,
    not any ledger update.
 
@@ -526,8 +512,8 @@ diagnostics:
 
 1. Extend scripted `aioimaplib` response fixtures in
    `tests/test_imap_acquire.py` first: parse batched UID/FLAGS/Message-ID,
-   preserve `BODY.PEEK`, handle missing Message-ID, missing UIDs, keyword flags,
-   mailbox names, chunk limits, and UIDVALIDITY changes. Assert the exact
+  preserve `BODY.PEEK`, handle missing Message-ID, missing UIDs, standard IMAP
+  flags, mailbox names, chunk limits, and UIDVALIDITY changes. Assert the exact
    `imap-fallback:v1` output for ASCII, Unicode, delimiter-containing, and
    case-insensitive `INBOX` names.
 2. Return typed metadata records and resumable cursor progress from focused
@@ -539,12 +525,12 @@ diagnostics:
 ### Phase 3 — Ledger reconciliation and durable capture
 
 1. Write service integration tests for ledger/location upsert and pure
-   signal evaluation before implementation.
+   `\Flagged` evaluation before implementation.
 2. Implement atomic metadata upsert, fair skipped-location selection, pending
    claim, completion, and failure/backoff helpers.
 3. Refactor `_poll_email_stream()` into the ordered discovery/recheck/capture
-   flow. Keep `strategy=all` on the existing triage path and route only
-   `strategy=signals` through the new metadata gate.
+   flow. Keep explicit `strategy=all` on the existing triage path and route
+   only `strategy=starred` through the new metadata gate.
 4. Cover the crash boundary where a document exists but the ledger remains
    pending; prove retry links the existing document and does not invoke
    enrichment again.
@@ -555,13 +541,13 @@ diagnostics:
 ### Phase 4 — API and accessible web setup/settings
 
 1. Add API tests for selective create, safe response, dedicated update,
-   non-email rejection, config validation, grouped capture status, and the
-   confirmed `signals -> all` transition.
+   non-email rejection, missing-config defaults, config validation, grouped
+   capture status, and the confirmed `starred -> all` transition.
 2. Extend the typed `DataClient`, HTTP client, mock client, hooks, and fixtures;
    add contract tests before UI wiring.
-3. Add focused component tests for Email connector validation, Starred plus
-   keyword/folder rules, secret-field clearing, accessible dynamic controls,
-   Settings summary/status, rule edits, and backlog warning.
+3. Add focused component tests for Email connector validation, the two capture
+   modes, secret-field clearing, accessible controls, Settings summary/status,
+   mode edits, and backlog warning. Do not add color or signal-rule UI.
 4. Implement the Command Center Email connector and Settings editor without
    changing RSS/GitHub/Jira setup behavior.
 
@@ -572,8 +558,8 @@ diagnostics:
    mocked AI boundary, prove first poll creates only `skipped`, second poll
    reopens and indexes once, and third poll plus unstar causes no duplicate or
    reprocessing.
-2. Add equivalent deterministic cases for keyword match, folder move/copy,
-   duplicate Message-ID across mailboxes, distinct no-Message-ID messages with
+2. Add equivalent deterministic cases for duplicate Message-ID across
+   mailboxes, distinct no-Message-ID messages with
    the same UIDVALIDITY/UID in different mailboxes, no-Message-ID move/copy
    separation, pending body-fetch failure/retry, recheck fairness, and
    UIDVALIDITY resync.
@@ -590,12 +576,13 @@ diagnostics:
 
 | Scenario | Expected proof |
 |---|---|
-| Backward compatibility | Email stream without `email_capture` follows current full-fetch/triage behavior. |
+| Default policy | New and existing email streams without `email_capture` use Starred / Flagged; capture-all requires explicit opt-in. |
+| Explicit capture-all | An explicitly configured `strategy=all` follows the current full-fetch/triage behavior. |
 | New unstarred message | Header/flags fetched with `BODY.PEEK`; ledger is `skipped`; no document, body fetch, attachment parse, or AI call. |
 | Later star | Bounded recheck sees `\Flagged`, atomically moves `skipped -> pending -> indexed`, and produces one ready/failed pipeline document under the existing processing contract. |
 | Unstar after capture | Ledger/document remain indexed; no delete, archive, metadata rewrite, or enrichment call. |
-| Keyword/label | Exact configured IMAP keyword matches; unrelated flags do not. |
-| Folder move/copy with Message-ID | Destination mailbox discovery attaches a new location by Message-ID and captures once if that mailbox is a signal. |
+| Standard flag only | `\Flagged` matches; keywords, labels, folders, colors, and rule combinations do not participate in v1. |
+| Folder move/copy with Message-ID | Destination mailbox discovery attaches a new location by Message-ID; a `\Flagged` state at any present location captures once. |
 | Multiple locations with Message-ID | One ledger row/document with multiple location rows; a match at any present location admits. |
 | No Message-ID, same UID in two mailboxes | Exact ids differ because the versioned fallback includes canonical base64url mailbox identity; unrelated messages cannot collide. |
 | No Message-ID move/copy | Source and destination locations may become separate ledger rows/documents; no heuristic merge is attempted. |
@@ -612,21 +599,24 @@ diagnostics:
 
 ## Acceptance criteria
 
-- Existing email streams continue unchanged until selective capture is enabled.
-- A selective stream can express an any-of combination of Starred, IMAP
-  keyword/label, and folder signals through validated API and accessible web UI.
+- Existing email streams without `email_capture` use the Starred / Flagged
+  default; only explicit `strategy=all` retains capture-all behavior.
+- A stream defaults to Starred / Flagged and can explicitly opt into Capture all
+  through validated API and accessible web UI; v1 uses only standard IMAP
+  `\Flagged`.
 - Hermione records an unselected message as recheckable without downloading its
   body or invoking the pipeline.
-- A signal added after the first poll is detected eventually under a documented,
-  fair metadata budget and triggers exactly one durable document ingest.
++ `\Flagged` added after the first poll is detected eventually under a
+  documented, fair metadata budget and triggers exactly one durable document
+  ingest.
 - Folder moves/copies and multiple mailbox locations do not create duplicate
   ledger rows or documents when Message-ID is present; without Message-ID,
   mailbox-safe separation prevents collisions but cannot deduplicate the move.
 - Pending intent and document identity survive process failure at every boundary;
   item failures retry without blocking unrelated mail.
-- Removing a signal never removes or reprocesses an indexed document.
++ Removing `\Flagged` never removes or reprocesses an indexed document.
 - `source_version` and `content_hash` retain their mutable-content meanings and
-  are not used for signal changes.
+  are not used for flag changes.
 - Setup and Settings expose the configured policy, safe status/backlog, clear
   errors, and no stored credential.
 - Focused backend/web tests, deterministic integration fixtures, `task e2e`,
@@ -634,10 +624,11 @@ diagnostics:
 
 ## Rollout and rollback
 
-1. Ship the additive migration and backward-compatible parser first. With no
-   config changes, every stream remains `all`.
-2. Ship the selective poller behind `strategy=signals`; exercise it with the
-   deterministic fixtures before exposing the web selector.
+1. Ship the additive migration and parser first. With no config changes, every
+   stream uses the Starred / Flagged default; capture-all remains explicit.
+2. Ship the selective poller behind `strategy=starred`; exercise it with the
+   deterministic fixtures before exposing the web selector. Keep `all` behind
+   explicit opt-in.
 3. Ship API/web setup and status. Do not auto-enable selective mode on existing
    accounts.
 4. During rollout, compare structured counts: skipped rows should correspond to
@@ -655,8 +646,9 @@ diagnostics:
   or IMAP IDLE.
 - Writing mailbox state: Hermione will not star, label, move, mark read, delete,
   or archive remote mail.
-- Boolean rule trees, negative rules, sender/content rules, `match=all`, or a
-  user-authored raw IMAP SEARCH expression.
+- Keywords, labels, folder-as-signal rules, color UI, Boolean rule trees,
+  negative rules, sender/content rules, rule combinations, or a user-authored
+  raw IMAP SEARCH expression.
 - Reprocessing or deleting an indexed document when its external signal changes.
 - Reclassifying existing all-mail `rejected`/`quarantined` rows as selective
   skips.
@@ -672,13 +664,13 @@ diagnostics:
 
 | Alternative | Reason rejected |
 |---|---|
-| Treat no-signal as `rejected` | `rejected` is terminal and cannot represent the required later star/label/folder transition. It would also mix user-controlled capture with classifier triage. |
+| Treat unflagged mail as `rejected` | `rejected` is terminal and cannot represent the required later `\Flagged` transition. It would also mix user-controlled capture with classifier triage. |
 | Reset the UID cursor and rescan full RFC822 every poll | Detects changes but repeatedly downloads private bodies and can re-run expensive work. Metadata-only rechecks are sufficient. |
-| Search only for currently starred messages | Avoids skipped rows but cannot provide an auditable ledger, fair retry, folder-copy identity, or robust transition handling across rule changes and failures. |
+| Search only for currently flagged messages | Avoids skipped rows but cannot provide an auditable ledger, fair retry, multi-location identity, or robust transition handling across polling gaps and failures. |
 | Store one mailbox/UID in `message_ref` | A Message-ID can have several live locations; JSON mutation is fragile under moves/copies and cannot enforce location uniqueness. |
 | Keep `UIDVALIDITY:UID` as the fallback | Both components are mailbox-scoped; two unrelated messages in different watched mailboxes can collide. The versioned fallback must include canonical mailbox identity. |
 | Heuristically merge missing-Message-ID mail by subject/sender/date | False merges are worse than an occasional duplicate and would weaken the database identity guarantee. |
-| Use signal metadata as `source_version`/`content_hash` | Would conflate admission with content mutability and risks re-enriching on every star/label change. |
+| Use flag metadata as `source_version`/`content_hash` | Would conflate admission with content mutability and risks re-enriching on every star/unstar change. |
 | Require CONDSTORE/QRESYNC | Efficient but not provider-neutral enough for the first version. Bounded flags-only fetches over known skipped UIDs provide eventual detection on ordinary IMAP. |
 | Add Gmail/Graph adapters now | Expands auth, provider semantics, and test surface before the provider-neutral ledger contract is proven. |
 | Run selected mail through automated rejection triage | Lets a classifier override explicit user intent, defeating the product outcome. |
@@ -702,8 +694,8 @@ diagnostics:
 
 1. `test(streams): specify selective email ledger states`
 2. `feat(streams): add selective email capture schema`
-3. `test(imap): specify metadata-only signal polling`
-4. `feat(imap): reconcile selective capture signals`
+3. `test(imap): specify metadata-only flagged polling`
+4. `feat(imap): reconcile selective flagged capture`
 5. `test(api): specify email capture configuration`
 6. `feat(api): expose selective email capture settings`
 7. `test(web): cover selective email setup and status`
@@ -716,12 +708,14 @@ validation matrix before roadmap or external-tracker reconciliation.
 ## Approval decision
 
 There are no unresolved product choices required to begin implementation. Plan
-approval authorizes the following defaults as one decision: selective mode is
-opt-in; signals use any-of matching; a user signal overrides automated admission
-triage; skipped/pending/indexed are distinct durable states; rechecks are bounded
-metadata-only work; and indexed documents are never undone by later signal
-changes.
+approval authorizes the following defaults as one decision: Starred / Flagged is
+the default for new and existing missing-config email streams; Capture all is
+explicit opt-in; only the standard IMAP `\Flagged` flag is supported; a flag
+overrides automated admission triage; skipped/pending/indexed are distinct
+durable states; rechecks are bounded metadata-only work; and indexed documents
+are never undone by later flag changes. Color UI, keywords, labels, folders,
+and rule combinations are deferred.
 
-Optional future choices—provider APIs, MODSEQ optimization, match-all/negative
-rules, and classifier labels for captured mail—are explicitly outside SHA-33 and
-do not block this implementation.
+Optional future choices—provider APIs, MODSEQ optimization, richer capture
+rules, color presentation, and classifier labels for captured mail—are
+explicitly outside SHA-33 v1 and do not block this implementation.
