@@ -74,7 +74,20 @@ export const streams: Stream[] = [
     consecutive_failures: 0,
     last_error: null,
     created_at: daysAgo(60),
-    config: { host: "mail.example.com", username: "user@example.com", mailboxes: ["INBOX"] },
+    config: {
+      host: "mail.example.com",
+      username: "user@example.com",
+      mailboxes: ["INBOX"],
+      email_capture: { strategy: "starred", initial_backfill_count: 20 },
+    },
+    capture_status: {
+      strategy: "starred",
+      label: "Starred / Flagged",
+      skipped_count: 3,
+      pending_count: 1,
+      oldest_skipped_checked_at: hoursAgo(3),
+      most_recent_signal_matched_at: hoursAgo(1),
+    },
   },
   {
     id: STREAM_IDS.calendar,

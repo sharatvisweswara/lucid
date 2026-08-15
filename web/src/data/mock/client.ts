@@ -5,6 +5,9 @@ import type {
   ChatConversation,
   ChatMessage,
   Document,
+  EmailCaptureConfig,
+  EmailCaptureStatus,
+  EmailCaptureUpdate,
   EntityTypeGroup,
   InboxItem,
   InboxResponse,
@@ -41,6 +44,20 @@ import {
 
 function clone<T>(value: T): T {
   return structuredClone(value);
+}
+
+function captureStatus(
+  strategy: EmailCaptureConfig["strategy"],
+  previous?: Pick<EmailCaptureStatus, "skipped_count" | "pending_count" | "oldest_skipped_checked_at" | "most_recent_signal_matched_at">,
+): EmailCaptureStatus {
+  return {
+    strategy,
+    label: strategy === "all" ? "Capture all mail" : "Starred / Flagged",
+    skipped_count: previous?.skipped_count ?? 0,
+    pending_count: previous?.pending_count ?? 0,
+    oldest_skipped_checked_at: previous?.oldest_skipped_checked_at ?? null,
+    most_recent_signal_matched_at: previous?.most_recent_signal_matched_at ?? null,
+  };
 }
 
 // In-memory intelligence session store. The mock has no worker, so a created
@@ -645,6 +662,10 @@ export const mockDataClient: DataClient = {
 
   async addEmailStream(data) {
     await mockDelay();
+    const capture = {
+      strategy: data.email_capture?.strategy ?? "starred",
+      initial_backfill_count: data.email_capture?.initial_backfill_count ?? 20,
+    } satisfies Required<EmailCaptureConfig>;
     const stream = {
       id: crypto.randomUUID(),
       kind: "email",
@@ -658,7 +679,17 @@ export const mockDataClient: DataClient = {
       consecutive_failures: 0,
       last_error: null,
       created_at: new Date().toISOString(),
-      config: { host: data.host, port: data.port ?? 993, username: data.username },
+      config: {
+        host: data.host,
+        port: data.port ?? 993,
+        username: data.username,
+        mailboxes: (data.mailboxes ?? "INBOX")
+          .split(",")
+          .map((mailbox) => mailbox.trim())
+          .filter(Boolean),
+        email_capture: capture,
+      },
+      capture_status: captureStatus(capture.strategy),
     };
     store.streams.push(stream);
     return stream;
@@ -713,6 +744,27 @@ export const mockDataClient: DataClient = {
     if (!stream) throw { code: "NOT_FOUND", message: `Stream ${id} not found` };
     Object.assign(stream, data);
     return stream;
+  },
+
+  async updateEmailCapture(id, data: EmailCaptureUpdate) {
+    await mockDelay();
+    const stream = store.streams.find((item) => item.id === id);
+    if (!stream) {
+      throw { code: "NOT_FOUND", message: `Stream ${id} was not found` };
+    }
+    if (stream.kind !== "email") {
+      throw { code: "NOT_EMAIL_STREAM", message: `Stream ${id} is not an email stream` };
+    }
+    const oldCapture = stream.config?.email_capture as EmailCaptureConfig | undefined;
+    stream.config = {
+      ...(stream.config ?? {}),
+      email_capture: {
+        strategy: data.strategy,
+        initial_backfill_count: data.initial_backfill_count ?? oldCapture?.initial_backfill_count ?? 20,
+      },
+    };
+    stream.capture_status = captureStatus(data.strategy, stream.capture_status ?? undefined);
+    return clone(stream);
   },
 
   async deleteStream(id) {

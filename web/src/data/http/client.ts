@@ -8,6 +8,8 @@ import type {
   ChatResponse,
   Document,
   DocumentLink,
+  EmailCaptureConfig,
+  EmailCaptureUpdate,
   EntityDetail,
   EntityResult,
   EntityTypeGroup,
@@ -349,6 +351,7 @@ export function createHttpDataClient(backendOrigin: string): DataClient {
       password: string;
       mailboxes?: string;
       mode?: StreamMode;
+      email_capture?: EmailCaptureConfig;
     }): Promise<Stream> {
       return apiFetch<Stream>(baseUrl, "/streams/email", {
         method: "POST",
@@ -386,6 +389,13 @@ export function createHttpDataClient(backendOrigin: string): DataClient {
     data: { enabled?: boolean; poll_interval_seconds?: number; mode?: StreamMode },
   ): Promise<Stream> {
     return apiFetch<Stream>(baseUrl, `/streams/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    });
+  },
+
+  updateEmailCapture(id: string, data: EmailCaptureUpdate): Promise<Stream> {
+    return apiFetch<Stream>(baseUrl, `/streams/${id}/email-capture`, {
       method: "PATCH",
       body: JSON.stringify(data),
     });

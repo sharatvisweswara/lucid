@@ -14,6 +14,8 @@ import type {
   IntelligenceSession,
   LibraryFilters,
   QueryScope,
+  EmailCaptureConfig,
+  EmailCaptureUpdate,
   SendChatMessageResponse,
   StreamMode,
 } from "./types";
@@ -418,6 +420,17 @@ export function useUpdateStream() {
   });
 }
 
+export function useUpdateEmailCapture() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, data }: { id: string; data: EmailCaptureUpdate }) =>
+      dataClient.updateEmailCapture(id, data),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: queryKeys.streams });
+    },
+  });
+}
+
 export function useAddStream() {
   const qc = useQueryClient();
   return useMutation({
@@ -435,7 +448,14 @@ export function useAddStream() {
 export function useAddEmailStream() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (data: { host: string; port?: number; username: string; password: string; mailboxes?: string }) =>
+    mutationFn: (data: {
+      host: string;
+      port?: number;
+      username: string;
+      password: string;
+      mailboxes?: string;
+      email_capture?: EmailCaptureConfig;
+    }) =>
       dataClient.addEmailStream(data),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: queryKeys.streams });

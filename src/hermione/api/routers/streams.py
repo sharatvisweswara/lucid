@@ -6,6 +6,8 @@ from sqlalchemy.exc import IntegrityError
 from hermione.api.errors import APIError
 from hermione.api.routers._common import parse_stream_kind, parse_uuid
 from hermione.api.schemas import (
+    EmailCaptureStatusModel,
+    EmailCaptureUpdateRequest,
     EmailStreamCreateRequest,
     GithubStreamCreateRequest,
     JiraStreamCreateRequest,
@@ -13,21 +15,27 @@ from hermione.api.schemas import (
     StreamModel,
     StreamUpdateRequest,
 )
+from hermione.ingest.streams.email_capture import (
+    parse_email_capture_config,
+    validate_watched_mailboxes,
+)
 from hermione.ingest.streams.rss import resolve_feed_title
 from hermione.models.knowledge import Stream, StreamKind, StreamMode
 from hermione.streams.service import (
     create_stream,
     delete_stream,
+    get_email_capture_statuses,
     get_streams,
     poll_rss_stream,
     reset_stream_cursor,
+    update_email_capture_config,
     update_stream,
 )
 
 router = APIRouter()
 
 # Credential keys are CLI-only and must never arrive over HTTP.
-_FORBIDDEN_CONFIG_KEYS = {"password", "secret", "secret_ref"}
+_FORBIDDEN_CONFIG_KEYS = {"password", "secret", "secret_ref", "secret_id", "ciphertext"}
 
 
 def _unsupported_stream_error(kind: StreamKind | str) -> APIError:
@@ -48,11 +56,47 @@ def _parse_mode(value: str | None) -> StreamMode | None:
         ) from None
 
 
-def _to_model(stream: Stream) -> StreamModel:
+def _safe_config(config: dict | None) -> dict | None:
+    """Filter secret-shaped config keys recursively before serializing a stream."""
+    if config is None:
+        return None
+
+    def filter_value(value):
+        if isinstance(value, dict):
+            return {
+                key: filter_value(item)
+                for key, item in value.items()
+                if key.casefold() not in _FORBIDDEN_CONFIG_KEYS
+                and not any(
+                    token in key.casefold() for token in ("password", "secret", "ciphertext")
+                )
+            }
+        if isinstance(value, list):
+            return [filter_value(item) for item in value]
+        return value
+
+    return filter_value(config)
+
+
+def _to_model(stream: Stream, capture_status=None) -> StreamModel:
     """Build the API response model from a Stream row, serializing kind/mode enums."""
-    safe_config = None
-    if stream.config:
-        safe_config = {k: v for k, v in stream.config.items() if k not in _FORBIDDEN_CONFIG_KEYS}
+    safe_config = _safe_config(stream.config)
+    capture = None
+    if stream.kind == StreamKind.email:
+        from hermione.ingest.streams.email_capture import parse_email_capture_config
+
+        policy = parse_email_capture_config(stream.config)
+        status = capture_status
+        capture = EmailCaptureStatusModel(
+            strategy=policy.strategy,
+            label=(
+                "Starred / Flagged" if policy.strategy.value == "starred" else "Capture all mail"
+            ),
+            skipped_count=status.skipped_count if status else 0,
+            pending_count=status.pending_count if status else 0,
+            oldest_skipped_checked_at=status.oldest_skipped_checked_at if status else None,
+            most_recent_signal_matched_at=status.most_recent_signal_matched_at if status else None,
+        )
     return StreamModel(
         id=stream.id,
         kind=stream.kind.value,
@@ -67,6 +111,7 @@ def _to_model(stream: Stream) -> StreamModel:
         last_error=stream.last_error,
         created_at=stream.created_at,
         config=safe_config,
+        capture_status=capture,
     )
 
 
@@ -74,7 +119,10 @@ def _to_model(stream: Stream) -> StreamModel:
 async def list_streams() -> list[StreamModel]:
     """List all stream subscriptions with their status fields."""
     streams = await get_streams()
-    return [_to_model(s) for s in streams]
+    statuses = await get_email_capture_statuses(
+        [s.id for s in streams if s.kind == StreamKind.email]
+    )
+    return [_to_model(s, statuses.get(s.id)) for s in streams]
 
 
 @router.post("/streams", response_model=StreamModel)
@@ -118,6 +166,8 @@ async def create(body: StreamCreateRequest) -> StreamModel:
 async def create_email(body: EmailStreamCreateRequest) -> StreamModel:
     """Create an email stream and store its password encrypted in the database."""
     mailboxes = [m.strip() for m in body.mailboxes.split(",") if m.strip()] or ["INBOX"]
+    mailboxes = validate_watched_mailboxes(mailboxes)
+    capture_config = body.email_capture or parse_email_capture_config(None)
     try:
         stream = await create_stream(
             kind=StreamKind.email,
@@ -128,6 +178,7 @@ async def create_email(body: EmailStreamCreateRequest) -> StreamModel:
                 "port": body.port,
                 "username": body.username,
                 "mailboxes": mailboxes,
+                "email_capture": capture_config.model_dump(mode="json"),
             },
             mode=_parse_mode(body.mode),
             secret_value=body.password,
@@ -139,6 +190,22 @@ async def create_email(body: EmailStreamCreateRequest) -> StreamModel:
             409,
         ) from None
     return _to_model(stream)
+
+
+@router.patch("/streams/{stream_id}/email-capture", response_model=StreamModel)
+async def update_email_capture(stream_id: str, body: EmailCaptureUpdateRequest) -> StreamModel:
+    """Update only the explicit, non-secret email capture policy."""
+    stream = await update_email_capture_config(
+        parse_uuid(stream_id),
+        strategy=body.strategy,
+        initial_backfill_count=body.initial_backfill_count,
+    )
+    if stream is None:
+        raise APIError("not_found", f"stream {stream_id} not found", 404)
+    if stream.kind != StreamKind.email:
+        raise APIError("not_email_stream", "capture policy applies only to email streams", 400)
+    statuses = await get_email_capture_statuses([stream.id])
+    return _to_model(stream, statuses.get(stream.id))
 
 
 @router.post("/streams/github", response_model=StreamModel)

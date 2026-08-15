@@ -6,6 +6,7 @@ import { SourceIcon } from "@/components/shared/SourceIcon";
 import { StatusMarker } from "@/components/shared/StatusMarker";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
+import { EmailCaptureEditor } from "@/components/streams/EmailCaptureEditor";
 import {
   useCapabilities,
   useDeleteStream,
@@ -110,15 +111,15 @@ export function SettingsPage() {
 
   return (
     <AppShell title="Settings" detailMode="library" showDetail={false}>
-      <div className="flex h-full font-label">
+      <div className="flex h-full flex-col font-label sm:flex-row">
         {/* Sidebar nav */}
-        <nav className="flex w-44 shrink-0 flex-col gap-0.5 border-r border-border p-3">
+        <nav className="flex shrink-0 gap-0.5 overflow-x-auto border-b border-border p-2 sm:w-44 sm:flex-col sm:border-r sm:border-b-0 sm:p-3">
           {sections.map((s) => (
             <button
               key={s.id}
               onClick={() => patchSearch({ tab: s.id === "backend" ? undefined : s.id })}
               className={cn(
-                "rounded-md px-3 py-2 text-left text-body-dense transition-colors",
+                "shrink-0 rounded-md px-3 py-2 text-left text-body-dense transition-colors",
                 tab === s.id
                   ? "bg-surface-container font-semibold text-on-surface"
                   : "text-muted-foreground hover:bg-surface-container-low hover:text-on-surface",
@@ -130,7 +131,7 @@ export function SettingsPage() {
         </nav>
 
         {/* Content */}
-        <div className="flex-1 overflow-auto p-6">
+        <div className="min-w-0 flex-1 overflow-auto p-4 sm:p-6">
           {tab === "backend" && (
             <div className="max-w-2xl space-y-6">
               <section className="rounded-2xl border border-border bg-surface-container-low p-5">
@@ -203,7 +204,7 @@ export function SettingsPage() {
                           key={stream.id}
                           className="rounded-lg border border-border p-3"
                         >
-                          <div className="flex items-start justify-between gap-2">
+                          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-2">
                             <div className="flex min-w-0 gap-2.5">
                               <SourceIcon
                                 sourceName={stream.kind}
@@ -231,9 +232,10 @@ export function SettingsPage() {
                                     {stream.last_error}
                                   </p>
                                 )}
+                                {stream.kind === "email" && <EmailCaptureEditor stream={stream} />}
                               </div>
                             </div>
-                            <div className="flex shrink-0 items-center gap-2">
+                            <div className="flex shrink-0 flex-wrap items-center gap-2">
                               <div className="flex flex-col items-end gap-1">
                                 <div className="flex items-center gap-1.5">
                                   <span className="text-micro text-muted-foreground">Inbox</span>
