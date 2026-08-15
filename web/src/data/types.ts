@@ -177,6 +177,37 @@ export interface EntityDetail {
   entity: EntityResult;
   documents: EntityDocument[];
   connected_entities: ConnectedEntityGroup[];
+  resolved_from_entity_id: number | null;
+  aliases: EntityAlias[];
+  curation_events: EntityCurationEvent[];
+}
+
+export interface EntityAlias {
+  alias_id: number | null;
+  canonical_entity_id: number;
+  name: string;
+  name_key: string;
+  entity_type: string;
+  created_at: string | null;
+  source_entity_id: number | null;
+}
+
+export interface EntityCurationEvent {
+  event_id: string;
+  operation: "merge" | "alias_added" | "alias_removed" | "migration_normalization";
+  canonical_entity_id: number | null;
+  source_entity_id: number | null;
+  payload: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface EntityCurationResponse {
+  operation: "merge" | "alias_added" | "alias_removed";
+  entity: EntityResult;
+  alias: EntityAlias | null;
+  source_entity_id: number | null;
+  affected_document_count: number;
+  idempotent: boolean;
 }
 
 export interface DocumentLink {

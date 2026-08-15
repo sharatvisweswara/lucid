@@ -8,6 +8,7 @@ import type {
   Document,
   DocumentLink,
   EntityDetail,
+  EntityCurationResponse,
   EntityResult,
   EntityTypeGroup,
   EmailCaptureConfig,
@@ -58,8 +59,15 @@ export interface DataClient {
   sendChatMessage(conversationId: string, message: string): Promise<SendChatMessageResponse>;
   retryChatMessage(conversationId: string, messageId: string): Promise<SendChatMessageResponse>;
   getRecentIntelligence(): Promise<RecentIntelligenceItem[]>;
-  getEntities(query?: string, type?: string): Promise<EntityTypeGroup[]>;
+  getEntities(query?: string, type?: string, limit?: number): Promise<EntityTypeGroup[]>;
   getEntity(id: number): Promise<EntityDetail>;
+  addEntityAlias(entityId: number, name: string): Promise<EntityCurationResponse>;
+  removeEntityAlias(entityId: number, aliasId: number): Promise<EntityCurationResponse>;
+  mergeEntities(
+    sourceId: number,
+    targetEntityId: number,
+    idempotencyKey?: string,
+  ): Promise<EntityCurationResponse>;
   getStreams(): Promise<Stream[]>;
   addStream(data: {
     kind: string;

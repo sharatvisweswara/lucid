@@ -8,6 +8,11 @@ import type {
   EmailCaptureConfig,
   EmailCaptureStatus,
   EmailCaptureUpdate,
+  EntityAlias,
+  EntityCurationEvent,
+  EntityCurationResponse,
+  EntityDetail,
+  EntityResult,
   EntityTypeGroup,
   InboxItem,
   InboxResponse,
@@ -102,7 +107,6 @@ class MockStore {
   documents = clone(documents);
   inboxMeta = clone(inboxMeta);
   streams = clone(streams);
-  entities = clone(entities);
   quarantine = clone(quarantineItems);
   // Items rejected via the UI, kept so unreject (Undo) can restore them. Mirrors
   // the real backend, where reject moves the row to the rejected disposition
@@ -111,6 +115,26 @@ class MockStore {
 }
 
 const store = new MockStore();
+
+function entityNameKey(name: string): string {
+  // JavaScript has no casefold primitive. These replacements cover the
+  // multi-character/special lowercase differences relevant to NFKC spelling
+  // keys while keeping the result locale-independent like Python casefold().
+  return name
+    .normalize("NFKC")
+    .trim()
+    .replace(/\s+/gu, " ")
+    .toLowerCase()
+    .replace(/ß/gu, "ss")
+    .replace(/ς/gu, "σ")
+    .replace(/ſ/gu, "s");
+}
+
+function mockError(code: string, message: string): never {
+  const error = new Error(message) as Error & { code: string };
+  error.code = code;
+  throw error;
+}
 
 function inboxItemsForSegment(segment: InboxSegment): InboxItem[] {
   const streamIds = streamDocumentIds();
@@ -232,7 +256,403 @@ function transitionInboxItems(ids: string[], archived: boolean): string[] {
   return affectedIds;
 }
 
-export const mockDataClient: DataClient = {
+type EntityCurationMethods = Pick<
+  DataClient,
+  | "library"
+  | "getDocumentEntities"
+  | "getEntities"
+  | "getEntity"
+  | "addEntityAlias"
+  | "removeEntityAlias"
+  | "mergeEntities"
+>;
+
+/** Build isolated entity state so mutations never leak between mock consumers. */
+function createEntityCurationMethods(): EntityCurationMethods {
+  const entityStore = {
+    documents: clone(documents),
+    entities: clone(entities),
+    details: clone(entityDetails),
+    documentEntities: clone(documentEntities),
+    aliases: [] as EntityAlias[],
+    events: [] as EntityCurationEvent[],
+    retiredIds: new Map<number, number>(),
+    retiredEntities: new Map<number, EntityResult>(),
+    mergeDocumentCounts: new Map<number, number>(),
+    idempotencyKeys: new Map<string, { sourceId: number; targetId: number }>(),
+    nextAliasId: 1,
+    nextEventId: 1,
+  };
+
+  function canonicalEntityId(entityId: number): number {
+    let canonicalId = entityId;
+    const visited = new Set<number>();
+    while (entityStore.retiredIds.has(canonicalId)) {
+      if (visited.has(canonicalId)) {
+        mockError("invalid_entity_state", `entity redirect cycle includes ${canonicalId}`);
+      }
+      visited.add(canonicalId);
+      canonicalId = entityStore.retiredIds.get(canonicalId)!;
+    }
+    return canonicalId;
+  }
+
+  function activeEntity(entityId: number): EntityResult {
+    const entity = entityStore.entities.find((item) => item.entity_id === entityId);
+    if (!entity) mockError("entity_not_found", `entity ${entityId} not found`);
+    return entity;
+  }
+
+  function detailFor(entity: EntityResult): EntityDetail {
+    const existing = entityStore.details[entity.entity_id];
+    const detail: EntityDetail = existing ?? {
+      entity,
+      documents: [],
+      connected_entities: [],
+      resolved_from_entity_id: null,
+      aliases: [],
+      curation_events: [],
+    };
+    detail.entity = entity;
+    for (const [documentId, rows] of Object.entries(entityStore.documentEntities)) {
+      const row = rows.find((item) => item.entity_id === entity.entity_id);
+      const document = entityStore.documents[documentId];
+      if (!row || !document || detail.documents.some((item) => item.document_id === documentId)) {
+        continue;
+      }
+      detail.documents.push({
+        document_id: documentId,
+        title: document.title,
+        mention_count: row.document_count,
+        source_meta: clone(document.source_meta),
+        url: document.url,
+      });
+    }
+    detail.documents.sort((left, right) =>
+      right.mention_count - left.mention_count || left.document_id.localeCompare(right.document_id),
+    );
+    entityStore.details[entity.entity_id] = detail;
+    return detail;
+  }
+
+  function syncCurationDetail(entityId: number): EntityDetail {
+    const entity = activeEntity(entityId);
+    const detail = detailFor(entity);
+    const historyEntityIds = new Set([
+      entityId,
+      ...Array.from(entityStore.retiredIds.entries())
+        .filter(([, canonicalId]) => canonicalId === entityId)
+        .map(([sourceId]) => sourceId),
+    ]);
+    detail.aliases = [
+      ...entityStore.aliases
+        .filter((alias) => alias.canonical_entity_id === entityId)
+        .sort((left, right) =>
+          left.name_key.localeCompare(right.name_key) || (left.alias_id ?? 0) - (right.alias_id ?? 0),
+        ),
+      ...Array.from(entityStore.retiredEntities.values())
+        .filter((source) => entityStore.retiredIds.get(source.entity_id) === entityId)
+        .sort((left, right) => left.entity_id - right.entity_id)
+        .map((source) => ({
+          alias_id: null,
+          canonical_entity_id: entityId,
+          name: source.name,
+          name_key: entityNameKey(source.name),
+          entity_type: source.entity_type,
+          created_at: null,
+          source_entity_id: source.entity_id,
+        })),
+    ];
+    detail.curation_events = entityStore.events.filter(
+      (event) =>
+        (event.canonical_entity_id !== null &&
+          historyEntityIds.has(event.canonical_entity_id)) ||
+        (event.source_entity_id !== null && historyEntityIds.has(event.source_entity_id)),
+    );
+    return detail;
+  }
+
+  function eventTimestamp(sequence: number): string {
+    return new Date(Date.UTC(2026, 0, 1, 0, 0, sequence)).toISOString();
+  }
+
+  function addCurationEvent(
+    operation: EntityCurationEvent["operation"],
+    canonicalId: number,
+    sourceId: number | null = null,
+    payload: Record<string, unknown> = {},
+  ): void {
+    const sequence = entityStore.nextEventId++;
+    entityStore.events.push({
+      event_id: `00000000-0000-4000-8000-${String(sequence).padStart(12, "0")}`,
+      operation,
+      canonical_entity_id: canonicalId,
+      source_entity_id: sourceId,
+      payload,
+      created_at: eventTimestamp(sequence),
+    });
+  }
+
+  return {
+    async library(filters): Promise<LibraryResponse> {
+      await mockDelay();
+      if (!filters.entity) return { items: filterLibrary(filters), cursor: null };
+      const canonicalId = canonicalEntityId(Number(filters.entity));
+      const items = filterLibrary({ ...filters, entity: undefined }).filter((document) =>
+        (entityStore.documentEntities[document.id] ?? []).some(
+          (entity) => entity.entity_id === canonicalId,
+        ),
+      );
+      return { items, cursor: null };
+    },
+
+    async getDocumentEntities(id) {
+      await mockDelay();
+      return clone(entityStore.documentEntities[id] ?? []);
+    },
+
+    async getEntities(query, type, limit = 50): Promise<EntityTypeGroup[]> {
+      await mockDelay();
+      let list = entityStore.entities;
+      if (query) {
+        const queryKey = entityNameKey(query);
+        list = list.filter(
+          (entity) =>
+            entityNameKey(entity.name).includes(queryKey) ||
+            entity.entity_type.toLowerCase().includes(queryKey) ||
+            entityStore.aliases.some(
+              (alias) =>
+                alias.canonical_entity_id === entity.entity_id &&
+                alias.name_key.includes(queryKey),
+            ) ||
+            Array.from(entityStore.retiredEntities.values()).some(
+              (source) =>
+                entityStore.retiredIds.get(source.entity_id) === entity.entity_id &&
+                entityNameKey(source.name).includes(queryKey),
+            ),
+        );
+      }
+      if (type) list = list.filter((entity) => entity.entity_type === type.toLowerCase());
+      const groups = new Map<string, EntityResult[]>();
+      for (const entity of list) {
+        const group = groups.get(entity.entity_type) ?? [];
+        group.push(entity);
+        groups.set(entity.entity_type, group);
+      }
+      let remaining = Math.max(limit, 0);
+      return clone(
+        Array.from(groups.entries())
+          .sort(([left], [right]) => left.localeCompare(right))
+          .flatMap(([entity_type, all]) => {
+            all.sort((left, right) =>
+              right.document_count - left.document_count ||
+              entityNameKey(left.name).localeCompare(entityNameKey(right.name)) ||
+              left.entity_id - right.entity_id,
+            );
+            const visible = all.slice(0, remaining);
+            remaining -= visible.length;
+            return visible.length
+              ? [{ entity_type, entities: visible, total_count: all.length }]
+              : [];
+          }),
+      );
+    },
+
+    async getEntity(id) {
+      await mockDelay();
+      const canonicalId = canonicalEntityId(id);
+      const entity = entityStore.entities.find((item) => item.entity_id === canonicalId);
+      if (!entity) mockError("entity_not_found", `entity ${id} not found`);
+      const detail = syncCurationDetail(canonicalId);
+      return clone({
+        ...detail,
+        resolved_from_entity_id: canonicalId === id ? null : id,
+      });
+    },
+
+    async addEntityAlias(entityId, name): Promise<EntityCurationResponse> {
+      await mockDelay();
+      if (entityStore.retiredIds.has(entityId)) {
+        mockError("entity_retired", `entity ${entityId} is retired and cannot own aliases`);
+      }
+      const entity = activeEntity(entityId);
+      const nameKey = entityNameKey(name);
+      if (!nameKey || nameKey === entityNameKey(entity.name)) {
+        mockError("invalid_alias", "alias name is invalid or already canonical");
+      }
+      const activeOwner = entityStore.entities.find(
+        (item) => item.entity_type === entity.entity_type && entityNameKey(item.name) === nameKey,
+      );
+      const retainedOwner = Array.from(entityStore.retiredEntities.values()).find(
+        (item) => item.entity_type === entity.entity_type && entityNameKey(item.name) === nameKey,
+      );
+      const existing = entityStore.aliases.find(
+        (item) => item.entity_type === entity.entity_type && item.name_key === nameKey,
+      );
+      if (
+        (activeOwner && activeOwner.entity_id !== entityId) ||
+        retainedOwner ||
+        (existing && existing.canonical_entity_id !== entityId)
+      ) {
+        mockError("alias_conflict", "alias spelling belongs to another entity");
+      }
+      const alias = existing ?? {
+        alias_id: entityStore.nextAliasId++,
+        canonical_entity_id: entityId,
+        name: name.trim(),
+        name_key: nameKey,
+        entity_type: entity.entity_type,
+        created_at: eventTimestamp(entityStore.nextEventId),
+        source_entity_id: null,
+      };
+      if (!existing) {
+        entityStore.aliases.push(alias);
+        addCurationEvent("alias_added", entityId, null, {
+          alias_id: alias.alias_id,
+          name: alias.name,
+          name_key: alias.name_key,
+          entity_type: alias.entity_type,
+        });
+      }
+      syncCurationDetail(entityId);
+      return {
+        operation: "alias_added",
+        entity: clone(entity),
+        alias: clone(alias),
+        source_entity_id: null,
+        affected_document_count: 0,
+        idempotent: false,
+      };
+    },
+
+    async removeEntityAlias(entityId, aliasId): Promise<EntityCurationResponse> {
+      await mockDelay();
+      if (entityStore.retiredIds.has(entityId)) {
+        mockError("entity_retired", `entity ${entityId} is retired and cannot own aliases`);
+      }
+      const entity = activeEntity(entityId);
+      const aliasIndex = entityStore.aliases.findIndex(
+        (item) => item.alias_id === aliasId && item.canonical_entity_id === entityId,
+      );
+      if (aliasIndex < 0) {
+        mockError("alias_not_found", `alias ${aliasId} not found for entity ${entityId}`);
+      }
+      const alias = entityStore.aliases.splice(aliasIndex, 1)[0]!;
+      addCurationEvent("alias_removed", entityId, null, {
+        alias_id: alias.alias_id,
+        name: alias.name,
+        name_key: alias.name_key,
+        entity_type: alias.entity_type,
+      });
+      syncCurationDetail(entityId);
+      return {
+        operation: "alias_removed",
+        entity: clone(entity),
+        alias: clone(alias),
+        source_entity_id: null,
+        affected_document_count: 0,
+        idempotent: false,
+      };
+    },
+
+    async mergeEntities(sourceId, targetId, idempotencyKey): Promise<EntityCurationResponse> {
+      await mockDelay();
+      if (sourceId === targetId) {
+        mockError("invalid_merge", "an entity cannot be merged into itself");
+      }
+      if (idempotencyKey !== undefined) {
+        const prior = entityStore.idempotencyKeys.get(idempotencyKey);
+        if (prior && (prior.sourceId !== sourceId || prior.targetId !== targetId)) {
+          mockError(
+            "idempotency_conflict",
+            "idempotency key was already used for another curation operation",
+          );
+        }
+      }
+      if (entityStore.retiredIds.has(targetId)) {
+        mockError("entity_retired", `target entity ${targetId} is retired and cannot receive a merge`);
+      }
+      const target = activeEntity(targetId);
+      const previousTarget = entityStore.retiredIds.get(sourceId);
+      if (previousTarget !== undefined) {
+        if (previousTarget !== targetId) {
+          mockError("merge_conflict", `entity ${sourceId} already resolves to ${previousTarget}`);
+        }
+        return {
+          operation: "merge",
+          entity: clone(target),
+          alias: null,
+          source_entity_id: sourceId,
+          affected_document_count: entityStore.mergeDocumentCounts.get(sourceId) ?? 0,
+          idempotent: true,
+        };
+      }
+      const source = activeEntity(sourceId);
+      if (source.entity_type !== target.entity_type) {
+        mockError("type_mismatch", "source and target entities must have the same type");
+      }
+
+      const sourceDetail = detailFor(source);
+      const targetDetail = detailFor(target);
+      const sourceDocuments = sourceDetail.documents;
+      for (const sourceDocument of sourceDocuments) {
+        const targetDocument = targetDetail.documents.find(
+          (document) => document.document_id === sourceDocument.document_id,
+        );
+        if (targetDocument) {
+          targetDocument.mention_count += sourceDocument.mention_count;
+        } else {
+          targetDetail.documents.push(clone(sourceDocument));
+          target.document_count += 1;
+        }
+      }
+      target.document_count = targetDetail.documents.length;
+      for (const [documentId, documentEntityRows] of Object.entries(
+        entityStore.documentEntities,
+      )) {
+        const sourceIndex = documentEntityRows.findIndex(
+          (entity) => entity.entity_id === sourceId,
+        );
+        if (sourceIndex < 0) continue;
+        const sourceRow = documentEntityRows[sourceIndex]!;
+        const targetRow = documentEntityRows.find((entity) => entity.entity_id === targetId);
+        if (targetRow) targetRow.document_count += sourceRow.document_count;
+        else documentEntityRows.push({ ...clone(target), document_count: sourceRow.document_count });
+        entityStore.documentEntities[documentId] = documentEntityRows.filter(
+          (entity) => entity.entity_id !== sourceId,
+        );
+      }
+
+      entityStore.entities = entityStore.entities.filter((item) => item.entity_id !== sourceId);
+      for (const [retiredSourceId, canonicalId] of entityStore.retiredIds) {
+        if (canonicalId === sourceId) entityStore.retiredIds.set(retiredSourceId, targetId);
+      }
+      entityStore.retiredIds.set(sourceId, targetId);
+      entityStore.retiredEntities.set(sourceId, source);
+      entityStore.mergeDocumentCounts.set(sourceId, sourceDocuments.length);
+      for (const alias of entityStore.aliases) {
+        if (alias.canonical_entity_id === sourceId) alias.canonical_entity_id = targetId;
+      }
+      if (idempotencyKey !== undefined) {
+        entityStore.idempotencyKeys.set(idempotencyKey, { sourceId, targetId });
+      }
+      addCurationEvent("merge", targetId, sourceId, {
+        affected_document_count: sourceDocuments.length,
+      });
+      syncCurationDetail(targetId);
+      return {
+        operation: "merge",
+        entity: clone(target),
+        alias: null,
+        source_entity_id: sourceId,
+        affected_document_count: sourceDocuments.length,
+        idempotent: false,
+      };
+    },
+  };
+}
+
+const baseMockDataClient: DataClient = {
   async bootstrap(): Promise<Bootstrap> {
     await mockDelay();
     return {
@@ -268,21 +688,11 @@ export const mockDataClient: DataClient = {
     return { items, cursor: null };
   },
 
-  async library(filters, _cursor): Promise<LibraryResponse> {
-    await mockDelay();
-    return { items: filterLibrary(filters), cursor: null };
-  },
-
   async getDocument(id) {
     await mockDelay();
     const doc = store.documents[id];
     if (!doc) throw { code: "NOT_FOUND", message: `Document ${id} not found` };
     return doc;
-  },
-
-  async getDocumentEntities(id) {
-    await mockDelay();
-    return clone(documentEntities[id] ?? []);
   },
 
   async getDocumentLinks(id) {
@@ -598,40 +1008,7 @@ export const mockDataClient: DataClient = {
     );
   },
 
-  async getEntities(query, type): Promise<EntityTypeGroup[]> {
-    await mockDelay();
-    let list = store.entities;
-    if (query) {
-      const q = query.toLowerCase();
-      list = list.filter(
-        (e) =>
-          e.name.toLowerCase().includes(q) || e.entity_type.toLowerCase().includes(q),
-      );
-    }
-    if (type) list = list.filter((e) => e.entity_type === type);
-    const groups = new Map<string, typeof list>();
-    for (const e of list) {
-      const g = groups.get(e.entity_type) ?? [];
-      g.push(e);
-      groups.set(e.entity_type, g);
-    }
-    return clone(
-      Array.from(groups.entries())
-        .sort(([a], [b]) => a.localeCompare(b))
-        .map(([entity_type, all]) => ({
-          entity_type,
-          entities: all.slice(0, 50),
-          total_count: all.length,
-        })),
-    );
-  },
-
-  async getEntity(id) {
-    await mockDelay();
-    const detail = entityDetails[id];
-    if (!detail) throw { code: "NOT_FOUND", message: `Entity ${id} not found` };
-    return clone(detail);
-  },
+  ...createEntityCurationMethods(),
 
   async getStreams() {
     await mockDelay();
@@ -918,3 +1295,10 @@ export const mockDataClient: DataClient = {
     );
   },
 };
+
+/** Create a mock client with fresh entity-curation state for each consumer. */
+export function createMockDataClient(): DataClient {
+  return { ...baseMockDataClient, ...createEntityCurationMethods() };
+}
+
+export const mockDataClient: DataClient = createMockDataClient();

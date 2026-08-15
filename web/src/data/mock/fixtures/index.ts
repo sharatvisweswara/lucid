@@ -622,6 +622,10 @@ export const documentEntities: Record<string, EntityResult[]> = {
   [DOC_IDS.longReader]: [entities[0]!, entities[3]!],
   [DOC_IDS.manualUrl]: [entities[2]!],
   [DOC_IDS.pdfDoc]: [entities[0]!, entities[1]!],
+  [DOC_IDS.noSummary]: [
+    { ...entities[1]!, document_count: 3 },
+    { ...entities[4]!, document_count: 1 },
+  ],
 };
 
 export const documentLinks: Record<string, DocumentLink[]> = {
@@ -722,6 +726,25 @@ export const entityDetails: Record<number, EntityDetail> = {
         total_count: 2,
       },
     ] satisfies ConnectedEntityGroup[],
+    resolved_from_entity_id: null,
+    aliases: [],
+    curation_events: [],
+  },
+  2: {
+    entity: entities[1]!,
+    documents: [
+      {
+        document_id: DOC_IDS.noSummary,
+        title: documents[DOC_IDS.noSummary]!.title,
+        mention_count: 3,
+        source_meta: documents[DOC_IDS.noSummary]!.source_meta,
+        url: documents[DOC_IDS.noSummary]!.url,
+      },
+    ],
+    connected_entities: [],
+    resolved_from_entity_id: null,
+    aliases: [],
+    curation_events: [],
   },
   5: {
     entity: entities[4]!,
@@ -735,6 +758,9 @@ export const entityDetails: Record<number, EntityDetail> = {
       },
     ],
     connected_entities: [],
+    resolved_from_entity_id: null,
+    aliases: [],
+    curation_events: [],
   },
 };
 

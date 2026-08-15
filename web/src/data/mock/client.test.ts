@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mockDataClient } from "./client";
+import { createMockDataClient, mockDataClient } from "./client";
 import { DOC_IDS, STREAM_IDS } from "./fixtures";
 
 describe("mockDataClient quarantine reject undo", () => {
@@ -178,5 +178,113 @@ describe("mockDataClient library sorting", () => {
     expect(createdAscending.items.map((document) => document.created_at)).toEqual(
       [...createdAscending.items.map((document) => document.created_at)].sort(),
     );
+  });
+});
+
+describe("mockDataClient entity curation contracts", () => {
+  it("canonicalizes aliases and retired source IDs while aggregating document mentions", async () => {
+    const client = createMockDataClient();
+    const added = await client.addEntityAlias(5, "Obscure Books");
+    expect(added.operation).toBe("alias_added");
+    expect((await client.getEntities("Books")).flatMap((group) => group.entities)).toEqual(
+      expect.arrayContaining([expect.objectContaining({ entity_id: 5 })]),
+    );
+
+    const merged = await client.mergeEntities(5, 2, "mock-entity-merge");
+    expect(merged).toMatchObject({
+      operation: "merge",
+      source_entity_id: 5,
+      affected_document_count: 1,
+      idempotent: false,
+    });
+    const redirected = await client.getEntity(5);
+    expect(redirected.resolved_from_entity_id).toBe(5);
+    expect(redirected.documents).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          document_id: DOC_IDS.noSummary,
+          mention_count: 4,
+        }),
+      ]),
+    );
+    expect((await client.getDocumentEntities(DOC_IDS.noSummary))).toEqual([
+      expect.objectContaining({ entity_id: 2, document_count: 4 }),
+    ]);
+    expect((await client.library({ entity: "5" })).items.map((item) => item.id)).toContain(
+      DOC_IDS.noSummary,
+    );
+
+    await expect(client.mergeEntities(5, 1)).rejects.toMatchObject({ code: "merge_conflict" });
+  });
+
+  it("preserves replay summaries and rejects incompatible idempotency-key reuse", async () => {
+    const client = createMockDataClient();
+
+    await client.mergeEntities(5, 2, "one-merge");
+    await expect(client.mergeEntities(5, 2, "one-merge")).resolves.toMatchObject({
+      affected_document_count: 1,
+      idempotent: true,
+    });
+    await expect(client.mergeEntities(3, 2, "one-merge")).rejects.toMatchObject({
+      code: "idempotency_conflict",
+    });
+  });
+
+  it("flattens prior redirects and preserves their audit history across chained merges", async () => {
+    const client = createMockDataClient();
+
+    await client.mergeEntities(5, 2, "first-merge");
+    const secondMerge = await client.mergeEntities(2, 3, "second-merge");
+
+    expect(secondMerge.affected_document_count).toBe(4);
+    const oldestRedirect = await client.getEntity(5);
+    expect(oldestRedirect).toMatchObject({
+      entity: { entity_id: 3 },
+      resolved_from_entity_id: 5,
+    });
+    expect(oldestRedirect.aliases.map((alias) => alias.source_entity_id)).toEqual(
+      expect.arrayContaining([2, 5]),
+    );
+    expect(oldestRedirect.curation_events.map((event) => event.source_entity_id)).toEqual([
+      5,
+      2,
+    ]);
+    await expect(client.library({ entity: "5" })).resolves.toMatchObject({
+      items: expect.arrayContaining([
+        expect.objectContaining({ id: DOC_IDS.noSummary }),
+      ]),
+    });
+  });
+
+  it("keeps mutation state isolated between separately created clients", async () => {
+    const first = createMockDataClient();
+    const second = createMockDataClient();
+
+    await first.addEntityAlias(5, "Straße");
+    await expect(second.getEntities("STRASSE")).resolves.toEqual([]);
+    expect((await first.getEntities("STRASSE")).flatMap((group) => group.entities)).toEqual([
+      expect.objectContaining({ entity_id: 5 }),
+    ]);
+  });
+
+  it("matches backend type normalization and deterministic result ordering", async () => {
+    const client = createMockDataClient();
+
+    const groups = await client.getEntities("", "TECHNOLOGY", 2);
+    expect(groups).toHaveLength(1);
+    expect(groups[0]?.entities.map((entity) => entity.entity_id)).toEqual([2, 3]);
+    expect(groups[0]?.total_count).toBe(3);
+  });
+
+  it("uses the same stable lowercase policy errors as the HTTP API", async () => {
+    const client = createMockDataClient();
+
+    await expect(client.addEntityAlias(999999, "Missing")).rejects.toMatchObject({
+      code: "entity_not_found",
+    });
+    await expect(client.removeEntityAlias(5, 999999)).rejects.toMatchObject({
+      code: "alias_not_found",
+    });
+    await expect(client.mergeEntities(5, 1)).rejects.toMatchObject({ code: "type_mismatch" });
   });
 });
