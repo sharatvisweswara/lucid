@@ -1,11 +1,27 @@
 import re
 import uuid
+from typing import Annotated
 
 from mcp.server.fastmcp import FastMCP
+from pydantic import Field
 
 from hermione.logging import setup_logging
 
 mcp = FastMCP("hermione", instructions="Hermione personal knowledge engine.")
+
+PositiveEntityId = Annotated[int, Field(strict=True, gt=0)]
+
+
+def _exact_entity_id(value: object, label: str) -> str | None:
+    """Return an actionable error unless an MCP caller supplied one exact entity ID."""
+    if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+        return f"{label} must be an exact positive integer entity ID; names are not accepted."
+    return None
+
+
+def _curation_error_text(exc: Exception) -> str:
+    code = getattr(exc, "code", "curation_error")
+    return f"Entity curation failed [{code}]: {exc}"
 
 
 @mcp.tool()
@@ -140,18 +156,143 @@ async def search_entities(query: str = "", entity_type: str = "", limit: int = 2
 
 
 @mcp.tool()
-async def entity_documents(entity_id: int) -> str:
+async def entity_documents(entity_id: PositiveEntityId) -> str:
     """Get all documents that mention a given entity (by entity ID)."""
-    from hermione.graph.service import get_entity_documents
+    if error := _exact_entity_id(entity_id, "entity_id"):
+        return error
+    from hermione.graph.service import get_entity_detail
 
-    docs = await get_entity_documents(entity_id)
-    if not docs:
-        return f"No documents found for entity {entity_id}."
+    detail = await get_entity_detail(entity_id)
+    if detail is None:
+        return f"Entity lookup failed [entity_not_found]: entity {entity_id} not found"
+    if detail.resolved_from_entity_id is not None:
+        prefix = (
+            f"Requested entity {entity_id} resolved to canonical entity {detail.entity.entity_id} "
+            f"({detail.entity.name}).\n"
+        )
+    else:
+        prefix = ""
+    if not detail.documents:
+        return prefix + f"No documents found for canonical entity {detail.entity.entity_id}."
 
     lines: list[str] = []
-    for d in docs:
+    for d in detail.documents:
         lines.append(f"- **{d.title}** (id={d.document_id}, mentions={d.mention_count})")
-    return f"Documents mentioning entity {entity_id}:\n" + "\n".join(lines)
+    return (
+        prefix
+        + f"Documents mentioning canonical entity {detail.entity.entity_id}:\n"
+        + "\n".join(lines)
+    )
+
+
+@mcp.tool()
+async def merge_entities(
+    source_id: PositiveEntityId,
+    target_id: PositiveEntityId,
+    confirm: bool = False,
+    idempotency_key: str | None = None,
+) -> str:
+    """Merge one exact source entity ID into an exact canonical target ID.
+
+    This moves source evidence. It refuses unless ``confirm=true``.
+    """
+    if not confirm:
+        return "Refusing entity merge: rerun with confirm=true after reviewing the exact IDs."
+    if error := _exact_entity_id(source_id, "source_id"):
+        return error
+    if error := _exact_entity_id(target_id, "target_id"):
+        return error
+    from hermione.graph.service import EntityCurationError
+    from hermione.graph.service import merge_entities as _merge_entities
+
+    try:
+        result = await _merge_entities(source_id, target_id, idempotency_key)
+    except EntityCurationError as exc:
+        return _curation_error_text(exc)
+    entity = result.canonical_entity
+    if result.idempotent:
+        return (
+            f"source entity {source_id} already resolves to canonical entity {entity.entity_id} "
+            f"({entity.name}); idempotent replay."
+        )
+    return (
+        f"Merged source entity {result.source_entity_id} into canonical entity {entity.entity_id} "
+        f"({entity.name}); affected documents={result.affected_document_count}."
+    )
+
+
+@mcp.tool()
+async def add_entity_alias(entity_id: PositiveEntityId, name: str, confirm: bool = False) -> str:
+    """Add an exact alternate spelling to an entity ID. Refuses unless ``confirm=true``."""
+    if not confirm:
+        return "Refusing alias addition: rerun with confirm=true after reviewing the exact ID."
+    if error := _exact_entity_id(entity_id, "entity_id"):
+        return error
+    from hermione.graph.service import EntityCurationError
+    from hermione.graph.service import add_entity_alias as _add_entity_alias
+
+    try:
+        alias = await _add_entity_alias(entity_id, name)
+    except EntityCurationError as exc:
+        return _curation_error_text(exc)
+    return (
+        f"Alias {alias.name!r} (id={alias.alias_id}) is present on canonical entity "
+        f"{alias.canonical_entity_id}."
+    )
+
+
+@mcp.tool()
+async def remove_entity_alias(
+    entity_id: PositiveEntityId,
+    alias_id: PositiveEntityId,
+    confirm: bool = False,
+) -> str:
+    """Remove an alias by its exact entity and alias IDs. Refuses unless ``confirm=true``."""
+    if not confirm:
+        return "Refusing alias removal: rerun with confirm=true after reviewing the exact IDs."
+    if error := _exact_entity_id(entity_id, "entity_id"):
+        return error
+    if error := _exact_entity_id(alias_id, "alias_id"):
+        return error
+    from hermione.graph.service import EntityCurationError
+    from hermione.graph.service import remove_entity_alias as _remove_entity_alias
+
+    try:
+        alias = await _remove_entity_alias(entity_id, alias_id)
+    except EntityCurationError as exc:
+        return _curation_error_text(exc)
+    return (
+        f"Removed alias {alias.name!r} (id={alias.alias_id}) from canonical entity "
+        f"{alias.canonical_entity_id}."
+    )
+
+
+@mcp.tool()
+async def entity_aliases(entity_id: PositiveEntityId) -> str:
+    """List aliases for an exact entity ID, resolving a retained old ID when needed."""
+    if error := _exact_entity_id(entity_id, "entity_id"):
+        return error
+    from hermione.graph.service import get_entity_detail
+
+    detail = await get_entity_detail(entity_id)
+    if detail is None:
+        return f"Entity curation failed [entity_not_found]: entity {entity_id} not found"
+    entity = detail.entity
+    prefix = ""
+    if detail.resolved_from_entity_id is not None:
+        prefix = (
+            f"Requested entity {entity_id} resolved from entity {detail.resolved_from_entity_id} "
+            f"to canonical entity {entity.entity_id} ({entity.name}).\n"
+        )
+    if not detail.aliases:
+        return prefix + f"No aliases for canonical entity {entity.entity_id} ({entity.name})."
+    lines = []
+    for alias in detail.aliases:
+        kind = "merged source" if alias.source_entity_id is not None else "manual alias"
+        alias_id = f", id={alias.alias_id}" if alias.alias_id is not None else ""
+        lines.append(f"- {alias.name!r} ({kind}{alias_id})")
+    header = f"Aliases for canonical entity {entity.entity_id} ({entity.name}):\n"
+    return prefix + header + "\n".join(lines)
 
 
 @mcp.tool()

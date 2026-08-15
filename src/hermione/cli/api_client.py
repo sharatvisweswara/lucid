@@ -59,6 +59,7 @@ class HermioneAPIClient:
         params: dict[str, Any] | None = None,
         json_body: dict[str, Any] | None = None,
         files: dict[str, tuple[str, bytes, str]] | None = None,
+        headers: dict[str, str] | None = None,
     ) -> Any:
         # httpx serializes None-valued params as empty query strings
         # (``?status=``), which the backend would treat as an explicit
@@ -72,6 +73,7 @@ class HermioneAPIClient:
                 params=params,
                 json=json_body,
                 files=files,
+                headers=headers,
             )
         except httpx.HTTPError as exc:
             raise CLIAPIError("network_error", str(exc)) from exc
@@ -158,11 +160,45 @@ class HermioneAPIClient:
             json_body={"question": question, "limit": limit, "source_type": source_type},
         )
 
-    def entities(self, *, query: str = "", entity_type: str = "") -> list[dict[str, Any]]:
-        return self._request("GET", "/entities", params={"query": query, "type": entity_type})
+    def entities(
+        self,
+        *,
+        query: str = "",
+        entity_type: str = "",
+        limit: int = 50,
+    ) -> list[dict[str, Any]]:
+        return self._request(
+            "GET",
+            "/entities",
+            params={"query": query, "type": entity_type, "limit": limit},
+        )
 
     def entity(self, entity_id: int) -> dict[str, Any]:
         return self._request("GET", f"/entities/{entity_id}")
+
+    def entity_aliases(self, entity_id: int) -> dict[str, Any]:
+        """Return an entity detail response, including aliases and resolution metadata."""
+        return self.entity(entity_id)
+
+    def add_entity_alias(self, entity_id: int, name: str) -> dict[str, Any]:
+        return self._request("POST", f"/entities/{entity_id}/aliases", json_body={"name": name})
+
+    def remove_entity_alias(self, entity_id: int, alias_id: int) -> dict[str, Any]:
+        return self._request("DELETE", f"/entities/{entity_id}/aliases/{alias_id}")
+
+    def merge_entities(
+        self,
+        source_id: int,
+        target_id: int,
+        idempotency_key: str | None = None,
+    ) -> dict[str, Any]:
+        headers = {"Idempotency-Key": idempotency_key} if idempotency_key is not None else None
+        return self._request(
+            "POST",
+            f"/entities/{source_id}/merge",
+            json_body={"target_entity_id": target_id},
+            headers=headers,
+        )
 
     def streams(self) -> list[dict[str, Any]]:
         return self._request("GET", "/streams")

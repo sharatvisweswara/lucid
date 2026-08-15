@@ -124,7 +124,7 @@ Searches for named entities extracted from ingested documents.
 | Parameter | Type | Required | Description |
 |---|---|---|---|
 | `query` | string | no | Name or keyword to search for |
-| `entity_type` | string | no | Filter by type: `person`, `organization`, `project`, `product`, `topic`, `concept`, `location`, `event` |
+| `entity_type` | string | no | Filter by type: `person`, `organization`, `project`, `product`, `location`, `event` |
 | `limit` | integer | no | Max entities to return (default: 20) |
 
 Returns a list of matching entities with their type, ID, document count, and optional description.
@@ -140,6 +140,66 @@ Returns all documents that mention a given entity.
 | `entity_id` | integer | yes | Entity ID (from `search_entities`) |
 
 Returns a list of document titles and IDs with mention counts.
+
+When passed a retained old entity ID, the response reports the canonical ID
+that was resolved before listing documents.
+
+---
+
+### `merge_entities`
+
+Merges one exact source entity ID into one exact canonical target entity ID.
+This changes evidence placement and is refused unless `confirm` is explicitly
+`true`. Names are not accepted in place of IDs.
+
+| Parameter | Type | Required | Description |
+|---|---|---|---|
+| `source_id` | integer | yes | Exact positive source entity ID |
+| `target_id` | integer | yes | Exact positive canonical target entity ID |
+| `confirm` | boolean | no | Must be `true` to perform the merge (default: `false`) |
+| `idempotency_key` | string or null | no | Optional key for safely retrying this exact merge request |
+
+Returns both source and canonical IDs. Repeating the same merge is idempotent;
+an incompatible replay returns the stable curation error.
+
+---
+
+### `add_entity_alias`
+
+Adds an exact alternate spelling to a canonical entity. It is a mutation and
+refuses unless `confirm` is explicitly `true`; it never rewrites historic
+document mentions.
+
+| Parameter | Type | Required | Description |
+|---|---|---|---|
+| `entity_id` | integer | yes | Exact positive canonical entity ID |
+| `name` | string | yes | Alternate spelling to add |
+| `confirm` | boolean | no | Must be `true` to add the alias (default: `false`) |
+
+---
+
+### `remove_entity_alias`
+
+Removes one manual alias by exact IDs. It is refused unless `confirm` is
+explicitly `true`. A merged-source spelling is retained provenance, not a
+removable alias.
+
+| Parameter | Type | Required | Description |
+|---|---|---|---|
+| `entity_id` | integer | yes | Exact positive canonical entity ID |
+| `alias_id` | integer | yes | Exact positive alias ID |
+| `confirm` | boolean | no | Must be `true` to remove the alias (default: `false`) |
+
+---
+
+### `entity_aliases`
+
+Lists aliases for an exact entity ID. A retained old ID resolves to its
+canonical entity and the response reports both IDs.
+
+| Parameter | Type | Required | Description |
+|---|---|---|---|
+| `entity_id` | integer | yes | Exact positive entity ID |
 
 ---
 

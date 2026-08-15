@@ -151,7 +151,7 @@ List extracted entities, sorted by document count (most referenced first).
 | Flag | Default | Description |
 |---|---|---|
 | `--query TEXT` | _(all)_ | Filter by name (substring match) |
-| `--type TEXT` | _(all)_ | Filter by entity type (e.g. `person`, `organization`, `topic`) |
+| `--type TEXT` | _(all)_ | Filter by entity type: `person`, `organization`, `project`, `product`, `location`, or `event` |
 | `--limit INT` | `20` | Maximum number of results |
 
 **Example**
@@ -167,16 +167,81 @@ hermione graph entities --query "OpenAI"
 
 Show all documents that mention a given entity.
 
+If `<entity-id>` is a retained source ID from an earlier merge, the command
+reports the canonical entity ID before showing its documents.
+
 **Arguments**
 
 | Name | Required | Description |
 |---|---|---|
-| `entity-id` | yes | Integer entity ID (from `graph entities`) |
+| `entity-id` | yes | Positive integer entity ID (from `graph entities`) |
 
 **Example**
 
 ```
 hermione graph entity 42
+```
+
+---
+
+### `hermione graph entity merge <source-id> <target-id> --yes`
+
+Merge an exact duplicate source entity into the exact canonical entity to keep.
+This transfers the source's document evidence and retains the source ID as a
+resolvable redirect. It is destructive to evidence placement, so the command
+refuses unless `--yes` is supplied.
+
+Both IDs must be positive integer entity IDs. The result names both the source
+and canonical IDs; replaying the same merge is safe and reports the existing
+canonical result. For retry tracking across clients, pass an optional
+`--idempotency-key <key>`; omitting it preserves the merge's intrinsic
+same-source/same-target replay behavior.
+
+**Example**
+
+```
+hermione graph entity merge 7 9 --yes
+hermione graph entity merge 7 9 --yes --idempotency-key merge-open-ai-7-9
+```
+
+---
+
+### `hermione graph entity alias add <entity-id> <name>`
+
+Add an alternate spelling to an exact canonical entity ID. Quote names that
+contain spaces. Alias addition does not change existing document mentions.
+
+**Example**
+
+```
+hermione graph entity alias add 9 "Open AI Labs"
+```
+
+---
+
+### `hermione graph entity alias list <entity-id>`
+
+List manual aliases and retained merged-source spellings. A retired entity ID
+is resolved and reported as its canonical ID.
+
+**Example**
+
+```
+hermione graph entity alias list 7
+```
+
+---
+
+### `hermione graph entity alias remove <entity-id> <alias-id> --yes`
+
+Remove one manual alias by its exact canonical entity and alias IDs. This
+operation refuses unless `--yes` is supplied. Merged-source spellings are
+provenance records and have no removable alias ID.
+
+**Example**
+
+```
+hermione graph entity alias remove 9 11 --yes
 ```
 
 ---
