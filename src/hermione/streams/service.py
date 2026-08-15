@@ -5,11 +5,13 @@ import logging
 import re
 import uuid
 from contextlib import asynccontextmanager
+from dataclasses import dataclass
 from datetime import UTC
 
 from sqlalchemy import select, text, update
 from sqlalchemy.exc import IntegrityError
 
+from hermione.config import settings
 from hermione.db import async_session, engine
 from hermione.ingest.acquire import AcquiredContent
 from hermione.ingest.service import ingest_and_process, ingest_email_attachments
@@ -24,6 +26,14 @@ from hermione.models.knowledge import (
 from hermione.secrets import create_encrypted_secret, reveal_encrypted_secret
 
 log = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class EmailCaptureResult:
+    """Outcome details needed for accurate selective-poll observability."""
+
+    indexed: bool
+    body_fetched: bool
 
 
 @asynccontextmanager
@@ -443,10 +453,31 @@ async def poll_email_stream(stream: Stream) -> None:
         if not acquired:
             log.info("email stream %s: poll already in progress, skipping", stream.id)
             return
+        async with async_session() as session:
+            enabled = await session.scalar(select(Stream.enabled).where(Stream.id == stream.id))
+        if not enabled:
+            log.info("email stream %s: disabled before poll, skipping", stream.id)
+            return
         await _poll_email_stream(stream)
 
 
 async def _poll_email_stream(stream: Stream) -> None:
+    """Dispatch email polling by the explicit, privacy-preserving capture policy."""
+    from hermione.ingest.streams.email_capture import (
+        EmailCaptureStrategy,
+        parse_email_capture_config,
+    )
+
+    capture_config = parse_email_capture_config(stream.config)
+    if capture_config.strategy == EmailCaptureStrategy.all:
+        await _poll_all_email_stream(stream)
+        return
+    await _poll_selective_email_stream(
+        stream, initial_backfill_count=capture_config.initial_backfill_count
+    )
+
+
+async def _poll_all_email_stream(stream: Stream) -> None:
     from hermione.ingest.streams.imap import (
         acquire_email_message,
         connect_imap,
@@ -564,6 +595,211 @@ async def _poll_email_stream(stream: Stream) -> None:
     finally:
         with contextlib.suppress(Exception):
             await conn.logout()
+
+
+async def _poll_selective_email_stream(stream: Stream, *, initial_backfill_count: int) -> None:
+    """Discover/recheck/capture selective mail without downloading skipped bodies."""
+    from hermione.ingest.streams.email_capture import validate_watched_mailboxes
+    from hermione.ingest.streams.imap import connect_imap, poll_imap_metadata, refresh_imap_flags
+    from hermione.triage.service import (
+        claim_pending_email_captures,
+        mark_stale_email_locations,
+        record_email_location_recheck,
+        select_skipped_email_locations,
+        upsert_email_metadata,
+    )
+
+    config = stream.config or {}
+    password = await resolve_stream_secret(stream, legacy_account=config.get("username", ""))
+    if not password:
+        await disable_stream_immediately(stream.id, "No stored password found")
+        return
+    try:
+        mailboxes = validate_watched_mailboxes(config.get("mailboxes", ["INBOX"]))
+        conn = await connect_imap(config, password)
+    except PermissionError as exc:
+        await disable_stream_immediately(stream.id, str(exc))
+        return
+    except Exception as exc:
+        log.exception("email stream %s: selective IMAP setup failed", stream.id)
+        await record_stream_failure(stream.id, str(exc), threshold=5)
+        return
+
+    cursor = stream.cursor or {}
+    capture_budget = settings.imap_capture_batch_size
+    summary = {
+        "new_metadata": 0,
+        "skipped_new": 0,
+        "rechecked": 0,
+        "reopened": 0,
+        "pending_retried": 0,
+        "indexed": 0,
+        "metadata_fetches": 0,
+        "body_fetches": 0,
+        "missing_locations": 0,
+        "metadata_backlog": 0,
+        "skipped_backlog": 0,
+        "pending_backlog": 0,
+        "item_errors": 0,
+    }
+    stream_failed = False
+    stream_error: str | None = None
+
+    try:
+        pending = await claim_pending_email_captures(stream.id, limit=capture_budget)
+        summary["pending_retried"] = len(pending)
+        for claim in pending:
+            capture = await _capture_pending_email(stream, claim, conn=conn)
+            summary["body_fetches"] += int(capture.body_fetched)
+            if capture.indexed:
+                summary["indexed"] += 1
+            else:
+                summary["item_errors"] += 1
+        capture_budget -= len(pending)
+
+        for mailbox in mailboxes:
+            try:
+                mailbox_cursor = cursor.get(mailbox, {})
+                result = await poll_imap_metadata(
+                    conn,
+                    mailbox,
+                    mailbox_cursor,
+                    initial_backfill_count=initial_backfill_count,
+                    metadata_batch_size=settings.imap_new_metadata_batch_size,
+                )
+                current_uidvalidity = result.cursor["uidvalidity"]
+                # Do this even when the cursor was manually reset: persisted
+                # locations still carry their namespace and must not survive a
+                # reset into a different UIDVALIDITY epoch.
+                summary["missing_locations"] += await mark_stale_email_locations(
+                    stream.id, mailbox, current_uidvalidity
+                )
+                summary["metadata_fetches"] += len(result.records)
+                summary["metadata_backlog"] += len(result.cursor["pending_metadata_uids"])
+                for record in result.records:
+                    await upsert_email_metadata(stream.id, record)
+                    summary["new_metadata"] += 1
+                    # A new selective row is privacy-safe unless it was immediately flagged.
+                    # The later capture claim remains the single decision point for body work.
+                    if "\\flagged" not in {flag.casefold() for flag in record.flags}:
+                        summary["skipped_new"] += 1
+                cursor = {**cursor, mailbox: result.cursor}
+                await update_stream_cursor(stream.id, cursor)
+            except Exception as exc:
+                stream_failed = True
+                stream_error = stream_error or str(exc)
+                log.exception(
+                    "email stream %s: metadata poll failed for mailbox %r", stream.id, mailbox
+                )
+
+        rechecks = await select_skipped_email_locations(
+            stream.id, limit=settings.imap_signal_recheck_batch_size
+        )
+        summary["skipped_backlog"] = len(rechecks)
+        grouped: dict[tuple[str, int], list] = {}
+        for location in rechecks:
+            grouped.setdefault((location.mailbox, location.uidvalidity), []).append(location)
+        for (mailbox, uidvalidity), locations in grouped.items():
+            try:
+                flags_by_uid = await refresh_imap_flags(
+                    conn,
+                    mailbox,
+                    uidvalidity,
+                    [location.uid for location in locations],
+                )
+                for location in locations:
+                    flags = flags_by_uid.get(location.uid)
+                    await record_email_location_recheck(location.id, flags)
+                    summary["rechecked"] += 1
+                    if flags is None:
+                        summary["missing_locations"] += 1
+                    elif "\\flagged" in {flag.casefold() for flag in flags}:
+                        summary["reopened"] += 1
+            except Exception as exc:
+                stream_failed = True
+                stream_error = stream_error or str(exc)
+                log.exception(
+                    "email stream %s: signal recheck failed for mailbox %r", stream.id, mailbox
+                )
+
+        if capture_budget:
+            pending = await claim_pending_email_captures(stream.id, limit=capture_budget)
+            for claim in pending:
+                capture = await _capture_pending_email(stream, claim, conn=conn)
+                summary["body_fetches"] += int(capture.body_fetched)
+                if capture.indexed:
+                    summary["indexed"] += 1
+                else:
+                    summary["item_errors"] += 1
+        if stream_failed:
+            await record_stream_failure(
+                stream.id,
+                stream_error or "selective IMAP poll failed",
+                threshold=5,
+            )
+        else:
+            await record_stream_success(stream.id)
+        log.info("email stream %s: selective poll summary %s", stream.id, summary)
+    finally:
+        with contextlib.suppress(Exception):
+            await conn.logout()
+
+
+async def _capture_pending_email(stream: Stream, claim, *, conn) -> EmailCaptureResult:
+    """Capture one claimed row, preserving the document-before-ledger crash boundary."""
+    from hermione.ingest.streams.imap import (
+        acquire_email_message,
+        fetch_imap_message_body,
+    )
+    from hermione.triage.service import (
+        complete_pending_email_capture,
+        document_id_for_stream_item,
+        fail_pending_email_capture,
+    )
+
+    body_fetched = False
+    try:
+        if claim.stream_id != stream.id:
+            raise RuntimeError("Pending email claim belongs to a different stream")
+        existing_document_id = await document_id_for_stream_item(stream.id, claim.external_id)
+        if existing_document_id is not None:
+            await complete_pending_email_capture(claim.ledger_id, existing_document_id)
+            return EmailCaptureResult(indexed=True, body_fetched=False)
+
+        raw_rfc822 = await fetch_imap_message_body(
+            conn,
+            claim.mailbox,
+            claim.uidvalidity,
+            claim.uid,
+        )
+        body_fetched = True
+        acquired = await acquire_email_message(raw_rfc822, stream.id, claim.uid, claim.uidvalidity)
+        acquired.meta.update(
+            {
+                # ``acquire_email_message`` retains the legacy mailbox-less
+                # fallback for all-mode compatibility. Selective capture already
+                # owns the canonical metadata identity, so persist that exact id.
+                "external_id": claim.external_id,
+                "capture_signal": "\\Flagged",
+                "capture_mailbox": claim.mailbox,
+            }
+        )
+        document_id = await ingest_stream_item(acquired, "email", stream.id, claim.external_id)
+        await ingest_email_attachments(
+            raw_rfc822,
+            parent_document_id=document_id,
+            parent_meta=acquired.meta,
+        )
+        await complete_pending_email_capture(claim.ledger_id, document_id)
+        return EmailCaptureResult(indexed=True, body_fetched=True)
+    except Exception as exc:
+        # The ledger id is safe to log; exception persistence is bounded and no
+        # message body or remote identifier is included in the poll summary.
+        log.exception(
+            "email stream %s: pending capture failed for ledger %d", stream.id, claim.ledger_id
+        )
+        await fail_pending_email_capture(claim.ledger_id, str(exc))
+        return EmailCaptureResult(indexed=False, body_fetched=body_fetched)
 
 
 async def _triage_and_ingest(

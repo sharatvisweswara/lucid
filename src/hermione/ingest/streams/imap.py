@@ -370,6 +370,53 @@ async def _fetch_metadata_records(
     return records
 
 
+async def refresh_imap_flags(
+    conn,
+    mailbox: str,
+    uidvalidity: int,
+    uids: list[int],
+) -> dict[int, tuple[str, ...]]:
+    """Refresh selected UIDs with a flags-only fetch, never touching ``\\Seen``."""
+    if not uids:
+        return {}
+    canonical_mailbox = canonicalize_mailbox(mailbox)
+    selected = await conn.select(imap_mailbox_wire_name(canonical_mailbox))
+    if selected.result != "OK":
+        raise RuntimeError(f"IMAP SELECT {canonical_mailbox!r} failed: {selected.result}")
+    selected_uidvalidity, _exists_count = _selected_uidvalidity_and_exists(
+        selected, canonical_mailbox
+    )
+    if selected_uidvalidity != uidvalidity:
+        raise RuntimeError(
+            f"IMAP UIDVALIDITY changed for mailbox {canonical_mailbox!r} "
+            f"({uidvalidity} -> {selected_uidvalidity})"
+        )
+
+    found: dict[int, tuple[str, ...]] = {}
+    for offset in range(0, len(uids), _FETCH_CHUNK):
+        chunk = uids[offset : offset + _FETCH_CHUNK]
+        response = await conn.uid("FETCH", _uid_set(chunk), "(UID FLAGS)")
+        if response.result != "OK":
+            raise RuntimeError("IMAP flags refresh failed")
+        for raw_line in response.lines:
+            if isinstance(raw_line, str):
+                line = raw_line.encode("utf-8")
+            elif isinstance(raw_line, (bytes, bytearray)):
+                line = bytes(raw_line)
+            else:
+                continue
+            if not _FETCH_RECORD_RE.match(line):
+                continue
+            uid_match = _UID_RE.search(line)
+            flags_match = _FLAGS_RE.search(line)
+            if uid_match is None or flags_match is None:
+                continue
+            uid = int(uid_match.group(1))
+            if uid in chunk:
+                found[uid] = tuple(flags_match.group(1).decode("utf-8", "replace").split())
+    return found
+
+
 async def _fetch_uids_by_seq_chunked(conn, seq_start: int, seq_end: int) -> list[int]:
     """Fetch every requested sequence UID or fail without advancing its cursor."""
     uids: list[int] = []
@@ -436,6 +483,42 @@ def _selected_uidvalidity_and_exists(response, mailbox: str) -> tuple[int, int]:
     if not 0 <= exists_count <= _IMAP_IDENTIFIER_MAX:
         raise RuntimeError(f"Invalid EXISTS count for mailbox {mailbox!r}")
     return server_uidvalidity, exists_count
+
+
+async def fetch_imap_message_body(
+    conn,
+    mailbox: str,
+    uidvalidity: int,
+    uid: int,
+) -> bytes:
+    """Fetch one claimed RFC822 message without changing its ``\\Seen`` flag.
+
+    The recorded UID is meaningful only inside its original UIDVALIDITY epoch.
+    Verify that namespace immediately before the body fetch so a mailbox reset
+    can never cause Hermione to ingest an unrelated message that reused the UID.
+    """
+    canonical_mailbox = canonicalize_mailbox(mailbox)
+    uidvalidity = _validated_imap_identifier(uidvalidity, "uidvalidity")
+    uid = _validated_imap_identifier(uid, "uid")
+    selected = await conn.select(imap_mailbox_wire_name(canonical_mailbox))
+    if selected.result != "OK":
+        raise RuntimeError(f"IMAP SELECT {canonical_mailbox!r} failed: {selected.result}")
+    selected_uidvalidity, _exists_count = _selected_uidvalidity_and_exists(
+        selected, canonical_mailbox
+    )
+    if selected_uidvalidity != uidvalidity:
+        raise RuntimeError(
+            f"IMAP UIDVALIDITY changed for mailbox {canonical_mailbox!r} "
+            f"({uidvalidity} -> {selected_uidvalidity})"
+        )
+
+    fetched = await conn.uid("FETCH", str(uid), "(BODY.PEEK[])")
+    if fetched.result != "OK" or len(fetched.lines) < 2:
+        raise RuntimeError("IMAP body fetch failed")
+    raw_rfc822 = fetched.lines[1]
+    if not isinstance(raw_rfc822, (bytes, bytearray)):
+        raise RuntimeError("IMAP body fetch returned an unexpected payload")
+    return bytes(raw_rfc822)
 
 
 def _ordered_unique_uids(values: list[int]) -> list[int]:
