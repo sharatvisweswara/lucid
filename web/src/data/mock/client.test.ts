@@ -217,6 +217,22 @@ describe("mockDataClient entity curation contracts", () => {
     await expect(client.mergeEntities(5, 1)).rejects.toMatchObject({ code: "merge_conflict" });
   });
 
+  it("returns one canonical search row when an alias and retired spelling both match", async () => {
+    const client = createMockDataClient();
+    await client.addEntityAlias(5, "Obscure Books");
+    await client.mergeEntities(5, 2, "deduplicate-search");
+
+    const matches = (await client.getEntities("Obscure")).flatMap((group) => group.entities);
+
+    expect(matches.map((entity) => entity.entity_id)).toEqual([2]);
+    expect(new Set(matches.map((entity) => entity.entity_id)).size).toBe(matches.length);
+    expect((await client.getEntity(2)).documents).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ document_id: DOC_IDS.noSummary, mention_count: 4 }),
+      ]),
+    );
+  });
+
   it("preserves replay summaries and rejects incompatible idempotency-key reuse", async () => {
     const client = createMockDataClient();
 

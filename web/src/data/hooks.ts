@@ -27,7 +27,8 @@ export const queryKeys = {
   document: (id: string) => ["document", id] as const,
   documentEntities: (id: string) => ["document", id, "entities"] as const,
   documentLinks: (id: string) => ["document", id, "links"] as const,
-  entities: (query?: string, type?: string) => ["entities", query, type] as const,
+  entities: (query?: string, type?: string, limit?: number) =>
+    ["entities", query, type, limit] as const,
   entity: (id: number) => ["entity", id] as const,
   streams: ["streams"] as const,
   processingQueue: ["processingQueue"] as const,
@@ -89,10 +90,16 @@ export function useDocumentLinks(id: string | null) {
   });
 }
 
-export function useEntities(query?: string, type?: string) {
+export function useEntities(
+  query?: string,
+  type?: string,
+  limit?: number,
+  options?: Partial<UseQueryOptions<Awaited<ReturnType<typeof dataClient.getEntities>>>>,
+) {
   return useQuery({
-    queryKey: queryKeys.entities(query, type),
-    queryFn: () => dataClient.getEntities(query, type),
+    queryKey: queryKeys.entities(query, type, limit),
+    queryFn: () => dataClient.getEntities(query, type, limit),
+    ...options,
   });
 }
 
@@ -101,6 +108,95 @@ export function useEntity(id: number | null) {
     queryKey: queryKeys.entity(id ?? 0),
     queryFn: () => dataClient.getEntity(id!),
     enabled: id !== null,
+  });
+}
+
+function errorMessage(error: unknown): string {
+  if (typeof error === "object" && error !== null && "message" in error) {
+    const message = (error as { message?: unknown }).message;
+    if (typeof message === "string") return message;
+  }
+  return "Entity curation failed.";
+}
+
+export { errorMessage as entityCurationErrorMessage };
+
+export function useAddEntityAlias() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ entityId, name }: { entityId: number; name: string }) =>
+      dataClient.addEntityAlias(entityId, name),
+    onSuccess: (result, variables) => {
+      void qc.invalidateQueries({ queryKey: ["entities"] });
+      void qc.invalidateQueries({ queryKey: queryKeys.entity(variables.entityId) });
+      if (result.entity.entity_id !== variables.entityId) {
+        void qc.invalidateQueries({ queryKey: queryKeys.entity(result.entity.entity_id) });
+      }
+    },
+  });
+}
+
+export function useRemoveEntityAlias() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ entityId, aliasId }: { entityId: number; aliasId: number }) =>
+      dataClient.removeEntityAlias(entityId, aliasId),
+    onSuccess: (result, variables) => {
+      void qc.invalidateQueries({ queryKey: ["entities"] });
+      void qc.invalidateQueries({ queryKey: queryKeys.entity(variables.entityId) });
+      if (result.entity.entity_id !== variables.entityId) {
+        void qc.invalidateQueries({ queryKey: queryKeys.entity(result.entity.entity_id) });
+      }
+    },
+  });
+}
+
+export function useMergeEntities() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      sourceId,
+      targetEntityId,
+      idempotencyKey,
+      affectedDocumentIds: _affectedDocumentIds,
+    }: {
+      sourceId: number;
+      targetEntityId: number;
+      idempotencyKey: string;
+      /** The source detail already identifies every document whose entity rows move. */
+      affectedDocumentIds: string[];
+    }) => dataClient.mergeEntities(sourceId, targetEntityId, idempotencyKey),
+    onSuccess: (result, variables) => {
+      const canonicalId = result.entity.entity_id;
+      void qc.invalidateQueries({ queryKey: ["entities"] });
+      void qc.invalidateQueries({ queryKey: queryKeys.entity(variables.sourceId) });
+      void qc.invalidateQueries({ queryKey: queryKeys.entity(canonicalId) });
+      if (variables.targetEntityId !== canonicalId) {
+        void qc.invalidateQueries({ queryKey: queryKeys.entity(variables.targetEntityId) });
+      }
+      for (const documentId of new Set(variables.affectedDocumentIds)) {
+        void qc.invalidateQueries({ queryKey: queryKeys.documentEntities(documentId) });
+      }
+      const scopedIds = new Set([
+        String(variables.sourceId),
+        String(variables.targetEntityId),
+        String(canonicalId),
+      ]);
+      void qc.invalidateQueries({
+        predicate: (query) => {
+          if (query.queryKey[0] !== "library") return false;
+          const filters = query.queryKey[1] as { entity?: string } | undefined;
+          return !!filters?.entity && scopedIds.has(filters.entity);
+        },
+      });
+      void qc.invalidateQueries({
+        predicate: (query) => {
+          if (query.queryKey[0] !== "intelligenceSession") return false;
+          const session = query.state.data as IntelligenceSession | undefined;
+          return !!session?.scope?.entity && scopedIds.has(session.scope.entity);
+        },
+      });
+    },
   });
 }
 
