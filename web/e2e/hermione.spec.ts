@@ -140,6 +140,13 @@ type E2EStream = {
   title: string | null;
   mode: "inbox" | "capture";
   enabled: boolean;
+  config?: Record<string, unknown> | null;
+  capture_status?: {
+    strategy: "starred" | "all";
+    label: "Starred / Flagged" | "Capture all mail";
+    skipped_count: number;
+    pending_count: number;
+  } | null;
 };
 
 async function streams() {
@@ -258,7 +265,7 @@ test("walks Hermione through deterministic e2e ingestion and review", async ({
   await expect(page.getByText("Note saved.")).toBeVisible();
 
   await page.getByPlaceholder("Paste a URL to capture…").fill(fixtureUrl);
-  await page.getByRole("button", { name: "Capture" }).click();
+  await page.getByRole("button", { name: "Capture", exact: true }).click();
   await expect(page.getByText("Queued for processing.")).toBeVisible();
   await expect(page.getByText("Queued for processing.")).not.toBeVisible();
 
@@ -466,6 +473,96 @@ test("walks Hermione through deterministic e2e ingestion and review", async ({
   await page.getByRole("button", { name: "Processing" }).click();
   await expect(page.getByText(recoverableFailureTitle)).toBeVisible();
   await saveShot(page, "10-settings.png");
+});
+
+test("configures selective email capture safely through setup and settings", async ({ page, baseURL }) => {
+  if (!baseURL) throw new Error("Playwright baseURL is required.");
+
+  await page.goto(baseURL);
+  await page.locator('input[type="url"]').first().fill(backendOrigin);
+  await page.getByRole("button", { name: "Connect Backend" }).click();
+  await expect(page.getByRole("button", { name: "New Entry" })).toBeVisible();
+
+  await page.getByRole("button", { name: "New Entry" }).click();
+  await page.getByRole("button", { name: /Email Capture selected IMAP mail/ }).click();
+  await expect(page.getByRole("heading", { name: "Email" })).toBeVisible();
+  await expect(page.getByRole("radio", { name: "Starred / Flagged" })).toBeChecked();
+  await expect(page.getByText("Starred / Flagged uses only the standard IMAP")).toBeVisible();
+  await page.getByRole("textbox", { name: "Host" }).fill("imap.setup.e2e.test");
+  await page.getByRole("spinbutton", { name: "Port" }).fill("993");
+  await page.getByRole("textbox", { name: "Username" }).fill("setup@apollo.test");
+  await page.getByLabel("Password").fill("only-in-request-secret");
+  await page.getByRole("textbox", { name: "Watched mailboxes" }).fill("INBOX, Knowledge");
+
+  const createResponse = page.waitForResponse(
+    (response) =>
+      response.url() === `${backendOrigin}/api/streams/email` && response.request().method() === "POST",
+  );
+  await page.getByRole("button", { name: "Initialize Stream" }).click();
+  const created = await createResponse;
+  expect(created.status()).toBe(200);
+  const createdStream = (await created.json()) as E2EStream;
+  expect(createdStream.config).toMatchObject({
+    email_capture: { strategy: "starred" },
+    mailboxes: ["INBOX", "Knowledge"],
+  });
+  expect(JSON.stringify(createdStream)).not.toMatch(/password|secret|ciphertext/i);
+  await expect(page.getByText("Stream added.")).toBeVisible();
+  await page.getByRole("button", { name: "Close" }).click();
+
+  await page.goto(`${baseURL}/settings?tab=sources`);
+  await expect(page.getByRole("heading", { name: "Subscriptions" })).toBeVisible();
+  const createdCard = page.locator("li").filter({ hasText: "setup@apollo.test" });
+  await expect(createdCard.getByText("Starred / Flagged", { exact: true })).toBeVisible();
+  await expect(createdCard).toContainText("setup@apollo.test · INBOX, Knowledge");
+  await expect(createdCard).not.toContainText("only-in-request-secret");
+
+  const seededCard = page.locator("li").filter({ hasText: "Launch Mailbox" });
+  const seededStatus = seededCard.getByLabel("Email capture status");
+  await expect(seededStatus.getByText("Starred / Flagged", { exact: true })).toBeVisible();
+  await expect(seededStatus).toContainText("1 skipped · 0 pending");
+  await expect(seededStatus).toContainText("Oldest recheck");
+  await seededStatus.getByRole("button", { name: "Edit capture mode" }).click();
+  await expect(seededStatus.getByRole("radio", { name: "Starred / Flagged" })).toBeChecked();
+  await seededStatus.getByRole("radio", { name: "Capture all mail" }).check();
+  await expect(seededStatus.getByRole("status")).toContainText(
+    "This will capture the skipped backlog gradually.",
+  );
+
+  const seeded = await streamByTitle("Launch Mailbox");
+  const updateResponse = page.waitForResponse(
+    (response) =>
+      response.url() === `${backendOrigin}/api/streams/${seeded.id}/email-capture` &&
+      response.request().method() === "PATCH",
+  );
+  await seededStatus.getByRole("button", { name: "Confirm capture all mail" }).click();
+  const updated = await updateResponse;
+  expect(updated.status()).toBe(200);
+  const updatedStream = (await updated.json()) as E2EStream;
+  expect(updatedStream.capture_status).toMatchObject({
+    strategy: "all",
+    skipped_count: 0,
+    pending_count: 1,
+  });
+  expect(JSON.stringify(updatedStream.config)).not.toMatch(/password|secret|ciphertext/i);
+  expect(JSON.stringify(updatedStream)).not.toContain("only-in-request-secret");
+  await expect(seededStatus.getByText("Capture all mail", { exact: true })).toBeVisible();
+  await expect(seededStatus).toContainText("0 skipped · 1 pending");
+
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Subscriptions" })).toBeVisible();
+  await expect(seededCard.getByText("Capture all mail", { exact: true })).toBeVisible();
+  await expect(seededCard).toContainText("0 skipped · 1 pending");
+  await expect(createdCard.getByText("Starred / Flagged", { exact: true })).toBeVisible();
+  await expect(createdCard).toContainText("setup@apollo.test · INBOX, Knowledge");
+  await expect(createdCard).not.toContainText("only-in-request-secret");
+  const persistedCreatedStream = await streamByTitle("setup@apollo.test");
+  expect(persistedCreatedStream.config).toMatchObject({
+    email_capture: { strategy: "starred" },
+    mailboxes: ["INBOX", "Knowledge"],
+  });
+  expect(JSON.stringify(persistedCreatedStream)).not.toMatch(/password|secret|ciphertext/i);
+  await saveShot(page, "14-selective-email-capture-settings.png");
 });
 
 test("persists theme and backend settings across browser reload", async ({ page, baseURL }) => {

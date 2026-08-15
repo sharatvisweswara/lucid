@@ -8,6 +8,7 @@ import base64
 import os
 import re
 from collections.abc import Awaitable, Callable
+from datetime import UTC, datetime
 
 from sqlalchemy import select, text
 from sqlalchemy.engine import make_url
@@ -85,6 +86,7 @@ async def seed_database() -> None:
     from hermione.models.knowledge import (
         Document,
         DocumentStatus,
+        EmailMessageLocation,
         Source,
         Stream,
         StreamKind,
@@ -132,11 +134,66 @@ async def seed_database() -> None:
                 mode=StreamMode.inbox,
                 url="imap://e2e.local",
                 title="Launch Mailbox",
-                enabled=True,
-                config={"username": "ada@apollo.test", "mailboxes": ["INBOX"]},
+                # This stream exists to exercise safe status/edit UI, not a live
+                # mailbox. Keep the worker from turning fixture setup into an
+                # expected authentication failure during the deterministic run.
+                enabled=False,
+                config={
+                    "host": "imap.seeded.e2e.test",
+                    "port": 993,
+                    "username": "ada@apollo.test",
+                    "mailboxes": ["INBOX"],
+                    "email_capture": {"strategy": "starred", "initial_backfill_count": 20},
+                },
             )
             session.add(stream)
             await session.flush()
+
+        selective_backlog = (
+            await session.execute(
+                select(StreamTriageLedger).where(
+                    StreamTriageLedger.stream_id == stream.id,
+                    StreamTriageLedger.external_id == "<seeded-selective-backlog@e2e.local>",
+                )
+            )
+        ).scalar_one_or_none()
+        now = datetime.now(UTC)
+        if selective_backlog is None:
+            selective_backlog = StreamTriageLedger(
+                stream_id=stream.id,
+                external_id="<seeded-selective-backlog@e2e.local>",
+                disposition=TriageDisposition.skipped,
+                decided_by_rule="imap-flagged",
+                policy_version="1",
+                signal_snapshot={"matched": False, "flag": "\\Flagged"},
+                last_signal_checked_at=now,
+            )
+            session.add(selective_backlog)
+            await session.flush()
+
+        selective_location = (
+            await session.execute(
+                select(EmailMessageLocation).where(
+                    EmailMessageLocation.stream_id == stream.id,
+                    EmailMessageLocation.mailbox == "INBOX",
+                    EmailMessageLocation.uidvalidity == 1,
+                    EmailMessageLocation.uid == 9001,
+                )
+            )
+        ).scalar_one_or_none()
+        if selective_location is None:
+            session.add(
+                EmailMessageLocation(
+                    ledger_id=selective_backlog.id,
+                    stream_id=stream.id,
+                    mailbox="INBOX",
+                    uidvalidity=1,
+                    uid=9001,
+                    flags=["\\Seen"],
+                    last_seen_at=now,
+                    last_checked_at=now,
+                )
+            )
 
         seeded_doc = (
             await session.execute(
