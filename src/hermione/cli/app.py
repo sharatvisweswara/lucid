@@ -1,10 +1,12 @@
 from typing import Annotated
 
+import click
 import typer
 from rich.console import Console
 from rich.markdown import Markdown
 from rich.panel import Panel
 from rich.table import Table
+from typer.core import TyperGroup
 
 from hermione.cli.api_client import CLIAPIError, HermioneAPIClient
 from hermione.cli.endpoint_config import (
@@ -24,6 +26,36 @@ ingest_app = typer.Typer(help="Ingest content into the knowledge base.")
 docs_app = typer.Typer(help="Browse indexed documents.")
 query_app = typer.Typer(help="Query the knowledge base.")
 graph_app = typer.Typer(help="Explore entities and relationships.")
+
+
+class _EntityGroup(TyperGroup):
+    """Typer group that preserves ``graph entity <id>`` beside subcommands."""
+
+    def get_command(self, ctx: click.Context, cmd_name: str) -> click.Command | None:
+        command = super().get_command(ctx, cmd_name)
+        if command is not None or not cmd_name.isascii() or not cmd_name.isdecimal():
+            return command
+
+        entity_id = int(cmd_name)
+
+        def show_legacy_entity() -> None:
+            if entity_id <= 0:
+                console.print("[red]entity ID must be a positive integer ID.[/red]")
+                raise typer.Exit(2) from None
+            _show_graph_entity(entity_id)
+
+        return click.Command(
+            cmd_name,
+            callback=show_legacy_entity,
+            help=f"Show entity {entity_id} and its documents.",
+        )
+
+
+graph_entity_app = typer.Typer(
+    cls=_EntityGroup,
+    help="Show an entity with `entity <id>`, or curate entities by exact IDs.",
+)
+graph_alias_app = typer.Typer(help="Add, list, and remove entity aliases.")
 feed_app = typer.Typer(help="Manage RSS feed subscriptions.")
 triage_app = typer.Typer(help="Inspect and manage stream triage decisions.")
 secrets_app = typer.Typer(help="Manage the backend encryption key and secret storage.")
@@ -33,6 +65,8 @@ app.add_typer(ingest_app, name="ingest")
 app.add_typer(docs_app, name="docs")
 app.add_typer(query_app, name="query")
 app.add_typer(graph_app, name="graph")
+graph_app.add_typer(graph_entity_app, name="entity")
+graph_entity_app.add_typer(graph_alias_app, name="alias")
 app.add_typer(feed_app, name="feed")
 app.add_typer(triage_app, name="triage")
 app.add_typer(secrets_app, name="secrets")
@@ -104,10 +138,7 @@ def endpoint_test(
     except CLIAPIError as exc:
         _print_api_error(exc)
         raise typer.Exit(1) from None
-    console.print(
-        f"[green]OK[/green] {bootstrap['product_name']} "
-        f"{bootstrap['backend_version']}"
-    )
+    console.print(f"[green]OK[/green] {bootstrap['product_name']} {bootstrap['backend_version']}")
 
 
 @secrets_app.command("ensure-key")
@@ -372,12 +403,12 @@ def query_answer(
 def graph_entities(
     query: str = typer.Option("", help="Filter by name (substring match)."),
     type_filter: str = typer.Option("", "--type", help="Filter by entity type."),
-    limit: int = typer.Option(20, help="Maximum number of results."),
+    limit: int = typer.Option(20, min=0, help="Maximum number of results."),
 ) -> None:
     """List extracted entities, sorted by document count."""
     try:
         with _require_api_client() as client:
-            groups = client.entities(query=query, entity_type=type_filter)
+            groups = client.entities(query=query, entity_type=type_filter, limit=limit)
     except CLIAPIError as exc:
         _print_api_error(exc)
         raise typer.Exit(1) from None
@@ -403,8 +434,18 @@ def graph_entities(
     console.print(table)
 
 
-@graph_app.command("entity")
-def graph_entity(entity_id: int) -> None:
+def _print_entity_resolution(detail: dict[str, object], requested_id: int) -> None:
+    entity = detail["entity"]
+    assert isinstance(entity, dict)
+    canonical_id = entity["entity_id"]
+    if detail.get("resolved_from_entity_id") is not None:
+        console.print(
+            f"[yellow]Requested entity {requested_id} resolved to canonical entity "
+            f"{canonical_id} ({entity['name']}).[/yellow]"
+        )
+
+
+def _show_graph_entity(entity_id: int) -> None:
     """Show an entity and all documents that mention it."""
     try:
         with _require_api_client() as client:
@@ -413,18 +454,133 @@ def graph_entity(entity_id: int) -> None:
         _print_api_error(exc)
         raise typer.Exit(1) from None
 
+    _print_entity_resolution(detail, entity_id)
+    entity = detail["entity"]
+    canonical_id = entity["entity_id"]
+
     docs = detail["documents"]
     if not docs:
-        console.print(f"[yellow]No documents found for entity {entity_id}.[/yellow]")
+        console.print(f"[yellow]No documents found for entity {canonical_id}.[/yellow]")
         return
 
-    table = Table(title=f"Entity {entity_id} — documents", show_header=True)
+    table = Table(title=f"Entity {canonical_id} — documents", show_header=True)
     table.add_column("Document ID", style="dim")
     table.add_column("Title", style="bold")
     table.add_column("Mentions", justify="right")
     for d in docs:
         table.add_row(str(d["document_id"]), d["title"], str(d["mention_count"]))
     console.print(table)
+
+
+@graph_entity_app.command("merge")
+def graph_entity_merge(
+    source_id: int = typer.Argument(..., min=1, help="Duplicate source entity ID."),
+    target_id: int = typer.Argument(..., min=1, help="Canonical entity ID to keep."),
+    yes: bool = typer.Option(False, "--yes", help="Confirm the destructive merge."),
+    idempotency_key: str | None = typer.Option(
+        None,
+        "--idempotency-key",
+        help="Optional key for safely retrying this exact merge request.",
+    ),
+) -> None:
+    """Merge one exact source entity into the exact canonical entity to keep."""
+    if not yes:
+        console.print(
+            "[red]Refusing to merge entities without --yes.[/red] "
+            "Review the exact source and canonical target IDs, then rerun with --yes."
+        )
+        raise typer.Exit(1) from None
+    try:
+        with _require_api_client() as client:
+            result = client.merge_entities(source_id, target_id, idempotency_key)
+    except CLIAPIError as exc:
+        _print_api_error(exc)
+        raise typer.Exit(1) from None
+    entity = result["entity"]
+    status = "already resolves to" if result.get("idempotent") else "merged into"
+    console.print(
+        f"[green]Source entity {result.get('source_entity_id', source_id)} {status} "
+        f"canonical entity {entity['entity_id']} ({entity['name']}).[/green]"
+    )
+    if result.get("affected_document_count") is not None:
+        console.print(f"[dim]Affected documents: {result['affected_document_count']}[/dim]")
+
+
+@graph_alias_app.command("add")
+def graph_entity_alias_add(
+    entity_id: int = typer.Argument(..., min=1, help="Canonical entity ID."),
+    name: str = typer.Argument(..., help="Alternate spelling to add."),
+) -> None:
+    """Add an alternate spelling without changing historical mentions."""
+    try:
+        with _require_api_client() as client:
+            result = client.add_entity_alias(entity_id, name)
+    except CLIAPIError as exc:
+        _print_api_error(exc)
+        raise typer.Exit(1) from None
+    entity = result["entity"]
+    alias = result["alias"]
+    console.print(
+        f"[green]Alias {alias['name']!r} (id={alias['alias_id']}) added to "
+        f"canonical entity {entity['entity_id']} ({entity['name']}).[/green]"
+    )
+
+
+@graph_alias_app.command("list")
+def graph_entity_alias_list(
+    entity_id: int = typer.Argument(..., min=1, help="Entity ID, including a retired ID."),
+) -> None:
+    """List manual aliases and retained merged-source spellings."""
+    try:
+        with _require_api_client() as client:
+            detail = client.entity_aliases(entity_id)
+    except CLIAPIError as exc:
+        _print_api_error(exc)
+        raise typer.Exit(1) from None
+    _print_entity_resolution(detail, entity_id)
+    entity = detail["entity"]
+    aliases = detail["aliases"]
+    if not aliases:
+        console.print(f"[yellow]No aliases for canonical entity {entity['entity_id']}.[/yellow]")
+        return
+    table = Table(title=f"Aliases for canonical entity {entity['entity_id']} — {entity['name']}")
+    table.add_column("ID", style="dim")
+    table.add_column("Name", style="bold")
+    table.add_column("Kind")
+    for alias in aliases:
+        table.add_row(
+            str(alias["alias_id"]) if alias.get("alias_id") is not None else "—",
+            alias["name"],
+            "merged source" if alias.get("source_entity_id") is not None else "manual",
+        )
+    console.print(table)
+
+
+@graph_alias_app.command("remove")
+def graph_entity_alias_remove(
+    entity_id: int = typer.Argument(..., min=1, help="Canonical entity ID."),
+    alias_id: int = typer.Argument(..., min=1, help="Manual alias ID."),
+    yes: bool = typer.Option(False, "--yes", help="Confirm the destructive alias removal."),
+) -> None:
+    """Remove one manual alias by its exact entity and alias IDs."""
+    if not yes:
+        console.print(
+            "[red]Refusing to remove an alias without --yes.[/red] "
+            "Review the exact entity and alias IDs, then rerun with --yes."
+        )
+        raise typer.Exit(1) from None
+    try:
+        with _require_api_client() as client:
+            result = client.remove_entity_alias(entity_id, alias_id)
+    except CLIAPIError as exc:
+        _print_api_error(exc)
+        raise typer.Exit(1) from None
+    entity = result["entity"]
+    alias = result["alias"]
+    console.print(
+        f"[green]Alias {alias['name']!r} (id={alias['alias_id']}) removed from "
+        f"canonical entity {entity['entity_id']} ({entity['name']}).[/green]"
+    )
 
 
 @graph_app.command("doc-entities")
