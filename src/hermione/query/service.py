@@ -380,7 +380,7 @@ class _RankedChunk:
     text_rank: float | None = None
 
 
-def _apply_scope(stmt, source_type: str | None, scope: QueryScope | None):
+async def _apply_scope(stmt, source_type: str | None, scope: QueryScope | None):
     """Apply Library-compatible constraints to a query already joined to Document."""
     if source_type:
         stmt = stmt.where(Document.source.has(name=source_type))
@@ -393,9 +393,12 @@ def _apply_scope(stmt, source_type: str | None, scope: QueryScope | None):
     if scope.status is not None and scope.status != DocumentStatus.ready:
         stmt = stmt.where(Document.status == scope.status)
     if scope.entity is not None:
+        from hermione.graph.service import resolve_entity_scope_id
+
+        entity_id = await resolve_entity_scope_id(scope.entity)
         stmt = stmt.where(
             Document.id.in_(
-                select(DocumentEntity.document_id).where(DocumentEntity.entity_id == scope.entity)
+                select(DocumentEntity.document_id).where(DocumentEntity.entity_id == entity_id)
             )
         )
     if scope.created_from is not None:
@@ -445,7 +448,7 @@ async def _vector_search(
     )
 
     stmt = stmt.join(Document).where(Document.status == DocumentStatus.ready)
-    stmt = _apply_scope(stmt, source_type, scope)
+    stmt = await _apply_scope(stmt, source_type, scope)
 
     rows = (await session.execute(stmt)).all()
     return [
@@ -506,7 +509,7 @@ async def _fulltext_search(
     )
 
     stmt = stmt.where(Document.status == DocumentStatus.ready)
-    stmt = _apply_scope(stmt, source_type, scope)
+    stmt = await _apply_scope(stmt, source_type, scope)
 
     rows = (await session.execute(stmt)).all()
     return [

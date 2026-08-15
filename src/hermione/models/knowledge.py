@@ -22,6 +22,8 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB, UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
+from hermione.graph.names import entity_name_key_default
+
 _ts = DateTime(timezone=True)
 
 
@@ -243,15 +245,80 @@ class Entity(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     name: Mapped[str] = mapped_column(Text, nullable=False)
+    name_key: Mapped[str] = mapped_column(Text, nullable=False, default=entity_name_key_default)
     entity_type: Mapped[str] = mapped_column(String(50), nullable=False)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    canonical_entity_id: Mapped[int | None] = mapped_column(
+        ForeignKey("entities.id", ondelete="RESTRICT"), nullable=True
+    )
+    retired_at: Mapped[datetime | None] = mapped_column(_ts, nullable=True)
     created_at: Mapped[datetime] = mapped_column(_ts, server_default=func.now())
 
     document_entities: Mapped[list["DocumentEntity"]] = relationship(back_populates="entity")
 
     __table_args__ = (
-        UniqueConstraint("name", "entity_type", name="uq_entities_name_type"),
         Index("ix_entities_name", "name"),
+        Index("ix_entities_canonical_entity_id", "canonical_entity_id"),
+        Index(
+            "uq_entities_active_key",
+            "name_key",
+            "entity_type",
+            unique=True,
+            postgresql_where=text("canonical_entity_id IS NULL"),
+        ),
+    )
+
+
+class EntityAlias(Base):
+    """A user-curated alternate spelling for a canonical entity."""
+
+    __tablename__ = "entity_aliases"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    canonical_entity_id: Mapped[int] = mapped_column(
+        ForeignKey("entities.id", ondelete="RESTRICT"), nullable=False
+    )
+    name: Mapped[str] = mapped_column(Text, nullable=False)
+    name_key: Mapped[str] = mapped_column(Text, nullable=False)
+    entity_type: Mapped[str] = mapped_column(String(50), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(_ts, server_default=func.now())
+
+    __table_args__ = (
+        UniqueConstraint(
+            "name_key",
+            "entity_type",
+            name="uq_entity_aliases_name_key_type",
+        ),
+        Index("ix_entity_aliases_canonical_entity_id", "canonical_entity_id"),
+    )
+
+
+class EntityCurationEvent(Base):
+    """Append-only provenance for manual and migration entity curation."""
+
+    __tablename__ = "entity_curation_events"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    operation: Mapped[str] = mapped_column(String(32), nullable=False)
+    canonical_entity_id: Mapped[int | None] = mapped_column(
+        ForeignKey("entities.id", ondelete="RESTRICT"), nullable=True
+    )
+    source_entity_id: Mapped[int | None] = mapped_column(
+        ForeignKey("entities.id", ondelete="RESTRICT"), nullable=True
+    )
+    payload: Mapped[dict] = mapped_column(
+        JSONB, nullable=False, default=dict, server_default=text("'{}'::jsonb")
+    )
+    idempotency_key: Mapped[str | None] = mapped_column(Text, nullable=True, unique=True)
+    created_at: Mapped[datetime] = mapped_column(_ts, server_default=func.now())
+
+    __table_args__ = (
+        CheckConstraint(
+            "operation in ('merge', 'alias_added', 'alias_removed', 'migration_normalization')",
+            name="ck_entity_curation_events_operation",
+        ),
+        Index("ix_entity_curation_events_canonical", "canonical_entity_id"),
+        Index("ix_entity_curation_events_source", "source_entity_id"),
     )
 
 
