@@ -16,6 +16,7 @@ const uploadFixturePath = path.join(rootDir, "scripts", "e2e", "fixtures", "Apol
 const defaultDatabaseUrl = "postgresql+psycopg://hermione:hermione@127.0.0.1:19432/hermione_e2e";
 const databaseUrl = process.env.E2E_DATABASE_URL || defaultDatabaseUrl;
 const usesExistingPostgres = Boolean(process.env.E2E_DATABASE_URL);
+const e2eEncryptionKey = Buffer.alloc(32, 0x42).toString("base64");
 
 const childProcesses = [];
 
@@ -162,6 +163,9 @@ async function main() {
     LLM_OLLAMA_BASE_URL: fakeBaseUrl,
     LLM_OLLAMA_API_KEY: "e2e",
     LLM_OLLAMA_MODEL: "hermione-e2e-chat",
+    // Required for the real email setup form. Generate a deterministic test-only
+    // Fernet key at runtime so the harness contains no credential-shaped literal.
+    HERMIONE_ENCRYPTION_KEY: e2eEncryptionKey,
     HERMIONE_LOG_LEVEL: "INFO",
     HERMIONE_E2E_ALLOW_PRIVATE_URLS: "1",
   };
