@@ -10,7 +10,9 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 from httpx import ASGITransport, AsyncClient
+from sqlalchemy import event
 
+import hermione.db as db_mod
 from hermione.api.app import app
 from hermione.db import async_session
 from hermione.llm import SummaryResult
@@ -18,6 +20,7 @@ from hermione.models.knowledge import (
     Document,
     DocumentEntity,
     DocumentStatus,
+    EmailMessageLocation,
     EncryptedSecret,
     Entity,
     Source,
@@ -249,6 +252,234 @@ async def test_stream_not_found(client):
     assert resp.json()["error"]["code"] == "invalid_uuid"
 
 
+async def test_email_capture_api_is_strict_secret_safe_and_reports_grouped_status(
+    client, monkeypatch
+):
+    """Email capture has a narrow, privacy-safe API surface for setup and edits."""
+    monkeypatch.setenv("HERMIONE_ENCRYPTION_KEY", "r7gp2N-4eaDeTHgrkh4KvQaM2MQv5c0A6A5jDFR5wJ0=")
+
+    created = await client.post(
+        "/api/streams/email",
+        json={
+            "host": "imap.example.com",
+            "username": "ada@example.com",
+            "password": "never-return-this",
+            "mailboxes": "INBOX, Knowledge",
+        },
+    )
+    assert created.status_code == 200, created.text
+    email = created.json()
+    assert email["config"]["email_capture"] == {
+        "strategy": "starred",
+        "initial_backfill_count": 20,
+    }
+    assert email["capture_status"] == {
+        "strategy": "starred",
+        "label": "Starred / Flagged",
+        "skipped_count": 0,
+        "pending_count": 0,
+        "oldest_skipped_checked_at": None,
+        "most_recent_signal_matched_at": None,
+    }
+    assert "never-return-this" not in created.text
+    assert "ciphertext" not in created.text
+    assert "secret_id" not in created.text
+
+    stream_id = uuid.UUID(email["id"])
+    async with async_session() as session:
+        stream = await session.get(Stream, stream_id)
+        assert stream is not None
+        stream.config = {
+            **(stream.config or {}),
+            "password": "also-never-return-this",
+            "secret_id": "secret-row-id",
+            "nested": {"ciphertext": "encrypted-value"},
+        }
+        skipped = StreamTriageLedger(
+            stream_id=stream_id,
+            external_id="skipped-message",
+            disposition=TriageDisposition.skipped,
+            decided_by_rule="\\Flagged",
+            policy_version="v1",
+            last_signal_checked_at=datetime(2026, 8, 1, tzinfo=UTC),
+        )
+        session.add(skipped)
+        session.add(
+            StreamTriageLedger(
+                stream_id=stream_id,
+                external_id="pending-message",
+                disposition=TriageDisposition.pending,
+                decided_by_rule="\\Flagged",
+                policy_version="v1",
+                signal_matched_at=datetime(2026, 8, 2, tzinfo=UTC),
+            )
+        )
+        await session.flush()
+        session.add(
+            EmailMessageLocation(
+                ledger_id=skipped.id,
+                stream_id=stream_id,
+                mailbox="INBOX",
+                uidvalidity=1,
+                uid=1,
+            )
+        )
+        await session.commit()
+
+    listed = await client.get("/api/streams")
+    assert listed.status_code == 200
+    listed_email = next(item for item in listed.json() if item["id"] == str(stream_id))
+    assert "also-never-return-this" not in str(listed_email)
+    assert "secret-row-id" not in str(listed_email)
+    assert "encrypted-value" not in str(listed_email)
+    assert listed_email["capture_status"] == {
+        "strategy": "starred",
+        "label": "Starred / Flagged",
+        "skipped_count": 1,
+        "pending_count": 1,
+        "oldest_skipped_checked_at": "2026-08-01T00:00:00Z",
+        "most_recent_signal_matched_at": "2026-08-02T00:00:00Z",
+    }
+
+    changed = await client.patch(
+        f"/api/streams/{stream_id}/email-capture", json={"strategy": "all"}
+    )
+    assert changed.status_code == 200, changed.text
+    assert changed.json()["capture_status"]["strategy"] == "all"
+    assert changed.json()["capture_status"]["label"] == "Capture all mail"
+    assert changed.json()["capture_status"]["skipped_count"] == 0
+    assert changed.json()["capture_status"]["pending_count"] == 2
+    assert changed.json()["capture_status"]["most_recent_signal_matched_at"] == (
+        "2026-08-02T00:00:00Z"
+    )
+
+    generic_capture_patch = await client.patch(
+        f"/api/streams/{stream_id}", json={"email_capture": {"strategy": "starred"}}
+    )
+    assert generic_capture_patch.status_code == 422
+
+    invalid_strategy = await client.patch(
+        f"/api/streams/{stream_id}/email-capture", json={"strategy": "labels"}
+    )
+    assert invalid_strategy.status_code == 422
+    invalid_extra = await client.patch(
+        f"/api/streams/{stream_id}/email-capture", json={"strategy": "starred", "color": "red"}
+    )
+    assert invalid_extra.status_code == 422
+    leaked_credential = await client.patch(
+        f"/api/streams/{stream_id}/email-capture",
+        json={"strategy": "starred", "password": "must-not-be-accepted"},
+    )
+    assert leaked_credential.status_code == 422
+
+    rss_id = await _seed_stream(kind=StreamKind.rss)
+    non_email = await client.patch(
+        f"/api/streams/{rss_id}/email-capture", json={"strategy": "all"}
+    )
+    assert non_email.status_code == 400
+    assert non_email.json()["error"]["code"] == "not_email_stream"
+
+
+async def test_email_capture_strategy_patch_preserves_omitted_backfill_count(client, monkeypatch):
+    monkeypatch.setenv("HERMIONE_ENCRYPTION_KEY", "r7gp2N-4eaDeTHgrkh4KvQaM2MQv5c0A6A5jDFR5wJ0=")
+    created = await client.post(
+        "/api/streams/email",
+        json={
+            "host": "imap.example.com",
+            "username": "ada@example.com",
+            "password": "secret",
+            "email_capture": {"strategy": "starred", "initial_backfill_count": 47},
+        },
+    )
+    assert created.status_code == 200, created.text
+
+    changed = await client.patch(
+        f"/api/streams/{created.json()['id']}/email-capture",
+        json={"strategy": "all"},
+    )
+    assert changed.status_code == 200, changed.text
+    assert changed.json()["config"]["email_capture"] == {
+        "strategy": "all",
+        "initial_backfill_count": 47,
+    }
+
+    changed_again = await client.patch(
+        f"/api/streams/{created.json()['id']}/email-capture",
+        json={"strategy": "starred", "initial_backfill_count": 31},
+    )
+    assert changed_again.status_code == 200, changed_again.text
+    assert changed_again.json()["config"]["email_capture"] == {
+        "strategy": "starred",
+        "initial_backfill_count": 31,
+    }
+
+
+async def test_stream_list_uses_two_queries_for_grouped_email_capture_status(client):
+    async with async_session() as session:
+        session.add_all(
+            [
+                Stream(
+                    kind=StreamKind.email,
+                    mode=StreamMode.capture,
+                    url=f"imap://{index}.example.com",
+                    config={"host": f"{index}.example.com"},
+                )
+                for index in range(3)
+            ]
+            + [
+                Stream(
+                    kind=StreamKind.rss,
+                    mode=StreamMode.inbox,
+                    url=f"https://{index}.example.com/feed",
+                )
+                for index in range(2)
+            ]
+        )
+        await session.commit()
+
+    statements: list[str] = []
+
+    def record_statement(_conn, _cursor, statement, _parameters, _context, _executemany):
+        if statement.lstrip().casefold().startswith("select"):
+            statements.append(statement)
+
+    event.listen(db_mod.engine.sync_engine, "before_cursor_execute", record_statement)
+    try:
+        response = await client.get("/api/streams")
+    finally:
+        event.remove(db_mod.engine.sync_engine, "before_cursor_execute", record_statement)
+
+    assert response.status_code == 200, response.text
+    assert len(response.json()) == 5
+    assert all(
+        stream["capture_status"]["strategy"] == "starred"
+        for stream in response.json()
+        if stream["kind"] == "email"
+    )
+    assert len(statements) == 2
+    assert sum("stream_triage_ledger" in statement for statement in statements) == 1
+
+
+async def test_email_capture_create_rejects_invalid_mailboxes_and_unknown_config(
+    client, monkeypatch
+):
+    monkeypatch.setenv("HERMIONE_ENCRYPTION_KEY", "r7gp2N-4eaDeTHgrkh4KvQaM2MQv5c0A6A5jDFR5wJ0=")
+    base = {
+        "host": "imap.example.com",
+        "username": "ada@example.com",
+        "password": "secret",
+    }
+    invalid_mailbox = await client.post(
+        "/api/streams/email", json={**base, "mailboxes": "INBOX\nBcc"}
+    )
+    assert invalid_mailbox.status_code == 422
+    invalid_capture = await client.post(
+        "/api/streams/email",
+        json={**base, "email_capture": {"strategy": "all", "folder": "Archive"}},
+    )
+    assert invalid_capture.status_code == 422
+
+
 # --- library + documents -----------------------------------------------------
 
 
@@ -339,16 +570,13 @@ async def test_library_stream_filters(client):
 )
 async def test_library_sorting_uses_stable_composite_cursors(client, sort, order):
     document_ids = [
-        await _seed_document(title=f"Equal time {index}", source_name="note")
-        for index in range(4)
+        await _seed_document(title=f"Equal time {index}", source_name="note") for index in range(4)
     ]
     equal_time = datetime(2026, 6, 1, 12, tzinfo=UTC)
     for document_id in document_ids:
         await _set_document_dates(document_id, created_at=equal_time, updated_at=equal_time)
 
-    first = await client.get(
-        "/api/library", params={"sort": sort, "order": order, "limit": 2}
-    )
+    first = await client.get("/api/library", params={"sort": sort, "order": order, "limit": 2})
     assert first.status_code == 200, first.text
     first_body = first.json()
     assert first_body["cursor"]

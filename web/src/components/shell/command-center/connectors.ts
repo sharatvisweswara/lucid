@@ -1,4 +1,4 @@
-export type ConnectorKind = "rss";
+export type ConnectorKind = "rss" | "email";
 
 interface Connector {
   kind: ConnectorKind;
@@ -9,4 +9,5 @@ interface Connector {
 
 export const CONNECTORS: Connector[] = [
   { kind: "rss", label: "RSS Feed", blurb: "Aggregate news & blogs", icon: "rss_feed" },
+  { kind: "email", label: "Email", blurb: "Capture selected IMAP mail", icon: "mail" },
 ];

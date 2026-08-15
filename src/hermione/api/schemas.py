@@ -8,8 +8,13 @@ without any transformation layer.
 import uuid
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from hermione.ingest.streams.email_capture import (
+    EmailCaptureConfig,
+    EmailCaptureStrategy,
+    validate_watched_mailboxes,
+)
 from hermione.models.knowledge import DocumentStatus, StreamKind
 from hermione.query.service import QueryScope
 
@@ -495,6 +500,18 @@ class StreamModel(BaseModel):
     last_error: str | None = None
     created_at: datetime
     config: dict | None = None
+    capture_status: "EmailCaptureStatusModel | None" = None
+
+
+class EmailCaptureStatusModel(BaseModel):
+    """Safe capture-policy summary for an email stream response."""
+
+    strategy: EmailCaptureStrategy
+    label: str
+    skipped_count: int
+    pending_count: int
+    oldest_skipped_checked_at: datetime | None = None
+    most_recent_signal_matched_at: datetime | None = None
 
 
 class StreamCreateRequest(BaseModel):
@@ -511,6 +528,8 @@ class StreamCreateRequest(BaseModel):
 class StreamUpdateRequest(BaseModel):
     """Request body for ``PATCH /api/streams/:id``."""
 
+    model_config = ConfigDict(extra="forbid")
+
     enabled: bool | None = None
     poll_interval_seconds: int | None = None
     mode: str | None = None
@@ -523,12 +542,31 @@ class EmailStreamCreateRequest(BaseModel):
     Do not log the request body for this endpoint.
     """
 
-    host: str
-    port: int = 993
-    username: str
-    password: str
+    model_config = ConfigDict(extra="forbid")
+
+    host: str = Field(min_length=1)
+    port: int = Field(default=993, ge=1, le=65535)
+    username: str = Field(min_length=1)
+    password: str = Field(min_length=1)
     mailboxes: str = "INBOX"
     mode: str | None = None
+    email_capture: EmailCaptureConfig | None = None
+
+    @field_validator("mailboxes")
+    @classmethod
+    def validate_mailboxes(cls, value: str) -> str:
+        mailboxes = [mailbox.strip() for mailbox in value.split(",") if mailbox.strip()]
+        validate_watched_mailboxes(mailboxes or ["INBOX"])
+        return value
+
+
+class EmailCaptureUpdateRequest(BaseModel):
+    """Narrow request body for the dedicated email capture-policy endpoint."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    strategy: EmailCaptureStrategy
+    initial_backfill_count: int | None = Field(default=None, ge=0, le=500, strict=True)
 
 
 class GithubStreamCreateRequest(BaseModel):

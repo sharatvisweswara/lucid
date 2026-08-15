@@ -4,6 +4,24 @@ export type LibrarySort = "created_at" | "updated_at" | "source";
 export type LibraryOrder = "asc" | "desc";
 
 export type StreamMode = "inbox" | "capture";
+export type EmailCaptureStrategy = "starred" | "all";
+
+export interface EmailCaptureConfig {
+  strategy: EmailCaptureStrategy;
+  initial_backfill_count?: number;
+}
+
+export type EmailCaptureUpdate = Pick<EmailCaptureConfig, "strategy"> &
+  Partial<Pick<EmailCaptureConfig, "initial_backfill_count">>;
+
+export interface EmailCaptureStatus {
+  strategy: EmailCaptureStrategy;
+  label: "Starred / Flagged" | "Capture all mail";
+  skipped_count: number;
+  pending_count: number;
+  oldest_skipped_checked_at: string | null;
+  most_recent_signal_matched_at: string | null;
+}
 
 export type TriageLabel =
   | "urgent"
@@ -343,6 +361,7 @@ export interface Stream {
   last_error: string | null;
   created_at: string;
   config: Record<string, unknown> | null;
+  capture_status?: EmailCaptureStatus | null;
 }
 
 export interface DataClientError {

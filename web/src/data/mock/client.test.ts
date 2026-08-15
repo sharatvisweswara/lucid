@@ -137,6 +137,36 @@ describe("mockDataClient scoped intelligence sessions", () => {
   });
 });
 
+describe("mockDataClient email capture contracts", () => {
+  it("defaults new email streams to starred and updates capture mode without retaining a password", async () => {
+    const existingEmail = (await mockDataClient.getStreams()).find(
+      (item) => item.id === STREAM_IDS.workEmail,
+    );
+    expect(existingEmail?.capture_status?.strategy).toBe("starred");
+
+    const stream = await mockDataClient.addEmailStream({
+      host: "imap.example.com",
+      username: "ada@example.com",
+      password: "do-not-store",
+      mailboxes: "INBOX, Knowledge",
+    });
+
+    expect(stream.capture_status?.strategy).toBe("starred");
+    expect(stream.config).toMatchObject({
+      mailboxes: ["INBOX", "Knowledge"],
+      email_capture: { strategy: "starred", initial_backfill_count: 20 },
+    });
+    expect(JSON.stringify(stream)).not.toContain("do-not-store");
+
+    const updated = await mockDataClient.updateEmailCapture(stream.id, { strategy: "all" });
+    expect(updated.capture_status).toMatchObject({
+      strategy: "all",
+      label: "Capture all mail",
+    });
+    expect(JSON.stringify(updated)).not.toContain("do-not-store");
+  });
+});
+
 describe("mockDataClient library sorting", () => {
   it("uses the same source and date sorting contract as the HTTP client", async () => {
     const sourceAscending = await mockDataClient.library({ sort: "source", order: "asc" });

@@ -10,6 +10,8 @@ import type {
   EntityDetail,
   EntityResult,
   EntityTypeGroup,
+  EmailCaptureConfig,
+  EmailCaptureUpdate,
   InboxResponse,
   InboxSegment,
   IntelligenceMode,
@@ -73,6 +75,7 @@ export interface DataClient {
     password: string;
     mailboxes?: string;
     mode?: StreamMode;
+    email_capture?: EmailCaptureConfig;
   }): Promise<Stream>;
   addGithubStream(data: {
     owner_repo: string;
@@ -91,6 +94,7 @@ export interface DataClient {
     id: string,
     data: { enabled?: boolean; poll_interval_seconds?: number; mode?: StreamMode },
   ): Promise<Stream>;
+  updateEmailCapture(id: string, data: EmailCaptureUpdate): Promise<Stream>;
   deleteStream(id: string): Promise<void>;
   pollStream(id: string): Promise<Stream>;
   ingestUrl(url: string, title?: string): Promise<Document>;

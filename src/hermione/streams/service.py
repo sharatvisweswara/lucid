@@ -6,15 +6,16 @@ import re
 import uuid
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from datetime import UTC
+from datetime import UTC, datetime
 
-from sqlalchemy import select, text, update
+from sqlalchemy import case, func, select, text, update
 from sqlalchemy.exc import IntegrityError
 
 from hermione.config import settings
 from hermione.db import async_session, engine
 from hermione.ingest.acquire import AcquiredContent
 from hermione.ingest.service import ingest_and_process, ingest_email_attachments
+from hermione.ingest.streams.email_capture import EmailCaptureConfig, EmailCaptureStrategy
 from hermione.ingest.streams.imap import decode_mail_header
 from hermione.models.knowledge import (
     Document,
@@ -22,6 +23,8 @@ from hermione.models.knowledge import (
     Stream,
     StreamKind,
     StreamMode,
+    StreamTriageLedger,
+    TriageDisposition,
 )
 from hermione.secrets import create_encrypted_secret, reveal_encrypted_secret
 
@@ -34,6 +37,16 @@ class EmailCaptureResult:
 
     indexed: bool
     body_fetched: bool
+
+
+@dataclass(frozen=True)
+class EmailCaptureStatus:
+    """Grouped, secret-free status displayed for an email stream."""
+
+    skipped_count: int = 0
+    pending_count: int = 0
+    oldest_skipped_checked_at: datetime | None = None
+    most_recent_signal_matched_at: datetime | None = None
 
 
 @asynccontextmanager
@@ -291,11 +304,112 @@ async def get_streams(
         if enabled_only:
             stmt = stmt.where(Stream.enabled.is_(True))
         result = await session.execute(stmt)
-        streams = list(result.scalars().all())
-        # Detach from session so callers can use attributes freely
-        for s in streams:
-            await session.refresh(s)
-        return streams
+        return list(result.scalars().all())
+
+
+async def get_email_capture_statuses(
+    stream_ids: list[uuid.UUID],
+) -> dict[uuid.UUID, EmailCaptureStatus]:
+    """Return all requested email capture summaries in one grouped ledger query."""
+    if not stream_ids:
+        return {}
+
+    async with async_session() as session:
+        result = await session.execute(
+            select(
+                StreamTriageLedger.stream_id,
+                func.count()
+                .filter(StreamTriageLedger.disposition == TriageDisposition.skipped)
+                .label("skipped_count"),
+                func.count()
+                .filter(StreamTriageLedger.disposition == TriageDisposition.pending)
+                .label("pending_count"),
+                func.min(
+                    case(
+                        (
+                            StreamTriageLedger.disposition == TriageDisposition.skipped,
+                            StreamTriageLedger.last_signal_checked_at,
+                        ),
+                        else_=None,
+                    )
+                ).label("oldest_skipped_checked_at"),
+                func.max(StreamTriageLedger.signal_matched_at).label(
+                    "most_recent_signal_matched_at"
+                ),
+            )
+            .where(StreamTriageLedger.stream_id.in_(stream_ids))
+            .group_by(StreamTriageLedger.stream_id)
+        )
+        return {
+            row.stream_id: EmailCaptureStatus(
+                skipped_count=row.skipped_count,
+                pending_count=row.pending_count,
+                oldest_skipped_checked_at=row.oldest_skipped_checked_at,
+                most_recent_signal_matched_at=row.most_recent_signal_matched_at,
+            )
+            for row in result
+        }
+
+
+async def update_email_capture_config(
+    stream_id: uuid.UUID,
+    *,
+    strategy: EmailCaptureStrategy,
+    initial_backfill_count: int | None = None,
+) -> Stream | None:
+    """Replace only an email stream's validated capture policy.
+
+    The dedicated API endpoint deliberately cannot touch credentials or other
+    connector configuration. Explicit capture-all promotion makes eligible
+    skipped mail durable pending work while leaving missing locations skipped.
+    """
+    from hermione.ingest.streams.email_capture import parse_email_capture_config
+    from hermione.models.knowledge import EmailMessageLocation
+
+    async with async_session() as session:
+        stream = await session.get(Stream, stream_id)
+        if stream is None or stream.kind != StreamKind.email:
+            return stream
+        previous = parse_email_capture_config(stream.config)
+        config = EmailCaptureConfig(
+            strategy=strategy,
+            initial_backfill_count=(
+                previous.initial_backfill_count
+                if initial_backfill_count is None
+                else initial_backfill_count
+            ),
+        )
+        stream.config = {
+            **(stream.config or {}),
+            "email_capture": config.model_dump(mode="json"),
+        }
+        if (
+            previous.strategy == EmailCaptureStrategy.starred
+            and config.strategy == EmailCaptureStrategy.all
+        ):
+            present_location = (
+                select(EmailMessageLocation.id)
+                .where(
+                    EmailMessageLocation.ledger_id == StreamTriageLedger.id,
+                    EmailMessageLocation.present.is_(True),
+                )
+                .exists()
+            )
+            await session.execute(
+                update(StreamTriageLedger)
+                .where(
+                    StreamTriageLedger.stream_id == stream_id,
+                    StreamTriageLedger.disposition == TriageDisposition.skipped,
+                    present_location,
+                )
+                .values(
+                    disposition=TriageDisposition.pending,
+                    next_capture_retry_at=None,
+                )
+            )
+        await session.commit()
+        await session.refresh(stream)
+        return stream
 
 
 async def update_stream(

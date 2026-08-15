@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
-import { useAddStream } from "@/data/hooks";
-import type { DataClientError } from "@/data/types";
+import { EmailCaptureChoices } from "@/components/streams/EmailCaptureEditor";
+import { useAddEmailStream, useAddStream } from "@/data/hooks";
+import type { DataClientError, EmailCaptureStrategy } from "@/data/types";
 import type { ConnectorKind } from "./connectors";
 import { CONNECTORS } from "./connectors";
 
@@ -13,9 +14,24 @@ interface ConnectorConfigViewProps {
   onIngested: () => void;
 }
 
-function FieldError({ error }: { error: DataClientError | null }) {
+function FieldError({
+  error,
+  elementRef,
+}: {
+  error: DataClientError | null;
+  elementRef?: React.RefObject<HTMLParagraphElement | null>;
+}) {
   if (!error) return null;
-  return <p className="mt-2 font-label text-caption text-status-failed">{error.message}</p>;
+  return (
+    <p
+      className="mt-2 font-label text-caption text-status-failed"
+      ref={elementRef}
+      role="alert"
+      tabIndex={elementRef ? -1 : undefined}
+    >
+      {error.message}
+    </p>
+  );
 }
 
 function RssConfig({ onIngested }: { onIngested: () => void }) {
@@ -60,6 +76,107 @@ function RssConfig({ onIngested }: { onIngested: () => void }) {
   );
 }
 
+function EmailConfig({ onIngested }: { onIngested: () => void }) {
+  const [host, setHost] = useState("");
+  const [port, setPort] = useState("993");
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [mailboxes, setMailboxes] = useState("INBOX");
+  const [strategy, setStrategy] = useState<EmailCaptureStrategy>("starred");
+  const [validationError, setValidationError] = useState<string | null>(null);
+  const hostRef = useRef<HTMLInputElement>(null);
+  const portRef = useRef<HTMLInputElement>(null);
+  const usernameRef = useRef<HTMLInputElement>(null);
+  const passwordRef = useRef<HTMLInputElement>(null);
+  const submissionErrorRef = useRef<HTMLParagraphElement>(null);
+  const addEmail = useAddEmailStream();
+  const mutationError = addEmail.error as DataClientError | null;
+
+  useEffect(() => {
+    if (mutationError) submissionErrorRef.current?.focus();
+  }, [mutationError]);
+
+  const submit = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setValidationError(null);
+    if (!host.trim() || !username.trim() || !password) {
+      const invalidField = !host.trim()
+        ? hostRef.current
+        : !username.trim()
+          ? usernameRef.current
+          : passwordRef.current;
+      setPassword("");
+      setValidationError("Host, username, and password are required.");
+      invalidField?.focus();
+      return;
+    }
+    const parsedPort = Number(port);
+    if (!Number.isInteger(parsedPort) || parsedPort < 1 || parsedPort > 65535) {
+      setPassword("");
+      setValidationError("Port must be between 1 and 65535.");
+      portRef.current?.focus();
+      return;
+    }
+    addEmail.mutate(
+      {
+        host: host.trim(),
+        port: parsedPort,
+        username: username.trim(),
+        password,
+        mailboxes,
+        email_capture: { strategy },
+      },
+      {
+        onSuccess: () => {
+          setPassword("");
+          onIngested();
+        },
+        onError: () => setPassword(""),
+      },
+    );
+  };
+
+  return (
+    <form className="space-y-4" onSubmit={submit} noValidate>
+      <p className="font-body text-body-sm text-on-surface-variant">
+        Hermione connects read-only over IMAP. Your password is used only to create this connection.
+      </p>
+      <label className="block">
+        <span className="mb-1 block font-label text-caption uppercase tracking-wide text-outline">Host</span>
+        <Input ref={hostRef} required value={host} onChange={(event) => setHost(event.target.value)} placeholder="imap.example.com" className="h-10 w-full" />
+      </label>
+      <label className="block">
+        <span className="mb-1 block font-label text-caption uppercase tracking-wide text-outline">Port</span>
+        <Input ref={portRef} required type="number" min="1" max="65535" value={port} onChange={(event) => setPort(event.target.value)} className="h-10 w-full" />
+      </label>
+      <label className="block">
+        <span className="mb-1 block font-label text-caption uppercase tracking-wide text-outline">Username</span>
+        <Input ref={usernameRef} required value={username} onChange={(event) => setUsername(event.target.value)} autoComplete="username" className="h-10 w-full" />
+      </label>
+      <label className="block">
+        <span className="mb-1 block font-label text-caption uppercase tracking-wide text-outline">Password</span>
+        <Input ref={passwordRef} required type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="new-password" className="h-10 w-full" />
+      </label>
+      <label className="block">
+        <span className="mb-1 block font-label text-caption uppercase tracking-wide text-outline">Watched mailboxes</span>
+        <Input value={mailboxes} onChange={(event) => setMailboxes(event.target.value)} placeholder="INBOX, Knowledge" className="h-10 w-full" />
+      </label>
+      <EmailCaptureChoices value={strategy} onChange={setStrategy} name="email-capture-strategy" />
+      {(validationError || mutationError) && (
+        <FieldError
+          elementRef={mutationError ? submissionErrorRef : undefined}
+          error={{ code: "email", message: validationError ?? mutationError!.message }}
+        />
+      )}
+      <div className="flex justify-end">
+        <Button type="submit" disabled={addEmail.isPending}>
+          {addEmail.isPending ? "Initializing…" : "Initialize Stream"}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
 export function ConnectorConfigView({ kind, onBack, onIngested }: ConnectorConfigViewProps) {
   const connector = CONNECTORS.find((c) => c.kind === kind)!;
 
@@ -86,6 +203,7 @@ export function ConnectorConfigView({ kind, onBack, onIngested }: ConnectorConfi
 
       <div className="min-h-0 flex-1 overflow-y-auto pr-1">
         {kind === "rss" && <RssConfig onIngested={onIngested} />}
+        {kind === "email" && <EmailConfig onIngested={onIngested} />}
       </div>
     </div>
   );
