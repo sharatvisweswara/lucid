@@ -11,6 +11,7 @@ import type {
   EmailCaptureConfig,
   EmailCaptureUpdate,
   EntityDetail,
+  EntityCurationResponse,
   EntityResult,
   EntityTypeGroup,
   InboxResponse,
@@ -62,11 +63,11 @@ async function apiFetch<T>(baseUrl: string, path: string, options: RequestInit =
   let response: Response;
   try {
     response = await fetch(`${baseUrl}${path}`, {
+      ...options,
       headers:
         options.body instanceof FormData
-          ? {}
+          ? options.headers
           : { "Content-Type": "application/json", ...options.headers },
-      ...options,
     });
   } catch (err) {
     throw buildApiError("network_error", String(err));
@@ -319,12 +320,38 @@ export function createHttpDataClient(backendOrigin: string): DataClient {
     return apiFetch<RecentIntelligenceItem[]>(baseUrl, "/intelligence/recent");
   },
 
-  getEntities(query?: string, type?: string): Promise<EntityTypeGroup[]> {
-    return apiFetch<EntityTypeGroup[]>(baseUrl, `/entities${qs({ query, type })}`);
+  getEntities(query?: string, type?: string, limit?: number): Promise<EntityTypeGroup[]> {
+    return apiFetch<EntityTypeGroup[]>(baseUrl, `/entities${qs({ query, type, limit })}`);
   },
 
   getEntity(id: number): Promise<EntityDetail> {
     return apiFetch<EntityDetail>(baseUrl, `/entities/${id}`);
+  },
+
+  addEntityAlias(entityId: number, name: string): Promise<EntityCurationResponse> {
+    return apiFetch<EntityCurationResponse>(baseUrl, `/entities/${entityId}/aliases`, {
+      method: "POST",
+      body: JSON.stringify({ name }),
+    });
+  },
+
+  removeEntityAlias(entityId: number, aliasId: number): Promise<EntityCurationResponse> {
+    return apiFetch<EntityCurationResponse>(baseUrl, `/entities/${entityId}/aliases/${aliasId}`, {
+      method: "DELETE",
+    });
+  },
+
+  mergeEntities(
+    sourceId: number,
+    targetEntityId: number,
+    idempotencyKey?: string,
+  ): Promise<EntityCurationResponse> {
+    return apiFetch<EntityCurationResponse>(baseUrl, `/entities/${sourceId}/merge`, {
+      method: "POST",
+      headers:
+        idempotencyKey !== undefined ? { "Idempotency-Key": idempotencyKey } : undefined,
+      body: JSON.stringify({ target_entity_id: targetEntityId }),
+    });
   },
 
   getStreams(): Promise<Stream[]> {

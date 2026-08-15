@@ -313,6 +313,59 @@ class EntityDetailResponse(BaseModel):
     entity: EntityModel
     documents: list[EntityDocumentModel]
     connected_entities: list[ConnectedEntityGroup]
+    resolved_from_entity_id: int | None = None
+    aliases: list["EntityAliasModel"] = Field(default_factory=list)
+    curation_events: list["EntityCurationEventModel"] = Field(default_factory=list)
+
+
+class EntityAliasModel(BaseModel):
+    """A curated alias or the retained spelling of a merged source."""
+
+    model_config = _from_attrs
+
+    alias_id: int | None
+    canonical_entity_id: int
+    name: str
+    name_key: str
+    entity_type: str
+    created_at: datetime | None
+    source_entity_id: int | None = None
+
+
+class EntityCurationEventModel(BaseModel):
+    """Compact audit event returned with an entity detail."""
+
+    model_config = _from_attrs
+
+    event_id: uuid.UUID
+    operation: str
+    canonical_entity_id: int | None
+    source_entity_id: int | None
+    payload: dict
+    created_at: datetime
+
+
+class CreateEntityAliasRequest(BaseModel):
+    """Request body for adding an exact alternate entity spelling."""
+
+    name: str
+
+
+class MergeEntitiesRequest(BaseModel):
+    """Request body for an explicit source-to-canonical entity merge."""
+
+    target_entity_id: int
+
+
+class EntityCurationResponse(BaseModel):
+    """Canonical entity and action summary returned by curation mutations."""
+
+    operation: str
+    entity: EntityModel
+    alias: EntityAliasModel | None = None
+    source_entity_id: int | None = None
+    affected_document_count: int = 0
+    idempotent: bool = False
 
 
 class DocumentLinkModel(BaseModel):

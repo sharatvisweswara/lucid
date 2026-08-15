@@ -17,6 +17,7 @@ from hermione.api.app import app
 from hermione.db import async_session
 from hermione.llm import SummaryResult
 from hermione.models.knowledge import (
+    Chunk,
     Document,
     DocumentEntity,
     DocumentStatus,
@@ -752,6 +753,10 @@ async def test_entities(client):
     resp = await client.get("/api/entities", params={"query": "Ali"})
     assert [e["name"] for g in resp.json() for e in g["entities"]] == ["Alice"]
 
+    limited = await client.get("/api/entities", params={"limit": 1})
+    assert limited.status_code == 200
+    assert sum(len(group["entities"]) for group in limited.json()) == 1
+
     resp = await client.get(f"/api/entities/{e1_id}")
     assert resp.status_code == 200
     detail = resp.json()
@@ -764,6 +769,255 @@ async def test_entities(client):
     assert connected[0]["shared_document_count"] == 1
 
     assert (await client.get("/api/entities/999999")).status_code == 404
+
+
+async def test_entity_curation_routes_resolve_aliases_and_retired_ids(client):
+    document_id = await _seed_document(title="Merged entity document")
+    async with async_session() as session:
+        source = Entity(name="Open AI", entity_type="organization")
+        target = Entity(name="OpenAI", entity_type="organization")
+        other = Entity(name="Other organization", entity_type="organization")
+        session.add_all([source, target, other])
+        await session.flush()
+        session.add(DocumentEntity(document_id=document_id, entity_id=source.id, mention_count=2))
+        await session.commit()
+        source_id, target_id, other_id = source.id, target.id, other.id
+
+    added = await client.post(
+        f"/api/entities/{target_id}/aliases",
+        json={"name": "OpenAI Labs"},
+    )
+    assert added.status_code == 200, added.text
+    added_body = added.json()
+    assert added_body["operation"] == "alias_added"
+    assert added_body["entity"]["entity_id"] == target_id
+    assert added_body["alias"]["name"] == "OpenAI Labs"
+    alias_id = added_body["alias"]["alias_id"]
+
+    matches = await client.get("/api/entities", params={"query": "Labs"})
+    assert matches.status_code == 200
+    assert [entity["entity_id"] for group in matches.json() for entity in group["entities"]] == [
+        target_id
+    ]
+
+    merged = await client.post(
+        f"/api/entities/{source_id}/merge",
+        json={"target_entity_id": target_id},
+        headers={"Idempotency-Key": "api-entity-merge"},
+    )
+    assert merged.status_code == 200, merged.text
+    assert merged.json() == {
+        "operation": "merge",
+        "entity": {
+            "entity_id": target_id,
+            "name": "OpenAI",
+            "entity_type": "organization",
+            "description": None,
+            "document_count": 1,
+        },
+        "alias": None,
+        "source_entity_id": source_id,
+        "affected_document_count": 1,
+        "idempotent": False,
+    }
+
+    detail = await client.get(f"/api/entities/{source_id}")
+    assert detail.status_code == 200
+    assert detail.json()["entity"]["entity_id"] == target_id
+    assert detail.json()["resolved_from_entity_id"] == source_id
+    assert {alias["name"] for alias in detail.json()["aliases"]} == {"Open AI", "OpenAI Labs"}
+    assert [event["operation"] for event in detail.json()["curation_events"]] == [
+        "alias_added",
+        "merge",
+    ]
+
+    retired_name_matches = await client.get("/api/entities", params={"query": "Open AI"})
+    assert retired_name_matches.status_code == 200
+    assert [
+        entity["entity_id"]
+        for group in retired_name_matches.json()
+        for entity in group["entities"]
+    ] == [target_id]
+
+    replay = await client.post(
+        f"/api/entities/{source_id}/merge",
+        json={"target_entity_id": target_id},
+        headers={"Idempotency-Key": "api-entity-merge"},
+    )
+    assert replay.status_code == 200
+    assert replay.json()["idempotent"] is True
+
+    conflict = await client.post(
+        f"/api/entities/{source_id}/merge",
+        json={"target_entity_id": other_id},
+    )
+    assert conflict.status_code == 409
+    assert conflict.json()["error"]["code"] == "merge_conflict"
+
+    removed = await client.delete(f"/api/entities/{target_id}/aliases/{alias_id}")
+    assert removed.status_code == 200
+    assert removed.json()["operation"] == "alias_removed"
+    assert removed.json()["alias"]["alias_id"] == alias_id
+
+
+async def test_entity_curation_routes_map_stable_errors(client):
+    missing = await client.post("/api/entities/999999/aliases", json={"name": "OpenAI"})
+    assert missing.status_code == 404
+    assert missing.json()["error"]["code"] == "entity_not_found"
+
+    document_id = await _seed_document(title="Curation errors")
+    async with async_session() as session:
+        first = Entity(name="First", entity_type="organization")
+        second = Entity(name="Second", entity_type="organization")
+        third = Entity(name="Third", entity_type="organization")
+        person = Entity(name="Person", entity_type="person")
+        session.add_all([first, second, third, person])
+        await session.flush()
+        session.add(DocumentEntity(document_id=document_id, entity_id=first.id, mention_count=1))
+        await session.commit()
+        first_id, second_id, third_id, person_id = first.id, second.id, third.id, person.id
+
+    invalid = await client.post(f"/api/entities/{first_id}/aliases", json={"name": "   "})
+    assert invalid.status_code == 400
+    assert invalid.json()["error"]["code"] == "invalid_alias"
+
+    self_merge = await client.post(
+        f"/api/entities/{first_id}/merge", json={"target_entity_id": first_id}
+    )
+    assert self_merge.status_code == 400
+    assert self_merge.json()["error"]["code"] == "invalid_merge"
+
+    alias = await client.post(f"/api/entities/{first_id}/aliases", json={"name": "Shared"})
+    assert alias.status_code == 200
+    ownership_conflict = await client.post(
+        f"/api/entities/{second_id}/aliases", json={"name": "Shared"}
+    )
+    assert ownership_conflict.status_code == 409
+    assert ownership_conflict.json()["error"]["code"] == "alias_conflict"
+
+    missing_alias = await client.delete(f"/api/entities/{first_id}/aliases/999999")
+    assert missing_alias.status_code == 404
+    assert missing_alias.json()["error"]["code"] == "alias_not_found"
+
+    wrong_alias_owner = await client.delete(
+        f"/api/entities/{second_id}/aliases/{alias.json()['alias']['alias_id']}"
+    )
+    assert wrong_alias_owner.status_code == 404
+    assert wrong_alias_owner.json()["error"]["code"] == "alias_not_found"
+
+    type_mismatch = await client.post(
+        f"/api/entities/{first_id}/merge", json={"target_entity_id": person_id}
+    )
+    assert type_mismatch.status_code == 400
+    assert type_mismatch.json()["error"]["code"] == "type_mismatch"
+
+    missing_target = await client.post(
+        f"/api/entities/{first_id}/merge", json={"target_entity_id": 999999}
+    )
+    assert missing_target.status_code == 404
+    assert missing_target.json()["error"]["code"] == "entity_not_found"
+
+    merged = await client.post(
+        f"/api/entities/{first_id}/merge",
+        json={"target_entity_id": second_id},
+        headers={"Idempotency-Key": "shared-api-key"},
+    )
+    assert merged.status_code == 200
+    incompatible_replay = await client.post(
+        f"/api/entities/{third_id}/merge",
+        json={"target_entity_id": second_id},
+        headers={"Idempotency-Key": "shared-api-key"},
+    )
+    assert incompatible_replay.status_code == 409
+    assert incompatible_replay.json()["error"]["code"] == "idempotency_conflict"
+
+    retired_alias_owner = await client.post(
+        f"/api/entities/{first_id}/aliases", json={"name": "Retired owner"}
+    )
+    assert retired_alias_owner.status_code == 400
+    assert retired_alias_owner.json()["error"]["code"] == "entity_retired"
+
+    retired_target = await client.post(
+        f"/api/entities/{third_id}/merge", json={"target_entity_id": first_id}
+    )
+    assert retired_target.status_code == 400
+    assert retired_target.json()["error"]["code"] == "entity_retired"
+
+
+async def test_old_entity_ids_keep_library_and_search_api_scopes(client):
+    document_id = await _seed_document(title="Old ID scope")
+    async with async_session() as session:
+        source = Entity(name="Old scope", entity_type="project")
+        target = Entity(name="Canonical scope", entity_type="project")
+        session.add_all([source, target])
+        await session.flush()
+        session.add(DocumentEntity(document_id=document_id, entity_id=source.id, mention_count=1))
+        session.add(
+            Chunk(
+                document_id=document_id,
+                position=0,
+                content="scope",
+                embedding=[0.1] * 768,
+            )
+        )
+        await session.commit()
+        source_id, target_id = source.id, target.id
+
+    assert (
+        await client.post(f"/api/entities/{source_id}/merge", json={"target_entity_id": target_id})
+    ).status_code == 200
+
+    library = await client.get("/api/library", params={"entity": source_id})
+    assert library.status_code == 200
+    assert [item["id"] for item in library.json()["items"]] == [str(document_id)]
+
+    with patch("hermione.query.service.embed_query", new_callable=AsyncMock) as embed:
+        embed.return_value = [0.1] * 768
+        search = await client.post(
+            "/api/search",
+            json={"query": "scope", "scope": {"entity": source_id}},
+        )
+    assert search.status_code == 200
+    assert [item["document_id"] for item in search.json()["results"]] == [str(document_id)]
+
+
+async def test_mcp_entity_search_uses_one_total_limit(monkeypatch):
+    from hermione.graph import service as graph_service
+    from hermione.graph.service import EntityResult, EntityTypeGroup
+    from hermione.mcp.server import mcp
+
+    calls = []
+
+    async def fake_get_entities(*, query, entity_type, per_type_limit):
+        calls.append((query, entity_type, per_type_limit))
+        return [
+            EntityTypeGroup(
+                entity_type="organization",
+                entities=[
+                    EntityResult(1, "One", "organization", None, 3),
+                    EntityResult(2, "Two", "organization", None, 2),
+                ],
+                total_count=2,
+            ),
+            EntityTypeGroup(
+                entity_type="person",
+                entities=[EntityResult(3, "Three", "person", None, 1)],
+                total_count=1,
+            ),
+        ]
+
+    monkeypatch.setattr(graph_service, "get_entities", fake_get_entities)
+    tool = next(
+        tool.fn for tool in mcp._tool_manager._tools.values() if tool.name == "search_entities"
+    )
+    result = await tool(query="", entity_type="", limit=2)
+
+    assert calls == [("", "", 2)]
+    assert result.count("\n") == 1
+    assert "One" in result and "Two" in result and "Three" not in result
+
+    assert await tool(query="", entity_type="", limit=-1) == "No entities found."
+    assert calls[-1] == ("", "", 0)
 
 
 # --- inbox / triage ----------------------------------------------------------

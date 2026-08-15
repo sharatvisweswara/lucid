@@ -113,14 +113,20 @@ async def answer(question: str, source_type: str = "") -> str:
 
 @mcp.tool()
 async def search_entities(query: str = "", entity_type: str = "", limit: int = 20) -> str:
-    """Search for entities in the knowledge base.
+    """Search for at most ``limit`` entities across all entity types.
 
     entity_type can be one of: person, organization, project, product,
     location, event.
     """
     from hermione.graph.service import get_entities
 
-    results = await get_entities(query=query, entity_type=entity_type, limit=limit)
+    safe_limit = max(limit, 0)
+    groups = await get_entities(
+        query=query,
+        entity_type=entity_type,
+        per_type_limit=safe_limit,
+    )
+    results = [entity for group in groups for entity in group.entities][:safe_limit]
     if not results:
         return "No entities found."
 
