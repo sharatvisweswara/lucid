@@ -7,10 +7,10 @@ import contextlib
 import logging
 import uuid
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
-from sqlalchemy import select, update
+from sqlalchemy import select, text, update
 
 if TYPE_CHECKING:
     from hermione.ingest.streams.triage import TriageScores
@@ -18,6 +18,7 @@ if TYPE_CHECKING:
 from hermione.db import async_session
 from hermione.models.knowledge import (
     Document,
+    EmailMessageLocation,
     EmailTriageConfig,
     Source,
     Stream,
@@ -28,6 +29,29 @@ from hermione.models.knowledge import (
 )
 
 log = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class EmailCaptureClaim:
+    """One pending selective-email item claimed for body capture."""
+
+    ledger_id: int
+    stream_id: uuid.UUID
+    external_id: str
+    mailbox: str
+    uidvalidity: int
+    uid: int
+
+
+@dataclass(frozen=True)
+class EmailRecheckLocation:
+    """A fair, metadata-only signal-recheck candidate."""
+
+    id: int
+    ledger_id: int
+    mailbox: str
+    uidvalidity: int
+    uid: int
 
 
 @dataclass
@@ -420,6 +444,358 @@ async def upsert_email_triage_config(
         await session.commit()
         await session.refresh(cfg)
         return cfg
+
+
+async def _refresh_selective_signal(session, ledger: StreamTriageLedger) -> None:
+    """Re-evaluate the one supported capture signal across live locations."""
+    from hermione.ingest.streams.email_capture import flag_signal_snapshot
+
+    # Capture intent is monotonic. Once pending (or terminal), later location
+    # changes may update locator state but must not erase the matched decision.
+    if ledger.disposition != TriageDisposition.skipped:
+        return
+
+    locations = list(
+        (
+            await session.execute(
+                select(EmailMessageLocation).where(
+                    EmailMessageLocation.ledger_id == ledger.id,
+                    EmailMessageLocation.present.is_(True),
+                )
+            )
+        ).scalars()
+    )
+    matched = any(flag_signal_snapshot(location.flags)["matched"] for location in locations)
+    now = datetime.now(UTC)
+    ledger.signal_snapshot = {"matched": matched, "flag": "\\Flagged"}
+    ledger.last_signal_checked_at = now
+    if matched and ledger.disposition == TriageDisposition.skipped:
+        ledger.disposition = TriageDisposition.pending
+        ledger.signal_matched_at = now
+        ledger.next_capture_retry_at = now
+
+
+async def upsert_email_metadata(stream_id: uuid.UUID, record) -> int:
+    """Atomically persist one metadata-only observation and its signal decision.
+
+    This intentionally stores no subject, sender, message body, or attachment data.
+    A Message-ID may own multiple locations; any present ``\\Flagged`` location
+    moves its single ledger row from ``skipped`` to ``pending``.
+    """
+    from hermione.ingest.streams.email_capture import flag_signal_snapshot
+
+    now = datetime.now(UTC)
+    async with async_session() as session:
+        # The public poller already serializes per stream, but this helper is also
+        # used by force-poll/recovery paths. A separate two-int advisory namespace
+        # closes the absent-row race that SELECT FOR UPDATE alone cannot lock.
+        await session.execute(
+            text("SELECT pg_advisory_xact_lock(:namespace, hashtext(:stream_key))"),
+            {"namespace": 0x48454D, "stream_key": str(stream_id)},
+        )
+        ledger = (
+            await session.execute(
+                select(StreamTriageLedger)
+                .where(
+                    StreamTriageLedger.stream_id == stream_id,
+                    StreamTriageLedger.external_id == record.external_id,
+                )
+                .with_for_update()
+            )
+        ).scalar_one_or_none()
+        if ledger is None:
+            matched = bool(flag_signal_snapshot(record.flags)["matched"])
+            ledger = StreamTriageLedger(
+                stream_id=stream_id,
+                external_id=record.external_id,
+                disposition=(TriageDisposition.pending if matched else TriageDisposition.skipped),
+                decided_by_rule="imap-flagged",
+                policy_version="1",
+                signal_snapshot={"matched": matched, "flag": "\\Flagged"},
+                last_signal_checked_at=now,
+                signal_matched_at=now if matched else None,
+                next_capture_retry_at=now if matched else None,
+            )
+            session.add(ledger)
+            await session.flush()
+        elif ledger.disposition not in {
+            TriageDisposition.skipped,
+            TriageDisposition.pending,
+        }:
+            # Historical all-mail decisions and already-indexed messages are
+            # terminal. Selective discovery must not reinterpret or decorate them.
+            return ledger.id
+
+        location = (
+            await session.execute(
+                select(EmailMessageLocation)
+                .where(
+                    EmailMessageLocation.stream_id == stream_id,
+                    EmailMessageLocation.mailbox == record.mailbox,
+                    EmailMessageLocation.uidvalidity == record.uidvalidity,
+                    EmailMessageLocation.uid == record.uid,
+                )
+                .with_for_update()
+            )
+        ).scalar_one_or_none()
+        if location is None:
+            location = EmailMessageLocation(
+                ledger_id=ledger.id,
+                stream_id=stream_id,
+                mailbox=record.mailbox,
+                uidvalidity=record.uidvalidity,
+                uid=record.uid,
+                flags=list(record.flags),
+                present=True,
+                last_seen_at=now,
+                last_checked_at=now,
+            )
+            session.add(location)
+        elif location.ledger_id != ledger.id:
+            raise RuntimeError(
+                "IMAP location identity is already attached to a different ledger row"
+            )
+        else:
+            location.flags = list(record.flags)
+            location.present = True
+            location.last_seen_at = now
+            location.last_checked_at = now
+
+        await session.flush()
+        await _refresh_selective_signal(session, ledger)
+        await session.commit()
+        return ledger.id
+
+
+async def select_skipped_email_locations(
+    stream_id: uuid.UUID, *, limit: int
+) -> list[EmailRecheckLocation]:
+    """Return the oldest present skipped locations for a fair flags-only refresh."""
+    async with async_session() as session:
+        rows = await session.execute(
+            select(EmailMessageLocation)
+            .join(StreamTriageLedger, StreamTriageLedger.id == EmailMessageLocation.ledger_id)
+            .where(
+                EmailMessageLocation.stream_id == stream_id,
+                EmailMessageLocation.present.is_(True),
+                StreamTriageLedger.disposition == TriageDisposition.skipped,
+            )
+            .order_by(EmailMessageLocation.last_checked_at, EmailMessageLocation.id)
+            .limit(limit)
+        )
+        return [
+            EmailRecheckLocation(
+                id=row.id,
+                ledger_id=row.ledger_id,
+                mailbox=row.mailbox,
+                uidvalidity=row.uidvalidity,
+                uid=row.uid,
+            )
+            for row in rows.scalars()
+        ]
+
+
+async def record_email_location_recheck(location_id: int, flags: tuple[str, ...] | None) -> None:
+    """Record a flags-only result, or mark a missing UID no longer present."""
+    now = datetime.now(UTC)
+    async with async_session() as session:
+        ledger_id = await session.scalar(
+            select(EmailMessageLocation.ledger_id).where(EmailMessageLocation.id == location_id)
+        )
+        if ledger_id is None:
+            return
+        # Keep the global lock order ledger -> location, matching metadata upserts
+        # and capture claims, so force-poll races cannot deadlock each other.
+        ledger = await session.get(StreamTriageLedger, ledger_id, with_for_update=True)
+        location = (
+            await session.execute(
+                select(EmailMessageLocation)
+                .where(
+                    EmailMessageLocation.id == location_id,
+                    EmailMessageLocation.ledger_id == ledger_id,
+                )
+                .with_for_update()
+            )
+        ).scalar_one_or_none()
+        if location is None:
+            return
+        location.last_checked_at = now
+        if flags is None:
+            location.present = False
+        else:
+            location.present = True
+            location.flags = list(flags)
+            location.last_seen_at = now
+        if ledger is not None:
+            await _refresh_selective_signal(session, ledger)
+        await session.commit()
+
+
+async def mark_stale_email_locations(
+    stream_id: uuid.UUID,
+    mailbox: str,
+    current_uidvalidity: int,
+) -> int:
+    """Retire locations from older UID namespaces after a mailbox reset."""
+    now = datetime.now(UTC)
+    async with async_session() as session:
+        ledger_ids = sorted(
+            set(
+                (
+                    await session.execute(
+                        select(EmailMessageLocation.ledger_id).where(
+                            EmailMessageLocation.stream_id == stream_id,
+                            EmailMessageLocation.mailbox == mailbox,
+                            EmailMessageLocation.uidvalidity != current_uidvalidity,
+                            EmailMessageLocation.present.is_(True),
+                        )
+                    )
+                ).scalars()
+            )
+        )
+        if not ledger_ids:
+            return 0
+
+        ledgers = list(
+            (
+                await session.execute(
+                    select(StreamTriageLedger)
+                    .where(StreamTriageLedger.id.in_(ledger_ids))
+                    .order_by(StreamTriageLedger.id)
+                    .with_for_update()
+                )
+            ).scalars()
+        )
+        result = await session.execute(
+            update(EmailMessageLocation)
+            .where(
+                EmailMessageLocation.stream_id == stream_id,
+                EmailMessageLocation.mailbox == mailbox,
+                EmailMessageLocation.uidvalidity != current_uidvalidity,
+                EmailMessageLocation.present.is_(True),
+            )
+            .values(present=False, last_checked_at=now)
+        )
+        for ledger in ledgers:
+            await _refresh_selective_signal(session, ledger)
+        await session.commit()
+        return int(result.rowcount or 0)
+
+
+async def claim_pending_email_captures(
+    stream_id: uuid.UUID, *, limit: int
+) -> list[EmailCaptureClaim]:
+    """Claim due pending rows and select a present mailbox locator for each."""
+    now = datetime.now(UTC)
+    claims: list[EmailCaptureClaim] = []
+    async with async_session() as session:
+        has_present_location = (
+            select(EmailMessageLocation.id)
+            .where(
+                EmailMessageLocation.ledger_id == StreamTriageLedger.id,
+                EmailMessageLocation.present.is_(True),
+            )
+            .exists()
+        )
+        ledgers = list(
+            (
+                await session.execute(
+                    select(StreamTriageLedger)
+                    .where(
+                        StreamTriageLedger.stream_id == stream_id,
+                        StreamTriageLedger.disposition == TriageDisposition.pending,
+                        (StreamTriageLedger.next_capture_retry_at.is_(None))
+                        | (StreamTriageLedger.next_capture_retry_at <= now),
+                        has_present_location,
+                    )
+                    .order_by(
+                        StreamTriageLedger.next_capture_retry_at,
+                        StreamTriageLedger.signal_matched_at,
+                        StreamTriageLedger.id,
+                    )
+                    .limit(limit)
+                    .with_for_update(skip_locked=True)
+                )
+            ).scalars()
+        )
+        for ledger in ledgers:
+            locations = list(
+                (
+                    await session.execute(
+                        select(EmailMessageLocation)
+                        .where(
+                            EmailMessageLocation.ledger_id == ledger.id,
+                            EmailMessageLocation.present.is_(True),
+                        )
+                        .order_by(EmailMessageLocation.id)
+                    )
+                ).scalars()
+            )
+            if not locations:
+                continue
+            location = next(
+                (
+                    candidate
+                    for candidate in locations
+                    if "\\flagged" in {flag.casefold() for flag in candidate.flags}
+                ),
+                locations[0],
+            )
+            ledger.capture_attempts += 1
+            # Reserve this item briefly, preventing a duplicate claim if another
+            # caller starts after the transaction commits but before body capture.
+            ledger.next_capture_retry_at = now + timedelta(minutes=5)
+            claims.append(
+                EmailCaptureClaim(
+                    ledger_id=ledger.id,
+                    stream_id=ledger.stream_id,
+                    external_id=ledger.external_id,
+                    mailbox=location.mailbox,
+                    uidvalidity=location.uidvalidity,
+                    uid=location.uid,
+                )
+            )
+        await session.commit()
+    return claims
+
+
+async def complete_pending_email_capture(ledger_id: int, document_id: uuid.UUID) -> None:
+    """Finish a claimed capture only after the document exists."""
+    async with async_session() as session:
+        ledger = await session.get(StreamTriageLedger, ledger_id, with_for_update=True)
+        if ledger is None:
+            raise RuntimeError(f"Ledger entry {ledger_id} not found")
+        if ledger.disposition == TriageDisposition.indexed and ledger.document_id == document_id:
+            return
+        if ledger.disposition != TriageDisposition.pending:
+            raise RuntimeError(
+                f"Ledger entry {ledger_id} is not pending (found {ledger.disposition.value!r})"
+            )
+        ledger.disposition = TriageDisposition.indexed
+        ledger.document_id = document_id
+        ledger.last_ingested_at = datetime.now(UTC)
+        ledger.capture_last_error = None
+        ledger.next_capture_retry_at = None
+        await session.commit()
+
+
+async def fail_pending_email_capture(ledger_id: int, error: str) -> None:
+    """Leave a failed body capture pending with bounded exponential backoff."""
+    from hermione.streams.service import _sanitize_error
+
+    async with async_session() as session:
+        ledger = await session.get(StreamTriageLedger, ledger_id, with_for_update=True)
+        if ledger is None or ledger.disposition != TriageDisposition.pending:
+            return
+        attempt = max(1, ledger.capture_attempts)
+        base_delay = min(2 ** min(attempt, 17), 24 * 60 * 60)
+        # Deterministic jitter keeps tests stable while ensuring many failures do
+        # not synchronize onto the same retry second after an outage.
+        jitter = 0.8 + ((ledger.id * 37 + attempt * 17) % 401) / 1000
+        delay_seconds = min(24 * 60 * 60, max(1, round(base_delay * jitter)))
+        ledger.capture_last_error = _sanitize_error(error)
+        ledger.next_capture_retry_at = datetime.now(UTC) + timedelta(seconds=delay_seconds)
+        await session.commit()
 
 
 async def write_ledger_entry(
