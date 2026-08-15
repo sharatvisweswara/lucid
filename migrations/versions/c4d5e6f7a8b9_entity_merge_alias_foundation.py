@@ -1,7 +1,7 @@
 """entity merge and alias backend foundation
 
 Revision ID: c4d5e6f7a8b9
-Revises: 7b8c9d0e1f2a
+Revises: bf42e13d7a9c
 Create Date: 2026-08-11 00:00:00.000000
 """
 
@@ -16,7 +16,7 @@ from sqlalchemy.dialects import postgresql
 from hermione.graph.names import entity_name_key
 
 revision: str = "c4d5e6f7a8b9"
-down_revision: str | Sequence[str] | None = "7b8c9d0e1f2a"
+down_revision: str | Sequence[str] | None = "bf42e13d7a9c"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
