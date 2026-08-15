@@ -1,7 +1,7 @@
 # Roadmap
 
-Last PM review: 2026-08-11
-Recent history audit: last 100 commits through `7bb165a`
+Last PM review: 2026-08-15
+Recent history audit: last 100 commits through `5aec5ff`
 
 ## Product Management Operating Model
 
@@ -18,15 +18,18 @@ Active product focus: **Milestone 5: Usability & Quality of Life**.
 
 The core corpus, relationship layer, API, and web UI are already usable. The
 last 100 commits shifted the project from "build the main surfaces" to "make the
-daily workflow reliable and finish the partially shipped stream/platform work."
+daily workflow reliable, complete selective email capture, and sequence the
+remaining stream/platform work."
 
 Current execution candidates:
 
-- **Library quality:** entity merge/alias has a reviewed implementation plan in
-  `docs/plans/entity-merge-alias.md` and is awaiting implementation approval.
-- **Personal Streams:** selective email capture has a reviewed implementation
-  plan in `docs/plans/selective-email-capture.md` and is awaiting implementation
-  approval.
+- **Library quality:** SHA-28 entity merge/alias is approved and in progress;
+  foundation/service and API/contracts are merged on main through `5aec5ff`,
+  while CLI/MCP and Entity Detail UI remain active. The feature is not yet
+  shipped; see `docs/plans/entity-merge-alias.md`.
+- **Personal Streams:** SHA-33 selective email capture is shipped and verified;
+  the remaining stream gaps are calendar ingestion, richer source metadata, and
+  broader cross-source relationships.
 - **Intelligence ergonomics:** shape the synthesized report view after the
   higher-priority entity and stream work.
 
@@ -34,15 +37,16 @@ Strategic next platform focus: **Milestone 3: Personal Streams**.
 
 RSS and IMAP email ingestion are implemented. Recent history also shows the
 mutable-item ledger, content-hash gating, encrypted connector secrets,
-GitHub/Jira polling adapters, and GitHub/Jira cross-source reference extraction
-are implemented with tests. The reference extractor shipped in `7526d4a` and
-creates idempotent `references` links for resolved Jira-key and GitHub-reference
-matches. Calendar ingestion, selective email capture by user signal, broader
+GitHub/Jira polling adapters, GitHub/Jira cross-source reference extraction, and
+SHA-33 selective email capture implemented with tests. The reference extractor
+shipped in `7526d4a` and creates idempotent `references` links for resolved
+Jira-key and GitHub-reference matches. Calendar ingestion, broader
 source-specific metadata preservation, and Slack remain open. Relevant docs:
 
 - `docs/plans/dev-streams.md`
 - `docs/history/dev-streams-implementation.md`
 - `docs/plans/stream-triage.md`
+- `docs/history/selective-email-capture.md`
 - `specs/personal-streams/STATUS.md`
 - `specs/email-readable-body/STATUS.md`
 
@@ -59,8 +63,8 @@ implementation, still needs product shaping, or should be retired.
 | `docs/history/e2e-integration-test.md` | Milestone 5 / Quality | Inbox bulk triage, failed-document recovery, quarantine review, RSS ingestion, and citation jump are covered end to end. |
 | `docs/history/command-center.md` | Milestone 4 / Command Center | Implemented in web UI and covered by e2e ingestion flow. Its scope is ingestion entry, not the independently shipped command-palette verbs. |
 | `docs/history/full-themeability-plan.md` | Milestone 5 / UX polish | Implemented with named theme registry, runtime, Settings picker, tests, and `docs/guides/theme-development.md`. |
-| `docs/plans/entity-merge-alias.md` | Milestone 5 / Library & entities | Reviewed implementation plan ready for approval; the feature is not yet shipped. |
-| `docs/plans/selective-email-capture.md` | Milestone 3 / Personal Streams | Reviewed implementation plan ready for approval; the feature is not yet shipped. |
+| `docs/plans/entity-merge-alias.md` | Milestone 5 / Library & entities | Approved and in progress: foundation/service and API/contracts are merged on main through `5aec5ff`; CLI/MCP and Entity Detail UI remain active. The feature is not yet shipped. |
+| `docs/history/selective-email-capture.md` | Milestone 3 / Personal Streams | Shipped and verified on `origin/main` through `5aec5ff`: Starred / Flagged default, explicit Capture all opt-in, safe status/settings controls, deterministic backend coverage, and real-stack API/worker/web/Playwright coverage. Richer capture rules remain deferred. |
 | `docs/plans/dev-streams.md` | Milestone 3 / Personal Streams | GitHub/Jira mutable-item model and cross-source reference extraction shipped; broader developer-source scope remains deferred. |
 | `docs/history/dev-streams-implementation.md` | Milestone 3 / Personal Streams | Completed as-built record for stages 1-5, including `7526d4a` cross-reference links. |
 | `docs/plans/stream-triage.md` | Milestone 3 / Personal Streams | Core ledger/quarantine/admit/reject flow and deterministic review e2e coverage shipped; feedback learning remains deferred. |
@@ -121,7 +125,15 @@ Expand the corpus beyond documents into ongoing activity.
 - Cross-source relationship discovery beyond the shipped GitHub PR ↔ Jira ticket
   reference extraction (e.g., an email references a document discussed in a
   meeting)
-- Selective email capture by user signal (label/star/folder): for capture-mode email streams, ingest only messages the user marks important in their own mail client rather than the whole mailbox. Requires re-evaluating items already seen and discarded — if a message was polled, judged unimportant, and skipped, later starring it must trigger ingestion this time. That breaks the current insert-or-skip dedup assumption (a seen `external_id` is permanently skipped), so the ledger must distinguish "skipped, may return" from "done," and a changed importance signal must re-open admission. Related to the mutable-item model in `docs/plans/dev-streams.md`, but the trigger is a metadata/importance change, not a content change. Independent of the inbox-mode/archive work.
+- [x] Selective email capture by user signal: Starred / Flagged is the default
+  for new and existing email streams without `email_capture`; Capture all is an
+  explicit opt-in. The shipped v1 records skipped/pending/indexed states,
+  rechecks the standard IMAP `\Flagged` signal with bounded metadata work, and
+  preserves indexed documents when a flag is removed. Deterministic backend
+  integration and real-stack API/worker/web/Playwright coverage are included;
+  richer rules such as labels, folders, colors, keywords, Boolean combinations,
+  and provider-specific APIs remain deferred. See
+  `docs/history/selective-email-capture.md`.
 - Aspirational: Slack ingestion, gated on triage being proven on lower-noise sources
 
 ## Milestone 4: Exploration UX
@@ -233,6 +245,11 @@ features stabilize.
 - [x] **[P1] Stream ingestion.** Deterministic local RSS fixture coverage now
   proves stream creation, polling/admission, ready-state processing, and the
   resulting visible Library item through the real API, worker, and browser.
+- [x] **[P1] Selective email capture.** Deterministic backend coverage proves
+  metadata-only discovery, later `\Flagged` admission, retry/fairness, and
+  identity behavior against a real test database with a stateful fake IMAP
+  connection; the real-stack run covers setup, safe status, edit flow, and
+  backlog confirmation through the API, worker, web app, and Playwright.
 - **[P1] Graph visualization.** When the force-directed graph ships, add a real
   assertion there instead of only the entities/graph alias page.
 - [x] **[P1] Citation jump.** Deterministic browser coverage now proves an Ask

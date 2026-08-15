@@ -1,12 +1,37 @@
-# Selective email capture — implementation plan
+# Selective email capture — shipped implementation record
 
 ## Status
 
-Ready for implementation after approval. This plan covers SHA-33 v1 only:
-email capture selected by the standard IMAP `\Flagged` flag, including eventual
-ingestion when a previously skipped message is later flagged.
+Shipped and verified on current `origin/main` at `5aec5ff` (2026-08-15). This
+record covers SHA-33 v1 only: email capture selected by the standard IMAP
+`\Flagged` flag, including eventual ingestion when a previously skipped message
+is later flagged.
 
-No production code has been changed by this planning work.
+The implementation landed in main through the following feature and merge
+commits:
+
+| Commit | Delivered scope |
+|---|---|
+| `79d04a4` / `1b56632` | Selective-capture schema, typed configuration, ledger states, and state invariants |
+| `1fd1086` / `175cc45` | Metadata-only IMAP discovery, fallback identity, UID-budget and resync handling |
+| `c81cc81` / `685264b` | Durable ledger reconciliation, flagged admission, retries, fairness, and identity semantics |
+| `a73df9e` / `b26dfe3` | API, setup, Settings status, explicit Capture all transition, and accessible controls |
+| `d01d6f9` / `69400f1` | Deterministic backend integration and real-stack API/worker/web/Playwright coverage |
+
+Verification is deliberately bounded to that shipped scope. The backend suite
+uses a real test database, the real IMAP adapter, and a stateful fake IMAP
+connection while mocking the expensive processing boundary; it proves the
+unflagged → skipped → flagged → indexed transition, retries, fairness, and
+identity behavior. The real-stack E2E run uses the repository's disposable
+Postgres, API, worker, Vite app, and Playwright browser with seeded data; it
+proves setup/settings persistence, safe capture status, the explicit Capture
+all confirmation, and backlog messaging. It does not exercise a live mailbox
+or a real external AI service.
+
+Starred / Flagged is the default for new and existing streams without
+`email_capture`; Capture all is explicit opt-in. Only standard IMAP `\Flagged`
+is supported in v1. Richer rules such as labels, folders, colors, keywords,
+Boolean combinations, provider APIs, and classifier labels remain deferred.
 
 ## User outcome
 
@@ -492,7 +517,7 @@ diagnostics:
   location count.
 - Signal changes never alter `content_hash` or reprocess an indexed document.
 
-## Phased TDD implementation tasks
+## Original implementation phases and validation targets
 
 ### Phase 1 — Schema, typed configuration, and state invariants
 
@@ -679,9 +704,9 @@ diagnostics:
 | Run selected mail through automated rejection triage | Lets a classifier override explicit user intent, defeating the product outcome. |
 | Keep full raw bodies for skipped messages | Unnecessary privacy/storage exposure; pending capture can re-fetch from a normalized location. |
 
-## Planned file ownership
+## As-built file ownership
 
-| Area | Expected files |
+| Area | Shipped files |
 |---|---|
 | Models/migration | `src/hermione/models/knowledge.py`, `migrations/versions/<new>_selective_email_capture.py`, `tests/test_stream_models.py`, migration tests |
 | Config/evaluation | `src/hermione/config.py`, a focused email-capture config/evaluator module under `src/hermione/ingest/streams/`, unit tests |
@@ -693,31 +718,15 @@ diagnostics:
 | Web UI | `web/src/components/shell/command-center/connectors.ts`, `ConnectorConfigView.tsx`, `web/src/pages/SettingsPage.tsx`, focused component tests |
 | E2E | `scripts/e2e/reset_db.py`, `web/e2e/hermione.spec.ts`, and existing runner fixtures only as needed for the safe UI flow |
 
-## Planned implementation commit sequence
+## Product decisions and deferred scope
 
-1. `test(streams): specify selective email ledger states`
-2. `feat(streams): add selective email capture schema`
-3. `test(imap): specify metadata-only flagged polling`
-4. `feat(imap): reconcile selective flagged capture`
-5. `test(api): specify email capture configuration`
-6. `feat(api): expose selective email capture settings`
-7. `test(web): cover selective email setup and status`
-8. `feat(web): add selective email capture controls`
-9. `test(e2e): cover selective email configuration flow`
-
-Each commit should pass its focused tests; the combined branch must pass the full
-validation matrix before roadmap or external-tracker reconciliation.
-
-## Approval decision
-
-There are no unresolved product choices required to begin implementation. Plan
-approval authorizes the following defaults as one decision: Starred / Flagged is
-the default for new and existing missing-config email streams; Capture all is
-explicit opt-in; only the standard IMAP `\Flagged` flag is supported; a flag
-overrides automated admission triage; skipped/pending/indexed are distinct
-durable states; rechecks are bounded metadata-only work; and indexed documents
-are never undone by later flag changes. Color UI, keywords, labels, folders,
-and rule combinations are deferred.
+The shipped v1 decision is: Starred / Flagged is the default for new and
+existing missing-config email streams; Capture all is explicit opt-in; only the
+standard IMAP `\Flagged` flag is supported; a flag overrides automated
+admission triage; skipped/pending/indexed are distinct durable states; rechecks
+are bounded metadata-only work; and indexed documents are never undone by
+later flag changes. Color UI, keywords, labels, folders, and rule combinations
+are deferred.
 
 Optional future choices—provider APIs, MODSEQ optimization, richer capture
 rules, color presentation, and classifier labels for captured mail—are
