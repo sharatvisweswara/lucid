@@ -134,6 +134,10 @@ async def query_library(
         if order == "asc"
         else (sort_column.desc(), Document.id.desc())
     )
+    if entity is not None:
+        from hermione.graph.service import resolve_entity_scope_id
+
+        entity = await resolve_entity_scope_id(entity)
     async with async_session() as session:
         stmt = (
             select(Document, Source.name, Summary.abstract, Summary.summary, Stream.kind)

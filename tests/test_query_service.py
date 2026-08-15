@@ -1,6 +1,7 @@
 from unittest.mock import AsyncMock, patch
 
 from hermione.db import async_session
+from hermione.graph.service import merge_entities
 from hermione.models.knowledge import (
     Chunk,
     Document,
@@ -212,3 +213,34 @@ async def test_search_scope_limits_results_by_stream_entity_and_date():
         results = await search("RRF retrieval", limit=10, scope=scope)
 
     assert [result.document_id for result in results] == [in_scope.id]
+
+
+async def test_search_scope_resolves_retired_entity_id():
+    from hermione.query.service import QueryScope
+
+    source = await _source()
+    document = await _document(
+        source.id,
+        title="Canonical scoped result",
+        content="RRF entity scope canonical resolution.",
+        embedding=[1.0, 0.0, 0.0],
+    )
+    async with async_session() as session:
+        retired = Entity(name="Old scoped entity", entity_type="project")
+        canonical = Entity(name="Canonical scoped entity", entity_type="project")
+        session.add_all([retired, canonical])
+        await session.flush()
+        session.add(DocumentEntity(document_id=document.id, entity_id=retired.id, mention_count=1))
+        retired_id, canonical_id = retired.id, canonical.id
+        await session.commit()
+
+    await merge_entities(retired_id, canonical_id)
+    with patch("hermione.query.service.embed_query", new_callable=AsyncMock) as embed:
+        embed.return_value = [1.0, 0.0, 0.0]
+        results = await search(
+            "RRF entity scope",
+            limit=10,
+            scope=QueryScope(entity=retired_id),
+        )
+
+    assert [result.document_id for result in results] == [document.id]

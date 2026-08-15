@@ -5,10 +5,13 @@ import uuid
 import pytest
 
 from hermione.db import async_session
-from hermione.docs.service import InboxTransitionError, transition_inbox_documents
+from hermione.docs.service import InboxTransitionError, query_library, transition_inbox_documents
+from hermione.graph.service import merge_entities
 from hermione.models.knowledge import (
     Document,
+    DocumentEntity,
     DocumentStatus,
+    Entity,
     Source,
     Stream,
     StreamKind,
@@ -59,3 +62,29 @@ async def test_transition_inbox_documents_rejects_ineligible_batch_without_chang
 
     async with async_session() as session:
         assert (await session.get(Document, active.id)).archived_at is None
+
+
+async def test_query_library_resolves_retired_entity_id():
+    async with async_session() as session:
+        source = Source(name="note")
+        session.add(source)
+        await session.flush()
+        document = Document(
+            title="Merged entity document",
+            content_type="text/plain",
+            source_id=source.id,
+            status=DocumentStatus.ready,
+        )
+        retired = Entity(name="Old library entity", entity_type="organization")
+        canonical = Entity(name="Canonical library entity", entity_type="organization")
+        session.add_all([document, retired, canonical])
+        await session.flush()
+        session.add(DocumentEntity(document_id=document.id, entity_id=retired.id, mention_count=1))
+        document_id = document.id
+        retired_id, canonical_id = retired.id, canonical.id
+        await session.commit()
+
+    await merge_entities(retired_id, canonical_id)
+    rows = await query_library(entity=retired_id)
+
+    assert [row.document_id for row in rows] == [document_id]

@@ -92,6 +92,7 @@ async def _run_pipeline(
     acquired: AcquiredContent,
     note_text: str | None,
     source_name: str = "",
+    pre_entity_document_ids: set[uuid.UUID] | None = None,
 ) -> None:
     """Run the processing pipeline against an already-persisted document row.
 
@@ -186,21 +187,31 @@ async def _run_pipeline(
     # Entity extraction and cross-source links are non-fatal: failures leave the
     # document in ready status.
     if doc.status == DocumentStatus.ready:
+        entities: list[dict] = []
         try:
-            from hermione.graph.service import compute_document_links, upsert_entities
+            from hermione.graph.service import upsert_entities
 
             entities = await extract_entities(doc.normalized_content or "", title=doc.title)
             if entities:
                 await upsert_entities(session, doc_id, entities)
-                links_created = await compute_document_links(session, doc_id)
-                log.info(
-                    "document %s: %d entities, %d new links",
-                    doc_id,
-                    len(entities),
-                    links_created,
-                )
         except Exception:
             log.exception("entity extraction failed for document %s (non-fatal)", doc_id)
+        try:
+            from hermione.graph.service import reconcile_processed_document_links
+
+            links_created = await reconcile_processed_document_links(
+                session,
+                doc_id,
+                pre_entity_document_ids,
+            )
+            log.info(
+                "document %s: %d entities, %d new links",
+                doc_id,
+                len(entities),
+                links_created,
+            )
+        except Exception:
+            log.exception("entity link reconciliation failed for document %s", doc_id)
         try:
             from hermione.graph.service import extract_cross_source_links
 
@@ -219,14 +230,17 @@ async def _run_pipeline(
             log.exception("cross-source link extraction failed for document %s", doc_id)
 
 
-async def _clear_document_derivatives(session: AsyncSession, document_id: uuid.UUID) -> None:
+async def _clear_document_derivatives(
+    session: AsyncSession, document_id: uuid.UUID
+) -> set[uuid.UUID]:
     """Remove derived rows for a document before reprocessing it."""
     from sqlalchemy import and_, or_
     from sqlalchemy import delete as sa_delete
 
-    from hermione.graph.service import delete_orphan_entities
+    from hermione.graph.service import delete_orphan_entities, document_entity_impact_set
     from hermione.models.knowledge import DocumentEntity, Link
 
+    pre_entity_document_ids = await document_entity_impact_set(session, document_id)
     await session.execute(sa_delete(Chunk).where(Chunk.document_id == document_id))
     await session.execute(sa_delete(Summary).where(Summary.document_id == document_id))
     await session.execute(
@@ -244,6 +258,7 @@ async def _clear_document_derivatives(session: AsyncSession, document_id: uuid.U
         )
     )
     await delete_orphan_entities(session)
+    return pre_entity_document_ids
 
 
 async def ingest_and_process(
@@ -297,7 +312,7 @@ async def reprocess_document_from_stream(
         if doc is None:
             return None
 
-        await _clear_document_derivatives(session, document_id)
+        pre_entity_document_ids = await _clear_document_derivatives(session, document_id)
 
         note_text = (
             acquired.raw_bytes.decode("utf-8", errors="replace")
@@ -314,7 +329,13 @@ async def reprocess_document_from_stream(
         doc.title = acquired.title
         doc.updated_at = datetime.now(UTC)  # type: ignore[misc]
 
-        await _run_pipeline(session, doc, acquired, note_text)
+        await _run_pipeline(
+            session,
+            doc,
+            acquired,
+            note_text,
+            pre_entity_document_ids=pre_entity_document_ids,
+        )
 
         final_status = doc.status
         await session.commit()
@@ -336,7 +357,7 @@ async def reprocess_document(
         if doc is None:
             return None
 
-        await _clear_document_derivatives(session, document_id)
+        pre_entity_document_ids = await _clear_document_derivatives(session, document_id)
 
         # Notes store their source text in normalized_content (raw bytes are empty).
         note_text = doc.normalized_content if doc.content_type == "text/x-note" else None
@@ -351,7 +372,13 @@ async def reprocess_document(
         doc.error_message = None
         doc.url = _url_from_meta(doc.source_meta or {})
 
-        await _run_pipeline(session, doc, acquired, note_text)
+        await _run_pipeline(
+            session,
+            doc,
+            acquired,
+            note_text,
+            pre_entity_document_ids=pre_entity_document_ids,
+        )
 
         final_status = doc.status
         await session.commit()
