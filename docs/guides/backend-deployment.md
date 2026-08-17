@@ -100,6 +100,20 @@ task db:reset          # removes the Postgres volume, then recreates it
 
 Only `db:reset` deletes the volume. Nothing else should.
 
+## Back up before entity-curation migrations
+
+Before upgrading a database across the entity merge and alias migration
+`c4d5e6f7a8b9`, take a normal Postgres backup. The Alembic schema downgrade is
+supported only before aliases or merge results are relied upon. It removes the
+alias and curation-audit tables, and it cannot reconstruct the user's original
+intent after duplicate mention rows have been flattened into a canonical
+entity.
+
+After any real entity merge—or when the upgrade normalized legacy
+NFKC/case/whitespace-equivalent duplicates—rollback means restoring the
+pre-upgrade backup. Do not use a blind Alembic downgrade as an operational undo;
+SHA-28 deliberately has no user-facing merge undo.
+
 ## Configuration
 
 The compose file sets backend environment inline (see the `&backend-env`

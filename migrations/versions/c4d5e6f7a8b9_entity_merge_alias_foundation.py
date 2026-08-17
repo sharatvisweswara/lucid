@@ -399,6 +399,10 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    # Safety policy: this schema-only downgrade is for an unused curation
+    # rollout. After normalization or real curation, restore the pre-upgrade
+    # backup instead; flattened mention evidence and dropped audit state cannot
+    # reconstruct user intent. See docs/guides/backend-deployment.md.
     op.drop_index("uq_entities_active_key", table_name="entities")
     op.create_unique_constraint(
         "uq_entities_name_type",

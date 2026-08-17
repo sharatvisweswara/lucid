@@ -95,7 +95,7 @@ def test_entity_curation_tables_are_present_in_metadata():
     assert {"entity_aliases", "entity_curation_events"} <= table_names
 
 
-def test_entity_merge_migration_reconciles_duplicates_links_and_downgrades():
+def test_entity_merge_migration_reconciles_legacy_duplicates_and_links():
     with (
         _migration_database() as (database_url, sync_url),
         _alembic_database(database_url) as config,
@@ -212,7 +212,24 @@ def test_entity_merge_migration_reconciles_duplicates_links_and_downgrades():
             assert "UNIQUE INDEX" in index_definition
             assert "WHERE (canonical_entity_id IS NULL)" in index_definition
 
-        command.downgrade(config, "7b8c9d0e1f2a")
+        # Do not downgrade this fixture: normalization has flattened overlapping
+        # mention evidence, so operational rollback requires the pre-upgrade backup.
+
+
+def test_entity_merge_migration_supports_schema_downgrade_before_curation():
+    """The schema-only downgrade is safe only while no curation state is relied on."""
+    with (
+        _migration_database() as (database_url, sync_url),
+        _alembic_database(database_url) as config,
+    ):
+        command.upgrade(config, "head")
+        with psycopg.connect(sync_url) as connection:
+            assert (
+                connection.execute("select count(*) from entity_curation_events").fetchone()[0]
+                == 0
+            )
+
+        command.downgrade(config, "bf42e13d7a9c")
         with psycopg.connect(sync_url) as connection:
             columns = {
                 row[0]
@@ -234,6 +251,10 @@ def test_entity_merge_migration_reconciles_duplicates_links_and_downgrades():
                 )
             }
             assert {"entity_aliases", "entity_curation_events"}.isdisjoint(tables)
+            assert (
+                connection.execute("select version_num from alembic_version").fetchone()[0]
+                == "bf42e13d7a9c"
+            )
 
 
 def test_entity_merge_migration_supports_fresh_database_upgrade():
