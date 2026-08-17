@@ -85,8 +85,10 @@ async def seed_database() -> None:
     from hermione.db import async_session
     from hermione.models.knowledge import (
         Document,
+        DocumentEntity,
         DocumentStatus,
         EmailMessageLocation,
+        Entity,
         Source,
         Stream,
         StreamKind,
@@ -122,6 +124,97 @@ async def seed_database() -> None:
             file_source = Source(name="file")
             session.add(file_source)
             await session.flush()
+
+        canonical_entity = (
+            await session.execute(
+                select(Entity).where(
+                    Entity.name == "Hermione E2E Canonical Lab",
+                    Entity.entity_type == "organization",
+                    Entity.canonical_entity_id.is_(None),
+                    Entity.retired_at.is_(None),
+                )
+            )
+        ).scalar_one_or_none()
+        if canonical_entity is None:
+            canonical_entity = Entity(
+                name="Hermione E2E Canonical Lab",
+                entity_type="organization",
+                description="Canonical destination for deterministic entity-curation coverage.",
+            )
+            session.add(canonical_entity)
+            await session.flush()
+
+        duplicate_entity = (
+            await session.execute(
+                select(Entity).where(
+                    Entity.name == "Hermione E2E Legacy Lab",
+                    Entity.entity_type == "organization",
+                    Entity.canonical_entity_id.is_(None),
+                    Entity.retired_at.is_(None),
+                )
+            )
+        ).scalar_one_or_none()
+        if duplicate_entity is None:
+            duplicate_entity = Entity(
+                name="Hermione E2E Legacy Lab",
+                entity_type="organization",
+                description="Same-type duplicate used by the deterministic merge flow.",
+            )
+            session.add(duplicate_entity)
+            await session.flush()
+
+        entity_documents = [
+            (
+                "seeded-entity-merge-canonical",
+                "Entity Merge Canonical Evidence",
+                [(canonical_entity.id, 1)],
+            ),
+            (
+                "seeded-entity-merge-legacy",
+                "Entity Merge Legacy Evidence",
+                [(duplicate_entity.id, 1)],
+            ),
+            (
+                "seeded-entity-merge-overlap",
+                "Entity Merge Overlap Evidence",
+                [(canonical_entity.id, 3), (duplicate_entity.id, 2)],
+            ),
+        ]
+        for external_id, title, entity_mentions in entity_documents:
+            entity_document = (
+                await session.execute(select(Document).where(Document.external_id == external_id))
+            ).scalar_one_or_none()
+            if entity_document is None:
+                entity_document = Document(
+                    title=title,
+                    content_type="text/plain",
+                    normalized_content=(
+                        f"{title} keeps deterministic evidence for the entity merge test."
+                    ),
+                    status=DocumentStatus.ready,
+                    source_id=file_source.id,
+                    source_meta={"filename": f"{external_id}.txt"},
+                    external_id=external_id,
+                )
+                session.add(entity_document)
+                await session.flush()
+            for entity_id, mention_count in entity_mentions:
+                association = (
+                    await session.execute(
+                        select(DocumentEntity).where(
+                            DocumentEntity.document_id == entity_document.id,
+                            DocumentEntity.entity_id == entity_id,
+                        )
+                    )
+                ).scalar_one_or_none()
+                if association is None:
+                    session.add(
+                        DocumentEntity(
+                            document_id=entity_document.id,
+                            entity_id=entity_id,
+                            mention_count=mention_count,
+                        )
+                    )
 
         stream = (
             await session.execute(

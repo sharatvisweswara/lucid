@@ -26,6 +26,12 @@ const recoverableFailureTitle = "Apollo Project Recoverable Failure";
 const terminalFailureTitle = "Apollo Project Terminal Retry Failure";
 const rssStreamTitle = "Apollo Project RSS Stream";
 const rssItemTitle = "Apollo Project RSS Field Report";
+const canonicalEntityName = "Hermione E2E Canonical Lab";
+const duplicateEntityName = "Hermione E2E Legacy Lab";
+const temporaryEntityAlias = "Hermione E2E Archive Lab";
+const canonicalEntityDocumentTitle = "Entity Merge Canonical Evidence";
+const duplicateEntityDocumentTitle = "Entity Merge Legacy Evidence";
+const overlapEntityDocumentTitle = "Entity Merge Overlap Evidence";
 const manualTitles = [noteTitle, urlTitle, fileTitle];
 const seededInboxTitles = [seededInboxTitle, secondSeededInboxTitle];
 
@@ -133,6 +139,46 @@ async function streamLibraryItems() {
   return (await response.json()) as {
     items: Array<{ title: string; status: string; stream_kind: string | null }>;
   };
+}
+
+type E2EEntity = {
+  entity_id: number;
+  name: string;
+  entity_type: string;
+  document_count: number;
+};
+
+async function searchEntities(query: string) {
+  const response = await fetch(
+    `${backendOrigin}/api/entities?query=${encodeURIComponent(query)}&limit=50`,
+  );
+  expect(response.ok).toBeTruthy();
+  const groups = (await response.json()) as Array<{
+    entity_type: string;
+    entities: E2EEntity[];
+  }>;
+  return groups.flatMap((group) => group.entities);
+}
+
+async function entityByExactName(name: string) {
+  const entity = (await searchEntities(name)).find((item) => item.name === name);
+  if (!entity) throw new Error(`Entity ${JSON.stringify(name)} was not returned by the API.`);
+  return entity;
+}
+
+async function libraryDocumentByTitle(title: string) {
+  const response = await fetch(`${backendOrigin}/api/library`);
+  expect(response.ok).toBeTruthy();
+  const body = (await response.json()) as { items: Array<{ id: string; title: string }> };
+  const document = body.items.find((item) => item.title === title);
+  if (!document) throw new Error(`Document ${JSON.stringify(title)} was not returned by the API.`);
+  return document;
+}
+
+async function documentEntities(documentId: string) {
+  const response = await fetch(`${backendOrigin}/api/documents/${documentId}/entities`);
+  expect(response.ok).toBeTruthy();
+  return (await response.json()) as E2EEntity[];
 }
 
 type E2EStream = {
@@ -473,6 +519,126 @@ test("walks Hermione through deterministic e2e ingestion and review", async ({
   await page.getByRole("button", { name: "Processing" }).click();
   await expect(page.getByText(recoverableFailureTitle)).toBeVisible();
   await saveShot(page, "10-settings.png");
+});
+
+test("manages aliases and merges a same-type duplicate through the canonical entity UI", async ({
+  page,
+  baseURL,
+}) => {
+  if (!baseURL) throw new Error("Playwright baseURL is required.");
+
+  const canonical = await entityByExactName(canonicalEntityName);
+  const duplicate = await entityByExactName(duplicateEntityName);
+  expect(canonical.entity_type).toBe("organization");
+  expect(duplicate.entity_type).toBe(canonical.entity_type);
+
+  await page.goto(baseURL);
+  await page.locator('input[type="url"]').first().fill(backendOrigin);
+  await page.getByRole("button", { name: "Connect Backend" }).click();
+  await expect(page.getByRole("button", { name: "New Entry" })).toBeVisible();
+  await page.goto(`${baseURL}/entities/${canonical.entity_id}`);
+  await expect(page.getByRole("heading", { name: "Manage entity" })).toBeVisible();
+
+  const aliasInput = page.getByRole("textbox", { name: "Add alias" });
+  await aliasInput.focus();
+  await aliasInput.fill(temporaryEntityAlias);
+  await page.keyboard.press("Enter");
+  const aliasAddedStatus = page.getByRole("status").filter({
+    hasText: `${temporaryEntityAlias} was added as an alias.`,
+  });
+  await expect(aliasAddedStatus).toBeVisible();
+  await expect(aliasAddedStatus).toHaveAttribute("aria-live", "polite");
+  await expect(aliasInput).toHaveValue("");
+
+  const removeAlias = page.getByRole("button", {
+    name: `Remove alias ${temporaryEntityAlias}`,
+  });
+  await removeAlias.click();
+  const removeDialog = page.getByRole("alertdialog");
+  await expect(removeDialog).toBeVisible();
+  const cancelAliasRemoval = page.getByRole("button", { name: "Cancel alias removal" });
+  await expect(cancelAliasRemoval).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  expect(await removeDialog.evaluate((dialog) => dialog.contains(document.activeElement))).toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(removeDialog).not.toBeVisible();
+  await expect(removeAlias).toBeFocused();
+
+  await removeAlias.click();
+  await page.getByRole("button", { name: `Confirm remove alias ${temporaryEntityAlias}` }).click();
+  const aliasRemovedStatus = page.getByRole("status").filter({
+    hasText: `${temporaryEntityAlias} was removed.`,
+  });
+  await expect(aliasRemovedStatus).toBeVisible();
+  await expect(aliasRemovedStatus).toHaveAttribute("aria-live", "polite");
+  await expect(removeAlias).not.toBeVisible();
+
+  await page.goto(`${baseURL}/entities/${duplicate.entity_id}`);
+  const mergeTrigger = page.getByRole("button", { name: "Merge into…" });
+  await mergeTrigger.click();
+  const mergeDialog = page.getByRole("dialog", {
+    name: `Merge ${duplicateEntityName} into another entity`,
+  });
+  const targetSearch = page.getByRole("textbox", { name: "Search merge targets" });
+  await expect(targetSearch).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  expect(await mergeDialog.evaluate((dialog) => dialog.contains(document.activeElement))).toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(mergeDialog).not.toBeVisible();
+  await expect(mergeTrigger).toBeFocused();
+
+  await mergeTrigger.click();
+  await targetSearch.fill(canonicalEntityName);
+  const confirmMerge = page.getByRole("button", {
+    name: `Merge ${duplicateEntityName} into selected entity`,
+  });
+  await expect(confirmMerge).toBeDisabled();
+  await page.keyboard.press("Enter");
+  await expect(confirmMerge).toBeDisabled();
+  await page.getByRole("radio", { name: new RegExp(canonicalEntityName) }).check();
+  await expect(confirmMerge).toBeEnabled();
+  await expect(page.getByTestId("merge-summary")).toContainText(
+    `${duplicateEntityName} → ${canonicalEntityName}`,
+  );
+  await confirmMerge.click();
+
+  await expect(page).toHaveURL(new RegExp(`/entities/${canonical.entity_id}$`));
+  const mergeStatus = page.getByRole("status").filter({
+    hasText: `${duplicateEntityName} was merged into ${canonicalEntityName}.`,
+  });
+  await expect(mergeStatus).toBeVisible();
+  await expect(mergeStatus).toHaveAttribute("aria-live", "polite");
+  await expect(page.getByText(canonicalEntityDocumentTitle)).toBeVisible();
+  await expect(page.getByText(duplicateEntityDocumentTitle)).toBeVisible();
+  await expect(page.getByText(overlapEntityDocumentTitle)).toBeVisible();
+
+  const overlapDocument = await libraryDocumentByTitle(overlapEntityDocumentTitle);
+  await expect.poll(() => documentEntities(overlapDocument.id)).toEqual([
+    expect.objectContaining({
+      entity_id: canonical.entity_id,
+      name: canonicalEntityName,
+      // The document-entity endpoint retains its existing EntityModel contract:
+      // document_count represents this document's mention count in this context.
+      document_count: 5,
+    }),
+  ]);
+
+  await page.goto(`${baseURL}/entities/${duplicate.entity_id}`);
+  await expect(page).toHaveURL(new RegExp(`/entities/${canonical.entity_id}$`));
+  await expect(page.getByRole("status")).toContainText(
+    `${duplicateEntityName} was merged into ${canonicalEntityName}.`,
+  );
+
+  await page.goto(`${baseURL}/graph`);
+  await page.getByPlaceholder("Search entities…").fill(duplicateEntityName);
+  const canonicalSearchRows = page.locator("main").getByRole("link", {
+    name: new RegExp(canonicalEntityName),
+  });
+  await expect(canonicalSearchRows).toHaveCount(1);
+  expect(await searchEntities(duplicateEntityName)).toEqual([
+    expect.objectContaining({ entity_id: canonical.entity_id, name: canonicalEntityName }),
+  ]);
+  await saveShot(page, "15-entity-merge-canonical.png");
 });
 
 test("configures selective email capture safely through setup and settings", async ({ page, baseURL }) => {

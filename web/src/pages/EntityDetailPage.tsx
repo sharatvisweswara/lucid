@@ -111,19 +111,15 @@ export function EntityDetailPage() {
 
   useEffect(() => {
     if (!data || data.resolved_from_entity_id === null) return;
+    const sourceEntityId = data.resolved_from_entity_id;
     const resolvedFromName = data.aliases.find(
-      (alias) => alias.source_entity_id === data.resolved_from_entity_id,
+      (alias) => alias.source_entity_id === sourceEntityId,
     )?.name;
-    const message = `${resolvedFromName ?? `Entity ${data.resolved_from_entity_id}`} was merged into ${data.entity.name}.`;
-    let cancelled = false;
-    void Promise.resolve(
-      replaceCanonicalRoute(data.resolved_from_entity_id, data.entity.entity_id),
-    ).then(() => {
-      if (!cancelled) setResolutionNotice({ canonicalEntityId: data.entity.entity_id, message });
+    const message = `${resolvedFromName ?? `Entity ${sourceEntityId}`} was merged into ${data.entity.name}.`;
+    queueMicrotask(() => {
+      setResolutionNotice({ canonicalEntityId: data.entity.entity_id, message });
+      void replaceCanonicalRoute(sourceEntityId, data.entity.entity_id);
     });
-    return () => {
-      cancelled = true;
-    };
   }, [data, replaceCanonicalRoute]);
 
   const connectedGroups = data?.connected_entities ?? [];
