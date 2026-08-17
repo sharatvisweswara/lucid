@@ -30,8 +30,11 @@ Current execution candidates:
 - **Personal Streams:** SHA-33 selective email capture is shipped and verified;
   the remaining stream gaps are calendar ingestion, richer source metadata, and
   broader cross-source relationships.
-- **Intelligence ergonomics:** shape the synthesized report view after the
-  higher-priority entity and stream work.
+- **Intelligence ergonomics:** the synthesized report view is deferred until
+  Hermione has a sufficiently varied corpus for meaningful validation and a
+  stronger-than-local model is available for report quality. Revisit after the
+  Personal Streams work and record the model/corpus prerequisites before
+  implementation.
 
 Strategic next platform focus: **Milestone 3: Personal Streams**.
 
@@ -58,7 +61,7 @@ implementation, still needs product shaping, or should be retired.
 | Plan | Roadmap Area | Status |
 |---|---|---|
 | `docs/plans/agentic-chat-agno.md` | Milestone 5 / Intelligence | Durable agentic chat and streaming UI shipped; chat-specific model overrides now fall back cleanly to shared LLM settings. Remaining follow-ups are local Ollama smoke coverage and background-job strategy. |
-| `docs/plans/intelligence-page.md` | Milestone 5 / Intelligence | History rail, richer cards, scoped queries, resume/re-run, and copy-with-citations shipped. Synthesized report remains. |
+| `docs/plans/intelligence-page.md` | Milestone 5 / Intelligence | History rail, richer cards, scoped queries, resume/re-run, and copy-with-citations shipped. Synthesized report is deferred pending corpus and model prerequisites. |
 | `docs/history/inbox-bulk-actions.md` | Milestone 5 / Inbox & triage | Shipped and verified: `x` marking, Shift-click visible-range selection, atomic bulk archive/restore, batch undo, and deterministic inbox triage e2e coverage. |
 | `docs/history/e2e-integration-test.md` | Milestone 5 / Quality | Inbox bulk triage, failed-document recovery, quarantine review, RSS ingestion, and citation jump are covered end to end. |
 | `docs/history/command-center.md` | Milestone 4 / Command Center | Implemented in web UI and covered by e2e ingestion flow. Its scope is ingestion entry, not the independently shipped command-palette verbs. |
