@@ -28,8 +28,9 @@ Current execution candidates:
   contracts, CLI/MCP, Entity Detail UI, and real-stack E2E coverage are complete.
   The completed plan is now in `docs/history/entity-merge-alias.md`.
 - **Personal Streams:** SHA-33 selective email capture is shipped and verified;
-  the remaining stream gaps are calendar ingestion, richer source metadata, and
-  broader cross-source relationships.
+  richer source metadata and broader cross-source relationships remain current
+  stream gaps. Calendar ingestion is deliberately deferred pending a future
+  private-provider authentication decision; see `docs/plans/calendar-integration.md`.
 - **Intelligence ergonomics:** shape the synthesized report view after the
   higher-priority entity and stream work.
 
@@ -65,6 +66,7 @@ implementation, still needs product shaping, or should be retired.
 | `docs/history/full-themeability-plan.md` | Milestone 5 / UX polish | Implemented with named theme registry, runtime, Settings picker, tests, and `docs/guides/theme-development.md`. |
 | `docs/history/entity-merge-alias.md` | Milestone 5 / Library & entities | Shipped and verified on `origin/main` through `edecec1`: migration normalization, canonical resolution, merge/alias service and API contracts, CLI/MCP curation, Entity Detail management UI, and real-stack E2E coverage. |
 | `docs/history/selective-email-capture.md` | Milestone 3 / Personal Streams | Shipped and verified on `origin/main` through `5aec5ff`: Starred / Flagged default, explicit Capture all opt-in, safe status/settings controls, deterministic backend coverage, and real-stack API/worker/web/Playwright coverage. Richer capture rules remain deferred. |
+| `docs/plans/calendar-integration.md` | Milestone 3 / Personal Streams | Deferred by product decision (2026-08-17). ICS-first planning and a provider assessment are complete; do not implement until the iCloud public-link versus authenticated CalDAV/Google OAuth decision is reopened. |
 | `docs/plans/dev-streams.md` | Milestone 3 / Personal Streams | GitHub/Jira mutable-item model and cross-source reference extraction shipped; broader developer-source scope remains deferred. |
 | `docs/history/dev-streams-implementation.md` | Milestone 3 / Personal Streams | Completed as-built record for stages 1-5, including `7526d4a` cross-reference links. |
 | `docs/plans/stream-triage.md` | Milestone 3 / Personal Streams | Core ledger/quarantine/admit/reject flow and deterministic review e2e coverage shipped; feedback learning remains deferred. |
@@ -115,7 +117,9 @@ Expand the corpus beyond documents into ongoing activity.
 - [x] Email ingestion via IMAP polling and local EML import
 - [x] Email readable-body cleanup before enrichment
 - [x] Email attachment ingestion for PDF/DOC/DOCX with parent links
-- Calendar event ingestion
+- Calendar event ingestion — deferred pending a private-provider authentication
+  decision; the shaped ICS/CalDAV tradeoffs are in
+  `docs/plans/calendar-integration.md`
 - [x] Mutable-item support: re-ingest items that change after first ingestion, gated by content hash (see `docs/plans/dev-streams.md`)
 - [x] GitHub PR ingestion as mutable items
 - [x] Jira issue ingestion as mutable items
