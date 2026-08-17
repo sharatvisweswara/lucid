@@ -1,7 +1,7 @@
 # Roadmap
 
-Last PM review: 2026-08-15
-Recent history audit: last 100 commits through `5aec5ff`
+Last PM review: 2026-08-16
+Recent history audit: last 100 commits through `edecec1`
 
 ## Product Management Operating Model
 
@@ -23,10 +23,10 @@ remaining stream/platform work."
 
 Current execution candidates:
 
-- **Library quality:** SHA-28 entity merge/alias is approved and in progress;
-  foundation/service and API/contracts are merged on main through `5aec5ff`,
-  while CLI/MCP and Entity Detail UI remain active. The feature is not yet
-  shipped; see `docs/plans/entity-merge-alias.md`.
+- **Library quality:** SHA-28 entity merge/alias is shipped and verified on
+  `origin/main` through `edecec1`; migration normalization, service/API
+  contracts, CLI/MCP, Entity Detail UI, and real-stack E2E coverage are complete.
+  The completed plan is now in `docs/history/entity-merge-alias.md`.
 - **Personal Streams:** SHA-33 selective email capture is shipped and verified;
   the remaining stream gaps are calendar ingestion, richer source metadata, and
   broader cross-source relationships.
@@ -63,7 +63,7 @@ implementation, still needs product shaping, or should be retired.
 | `docs/history/e2e-integration-test.md` | Milestone 5 / Quality | Inbox bulk triage, failed-document recovery, quarantine review, RSS ingestion, and citation jump are covered end to end. |
 | `docs/history/command-center.md` | Milestone 4 / Command Center | Implemented in web UI and covered by e2e ingestion flow. Its scope is ingestion entry, not the independently shipped command-palette verbs. |
 | `docs/history/full-themeability-plan.md` | Milestone 5 / UX polish | Implemented with named theme registry, runtime, Settings picker, tests, and `docs/guides/theme-development.md`. |
-| `docs/plans/entity-merge-alias.md` | Milestone 5 / Library & entities | Approved and in progress: foundation/service and API/contracts are merged on main through `5aec5ff`; CLI/MCP and Entity Detail UI remain active. The feature is not yet shipped. |
+| `docs/history/entity-merge-alias.md` | Milestone 5 / Library & entities | Shipped and verified on `origin/main` through `edecec1`: migration normalization, canonical resolution, merge/alias service and API contracts, CLI/MCP curation, Entity Detail management UI, and real-stack E2E coverage. |
 | `docs/history/selective-email-capture.md` | Milestone 3 / Personal Streams | Shipped and verified on `origin/main` through `5aec5ff`: Starred / Flagged default, explicit Capture all opt-in, safe status/settings controls, deterministic backend coverage, and real-stack API/worker/web/Playwright coverage. Richer capture rules remain deferred. |
 | `docs/plans/dev-streams.md` | Milestone 3 / Personal Streams | GitHub/Jira mutable-item model and cross-source reference extraction shipped; broader developer-source scope remains deferred. |
 | `docs/history/dev-streams-implementation.md` | Milestone 3 / Personal Streams | Completed as-built record for stages 1-5, including `7526d4a` cross-reference links. |
