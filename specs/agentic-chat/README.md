@@ -120,3 +120,30 @@ decision beyond additive schema work.
 - Follow-up messages use prior transcript context.
 - Assistant citations come from tool evidence and still open document detail.
 - Recent Intelligence includes chat conversations.
+
+## Optional local Ollama smoke test
+
+`tests/test_chat_ollama_e2e.py` is opt-in and is skipped unless
+`HERMIONE_OLLAMA_E2E=1` is set. It probes the configured local Ollama server,
+requires the configured chat model to advertise `tools`, seeds a disposable
+corpus document, runs one real chat turn, and verifies that
+`retrieve_context` or `search_documents` was called and its document citation
+was persisted.
+
+The test database fixture recreates `hermione_test`, so start the test
+Postgres service first. Pull both a tool-capable chat model and the configured
+embedding model, then run:
+
+```sh
+task db:up
+ollama pull llama3.2:3b
+ollama pull nomic-embed-text
+HERMIONE_OLLAMA_E2E=1 task test -- tests/test_chat_ollama_e2e.py -q
+```
+
+The chat model and endpoints follow the normal settings. For a different local
+tool-capable model, configure `LLM_OLLAMA_MODEL` (or `CHAT_LLM_MODEL`) and, if
+needed, `LLM_OLLAMA_BASE_URL`, `CHAT_LLM_BASE_URL`, `EMBEDDING_BASE_URL`, and
+`EMBEDDING_MODEL` before running the command. A missing Ollama server, chat
+model, embedding model, or tool capability produces a clear pytest skip; no
+network-dependent Ollama call is added to default CI.
