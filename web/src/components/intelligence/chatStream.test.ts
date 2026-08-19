@@ -2,6 +2,22 @@ import { describe, expect, it } from "vitest";
 import { applyChatStreamEvent, createLiveChatTurn } from "./chatStream";
 
 describe("chatStream", () => {
+  it("surfaces compact lifecycle phases without retaining reasoning text", () => {
+    let state = createLiveChatTurn();
+
+    state = applyChatStreamEvent(state, { event: "phase", data: { phase: "planning" } });
+    expect(state.phase).toBe("planning");
+
+    state = applyChatStreamEvent(state, {
+      event: "thinking_delta",
+      data: { content: "Private chain of thought" },
+    });
+    expect(state.thinking).toBe("");
+
+    state = applyChatStreamEvent(state, { event: "phase", data: { phase: "finalizing" } });
+    expect(state.phase).toBe("finalizing");
+  });
+
   it("collapses activity once assistant text begins streaming", () => {
     let state = createLiveChatTurn();
 

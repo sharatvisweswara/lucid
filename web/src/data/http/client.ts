@@ -103,6 +103,20 @@ function qs(params: Record<string, string | number | boolean | undefined | null>
   return s ? `?${s}` : "";
 }
 
+function emitSynchronousChatResult(
+  conversation: ChatConversation,
+  userMessage: ChatMessage,
+  assistantMessage: ChatMessage,
+  onEvent: (event: ChatStreamEvent) => void,
+): void {
+  onEvent({ event: "message_started", data: { conversation, user_message: userMessage } });
+  onEvent({ event: "phase", data: { phase: "finalizing" } });
+  onEvent({
+    event: assistantMessage.status === "failed" ? "message_failed" : "message_completed",
+    data: { conversation, user_message: userMessage, assistant_message: assistantMessage },
+  });
+}
+
 function parseChatStreamFrame(frame: string): ChatStreamEvent | null {
   let eventName: string | null = null;
   const dataLines: string[] = [];
@@ -291,7 +305,35 @@ export function createHttpDataClient(backendOrigin: string): DataClient {
       }
 
       if (!response.ok) {
-        throw await parseApiError(response, path);
+        // A route-level SSE rejection happens before message_started, so no
+        // turn can have been persisted. The established synchronous endpoints
+        // are safe fallbacks here. Never retry after a started stream: that
+        // would risk creating a duplicate user/assistant pair.
+        if (conversationId) {
+          const result = await apiFetch<SendChatMessageResponse>(
+            baseUrl,
+            `/intelligence/chat/conversations/${conversationId}/messages`,
+            { method: "POST", body: JSON.stringify({ message }) },
+          );
+          emitSynchronousChatResult(
+            result.conversation,
+            result.user_message,
+            result.assistant_message,
+            onEvent,
+          );
+          return;
+        }
+        const conversation = await apiFetch<ChatConversation>(
+          baseUrl,
+          "/intelligence/chat/conversations",
+          { method: "POST", body: JSON.stringify({ message }) },
+        );
+        const [userMessage, assistantMessage] = conversation.messages.slice(-2);
+        if (!userMessage || !assistantMessage) {
+          throw await parseApiError(response, path);
+        }
+        emitSynchronousChatResult(conversation, userMessage, assistantMessage, onEvent);
+        return;
       }
 
       await readChatEventStream(response, onEvent);

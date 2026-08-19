@@ -877,11 +877,8 @@ const baseMockDataClient: DataClient = {
         user_message: clone(userMessage),
       },
     });
-    onEvent({ event: "thinking_started", data: {} });
-    onEvent({
-      event: "thinking_delta",
-      data: { content: "Checking the most relevant notes and summaries.\n" },
-    });
+    onEvent({ event: "phase", data: { phase: "planning" } });
+    onEvent({ event: "phase", data: { phase: "calling_tool" } });
     onEvent({
       event: "tool_call_started",
       data: {
@@ -906,6 +903,7 @@ const baseMockDataClient: DataClient = {
     for (const content of parts) {
       onEvent({ event: "assistant_delta", data: { content } });
     }
+    onEvent({ event: "phase", data: { phase: "finalizing" } });
 
     const assistantMessage: ChatMessage = {
       id: crypto.randomUUID(),

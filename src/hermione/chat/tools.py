@@ -57,12 +57,13 @@ def build_tools(collector: ToolEvidenceCollector) -> list:
 
     async def retrieve_context(
         query: str,
-        limit: int = _MAX_CONTEXT_RESULTS,
+        limit: int | None = _MAX_CONTEXT_RESULTS,
     ) -> list[dict[str, Any]]:
         """Retrieve the most relevant document chunks for a corpus question."""
 
         started_at = perf_counter()
-        cleaned_limit = max(1, min(limit, _MAX_CONTEXT_RESULTS))
+        requested_limit = _MAX_CONTEXT_RESULTS if limit is None else limit
+        cleaned_limit = max(1, min(requested_limit, _MAX_CONTEXT_RESULTS))
         log.info("chat tool retrieve_context start query=%r limit=%d", query, cleaned_limit)
         rows = await search_chunks(query, limit=cleaned_limit)
         collector.record(
@@ -90,12 +91,13 @@ def build_tools(collector: ToolEvidenceCollector) -> list:
 
     async def search_documents(
         query: str,
-        limit: int = _MAX_DOCUMENT_RESULTS,
+        limit: int | None = _MAX_DOCUMENT_RESULTS,
     ) -> list[dict[str, Any]]:
         """Search for documents related to a topic in the stored corpus."""
 
         started_at = perf_counter()
-        cleaned_limit = max(1, min(limit, _MAX_DOCUMENT_RESULTS))
+        requested_limit = _MAX_DOCUMENT_RESULTS if limit is None else limit
+        cleaned_limit = max(1, min(requested_limit, _MAX_DOCUMENT_RESULTS))
         log.info("chat tool search_documents start query=%r limit=%d", query, cleaned_limit)
         rows = await search(query, limit=cleaned_limit, expand=True)
         collector.record(

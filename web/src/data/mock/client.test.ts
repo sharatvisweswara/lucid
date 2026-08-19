@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createMockDataClient, mockDataClient } from "./client";
 import { DOC_IDS, STREAM_IDS } from "./fixtures";
+import type { ChatStreamEvent } from "../types";
 
 describe("mockDataClient quarantine reject undo", () => {
   it("restores a rejected item when unreject is called afterwards (undo)", async () => {
@@ -99,22 +100,28 @@ describe("mockDataClient chat conversations", () => {
   });
 
   it("streams chat events before committing the final assistant message", async () => {
-    const events: string[] = [];
+    const events: ChatStreamEvent[] = [];
 
     await mockDataClient.streamChatMessage(null, "Stream this", (event) => {
-      events.push(event.event);
+      events.push(event);
     });
 
-    expect(events).toEqual([
+    expect(events.map((event) => event.event)).toEqual([
       "message_started",
-      "thinking_started",
-      "thinking_delta",
+      "phase",
+      "phase",
       "tool_call_started",
       "tool_call_completed",
       "assistant_delta",
       "assistant_delta",
       "assistant_delta",
+      "phase",
       "message_completed",
+    ]);
+    expect(events.filter((event) => event.event === "phase")).toEqual([
+      { event: "phase", data: { phase: "planning" } },
+      { event: "phase", data: { phase: "calling_tool" } },
+      { event: "phase", data: { phase: "finalizing" } },
     ]);
   });
 });

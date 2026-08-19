@@ -1,4 +1,4 @@
-import type { ChatStreamEvent } from "@/data/types";
+import type { ChatPhase, ChatStreamEvent } from "@/data/types";
 
 export interface LiveChatToolCall {
   tool_name: string | null;
@@ -13,6 +13,7 @@ export interface LiveChatTurn {
   toolCalls: LiveChatToolCall[];
   activityCollapsed: boolean;
   thinkingStarted: boolean;
+  phase?: ChatPhase;
 }
 
 export function createLiveChatTurn(): LiveChatTurn {
@@ -22,6 +23,7 @@ export function createLiveChatTurn(): LiveChatTurn {
     toolCalls: [],
     activityCollapsed: false,
     thinkingStarted: false,
+    phase: "planning",
   };
 }
 
@@ -41,13 +43,18 @@ export function applyChatStreamEvent(
   event: ChatStreamEvent,
 ): LiveChatTurn {
   switch (event.event) {
+    case "phase":
+      return { ...state, phase: event.data.phase };
     case "thinking_started":
       return { ...state, thinkingStarted: true };
     case "thinking_delta":
-      return { ...state, thinking: state.thinking + event.data.content };
+      // Reasoning text is intentionally not user-visible. The compact phase
+      // state explains progress without surfacing provider chain-of-thought.
+      return state;
     case "tool_call_started":
       return {
         ...state,
+        phase: "calling_tool",
         toolCalls: [
           ...state.toolCalls,
           {
@@ -103,22 +110,17 @@ export function applyChatStreamEvent(
 }
 
 export function hasLiveActivity(state: LiveChatTurn | null): boolean {
-  return Boolean(
-    state &&
-      (state.thinkingStarted ||
-        state.thinking.trim().length > 0 ||
-        state.toolCalls.length > 0),
-  );
+  return Boolean(state?.phase || state?.thinkingStarted || state?.toolCalls.length);
 }
 
 export function summarizeLiveActivity(state: LiveChatTurn): string {
-  const completedTools = state.toolCalls.filter((toolCall) => toolCall.status === "completed").length;
-  const runningTools = state.toolCalls.filter((toolCall) => toolCall.status === "running").length;
-  const parts: string[] = [];
-
-  if (state.thinking.trim()) parts.push("Thought through the answer");
-  if (completedTools > 0) parts.push(`used ${completedTools} tool${completedTools === 1 ? "" : "s"}`);
-  if (runningTools > 0) parts.push(`running ${runningTools} tool${runningTools === 1 ? "" : "s"}`);
-
-  return parts.join(" · ") || "Working through the answer";
+  switch (state.phase) {
+    case "calling_tool":
+      return "Calling tool…";
+    case "finalizing":
+      return "Finalizing answer…";
+    case "planning":
+    default:
+      return "Planning answer…";
+  }
 }

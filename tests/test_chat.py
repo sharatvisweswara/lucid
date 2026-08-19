@@ -1,7 +1,9 @@
 """Tests for durable chat conversations, tools, and service orchestration."""
 
+import asyncio
 import sys
 import uuid as _uuid
+from contextlib import suppress
 from types import ModuleType
 from unittest.mock import AsyncMock, patch
 
@@ -205,6 +207,52 @@ async def test_send_message_failure_keeps_failed_assistant():
     assert result.assistant_message.content == "Chat failed: model offline"
 
 
+async def test_stream_cancellation_persists_one_failed_assistant_message():
+    """A disconnected stream leaves a retryable terminal message, not an orphaned user turn."""
+    from hermione.chat.service import get_conversation, stream_message
+
+    async def cancelled_stream_chat_turn(*, conversation_id, messages, allow_thinking):
+        assert conversation_id
+        assert allow_thinking is True
+        raise asyncio.CancelledError()
+        yield  # pragma: no cover - keeps this an async generator
+
+    with patch("hermione.chat.service.stream_chat_turn", cancelled_stream_chat_turn):
+        events = stream_message(None, "Disconnect safely")
+        started = await anext(events)
+        conversation_id = started.data["conversation"].id
+        planning = await anext(events)
+        assert planning.data == {"phase": "planning"}
+
+        with suppress(asyncio.CancelledError):
+            await anext(events)
+
+    conversation = await get_conversation(conversation_id)
+    assert conversation is not None
+    assert [(message.role, message.status) for message in conversation.messages] == [
+        ("user", "ready"),
+        ("assistant", "failed"),
+    ]
+    assert conversation.messages[-1].content == "Chat failed: stream disconnected"
+
+
+async def test_stream_closure_persists_one_failed_assistant_message():
+    """Closing an SSE generator also leaves the committed user turn retryable."""
+    from hermione.chat.service import get_conversation, stream_message
+
+    events = stream_message(None, "Close safely")
+    started = await anext(events)
+    conversation_id = started.data["conversation"].id
+    await events.aclose()
+
+    conversation = await get_conversation(conversation_id)
+    assert conversation is not None
+    assert [(message.role, message.status) for message in conversation.messages] == [
+        ("user", "ready"),
+        ("assistant", "failed"),
+    ]
+
+
 async def test_send_message_surfaces_provider_error_text():
     from hermione.chat.service import create_conversation
 
@@ -291,3 +339,25 @@ async def test_chat_tools_handle_invalid_document_id():
 
     assert result["ok"] is False
     assert collector.tool_trace[0]["tool_name"] == "open_document"
+
+
+async def test_chat_tools_normalize_null_limits_to_defaults():
+    """Tool-capable models may send explicit null for optional limit fields."""
+    from hermione.chat.tools import ToolEvidenceCollector, build_tools
+
+    collector = ToolEvidenceCollector()
+    retrieve_context, search_documents, _open_document, _related_documents = build_tools(collector)
+
+    with (
+        patch("hermione.chat.tools.search_chunks", new_callable=AsyncMock) as search_chunks,
+        patch("hermione.chat.tools.search", new_callable=AsyncMock) as search,
+    ):
+        search_chunks.return_value = []
+        search.return_value = []
+
+        await retrieve_context("constellation", limit=None)
+        await search_documents("constellation", limit=None)
+
+    search_chunks.assert_awaited_once_with("constellation", limit=8)
+    search.assert_awaited_once_with("constellation", limit=5, expand=True)
+    assert [trace["arguments"]["limit"] for trace in collector.tool_trace] == [8, 5]

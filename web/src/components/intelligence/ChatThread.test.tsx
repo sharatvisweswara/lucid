@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { ChatThread } from "./ChatThread";
 
 describe("ChatThread", () => {
-  it("keeps retained activity visible above the completed assistant message", () => {
+  it("keeps the compact finalizing state above the completed assistant message", () => {
     const html = renderToStaticMarkup(
       <ChatThread
         messages={[
@@ -30,6 +30,7 @@ describe("ChatThread", () => {
             toolCalls: [],
             activityCollapsed: true,
             thinkingStarted: true,
+            phase: "finalizing",
           },
         }}
         selectedId={null}
@@ -37,7 +38,7 @@ describe("ChatThread", () => {
       />,
     );
 
-    expect(html).toContain("Thought through the answer");
+    expect(html).toContain("Finalizing answer…");
     expect(html).toContain("Here is the answer.");
   });
 

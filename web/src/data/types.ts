@@ -293,12 +293,20 @@ export interface SendChatMessageResponse {
   conversation: ChatConversation;
 }
 
+export type ChatPhase = "planning" | "calling_tool" | "finalizing";
+
 export type ChatStreamEvent =
   | {
       event: "message_started";
       data: {
         conversation: ChatConversation;
         user_message: ChatMessage;
+      };
+    }
+  | {
+      event: "phase";
+      data: {
+        phase: ChatPhase;
       };
     }
   | {

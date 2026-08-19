@@ -1,6 +1,5 @@
 import { Icon } from "@/components/ui/icon";
 import { Button } from "@/components/ui/button";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { MarkdownContent } from "@/components/shared/MarkdownContent";
 import type { ChatMessage, CitedChunk } from "@/data/types";
 import { FoundationalSources } from "./FoundationalSources";
@@ -126,63 +125,12 @@ export function ChatThread({
 
 function ActivityPanel({ turn }: { turn: LiveChatTurn }) {
   return (
-    <Collapsible open={!turn.activityCollapsed}>
-      <div className="rounded-2xl rounded-bl-sm border border-outline-variant bg-surface-container p-3">
-        <CollapsibleTrigger asChild>
-          <button
-            type="button"
-            className="flex w-full cursor-default items-center justify-between gap-3 text-left"
-          >
-            <div className="flex items-center gap-2 text-body-sm text-on-surface-variant">
-              <Icon name="psychology" className="text-base" />
-              <span>{summarizeLiveActivity(turn)}</span>
-            </div>
-            <Icon
-              name={turn.activityCollapsed ? "expand_more" : "expand_less"}
-              className="text-base text-on-surface-variant"
-            />
-          </button>
-        </CollapsibleTrigger>
-        <CollapsibleContent className="space-y-3 pt-3">
-          {turn.thinking.trim() && (
-            <div className="space-y-1">
-              <p className="text-label-sm uppercase tracking-[0.12em] text-on-surface-variant">
-                Thinking
-              </p>
-              <pre className="whitespace-pre-wrap font-sans text-body-sm text-on-surface">
-                {turn.thinking.trim()}
-              </pre>
-            </div>
-          )}
-          {turn.toolCalls.length > 0 && (
-            <div className="space-y-2">
-              <p className="text-label-sm uppercase tracking-[0.12em] text-on-surface-variant">
-                Tool calls
-              </p>
-              <div className="space-y-2">
-                {turn.toolCalls.map((toolCall, index) => (
-                  <div
-                    key={`${toolCall.tool_name ?? "tool"}-${index}`}
-                    className="rounded-xl border border-outline-variant bg-surface-container-low px-3 py-2"
-                  >
-                    <div className="flex items-center justify-between gap-3 text-body-sm text-on-surface">
-                      <span>{toolCall.tool_name ?? "tool"}</span>
-                      <span className="text-on-surface-variant">{toolCall.status}</span>
-                    </div>
-                    {toolCall.returned_document_ids.length > 0 && (
-                      <p className="mt-1 text-body-sm text-on-surface-variant">
-                        Returned {toolCall.returned_document_ids.length} source
-                        {toolCall.returned_document_ids.length === 1 ? "" : "s"}.
-                      </p>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-        </CollapsibleContent>
+    <div className="rounded-2xl rounded-bl-sm border border-outline-variant bg-surface-container p-3">
+      <div className="flex items-center gap-2 text-body-sm text-on-surface-variant">
+        <Icon name="psychology" className="text-base" />
+        <span>{summarizeLiveActivity(turn)}</span>
       </div>
-    </Collapsible>
+    </div>
   );
 }
 

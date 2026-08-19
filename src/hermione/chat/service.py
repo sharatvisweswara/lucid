@@ -1,5 +1,6 @@
 """Conversation persistence and agent orchestration for Hermione chat."""
 
+import asyncio
 import logging
 import uuid
 from collections.abc import AsyncIterator
@@ -389,92 +390,123 @@ async def stream_message(
     content: str,
 ) -> AsyncIterator[StreamMessageEvent]:
     prepared = await _prepare_turn(conversation_id, content)
-    yield StreamMessageEvent(
-        event="message_started",
-        data={
-            "conversation": prepared.conversation,
-            "user_message": prepared.user_message,
-        },
-    )
-
     assistant_status = "ready"
     assistant_content = ""
     assistant_error = None
     tool_trace = None
     citation_rows: list[dict] | None = None
+    assistant_message: StoredChatMessage | None = None
+    conversation: StoredConversation | None = None
+    finalization_task = None
 
     try:
-        async for update in stream_chat_turn(
-            conversation_id=str(prepared.conversation.id),
-            messages=prepared.transcript,
-            allow_thinking=True,
-        ):
-            if update.kind == "thinking_started":
-                yield StreamMessageEvent(event="thinking_started", data={})
-            elif update.kind == "thinking_delta":
-                yield StreamMessageEvent(
-                    event="thinking_delta",
-                    data={"content": update.content or ""},
-                )
-            elif update.kind == "tool_call_started":
-                yield StreamMessageEvent(
-                    event="tool_call_started",
-                    data={
-                        "tool_name": update.tool_name,
-                        "arguments": update.tool_args,
-                    },
-                )
-            elif update.kind == "tool_call_completed":
-                yield StreamMessageEvent(
-                    event="tool_call_completed",
-                    data={
-                        "tool_name": update.tool_name,
-                        "arguments": update.tool_args,
-                        "returned_document_ids": update.returned_document_ids or [],
-                    },
-                )
-            elif update.kind == "tool_call_failed":
-                yield StreamMessageEvent(
-                    event="tool_call_failed",
-                    data={
-                        "tool_name": update.tool_name,
-                        "arguments": update.tool_args,
-                    },
-                )
-            elif update.kind == "assistant_delta":
-                assistant_content += update.content or ""
-                yield StreamMessageEvent(
-                    event="assistant_delta",
-                    data={"content": update.content or ""},
-                )
-            elif update.kind == "completed":
-                assert update.result is not None
-                assistant_content = update.result.content
-                citation_rows = await _load_citations(update.result.citation_document_ids)
-                tool_trace = update.result.tool_trace
-    except Exception as exc:
-        assistant_status = "failed"
-        assistant_error = _public_error_message(exc)
-        assistant_content = assistant_error
-        log.exception("chat conversation %s stream failed", prepared.conversation.id)
+        yield StreamMessageEvent(
+            event="message_started",
+            data={
+                "conversation": prepared.conversation,
+                "user_message": prepared.user_message,
+            },
+        )
+        yield StreamMessageEvent(event="phase", data={"phase": "planning"})
 
-    assistant_message, conversation = await _insert_assistant_message(
-        prepared.conversation.id,
-        assistant_content=assistant_content,
-        assistant_status=assistant_status,
-        assistant_error=assistant_error,
-        tool_trace=tool_trace,
-        citation_rows=citation_rows,
-    )
-    terminal_event = "message_completed" if assistant_status == "ready" else "message_failed"
-    yield StreamMessageEvent(
-        event=terminal_event,
-        data={
-            "conversation": conversation,
-            "user_message": prepared.user_message,
-            "assistant_message": assistant_message,
-        },
-    )
+        try:
+            async for update in stream_chat_turn(
+                conversation_id=str(prepared.conversation.id),
+                messages=prepared.transcript,
+                allow_thinking=True,
+            ):
+                if update.kind == "thinking_started":
+                    # Keep provider reasoning private; the planning phase is
+                    # the deliberately compact user-facing progress signal.
+                    continue
+                elif update.kind == "thinking_delta":
+                    continue
+                elif update.kind == "tool_call_started":
+                    yield StreamMessageEvent(event="phase", data={"phase": "calling_tool"})
+                    yield StreamMessageEvent(
+                        event="tool_call_started",
+                        data={
+                            "tool_name": update.tool_name,
+                            "arguments": update.tool_args,
+                        },
+                    )
+                elif update.kind == "tool_call_completed":
+                    yield StreamMessageEvent(
+                        event="tool_call_completed",
+                        data={
+                            "tool_name": update.tool_name,
+                            "arguments": update.tool_args,
+                            "returned_document_ids": update.returned_document_ids or [],
+                        },
+                    )
+                elif update.kind == "tool_call_failed":
+                    yield StreamMessageEvent(
+                        event="tool_call_failed",
+                        data={
+                            "tool_name": update.tool_name,
+                            "arguments": update.tool_args,
+                        },
+                    )
+                elif update.kind == "assistant_delta":
+                    assistant_content += update.content or ""
+                    yield StreamMessageEvent(
+                        event="assistant_delta",
+                        data={"content": update.content or ""},
+                    )
+                elif update.kind == "completed":
+                    assert update.result is not None
+                    assistant_content = update.result.content
+                    citation_rows = await _load_citations(update.result.citation_document_ids)
+                    tool_trace = update.result.tool_trace
+        except Exception as exc:
+            assistant_status = "failed"
+            assistant_error = _public_error_message(exc)
+            assistant_content = assistant_error
+            log.exception("chat conversation %s stream failed", prepared.conversation.id)
+
+        # Shield the write so an ASGI cancellation cannot interrupt a database
+        # commit and then cause the cancellation handler to append a duplicate.
+        finalization_task = asyncio.create_task(
+            _insert_assistant_message(
+                prepared.conversation.id,
+                assistant_content=assistant_content,
+                assistant_status=assistant_status,
+                assistant_error=assistant_error,
+                tool_trace=tool_trace,
+                citation_rows=citation_rows,
+            )
+        )
+        assistant_message, conversation = await asyncio.shield(finalization_task)
+        yield StreamMessageEvent(event="phase", data={"phase": "finalizing"})
+        terminal_event = "message_completed" if assistant_status == "ready" else "message_failed"
+        yield StreamMessageEvent(
+            event=terminal_event,
+            data={
+                "conversation": conversation,
+                "user_message": prepared.user_message,
+                "assistant_message": assistant_message,
+            },
+        )
+    except (asyncio.CancelledError, GeneratorExit):
+        # The user turn is committed before this generator begins. Make every
+        # cancellation terminal and retryable, including cancellation while a
+        # successful finalization write is in flight.
+        log.info("chat conversation %s stream disconnected", prepared.conversation.id)
+        if finalization_task is not None:
+            await asyncio.shield(finalization_task)
+        elif assistant_message is None:
+            assistant_error = "Chat failed: stream disconnected"
+            await asyncio.shield(
+                _insert_assistant_message(
+                    prepared.conversation.id,
+                    assistant_content=assistant_error,
+                    assistant_status="failed",
+                    assistant_error=assistant_error,
+                    tool_trace=tool_trace,
+                    citation_rows=citation_rows,
+                )
+            )
+        raise
 
 
 async def retry_message(conversation_id: uuid.UUID, message_id: uuid.UUID) -> SendMessageResult:

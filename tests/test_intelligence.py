@@ -555,12 +555,18 @@ async def test_create_chat_conversation_stream_endpoint(client):
     assert resp.status_code == 200
     assert [name for name, _ in events] == [
         "message_started",
-        "thinking_started",
-        "thinking_delta",
+        "phase",
+        "phase",
         "tool_call_started",
         "tool_call_completed",
         "assistant_delta",
+        "phase",
         "message_completed",
+    ]
+    assert [data["phase"] for name, data in events if name == "phase"] == [
+        "planning",
+        "calling_tool",
+        "finalizing",
     ]
     assert events[-1][1]["assistant_message"]["content"] == "Streaming answer."
     assert events[-1][1]["conversation"]["messages"][-1]["content"] == "Streaming answer."
@@ -636,7 +642,12 @@ async def test_send_chat_message_stream_endpoint_failure(client):
             events = await _read_sse_events(resp)
 
     assert resp.status_code == 200
-    assert [name for name, _ in events] == ["message_started", "message_failed"]
+    assert [name for name, _ in events] == [
+        "message_started",
+        "phase",
+        "phase",
+        "message_failed",
+    ]
     assert events[-1][1]["assistant_message"]["status"] == "failed"
     assert events[-1][1]["assistant_message"]["content"] == "Chat failed: provider offline"
 

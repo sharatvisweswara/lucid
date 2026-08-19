@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createHttpDataClient } from "./client";
+import type { ChatStreamEvent } from "../types";
 
 describe("HTTP email capture contract", () => {
   afterEach(() => vi.unstubAllGlobals());
@@ -107,6 +108,52 @@ describe("HTTP entity curation contract", () => {
       6,
       "http://localhost:8000/api/entities?query=Open&type=organization&limit=7",
       expect.any(Object),
+    );
+  });
+});
+
+describe("HTTP chat streaming fallback", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("uses the synchronous conversation route when SSE is rejected before it starts", async () => {
+    const conversation = {
+      id: "chat-1",
+      title: "Question",
+      preview: "Answer",
+      status: "ready",
+      created_at: "2026-01-01T00:00:00Z",
+      updated_at: "2026-01-01T00:00:01Z",
+      messages: [
+        { id: "user-1", role: "user", content: "Question", status: "ready" },
+        { id: "assistant-1", role: "assistant", content: "Answer", status: "ready", citations: [] },
+      ],
+    };
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(new Response("SSE unavailable", { status: 404 }))
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify(conversation), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+    const events: ChatStreamEvent[] = [];
+
+    await createHttpDataClient("http://localhost:8000").streamChatMessage(null, "Question", (event) => {
+      events.push(event);
+    });
+
+    expect(events.map((event) => event.event)).toEqual([
+      "message_started",
+      "phase",
+      "message_completed",
+    ]);
+    expect(events[1]).toEqual({ event: "phase", data: { phase: "finalizing" } });
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      "http://localhost:8000/api/intelligence/chat/conversations",
+      expect.objectContaining({ method: "POST", body: '{"message":"Question"}' }),
     );
   });
 });
