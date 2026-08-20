@@ -107,6 +107,7 @@ describe("mockDataClient chat conversations", () => {
 
     expect(events).toEqual([
       "message_started",
+      "turn_running",
       "thinking_started",
       "thinking_delta",
       "tool_call_started",

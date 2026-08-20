@@ -1,6 +1,133 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createHttpDataClient } from "./client";
 
+function durableChatPayload(status = "queued") {
+  const now = "2026-08-19T00:00:00Z";
+  const turn = {
+    id: "turn-1",
+    conversation_id: "conversation-1",
+    user_message_id: "user-1",
+    assistant_message_id: "assistant-1",
+    status,
+    attempt: 0,
+    event_sequence: 1,
+    phase: status === "queued" ? "queued" : "completed",
+    assistant_draft: status === "succeeded" ? "Durable answer" : "",
+    error_code: null,
+    error: null,
+    deadline_at: now,
+    created_at: now,
+    started_at: null,
+    finished_at: status === "succeeded" ? now : null,
+    updated_at: now,
+  };
+  const userMessage = { id: "user-1", role: "user", content: "Question", status: "ready" };
+  const assistantMessage = {
+    id: "assistant-1",
+    role: "assistant",
+    content: status === "succeeded" ? "Durable answer" : "",
+    status: status === "succeeded" ? "ready" : "pending",
+  };
+  const conversation = {
+    id: "conversation-1",
+    title: "Question",
+    preview: assistantMessage.content,
+    status: status === "succeeded" ? "ready" : "processing",
+    created_at: now,
+    updated_at: now,
+    messages: [userMessage, assistantMessage],
+    active_turn: status === "queued" ? turn : null,
+  };
+  return {
+    turn,
+    conversation,
+    user_message: userMessage,
+    assistant_message: assistantMessage,
+  };
+}
+
+describe("HTTP durable chat contract", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("submits with idempotency and follows persisted events from the accepted cursor", async () => {
+    const accepted = durableChatPayload();
+    const completed = durableChatPayload("succeeded");
+    completed.turn.event_sequence = 2;
+    const streamBody = `id: 2\nevent: message_completed\ndata: ${JSON.stringify(completed)}\n\n`;
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify(accepted), {
+          status: 202,
+          headers: { "Content-Type": "application/json" },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(streamBody, {
+          status: 200,
+          headers: { "Content-Type": "text/event-stream" },
+        }),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+    const events: Array<{ event: string; sequence?: number }> = [];
+
+    await createHttpDataClient("http://localhost:8000").streamChatMessage(
+      null,
+      "Question",
+      (event) => events.push(event),
+    );
+
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
+      "http://localhost:8000/api/intelligence/chat/turns",
+      expect.objectContaining({
+        method: "POST",
+        headers: expect.objectContaining({ "Idempotency-Key": expect.any(String) }),
+      }),
+    );
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      "http://localhost:8000/api/intelligence/chat/turns/turn-1/events?after=1",
+      expect.objectContaining({
+        headers: expect.objectContaining({ "Last-Event-ID": "1" }),
+      }),
+    );
+    expect(events.map((event) => event.event)).toEqual([
+      "message_started",
+      "message_completed",
+    ]);
+    expect(events[1]?.sequence).toBe(2);
+  });
+
+  it("reuses the same idempotency key after a transient submission disconnect", async () => {
+    const accepted = durableChatPayload();
+    const completed = durableChatPayload("succeeded");
+    completed.turn.event_sequence = 2;
+    const streamBody = `id: 2\nevent: message_completed\ndata: ${JSON.stringify(completed)}\n\n`;
+    const fetchMock = vi
+      .fn()
+      .mockRejectedValueOnce(new TypeError("connection reset"))
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify(accepted), {
+          status: 202,
+          headers: { "Content-Type": "application/json" },
+        }),
+      )
+      .mockResolvedValueOnce(new Response(streamBody, { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await createHttpDataClient("http://localhost:8000").streamChatMessage(
+      null,
+      "Question",
+      vi.fn(),
+    );
+
+    const firstHeaders = fetchMock.mock.calls[0]?.[1]?.headers as Record<string, string>;
+    const retryHeaders = fetchMock.mock.calls[1]?.[1]?.headers as Record<string, string>;
+    expect(firstHeaders["Idempotency-Key"]).toBe(retryHeaders["Idempotency-Key"]);
+  });
+});
+
 describe("HTTP email capture contract", () => {
   afterEach(() => vi.unstubAllGlobals());
 

@@ -4,6 +4,8 @@ import type {
   Capabilities,
   ChatConversation,
   ChatStreamEvent,
+  ChatTurn,
+  ChatTurnSubmission,
   ChatMessage,
   ChatResponse,
   Document,
@@ -105,11 +107,15 @@ function qs(params: Record<string, string | number | boolean | undefined | null>
 
 function parseChatStreamFrame(frame: string): ChatStreamEvent | null {
   let eventName: string | null = null;
+  let sequence: number | undefined;
   const dataLines: string[] = [];
 
   for (const rawLine of frame.split(/\r?\n/)) {
     if (rawLine.startsWith("event:")) {
       eventName = rawLine.slice("event:".length).trim();
+    } else if (rawLine.startsWith("id:")) {
+      const parsed = Number(rawLine.slice("id:".length).trim());
+      if (Number.isInteger(parsed) && parsed >= 0) sequence = parsed;
     } else if (rawLine.startsWith("data:")) {
       dataLines.push(rawLine.slice("data:".length).trimStart());
     }
@@ -118,6 +124,7 @@ function parseChatStreamFrame(frame: string): ChatStreamEvent | null {
   if (!eventName || dataLines.length === 0) return null;
   return {
     event: eventName,
+    sequence,
     data: JSON.parse(dataLines.join("\n")),
   } as ChatStreamEvent;
 }
@@ -125,7 +132,7 @@ function parseChatStreamFrame(frame: string): ChatStreamEvent | null {
 export async function readChatEventStream(
   response: Response,
   onEvent: (event: ChatStreamEvent) => void,
-): Promise<void> {
+): Promise<{ lastSequence: number; terminal: boolean }> {
   if (!response.body) {
     throw buildApiError("stream_error", "Streaming response body is unavailable.");
   }
@@ -133,6 +140,18 @@ export async function readChatEventStream(
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
+  let lastSequence = 0;
+  let terminal = false;
+
+  const emit = (event: ChatStreamEvent) => {
+    lastSequence = event.sequence ?? lastSequence;
+    terminal =
+      terminal ||
+      event.event === "message_completed" ||
+      event.event === "message_failed" ||
+      event.event === "message_cancelled";
+    onEvent(event);
+  };
 
   while (true) {
     const { value, done } = await reader.read();
@@ -143,7 +162,7 @@ export async function readChatEventStream(
       const frame = buffer.slice(0, boundary);
       buffer = buffer.slice(boundary + 2);
       const parsed = parseChatStreamFrame(frame);
-      if (parsed) onEvent(parsed);
+      if (parsed) emit(parsed);
       boundary = buffer.indexOf("\n\n");
     }
 
@@ -151,7 +170,103 @@ export async function readChatEventStream(
   }
 
   const trailing = parseChatStreamFrame(buffer.trim());
-  if (trailing) onEvent(trailing);
+  if (trailing) emit(trailing);
+  return { lastSequence, terminal };
+}
+
+function idempotencyKey(): string {
+  return globalThis.crypto?.randomUUID?.() ??
+    `chat-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+}
+
+async function reconnectDelay(signal?: AbortSignal): Promise<void> {
+  await new Promise<void>((resolve, reject) => {
+    const onAbort = () => {
+      globalThis.clearTimeout(timeout);
+      reject(signal?.reason ?? new DOMException("Aborted", "AbortError"));
+    };
+    const timeout = globalThis.setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, 750);
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
+function isRetryableTransportError(error: unknown): boolean {
+  const code = (error as Partial<ApiError>)?.code;
+  return code === "network_error" || (Number(code) >= 500 && Number(code) <= 599);
+}
+
+async function followChatTurn(
+  baseUrl: string,
+  turnId: string,
+  onEvent: (event: ChatStreamEvent) => void,
+  afterSequence = 0,
+  signal?: AbortSignal,
+): Promise<void> {
+  let cursor = afterSequence;
+
+  while (!signal?.aborted) {
+    const path = `/intelligence/chat/turns/${turnId}/events`;
+    let response: Response;
+    try {
+      response = await fetch(`${baseUrl}${path}${qs({ after: cursor })}`, {
+        headers: {
+          Accept: "text/event-stream",
+          ...(cursor > 0 ? { "Last-Event-ID": String(cursor) } : {}),
+        },
+        signal,
+      });
+    } catch (error) {
+      if (signal?.aborted) throw error;
+      await reconnectDelay(signal);
+      continue;
+    }
+
+    if (!response.ok) {
+      if (response.status >= 500) {
+        await reconnectDelay(signal);
+        continue;
+      }
+      throw await parseApiError(response, path);
+    }
+
+    let result: Awaited<ReturnType<typeof readChatEventStream>>;
+    try {
+      result = await readChatEventStream(response, (event) => {
+        cursor = event.sequence ?? cursor;
+        onEvent(event);
+      });
+    } catch (error) {
+      if (signal?.aborted) throw error;
+      await reconnectDelay(signal);
+      continue;
+    }
+    cursor = Math.max(cursor, result.lastSequence);
+    if (result.terminal) return;
+    let turn: ChatTurn;
+    try {
+      turn = await apiFetch<ChatTurn>(
+        baseUrl,
+        `/intelligence/chat/turns/${turnId}`,
+      );
+    } catch (error) {
+      if (!isRetryableTransportError(error)) throw error;
+      await reconnectDelay(signal);
+      continue;
+    }
+    if (["succeeded", "failed", "cancelled"].includes(turn.status)) {
+      // The status can become terminal between fetching the conversation and
+      // connecting. Rewind exactly one event so the terminal payload is
+      // delivered without replaying an earlier failed attempt.
+      cursor = Math.max(0, turn.event_sequence - 1);
+      continue;
+    }
+    await reconnectDelay(signal);
+  }
+
+  throw signal?.reason ?? new DOMException("Aborted", "AbortError");
 }
 
 export function createHttpDataClient(backendOrigin: string): DataClient {
@@ -275,27 +390,70 @@ export function createHttpDataClient(backendOrigin: string): DataClient {
       message: string,
       onEvent: (event: ChatStreamEvent) => void,
     ): Promise<void> {
-      const path = conversationId
-        ? `/intelligence/chat/conversations/${conversationId}/messages/stream`
-        : "/intelligence/chat/conversations/stream";
-
-      let response: Response;
-      try {
-        response = await fetch(`${baseUrl}${path}`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ message }),
-        });
-      } catch (err) {
-        throw buildApiError("network_error", String(err));
+      const key = idempotencyKey();
+      let submission: ChatTurnSubmission | undefined;
+      for (let attempt = 0; attempt < 3 && !submission; attempt += 1) {
+        try {
+          submission = await apiFetch<ChatTurnSubmission>(
+            baseUrl,
+            "/intelligence/chat/turns",
+            {
+              method: "POST",
+              headers: { "Idempotency-Key": key },
+              body: JSON.stringify({ conversation_id: conversationId, message }),
+            },
+          );
+        } catch (error) {
+          if (!isRetryableTransportError(error) || attempt === 2) throw error;
+          await reconnectDelay();
+        }
       }
-
-      if (!response.ok) {
-        throw await parseApiError(response, path);
-      }
-
-      await readChatEventStream(response, onEvent);
+      if (!submission) throw buildApiError("network_error", "Chat submission failed.");
+      onEvent({
+        event: "message_started",
+        data: {
+          turn: submission.turn,
+          conversation: submission.conversation,
+          user_message: submission.user_message,
+          assistant_message: submission.assistant_message,
+        },
+      });
+      await followChatTurn(
+        baseUrl,
+        submission.turn.id,
+        onEvent,
+        submission.turn.event_sequence,
+      );
     },
+
+  getChatTurn(turnId: string): Promise<ChatTurn> {
+    return apiFetch<ChatTurn>(baseUrl, `/intelligence/chat/turns/${turnId}`);
+  },
+
+  resumeChatTurn(
+    turnId: string,
+    onEvent: (event: ChatStreamEvent) => void,
+    afterSequence = 0,
+    signal?: AbortSignal,
+  ): Promise<void> {
+    return followChatTurn(baseUrl, turnId, onEvent, afterSequence, signal);
+  },
+
+  cancelChatTurn(turnId: string): Promise<ChatTurnSubmission> {
+    return apiFetch<ChatTurnSubmission>(
+      baseUrl,
+      `/intelligence/chat/turns/${turnId}/cancel`,
+      { method: "POST" },
+    );
+  },
+
+  retryChatTurn(turnId: string): Promise<ChatTurnSubmission> {
+    return apiFetch<ChatTurnSubmission>(
+      baseUrl,
+      `/intelligence/chat/turns/${turnId}/retry`,
+      { method: "POST" },
+    );
+  },
 
   sendChatMessage(conversationId: string, message: string): Promise<SendChatMessageResponse> {
     return apiFetch<SendChatMessageResponse>(

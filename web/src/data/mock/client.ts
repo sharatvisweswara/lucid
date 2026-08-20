@@ -4,6 +4,9 @@ import type {
   Capabilities,
   ChatConversation,
   ChatMessage,
+  ChatStreamEvent,
+  ChatTurn,
+  ChatTurnSubmission,
   Document,
   EmailCaptureConfig,
   EmailCaptureStatus,
@@ -69,6 +72,27 @@ function captureStatus(
 // session resolves to "ready" immediately with a canned result.
 let mockSessions: IntelligenceSession[] = clone(intelligenceSessions);
 let mockConversations: ChatConversation[] = [];
+const mockTurns = new Map<
+  string,
+  { turn: ChatTurn; events: ChatStreamEvent[]; userMessageId: string; assistantMessageId: string }
+>();
+
+function mockTurnSubmission(turnId: string): ChatTurnSubmission {
+  const stored = mockTurns.get(turnId);
+  if (!stored) throw { code: "NOT_FOUND", message: `Turn ${turnId} not found` };
+  const conversation = mockConversations.find((item) => item.id === stored.turn.conversation_id);
+  if (!conversation) {
+    throw { code: "NOT_FOUND", message: `Conversation ${stored.turn.conversation_id} not found` };
+  }
+  const userMessage = conversation.messages.find((item) => item.id === stored.userMessageId)!;
+  const assistantMessage = conversation.messages.find((item) => item.id === stored.assistantMessageId)!;
+  return {
+    turn: clone(stored.turn),
+    conversation: clone(conversation),
+    user_message: clone(userMessage),
+    assistant_message: clone(assistantMessage),
+  };
+}
 
 function firstSentence(text: string): string {
   const i = text.indexOf(". ");
@@ -852,6 +876,13 @@ const baseMockDataClient: DataClient = {
       status: "ready",
       created_at: now,
     };
+    const assistantMessage: ChatMessage = {
+      id: crypto.randomUUID(),
+      role: "assistant",
+      content: "",
+      status: "pending",
+      created_at: now,
+    };
 
     if (!conversation) {
       conversation = {
@@ -861,35 +892,76 @@ const baseMockDataClient: DataClient = {
         status: "processing",
         created_at: now,
         updated_at: now,
-        messages: [userMessage],
+        messages: [userMessage, assistantMessage],
       };
       mockConversations = [conversation, ...mockConversations];
     } else {
-      conversation.messages = [...conversation.messages, userMessage];
+      conversation.messages = [...conversation.messages, userMessage, assistantMessage];
       conversation.status = "processing";
       conversation.updated_at = now;
     }
+
+    const turn: ChatTurn = {
+      id: crypto.randomUUID(),
+      conversation_id: conversation.id,
+      user_message_id: userMessage.id,
+      assistant_message_id: assistantMessage.id,
+      status: "queued",
+      attempt: 0,
+      event_sequence: 0,
+      phase: "queued",
+      assistant_draft: "",
+      error_code: null,
+      error: null,
+      deadline_at: new Date(Date.now() + 10 * 60_000).toISOString(),
+      created_at: now,
+      started_at: null,
+      finished_at: null,
+      updated_at: now,
+    };
+    userMessage.turn_id = turn.id;
+    assistantMessage.turn_id = turn.id;
+    conversation.active_turn = turn;
+    mockTurns.set(turn.id, {
+      turn,
+      events: [],
+      userMessageId: userMessage.id,
+      assistantMessageId: assistantMessage.id,
+    });
+    let sequence = 0;
+    const emit = (event: ChatStreamEvent) => {
+      const sequenced = { ...event, sequence: ++sequence } as ChatStreamEvent;
+      turn.event_sequence = sequence;
+      mockTurns.get(turn.id)!.events.push(clone(sequenced));
+      onEvent(sequenced);
+    };
 
     onEvent({
       event: "message_started",
       data: {
         conversation: clone(conversation),
         user_message: clone(userMessage),
+        assistant_message: clone(assistantMessage),
+        turn: clone(turn),
       },
     });
-    onEvent({ event: "thinking_started", data: {} });
-    onEvent({
+    turn.status = "running";
+    turn.phase = "thinking";
+    turn.started_at = new Date().toISOString();
+    emit({ event: "turn_running", data: { status: "running", phase: "thinking" } });
+    emit({ event: "thinking_started", data: {} });
+    emit({
       event: "thinking_delta",
       data: { content: "Checking the most relevant notes and summaries.\n" },
     });
-    onEvent({
+    emit({
       event: "tool_call_started",
       data: {
         tool_name: "retrieve_context",
         arguments: { query: message, limit: 8 },
       },
     });
-    onEvent({
+    emit({
       event: "tool_call_completed",
       data: {
         tool_name: "retrieve_context",
@@ -904,30 +976,73 @@ const baseMockDataClient: DataClient = {
       ": hybrid retrieval combines dense vector search with full-text search, reranked using Reciprocal Rank Fusion.",
     ];
     for (const content of parts) {
-      onEvent({ event: "assistant_delta", data: { content } });
+      emit({ event: "assistant_delta", data: { content } });
     }
 
-    const assistantMessage: ChatMessage = {
-      id: crypto.randomUUID(),
-      role: "assistant",
-      content: parts.join(""),
-      status: "ready",
-      citations: clone(chatCitations),
-      created_at: new Date().toISOString(),
-    };
-    conversation.messages = [...conversation.messages, assistantMessage];
+    assistantMessage.content = parts.join("");
+    assistantMessage.status = "ready";
+    assistantMessage.citations = clone(chatCitations);
+    assistantMessage.created_at = new Date().toISOString();
     conversation.preview = assistantMessage.content;
     conversation.status = "ready";
     conversation.updated_at = assistantMessage.created_at!;
+    conversation.active_turn = null;
+    turn.status = "succeeded";
+    turn.phase = "completed";
+    turn.assistant_draft = assistantMessage.content;
+    turn.finished_at = assistantMessage.created_at;
+    turn.updated_at = assistantMessage.created_at;
 
-    onEvent({
+    emit({
       event: "message_completed",
       data: {
+        turn: clone(turn),
         conversation: clone(conversation),
         user_message: clone(userMessage),
         assistant_message: clone(assistantMessage),
       },
     });
+  },
+
+  async getChatTurn(turnId) {
+    await mockDelay();
+    return clone(mockTurnSubmission(turnId).turn);
+  },
+
+  async resumeChatTurn(turnId, onEvent, afterSequence = 0, signal) {
+    await mockDelay();
+    if (signal?.aborted) throw signal.reason ?? new DOMException("Aborted", "AbortError");
+    const stored = mockTurns.get(turnId);
+    if (!stored) throw { code: "NOT_FOUND", message: `Turn ${turnId} not found` };
+    stored.events
+      .filter((event) => (event.sequence ?? 0) > afterSequence)
+      .forEach((event) => onEvent(clone(event)));
+  },
+
+  async cancelChatTurn(turnId) {
+    await mockDelay();
+    const stored = mockTurns.get(turnId);
+    if (!stored) throw { code: "NOT_FOUND", message: `Turn ${turnId} not found` };
+    if (!["queued", "running", "cancel_requested"].includes(stored.turn.status)) {
+      throw { code: "TURN_NOT_CANCELLABLE", message: "This turn has already finished." };
+    }
+    stored.turn.status = "cancel_requested";
+    stored.turn.phase = "cancelling";
+    return mockTurnSubmission(turnId);
+  },
+
+  async retryChatTurn(turnId) {
+    await mockDelay();
+    const stored = mockTurns.get(turnId);
+    if (!['failed', 'cancelled'].includes(stored?.turn.status ?? "")) {
+      throw { code: "TURN_NOT_RETRYABLE", message: "Only failed or cancelled turns can retry." };
+    }
+    stored!.turn.status = "queued";
+    stored!.turn.phase = "queued";
+    stored!.turn.error = null;
+    stored!.turn.error_code = null;
+    stored!.turn.finished_at = null;
+    return mockTurnSubmission(turnId);
   },
 
   async sendChatMessage(conversationId, message) {

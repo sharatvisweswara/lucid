@@ -97,6 +97,14 @@ export function applyChatStreamEvent(
         activityCollapsed: assistantDraft.trim().length > 0 ? true : state.activityCollapsed,
       };
     }
+    case "assistant_snapshot": {
+      const assistantDraft = event.data.content;
+      return {
+        ...state,
+        assistantDraft,
+        activityCollapsed: assistantDraft.trim().length > 0 ? true : state.activityCollapsed,
+      };
+    }
     default:
       return state;
   }

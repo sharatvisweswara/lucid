@@ -1,0 +1,286 @@
+"""Procrastinate tasks for durable agentic chat turns."""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from datetime import UTC, datetime
+from time import monotonic
+
+from procrastinate import RetryStrategy
+from procrastinate.job_context import JobContext
+
+from hermione.chat.agent import ChatAgentResult, stream_chat_turn
+from hermione.chat.service import _load_citations
+from hermione.chat.turns import (
+    claim_turn,
+    complete_turn,
+    expire_overdue_turns,
+    fail_turn,
+    finalize_cancelled,
+    list_stale_running_turn_ids,
+    list_unenqueued_turn_ids,
+    record_job_id,
+    record_progress,
+    schedule_automatic_retry,
+)
+from hermione.config import settings
+from hermione.workers import app
+
+log = logging.getLogger(__name__)
+
+_DRAFT_FLUSH_SECONDS = 0.25
+_DRAFT_FLUSH_CHARS = 1024
+
+
+class RetryableChatTurnError(Exception):
+    """A transient pre-output failure safe for one queue retry."""
+
+
+class ChatTurnBudgetExceeded(Exception):
+    """A deterministic execution budget stopped the turn."""
+
+    def __init__(self, code: str, message: str):
+        super().__init__(message)
+        self.code = code
+
+
+def _error_code(exc: BaseException) -> str:
+    if isinstance(exc, ChatTurnBudgetExceeded):
+        return exc.code
+    name = type(exc).__name__.lower()
+    if isinstance(exc, TimeoutError) or "timeout" in name:
+        return "provider_timeout"
+    if "connection" in name or "connect" in name:
+        return "provider_unavailable"
+    if "rate" in name and "limit" in name:
+        return "provider_rate_limited"
+    return "chat_run_failed"
+
+
+def _is_transient_pre_output(exc: BaseException) -> bool:
+    return _error_code(exc) in {
+        "provider_timeout",
+        "provider_unavailable",
+        "provider_rate_limited",
+    }
+
+
+async def enqueue_chat_turn(turn_id: str) -> int:
+    """Defer one turn exactly once and persist the active job id."""
+
+    job_id = await run_chat_turn_job.configure(queueing_lock=f"chat-turn:{turn_id}").defer_async(
+        turn_id=turn_id
+    )
+    recorded = await record_job_id(uuid_from_string(turn_id), job_id)
+    if not recorded:
+        await app.job_manager.cancel_job_by_id_async(job_id, abort=False)
+    return job_id
+
+
+def uuid_from_string(value: str):
+    import uuid
+
+    return uuid.UUID(value)
+
+
+@app.task(
+    name="run_chat_turn",
+    queue="chat",
+    pass_context=True,
+    retry=RetryStrategy(
+        max_attempts=1,
+        wait=5,
+        retry_exceptions=(RetryableChatTurnError,),
+    ),
+)
+async def run_chat_turn_job(context: JobContext, turn_id: str) -> None:
+    """Execute one durable chat turn and persist progress independently of HTTP."""
+
+    parsed_turn_id = uuid_from_string(turn_id)
+    execution = await claim_turn(parsed_turn_id, context.job.id)
+    if execution is None:
+        log.info("chat turn %s was not queued; skipping duplicate delivery", turn_id)
+        return
+
+    log.info(
+        "chat turn %s started conversation=%s job=%s attempt=%d model=%s",
+        turn_id,
+        execution.turn.conversation_id,
+        context.job.id,
+        execution.turn.attempt,
+        settings.chat_llm_provider_config.model,
+    )
+
+    draft = ""
+    last_flushed_length = 0
+    last_flush_at = monotonic()
+    emitted_effect = False
+    model_calls = 0
+    tool_calls = 0
+    result: ChatAgentResult | None = None
+    remaining_seconds = max(
+        0.0,
+        (execution.turn.deadline_at - datetime.now(UTC)).total_seconds(),
+    )
+
+    try:
+        async with asyncio.timeout(remaining_seconds):
+            async for update in stream_chat_turn(
+                conversation_id=str(execution.turn.conversation_id),
+                messages=execution.transcript,
+                allow_thinking=True,
+            ):
+                if update.kind == "model_request_started":
+                    model_calls += 1
+                    if model_calls > settings.chat_turn_max_model_calls:
+                        raise ChatTurnBudgetExceeded(
+                            "model_call_budget_exceeded",
+                            f"model call budget exceeded ({settings.chat_turn_max_model_calls})",
+                        )
+                elif update.kind == "thinking_started":
+                    await record_progress(
+                        parsed_turn_id,
+                        event="thinking_started",
+                        phase="thinking",
+                    )
+                elif update.kind == "tool_call_started":
+                    emitted_effect = True
+                    tool_calls += 1
+                    if tool_calls > settings.chat_turn_max_tool_calls:
+                        raise ChatTurnBudgetExceeded(
+                            "tool_call_budget_exceeded",
+                            f"tool call budget exceeded ({settings.chat_turn_max_tool_calls})",
+                        )
+                    if not await record_progress(
+                        parsed_turn_id,
+                        event="tool_call_started",
+                        phase=f"tool:{update.tool_name or 'unknown'}",
+                        payload={
+                            "tool_name": update.tool_name,
+                            "arguments": update.tool_args,
+                        },
+                    ):
+                        await finalize_cancelled(parsed_turn_id)
+                        return
+                elif update.kind in ("tool_call_completed", "tool_call_failed"):
+                    emitted_effect = True
+                    payload = {
+                        "tool_name": update.tool_name,
+                        "arguments": update.tool_args,
+                    }
+                    if update.kind == "tool_call_completed":
+                        payload["returned_document_ids"] = update.returned_document_ids or []
+                    if not await record_progress(
+                        parsed_turn_id,
+                        event=update.kind,
+                        phase="thinking",
+                        payload=payload,
+                    ):
+                        await finalize_cancelled(parsed_turn_id)
+                        return
+                elif update.kind == "assistant_delta":
+                    emitted_effect = True
+                    draft += update.content or ""
+                    if len(draft) > settings.chat_turn_max_output_chars:
+                        raise ChatTurnBudgetExceeded(
+                            "output_budget_exceeded",
+                            "output budget exceeded "
+                            f"({settings.chat_turn_max_output_chars} chars)",
+                        )
+                    now = monotonic()
+                    if (
+                        now - last_flush_at >= _DRAFT_FLUSH_SECONDS
+                        and len(draft) - last_flushed_length >= _DRAFT_FLUSH_CHARS
+                    ):
+                        if not await record_progress(
+                            parsed_turn_id,
+                            event="assistant_snapshot",
+                            phase="answering",
+                            payload={"content": draft},
+                            assistant_draft=draft,
+                        ):
+                            await finalize_cancelled(parsed_turn_id)
+                            return
+                        last_flush_at = now
+                        last_flushed_length = len(draft)
+                elif update.kind == "completed":
+                    result = update.result
+
+        if result is None:
+            raise RuntimeError("Chat agent returned no terminal result.")
+        if (
+            result.total_tokens is not None
+            and result.total_tokens > settings.chat_turn_max_total_tokens
+        ):
+            raise ChatTurnBudgetExceeded(
+                "token_budget_exceeded",
+                f"token budget exceeded ({settings.chat_turn_max_total_tokens})",
+            )
+        if (
+            result.content != draft or len(draft) > last_flushed_length
+        ) and not await record_progress(
+            parsed_turn_id,
+            event="assistant_snapshot",
+            phase="finalizing",
+            payload={"content": result.content},
+            assistant_draft=result.content,
+        ):
+            await finalize_cancelled(parsed_turn_id)
+            return
+
+        citations = await _load_citations(result.citation_document_ids)
+        await complete_turn(
+            parsed_turn_id,
+            content=result.content,
+            citations=citations,
+            tool_trace=result.tool_trace,
+        )
+        log.info("chat turn %s succeeded job=%s", turn_id, context.job.id)
+    except asyncio.CancelledError:
+        await asyncio.shield(finalize_cancelled(parsed_turn_id))
+        log.info("chat turn %s cancelled job=%s", turn_id, context.job.id)
+        raise
+    except Exception as exc:  # noqa: BLE001 - classify and persist every provider failure
+        deadline_exceeded = datetime.now(UTC) >= execution.turn.deadline_at
+        code = "turn_timeout" if deadline_exceeded else _error_code(exc)
+        if (
+            context.job.attempts == 0
+            and not emitted_effect
+            and not deadline_exceeded
+            and _is_transient_pre_output(exc)
+        ):
+            await schedule_automatic_retry(
+                parsed_turn_id,
+                error_code=code,
+                error=str(exc),
+            )
+            log.warning("chat turn %s scheduled one automatic retry: %s", turn_id, exc)
+            raise RetryableChatTurnError(str(exc)) from exc
+        await fail_turn(parsed_turn_id, error_code=code, error=str(exc))
+        log.exception("chat turn %s failed job=%s", turn_id, context.job.id)
+
+
+@app.periodic(cron="* * * * *")
+@app.task(name="reconcile_chat_turns", queue="chat")
+async def reconcile_chat_turns(timestamp: int) -> None:
+    """Expire overdue turns and recover turns committed before enqueue."""
+
+    del timestamp
+    expired = await expire_overdue_turns()
+    for turn_id in expired:
+        log.warning("chat turn %s exceeded its overall deadline", turn_id)
+
+    for turn_id in await list_stale_running_turn_ids():
+        log.warning(
+            "chat turn %s has not persisted progress for %ss",
+            turn_id,
+            settings.chat_turn_stale_seconds,
+        )
+
+    for turn_id in await list_unenqueued_turn_ids():
+        try:
+            await enqueue_chat_turn(str(turn_id))
+            log.info("re-enqueued chat turn %s during reconciliation", turn_id)
+        except Exception:  # noqa: BLE001 - leave queued for the next reconciliation tick
+            log.exception("failed to reconcile queued chat turn %s", turn_id)

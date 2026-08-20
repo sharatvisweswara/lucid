@@ -9,6 +9,7 @@ import type {
   ChatConversation,
   ChatStreamEvent,
   ChatMessage,
+  ChatTurnSubmission,
   InboxSegment,
   IntelligenceMode,
   IntelligenceSession,
@@ -285,6 +286,10 @@ export function useChatConversation(id: string | null) {
     queryKey: queryKeys.chatConversation(id ?? ""),
     queryFn: () => dataClient.getChatConversation(id!),
     enabled: !!id,
+    refetchInterval: (query) => {
+      const status = (query.state.data as ChatConversation | undefined)?.active_turn?.status;
+      return status && ["queued", "running", "cancel_requested"].includes(status) ? 2_000 : false;
+    },
   });
 }
 
@@ -318,7 +323,11 @@ export function useStreamChatMessage() {
             event.data.conversation,
           );
         }
-        if (event.event === "message_completed" || event.event === "message_failed") {
+        if (
+          event.event === "message_completed" ||
+          event.event === "message_failed" ||
+          event.event === "message_cancelled"
+        ) {
           qc.setQueryData(
             queryKeys.chatConversation(event.data.conversation.id),
             event.data.conversation,
@@ -327,6 +336,63 @@ export function useStreamChatMessage() {
         }
         onEvent?.(event);
       }),
+  });
+}
+
+export function useResumeChatTurn() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      turnId,
+      onEvent,
+      afterSequence,
+      signal,
+    }: {
+      turnId: string;
+      onEvent?: (event: ChatStreamEvent) => void;
+      afterSequence?: number;
+      signal?: AbortSignal;
+    }) =>
+      dataClient.resumeChatTurn(
+        turnId,
+        (event) => {
+          if (
+            event.event === "message_completed" ||
+            event.event === "message_failed" ||
+            event.event === "message_cancelled"
+          ) {
+            qc.setQueryData(
+              queryKeys.chatConversation(event.data.conversation.id),
+              event.data.conversation,
+            );
+            void qc.invalidateQueries({ queryKey: queryKeys.recentIntelligence });
+          }
+          onEvent?.(event);
+        },
+        afterSequence,
+        signal,
+      ),
+  });
+}
+
+export function useCancelChatTurn() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (turnId: string) => dataClient.cancelChatTurn(turnId),
+    onSuccess: (result: ChatTurnSubmission) => {
+      qc.setQueryData(queryKeys.chatConversation(result.conversation.id), result.conversation);
+    },
+  });
+}
+
+export function useRetryChatTurn() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (turnId: string) => dataClient.retryChatTurn(turnId),
+    onSuccess: (result: ChatTurnSubmission) => {
+      qc.setQueryData(queryKeys.chatConversation(result.conversation.id), result.conversation);
+      void qc.invalidateQueries({ queryKey: queryKeys.recentIntelligence });
+    },
   });
 }
 

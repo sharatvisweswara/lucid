@@ -65,6 +65,12 @@ class Settings(BaseSettings):
     chat_llm_api_key: str | None = None
     chat_llm_model: str | None = None
     chat_llm_timeout: float = 300.0
+    chat_turn_timeout: float = Field(default=600.0, ge=30.0)
+    chat_turn_stale_seconds: int = Field(default=120, ge=30)
+    chat_turn_max_model_calls: int = Field(default=4, ge=1)
+    chat_turn_max_tool_calls: int = Field(default=8, ge=1)
+    chat_turn_max_output_chars: int = Field(default=24000, ge=1000)
+    chat_turn_max_total_tokens: int = Field(default=32000, ge=1000)
 
     # chunking
     chunk_size: int = 1500

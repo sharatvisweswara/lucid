@@ -51,17 +51,15 @@ This plan is mostly implemented.
 - Split chat-specific model, base URL, API key, and timeout settings from the
   shared LLM provider config while keeping ask, search, ingestion, and
   extraction on the existing shared settings path.
+- Added an opt-in end-to-end smoke test against a real local Ollama instance.
 
 ### Recommended Follow-Up
 
-- Add a real streaming chat endpoint and UI so users can see tool progress and
-  partial assistant output instead of waiting on a full synchronous turn.
-- Add a compact user-visible progress state for agent phases such as
-  "planning", "calling tool", and "finalizing answer".
-- Add one real end-to-end smoke test against a local Ollama instance with a
-  tool-capable model.
-- Decide whether long-running chat turns should move to background jobs once
-  usage data confirms the latency tradeoff.
+- The request-owned streaming endpoint and UI are implemented, including tool,
+  reasoning, and partial assistant progress.
+- Move long-running and multi-step agentic turns to durable Procrastinate jobs
+  before expanding the agent graph. The decision and implementation contract
+  are in `docs/history/agentic-chat-background-jobs.md`.
 
 ## Goal
 
@@ -516,7 +514,7 @@ Validation commands:
 - [x] Update frontend types, data client, mock client, and hooks.
 - [x] Wire `IntelligencePage` Chat mode to persisted conversations.
 - [x] Add UI tests and a manual live check with a local Ollama model.
-- [ ] Add streaming SSE only after the non-streaming flow is stable.
+- [x] Add streaming SSE only after the non-streaming flow is stable.
 
 ## Acceptance Criteria
 
@@ -547,7 +545,8 @@ Validation commands:
 
 ## Deferred Questions
 
-- Whether chat should move to background workers if synchronous local model calls
-  feel too slow.
+- Background execution is resolved: long-running and multi-step turns should
+  use durable Procrastinate jobs, with SSE observing persisted turn events. See
+  `docs/history/agentic-chat-background-jobs.md`.
 - Whether chat needs a corpus scope control, such as "only notes" or "only RSS".
 - What retention, deletion, or archive policy chat should eventually have.

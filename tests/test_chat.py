@@ -107,7 +107,9 @@ def test_build_model_uses_chat_override_settings(monkeypatch):
     monkeypatch.setitem(sys.modules, "agno.models.openai", openai_module)
     monkeypatch.setitem(sys.modules, "agno.models.openai.like", like_module)
     monkeypatch.setattr("hermione.chat.agent.settings.llm_provider", "ollama")
-    monkeypatch.setattr("hermione.chat.agent.settings.llm_ollama_base_url", "http://shared.local/v1")
+    monkeypatch.setattr(
+        "hermione.chat.agent.settings.llm_ollama_base_url", "http://shared.local/v1"
+    )
     monkeypatch.setattr("hermione.chat.agent.settings.llm_ollama_api_key", "shared-key")
     monkeypatch.setattr("hermione.chat.agent.settings.llm_ollama_model", "shared-model")
     monkeypatch.setattr("hermione.chat.agent.settings.chat_llm_base_url", "http://chat.local/v1")
@@ -291,3 +293,22 @@ async def test_chat_tools_handle_invalid_document_id():
 
     assert result["ok"] is False
     assert collector.tool_trace[0]["tool_name"] == "open_document"
+
+
+async def test_chat_retrieval_tools_treat_model_null_limit_as_default():
+    from hermione.chat.tools import ToolEvidenceCollector, build_tools
+
+    collector = ToolEvidenceCollector()
+    retrieve_context, search_documents, _open_document, _related_documents = build_tools(collector)
+
+    with (
+        patch("hermione.chat.tools.search_chunks", new_callable=AsyncMock) as chunks,
+        patch("hermione.chat.tools.search", new_callable=AsyncMock) as documents,
+    ):
+        chunks.return_value = []
+        documents.return_value = []
+        await retrieve_context("question", None)
+        await search_documents("topic", None)
+
+    chunks.assert_awaited_once_with("question", limit=8)
+    documents.assert_awaited_once_with("topic", limit=5, expand=True)

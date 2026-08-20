@@ -59,4 +59,15 @@ describe("chatStream", () => {
       status: "completed",
     });
   });
+
+  it("replaces a partial draft with a durable snapshot after reconnect", () => {
+    const state = { ...createLiveChatTurn(), assistantDraft: "stale partial" };
+    const next = applyChatStreamEvent(state, {
+      event: "assistant_snapshot",
+      sequence: 7,
+      data: { content: "authoritative persisted draft" },
+    });
+
+    expect(next.assistantDraft).toBe("authoritative persisted draft");
+  });
 });
