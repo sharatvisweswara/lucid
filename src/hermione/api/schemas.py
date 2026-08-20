@@ -212,6 +212,28 @@ class ChatConversationMessageModel(BaseModel):
     tool_trace: list[dict] | None = None
     error: str | None = None
     created_at: datetime | None = None
+    turn_id: uuid.UUID | None = None
+
+
+class ChatTurnModel(BaseModel):
+    """Durable execution state for one assistant turn."""
+
+    id: uuid.UUID
+    conversation_id: uuid.UUID
+    user_message_id: uuid.UUID
+    assistant_message_id: uuid.UUID
+    status: str
+    attempt: int
+    event_sequence: int
+    phase: str
+    assistant_draft: str
+    error_code: str | None = None
+    error: str | None = None
+    deadline_at: datetime
+    created_at: datetime
+    started_at: datetime | None = None
+    finished_at: datetime | None = None
+    updated_at: datetime
 
 
 class ChatConversationModel(BaseModel):
@@ -224,6 +246,23 @@ class ChatConversationModel(BaseModel):
     created_at: datetime
     updated_at: datetime
     messages: list[ChatConversationMessageModel]
+    active_turn: ChatTurnModel | None = None
+
+
+class CreateChatTurnRequest(BaseModel):
+    """Submit a durable turn, optionally starting a new conversation."""
+
+    conversation_id: uuid.UUID | None = None
+    message: str
+
+
+class ChatTurnSubmissionModel(BaseModel):
+    """Accepted or retried turn with its durable message placeholders."""
+
+    turn: ChatTurnModel
+    conversation: ChatConversationModel
+    user_message: ChatConversationMessageModel
+    assistant_message: ChatConversationMessageModel
 
 
 class CreateChatConversationRequest(BaseModel):

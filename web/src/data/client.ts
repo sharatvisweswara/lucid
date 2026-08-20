@@ -3,6 +3,8 @@ import type {
   Capabilities,
   ChatConversation,
   ChatStreamEvent,
+  ChatTurn,
+  ChatTurnSubmission,
   ChatMessage,
   ChatResponse,
   Document,
@@ -56,6 +58,15 @@ export interface DataClient {
     message: string,
     onEvent: (event: ChatStreamEvent) => void,
   ): Promise<void>;
+  getChatTurn(turnId: string): Promise<ChatTurn>;
+  resumeChatTurn(
+    turnId: string,
+    onEvent: (event: ChatStreamEvent) => void,
+    afterSequence?: number,
+    signal?: AbortSignal,
+  ): Promise<void>;
+  cancelChatTurn(turnId: string): Promise<ChatTurnSubmission>;
+  retryChatTurn(turnId: string): Promise<ChatTurnSubmission>;
   sendChatMessage(conversationId: string, message: string): Promise<SendChatMessageResponse>;
   retryChatMessage(conversationId: string, messageId: string): Promise<SendChatMessageResponse>;
   getRecentIntelligence(): Promise<RecentIntelligenceItem[]>;

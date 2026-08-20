@@ -109,7 +109,9 @@ def test_build_model_uses_chat_override_settings(monkeypatch):
     monkeypatch.setitem(sys.modules, "agno.models.openai", openai_module)
     monkeypatch.setitem(sys.modules, "agno.models.openai.like", like_module)
     monkeypatch.setattr("hermione.chat.agent.settings.llm_provider", "ollama")
-    monkeypatch.setattr("hermione.chat.agent.settings.llm_ollama_base_url", "http://shared.local/v1")
+    monkeypatch.setattr(
+        "hermione.chat.agent.settings.llm_ollama_base_url", "http://shared.local/v1"
+    )
     monkeypatch.setattr("hermione.chat.agent.settings.llm_ollama_api_key", "shared-key")
     monkeypatch.setattr("hermione.chat.agent.settings.llm_ollama_model", "shared-model")
     monkeypatch.setattr("hermione.chat.agent.settings.chat_llm_base_url", "http://chat.local/v1")

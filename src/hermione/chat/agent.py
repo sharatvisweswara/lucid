@@ -29,12 +29,14 @@ class ChatAgentResult:
     content: str
     citation_document_ids: list[str]
     tool_trace: list[dict]
+    total_tokens: int | None = None
 
 
 @dataclass
 class ChatAgentStreamUpdate:
     kind: Literal[
         "thinking_started",
+        "model_request_started",
         "thinking_delta",
         "tool_call_started",
         "tool_call_completed",
@@ -47,6 +49,7 @@ class ChatAgentStreamUpdate:
     tool_args: dict[str, Any] | None = None
     returned_document_ids: list[str] | None = None
     result: ChatAgentResult | None = None
+
 
 def _build_model():
     provider = settings.chat_llm_provider_config
@@ -105,12 +108,7 @@ def _build_run_prompt(transcript: str, message: str, *, allow_thinking: bool = F
     model = settings.chat_llm_provider_config.model
     prefix = "/no_think\n" if not allow_thinking and _has_thinking_mode(model) else ""
     if transcript:
-        return (
-            f"{prefix}Conversation so far:\n"
-            f"{transcript}\n\n"
-            "New user message:\n"
-            f"{message}\n"
-        )
+        return f"{prefix}Conversation so far:\n{transcript}\n\nNew user message:\n{message}\n"
     return f"{prefix}User message:\n{message}\n"
 
 
@@ -185,6 +183,7 @@ async def stream_chat_turn(
     started_at = perf_counter()
     accumulated_content: list[str] = []
     completed_content: str | None = None
+    total_tokens: int | None = None
 
     response_stream: AsyncIterator = agent.arun(
         prompt,
@@ -213,6 +212,7 @@ async def stream_chat_turn(
                     getattr(event, "model_provider", None),
                     timeout_seconds,
                 )
+                yield ChatAgentStreamUpdate(kind="model_request_started")
             elif event_name == RunEvent.model_request_completed.value:
                 log.info(
                     "chat run %s model request completed tokens=%s elapsed=%.2fs",
@@ -280,6 +280,7 @@ async def stream_chat_turn(
                 if isinstance(content, str) and content.strip():
                     completed_content = content.strip()
                 metrics = getattr(event, "metrics", None)
+                total_tokens = getattr(metrics, "total_tokens", None)
                 log.info(
                     "chat run %s completed elapsed=%.2fs input_tokens=%s "
                     "output_tokens=%s total_tokens=%s",
@@ -323,6 +324,7 @@ async def stream_chat_turn(
             content=content,
             citation_document_ids=[str(document_id) for document_id in collector.document_ids],
             tool_trace=collector.tool_trace,
+            total_tokens=total_tokens,
         ),
     )
 

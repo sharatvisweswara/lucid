@@ -572,6 +572,77 @@ async def test_create_chat_conversation_stream_endpoint(client):
     assert events[-1][1]["conversation"]["messages"][-1]["content"] == "Streaming answer."
 
 
+async def test_submit_durable_chat_turn_returns_202_and_placeholder(client):
+    """The durable endpoint returns immediately after enqueueing product state."""
+    with patch(
+        "hermione.api.routers.intelligence.enqueue_chat_turn",
+        new_callable=AsyncMock,
+    ) as enqueue:
+        enqueue.return_value = 73
+        resp = await client.post(
+            "/api/intelligence/chat/turns",
+            headers={"Idempotency-Key": str(_uuid.uuid4())},
+            json={"message": "Run durably"},
+        )
+
+    assert resp.status_code == 202
+    body = resp.json()
+    assert body["turn"]["status"] == "queued"
+    assert body["assistant_message"]["status"] == "pending"
+    assert resp.headers["location"].endswith(body["turn"]["id"])
+    enqueue.assert_awaited_once_with(body["turn"]["id"])
+
+
+async def test_durable_chat_turn_surfaces_queue_outage_as_retryable_state(client):
+    with patch(
+        "hermione.api.routers.intelligence.enqueue_chat_turn",
+        new_callable=AsyncMock,
+        side_effect=ConnectionError("queue offline"),
+    ):
+        resp = await client.post(
+            "/api/intelligence/chat/turns",
+            headers={"Idempotency-Key": str(_uuid.uuid4())},
+            json={"message": "Run when available"},
+        )
+
+    assert resp.status_code == 202
+    assert resp.json()["turn"]["status"] == "failed"
+    assert resp.json()["turn"]["error_code"] == "queue_unavailable"
+    assert resp.json()["assistant_message"]["status"] == "failed"
+
+
+async def test_durable_turn_event_endpoint_replays_to_terminal(client):
+    """A disconnected observer can replay all stored events by sequence."""
+    from hermione.chat.turns import claim_turn, complete_turn, create_turn
+
+    submission = await create_turn(
+        conversation_id=None,
+        content="Replay me",
+        idempotency_key=str(_uuid.uuid4()),
+    )
+    await claim_turn(submission.turn.id, job_id=1)
+    await complete_turn(
+        submission.turn.id,
+        content="Replayed answer",
+        citations=[],
+        tool_trace=[],
+    )
+
+    async with client.stream(
+        "GET",
+        f"/api/intelligence/chat/turns/{submission.turn.id}/events",
+    ) as resp:
+        events = await _read_sse_events(resp)
+
+    assert resp.status_code == 200
+    assert [name for name, _ in events] == [
+        "turn_queued",
+        "turn_running",
+        "message_completed",
+    ]
+    assert events[-1][1]["assistant_message"]["content"] == "Replayed answer"
+
+
 async def test_get_chat_conversation_endpoint(client):
     """Stored chat conversations can be reloaded by id."""
     from hermione.chat.agent import ChatAgentResult

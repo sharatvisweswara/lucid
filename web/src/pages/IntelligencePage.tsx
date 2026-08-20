@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearch } from "@tanstack/react-router";
 import { dataClient } from "@/data";
 import { AppShell } from "@/components/shell/AppShell";
@@ -16,10 +16,13 @@ import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   useChatConversation,
+  useCancelChatTurn,
   useCreateSession,
   useIntelligenceSession,
   useRedoSession,
+  useResumeChatTurn,
   useRetryChatMessage,
+  useRetryChatTurn,
   useStreamChatMessage,
   useStreams,
 } from "@/data/hooks";
@@ -93,6 +96,7 @@ export function IntelligencePage() {
     message: ChatMessage;
     turn: LiveChatTurn;
   } | null>(null);
+  const [resumeCursor, setResumeCursor] = useState({ turnId: null as string | null, sequence: 0 });
   const liveChatTurnRef = useRef<LiveChatTurn | null>(null);
   const chatScrollRef = useRef<HTMLDivElement | null>(null);
 
@@ -105,14 +109,34 @@ export function IntelligencePage() {
   const activeScope = session?.scope ?? requestedScope;
   const conversationQuery = useChatConversation(activeConversationId);
   const streamChatMessage = useStreamChatMessage();
+  const resumeChatTurn = useResumeChatTurn();
+  const cancelChatTurn = useCancelChatTurn();
   const retryChatMessage = useRetryChatMessage(activeConversationId);
+  const retryChatTurn = useRetryChatTurn();
   const conversation = conversationQuery.data;
+  const activeTurn = conversation?.active_turn ?? null;
+  const activeTurnId = activeTurn?.id ?? null;
+  const resumeChatTurnMutation = resumeChatTurn.mutate;
+  if (resumeCursor.turnId !== activeTurnId) {
+    setResumeCursor({
+      turnId: activeTurnId,
+      sequence: activeTurn?.event_sequence ?? 0,
+    });
+  }
 
   const selectedId = useSelectedId();
   const setSelected = useSetSelectedId();
 
   const modeMeta = MODES.find((m) => m.value === mode)!;
-  const conversationMessages = conversation?.messages ?? [];
+  const conversationMessages =
+    conversation?.messages.filter(
+      (message) => message.status !== "pending" && message.status !== "processing",
+    ) ?? [];
+  const displayedLiveTurn =
+    liveChatTurn ??
+    (activeTurn
+      ? { ...createLiveChatTurn(), assistantDraft: activeTurn.assistant_draft }
+      : null);
   const retainedActivity =
     completedAssistantTurn &&
     (!activeConversationId || completedAssistantTurn.conversationId === activeConversationId)
@@ -176,11 +200,80 @@ export function IntelligencePage() {
     mode,
     visibleChatMessages.length,
     pendingChatText,
-    liveChatTurn?.assistantDraft,
-    liveChatTurn?.thinking,
-    liveChatTurn?.toolCalls.length,
+    displayedLiveTurn?.assistantDraft,
+    displayedLiveTurn?.thinking,
+    displayedLiveTurn?.toolCalls.length,
     retainedActivity?.messageId,
     retryChatMessage.isPending,
+    retryChatTurn.isPending,
+  ]);
+
+  const handleChatEvent = useCallback(
+    (event: Parameters<typeof applyChatStreamEvent>[1]) => {
+      if (event.event === "message_started") {
+        setPendingChatText(null);
+        if (!activeConversationId) {
+          patchSearch({ mode: "chat", session: event.data.conversation.id });
+        }
+        scrollChatToBottom();
+        return;
+      }
+      if (
+        event.event === "message_completed" ||
+        event.event === "message_failed" ||
+        event.event === "message_cancelled"
+      ) {
+        setPendingChatText(null);
+        const finishedTurn = liveChatTurnRef.current;
+        if (finishedTurn && event.data.assistant_message) {
+          setCompletedAssistantTurn({
+            conversationId: event.data.conversation.id,
+            message: event.data.assistant_message,
+            turn: finishedTurn,
+          });
+        }
+        liveChatTurnRef.current = null;
+        setLiveChatTurn(null);
+        scrollChatToBottom();
+        return;
+      }
+      setLiveChatTurn((current) => {
+        const next = applyChatStreamEvent(current ?? createLiveChatTurn(), event);
+        liveChatTurnRef.current = next;
+        return next;
+      });
+      scrollChatToBottom();
+    },
+    [activeConversationId, patchSearch],
+  );
+
+  useEffect(() => {
+    if (!activeTurnId || streamChatMessage.isPending) return;
+    const controller = new AbortController();
+    const recoveredTurn = createLiveChatTurn();
+    liveChatTurnRef.current = recoveredTurn;
+    resumeChatTurnMutation(
+      {
+        turnId: activeTurnId,
+        afterSequence: resumeCursor.sequence,
+        onEvent: handleChatEvent,
+        signal: controller.signal,
+      },
+      {
+        onError: (error) => {
+          if (controller.signal.aborted || (error as Error).name === "AbortError") return;
+          liveChatTurnRef.current = null;
+          setLiveChatTurn(null);
+        },
+      },
+    );
+    return () => controller.abort();
+  }, [
+    activeTurnId,
+    handleChatEvent,
+    resumeChatTurnMutation,
+    resumeCursor.sequence,
+    streamChatMessage.isPending,
   ]);
 
   const onCitation = (chunk: CitedChunk) => {
@@ -213,37 +306,7 @@ export function IntelligencePage() {
         {
           conversationId: activeConversationId,
           message: text,
-          onEvent: (event) => {
-            if (event.event === "message_started") {
-              setPendingChatText(null);
-              if (!activeConversationId) {
-                patchSearch({ mode: "chat", session: event.data.conversation.id });
-              }
-              scrollChatToBottom();
-              return;
-            }
-            if (event.event === "message_completed" || event.event === "message_failed") {
-              setPendingChatText(null);
-              const finishedTurn = liveChatTurnRef.current;
-              if (finishedTurn && event.data.assistant_message) {
-                setCompletedAssistantTurn({
-                  conversationId: event.data.conversation.id,
-                  message: event.data.assistant_message,
-                  turn: finishedTurn,
-                });
-              }
-              liveChatTurnRef.current = null;
-              setLiveChatTurn(null);
-              scrollChatToBottom();
-              return;
-            }
-            setLiveChatTurn((current) => {
-              const next = applyChatStreamEvent(current ?? createLiveChatTurn(), event);
-              liveChatTurnRef.current = next;
-              return next;
-            });
-            scrollChatToBottom();
-          },
+          onEvent: handleChatEvent,
         },
         {
           onError: () => {
@@ -307,7 +370,9 @@ export function IntelligencePage() {
           disabled={
             createSession.isPending ||
             streamChatMessage.isPending ||
-            retryChatMessage.isPending
+            retryChatMessage.isPending ||
+            retryChatTurn.isPending ||
+            !!activeTurn
           }
         >
           <Icon name={mode === "chat" ? "send" : "search"} className="text-base" />
@@ -359,12 +424,32 @@ export function IntelligencePage() {
                     messages={visibleChatMessages}
                     pending={retryChatMessage.isPending && !liveChatTurn}
                     pendingUserMessage={pendingChatText}
-                    streamingTurn={liveChatTurn}
+                    streamingTurn={displayedLiveTurn}
                     retainedActivity={retainedActivity}
                     selectedId={selectedId}
                     onSelectCitation={onCitation}
-                    onRetryMessage={(messageId) => retryChatMessage.mutate(messageId)}
-                    retryingMessageId={retryChatMessage.variables ?? null}
+                    onRetryMessage={(messageId) => {
+                      const turnId = conversationMessages.find(
+                        (message) => message.id === messageId,
+                      )?.turn_id;
+                      if (turnId) retryChatTurn.mutate(turnId);
+                      else retryChatMessage.mutate(messageId);
+                    }}
+                    retryingMessageId={
+                      retryChatTurn.isPending && retryChatTurn.variables
+                        ? (conversationMessages.find(
+                            (message) => message.turn_id === retryChatTurn.variables,
+                          )?.id ?? null)
+                        : retryChatMessage.isPending
+                          ? (retryChatMessage.variables ?? null)
+                          : null
+                    }
+                    onCancelTurn={
+                      activeTurn ? () => cancelChatTurn.mutate(activeTurn.id) : undefined
+                    }
+                    cancelling={
+                      cancelChatTurn.isPending || activeTurn?.status === "cancel_requested"
+                    }
                   />
                 )}
               </div>

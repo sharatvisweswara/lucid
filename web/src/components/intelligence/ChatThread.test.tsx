@@ -93,4 +93,50 @@ describe("ChatThread", () => {
     expect(html).toContain("thinking...");
     expect(html).toContain("Direct answer.");
   });
+
+  it("shows cancellation acknowledgement and retryable cancelled messages", () => {
+    const html = renderToStaticMarkup(
+      <ChatThread
+        messages={[
+          {
+            id: "assistant-cancelled",
+            role: "assistant",
+            content: "",
+            status: "cancelled",
+          },
+        ]}
+        pending={false}
+        streamingTurn={null}
+        selectedId={null}
+        onSelectCitation={vi.fn()}
+        onRetryMessage={vi.fn()}
+      />,
+    );
+
+    expect(html).toContain("This reply was cancelled.");
+    expect(html).toContain("Retry");
+  });
+
+  it("keeps cancel disabled while acknowledgement is pending", () => {
+    const html = renderToStaticMarkup(
+      <ChatThread
+        messages={[]}
+        pending={false}
+        streamingTurn={{
+          assistantDraft: "Partial answer",
+          thinking: "",
+          toolCalls: [],
+          activityCollapsed: true,
+          thinkingStarted: false,
+        }}
+        selectedId={null}
+        onSelectCitation={vi.fn()}
+        onCancelTurn={vi.fn()}
+        cancelling
+      />,
+    );
+
+    expect(html).toContain("Cancelling…");
+    expect(html).toContain("disabled");
+  });
 });

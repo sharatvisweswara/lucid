@@ -19,6 +19,8 @@ interface ChatThreadProps {
   onSelectCitation: (chunk: CitedChunk) => void;
   onRetryMessage?: (messageId: string) => void;
   retryingMessageId?: string | null;
+  onCancelTurn?: () => void;
+  cancelling?: boolean;
 }
 
 export function ChatThread({
@@ -31,6 +33,8 @@ export function ChatThread({
   onSelectCitation,
   onRetryMessage,
   retryingMessageId,
+  onCancelTurn,
+  cancelling = false,
 }: ChatThreadProps) {
   if (messages.length === 0 && !pending && !streamingTurn) {
     return (
@@ -76,6 +80,21 @@ export function ChatThread({
                   )}
                 </div>
               )}
+              {m.status === "cancelled" && (
+                <div className="mt-3 flex items-center justify-between gap-3 border-t border-outline-variant pt-3">
+                  <p className="text-body-sm text-on-surface-variant">This reply was cancelled.</p>
+                  {onRetryMessage && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => onRetryMessage(m.id)}
+                      disabled={retryingMessageId === m.id}
+                    >
+                      {retryingMessageId === m.id ? "Retrying…" : "Retry"}
+                    </Button>
+                  )}
+                </div>
+              )}
             </div>
             {m.citations && m.citations.length > 0 && (
               <FoundationalSources
@@ -107,6 +126,13 @@ export function ChatThread({
                   className="text-base animate-spin motion-reduce:animate-none"
                 />
                 thinking...
+              </div>
+            )}
+            {onCancelTurn && (
+              <div className="mt-3 flex justify-end border-t border-outline-variant pt-3">
+                <Button variant="outline" size="sm" onClick={onCancelTurn} disabled={cancelling}>
+                  {cancelling ? "Cancelling…" : "Cancel"}
+                </Button>
               </div>
             )}
           </div>

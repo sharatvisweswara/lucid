@@ -1,6 +1,132 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createHttpDataClient } from "./client";
-import type { ChatStreamEvent } from "../types";
+
+function durableChatPayload(status = "queued") {
+  const now = "2026-08-19T00:00:00Z";
+  const turn = {
+    id: "turn-1",
+    conversation_id: "conversation-1",
+    user_message_id: "user-1",
+    assistant_message_id: "assistant-1",
+    status,
+    attempt: 0,
+    event_sequence: 1,
+    phase: status === "queued" ? "queued" : "completed",
+    assistant_draft: status === "succeeded" ? "Durable answer" : "",
+    error_code: null,
+    error: null,
+    deadline_at: now,
+    created_at: now,
+    started_at: null,
+    finished_at: status === "succeeded" ? now : null,
+    updated_at: now,
+  };
+  const userMessage = { id: "user-1", role: "user", content: "Question", status: "ready" };
+  const assistantMessage = {
+    id: "assistant-1",
+    role: "assistant",
+    content: status === "succeeded" ? "Durable answer" : "",
+    status: status === "succeeded" ? "ready" : "pending",
+  };
+  const conversation = {
+    id: "conversation-1",
+    title: "Question",
+    preview: assistantMessage.content,
+    status: status === "succeeded" ? "ready" : "processing",
+    created_at: now,
+    updated_at: now,
+    messages: [userMessage, assistantMessage],
+    active_turn: status === "queued" ? turn : null,
+  };
+  return {
+    turn,
+    conversation,
+    user_message: userMessage,
+    assistant_message: assistantMessage,
+  };
+}
+
+describe("HTTP durable chat contract", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("submits with idempotency and follows persisted events from the accepted cursor", async () => {
+    const accepted = durableChatPayload();
+    const completed = durableChatPayload("succeeded");
+    completed.turn.event_sequence = 2;
+    const streamBody = `id: 2\nevent: message_completed\ndata: ${JSON.stringify(completed)}\n\n`;
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify(accepted), {
+          status: 202,
+          headers: { "Content-Type": "application/json" },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(streamBody, {
+          status: 200,
+          headers: { "Content-Type": "text/event-stream" },
+        }),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+    const events: Array<{ event: string; sequence?: number }> = [];
+
+    await createHttpDataClient("http://localhost:8000").streamChatMessage(
+      null,
+      "Question",
+      (event) => events.push(event),
+    );
+
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
+      "http://localhost:8000/api/intelligence/chat/turns",
+      expect.objectContaining({
+        method: "POST",
+        headers: expect.objectContaining({ "Idempotency-Key": expect.any(String) }),
+      }),
+    );
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      "http://localhost:8000/api/intelligence/chat/turns/turn-1/events?after=1",
+      expect.objectContaining({
+        headers: expect.objectContaining({ "Last-Event-ID": "1" }),
+      }),
+    );
+    expect(events.map((event) => event.event)).toEqual([
+      "message_started",
+      "message_completed",
+    ]);
+    expect(events[1]?.sequence).toBe(2);
+  });
+
+  it("reuses the same idempotency key after a transient submission disconnect", async () => {
+    const accepted = durableChatPayload();
+    const completed = durableChatPayload("succeeded");
+    completed.turn.event_sequence = 2;
+    const streamBody = `id: 2\nevent: message_completed\ndata: ${JSON.stringify(completed)}\n\n`;
+    const fetchMock = vi
+      .fn()
+      .mockRejectedValueOnce(new TypeError("connection reset"))
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify(accepted), {
+          status: 202,
+          headers: { "Content-Type": "application/json" },
+        }),
+      )
+      .mockResolvedValueOnce(new Response(streamBody, { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await createHttpDataClient("http://localhost:8000").streamChatMessage(
+      null,
+      "Question",
+      vi.fn(),
+    );
+
+    const firstHeaders = fetchMock.mock.calls[0]?.[1]?.headers as Record<string, string>;
+    const retryHeaders = fetchMock.mock.calls[1]?.[1]?.headers as Record<string, string>;
+    expect(firstHeaders["Idempotency-Key"]).toBe(retryHeaders["Idempotency-Key"]);
+  });
+});
 
 describe("HTTP email capture contract", () => {
   afterEach(() => vi.unstubAllGlobals());
@@ -112,48 +238,26 @@ describe("HTTP entity curation contract", () => {
   });
 });
 
-describe("HTTP chat streaming fallback", () => {
+describe("HTTP durable chat failures", () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it("uses the synchronous conversation route when SSE is rejected before it starts", async () => {
-    const conversation = {
-      id: "chat-1",
-      title: "Question",
-      preview: "Answer",
-      status: "ready",
-      created_at: "2026-01-01T00:00:00Z",
-      updated_at: "2026-01-01T00:00:01Z",
-      messages: [
-        { id: "user-1", role: "user", content: "Question", status: "ready" },
-        { id: "assistant-1", role: "assistant", content: "Answer", status: "ready", citations: [] },
-      ],
-    };
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValueOnce(new Response("SSE unavailable", { status: 404 }))
-      .mockResolvedValueOnce(
-        new Response(JSON.stringify(conversation), {
-          status: 200,
-          headers: { "Content-Type": "application/json" },
-        }),
-      );
-    vi.stubGlobal("fetch", fetchMock);
-    const events: ChatStreamEvent[] = [];
-
-    await createHttpDataClient("http://localhost:8000").streamChatMessage(null, "Question", (event) => {
-      events.push(event);
-    });
-
-    expect(events.map((event) => event.event)).toEqual([
-      "message_started",
-      "phase",
-      "message_completed",
-    ]);
-    expect(events[1]).toEqual({ event: "phase", data: { phase: "finalizing" } });
-    expect(fetchMock).toHaveBeenNthCalledWith(
-      2,
-      "http://localhost:8000/api/intelligence/chat/conversations",
-      expect.objectContaining({ method: "POST", body: '{"message":"Question"}' }),
+  it("does not create a duplicate through a synchronous fallback when submission fails", async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(
+      new Response(JSON.stringify({ error: { code: "NOT_FOUND", message: "Unavailable" } }), {
+        status: 404,
+        headers: { "Content-Type": "application/json" },
+      }),
     );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(
+      createHttpDataClient("http://localhost:8000").streamChatMessage(
+        null,
+        "Question",
+        vi.fn(),
+      ),
+    ).rejects.toMatchObject({ code: "NOT_FOUND", message: "Unavailable" });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });

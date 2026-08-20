@@ -456,9 +456,7 @@ class EmailMessageLocation(Base):
     present: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=True, server_default=text("true")
     )
-    last_seen_at: Mapped[datetime] = mapped_column(
-        _ts, nullable=False, server_default=func.now()
-    )
+    last_seen_at: Mapped[datetime] = mapped_column(_ts, nullable=False, server_default=func.now())
     last_checked_at: Mapped[datetime] = mapped_column(
         _ts, nullable=False, server_default=func.now()
     )
@@ -546,10 +544,15 @@ class ChatConversation(Base):
         cascade="all, delete-orphan",
         order_by="ChatMessage.position",
     )
+    turns: Mapped[list["ChatTurn"]] = relationship(
+        back_populates="conversation",
+        cascade="all, delete-orphan",
+        order_by="ChatTurn.created_at",
+    )
 
     __table_args__ = (
         CheckConstraint(
-            "status in ('processing', 'ready', 'failed')",
+            "status in ('processing', 'ready', 'failed', 'cancelled')",
             name="ck_chat_conversations_status",
         ),
         Index("ix_chat_conversations_updated_at", text("updated_at DESC")),
@@ -580,11 +583,103 @@ class ChatMessage(Base):
 
     __table_args__ = (
         CheckConstraint("role in ('user', 'assistant')", name="ck_chat_messages_role"),
-        CheckConstraint("status in ('ready', 'failed')", name="ck_chat_messages_status"),
+        CheckConstraint(
+            "status in ('pending', 'processing', 'ready', 'failed', 'cancelled')",
+            name="ck_chat_messages_status",
+        ),
         UniqueConstraint(
             "conversation_id",
             "position",
             name="uq_chat_messages_conversation_position",
         ),
         Index("ix_chat_messages_conversation_position", "conversation_id", "position"),
+    )
+
+
+class ChatTurn(Base):
+    """Durable execution state for one queued assistant turn."""
+
+    __tablename__ = "chat_turns"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    conversation_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("chat_conversations.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    user_message_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("chat_messages.id", ondelete="CASCADE"),
+        nullable=False,
+        unique=True,
+    )
+    assistant_message_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("chat_messages.id", ondelete="CASCADE"),
+        nullable=False,
+        unique=True,
+    )
+    idempotency_key: Mapped[str] = mapped_column(String(128), nullable=False, unique=True)
+    status: Mapped[str] = mapped_column(String(24), nullable=False, default="queued")
+    attempt: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    event_sequence: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    procrastinate_job_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    phase: Mapped[str] = mapped_column(String(64), nullable=False, default="queued")
+    assistant_draft: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    error_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    deadline_at: Mapped[datetime] = mapped_column(_ts, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(_ts, server_default=func.now())
+    started_at: Mapped[datetime | None] = mapped_column(_ts, nullable=True)
+    finished_at: Mapped[datetime | None] = mapped_column(_ts, nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(
+        _ts, server_default=func.now(), onupdate=func.now()
+    )
+
+    conversation: Mapped["ChatConversation"] = relationship(back_populates="turns")
+    user_message: Mapped["ChatMessage"] = relationship(foreign_keys=[user_message_id])
+    assistant_message: Mapped["ChatMessage"] = relationship(foreign_keys=[assistant_message_id])
+    events: Mapped[list["ChatTurnEvent"]] = relationship(
+        back_populates="turn",
+        cascade="all, delete-orphan",
+        order_by="ChatTurnEvent.sequence",
+    )
+
+    __table_args__ = (
+        CheckConstraint(
+            "status in ('queued', 'running', 'cancel_requested', "
+            "'succeeded', 'failed', 'cancelled')",
+            name="ck_chat_turns_status",
+        ),
+        Index(
+            "uq_chat_turns_one_active_per_conversation",
+            "conversation_id",
+            unique=True,
+            postgresql_where=text("status in ('queued', 'running', 'cancel_requested')"),
+        ),
+        Index("ix_chat_turns_status_updated_at", "status", "updated_at"),
+    )
+
+
+class ChatTurnEvent(Base):
+    """Replayable coarse progress event for a durable chat turn."""
+
+    __tablename__ = "chat_turn_events"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    turn_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("chat_turns.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    sequence: Mapped[int] = mapped_column(Integer, nullable=False)
+    event: Mapped[str] = mapped_column(String(64), nullable=False)
+    payload: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    created_at: Mapped[datetime] = mapped_column(_ts, server_default=func.now())
+
+    turn: Mapped["ChatTurn"] = relationship(back_populates="events")
+
+    __table_args__ = (
+        UniqueConstraint("turn_id", "sequence", name="uq_chat_turn_events_turn_sequence"),
+        Index("ix_chat_turn_events_turn_sequence", "turn_id", "sequence"),
     )

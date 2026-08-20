@@ -262,7 +262,7 @@ export interface ChatMessage {
   id: string;
   role: "user" | "assistant";
   content: string;
-  status?: "ready" | "failed";
+  status?: "pending" | "processing" | "ready" | "failed" | "cancelled";
   error?: string | null;
   citations?: CitedChunk[];
   tool_trace?: Array<{
@@ -271,6 +271,7 @@ export interface ChatMessage {
     returned_document_ids: string[];
   }> | null;
   created_at?: string | null;
+  turn_id?: string | null;
 }
 
 export interface ChatResponse {
@@ -281,10 +282,45 @@ export interface ChatConversation {
   id: string;
   title: string;
   preview: string;
-  status: "processing" | "ready" | "failed";
+  status: "processing" | "ready" | "failed" | "cancelled";
   created_at: string;
   updated_at: string;
   messages: ChatMessage[];
+  active_turn?: ChatTurn | null;
+}
+
+export type ChatTurnStatus =
+  | "queued"
+  | "running"
+  | "cancel_requested"
+  | "succeeded"
+  | "failed"
+  | "cancelled";
+
+export interface ChatTurn {
+  id: string;
+  conversation_id: string;
+  user_message_id: string;
+  assistant_message_id: string;
+  status: ChatTurnStatus;
+  attempt: number;
+  event_sequence: number;
+  phase: string;
+  assistant_draft: string;
+  error_code: string | null;
+  error: string | null;
+  deadline_at: string;
+  created_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+  updated_at: string;
+}
+
+export interface ChatTurnSubmission {
+  turn: ChatTurn;
+  conversation: ChatConversation;
+  user_message: ChatMessage;
+  assistant_message: ChatMessage;
 }
 
 export interface SendChatMessageResponse {
@@ -298,29 +334,41 @@ export type ChatPhase = "planning" | "calling_tool" | "finalizing";
 export type ChatStreamEvent =
   | {
       event: "message_started";
+      sequence?: number;
       data: {
         conversation: ChatConversation;
         user_message: ChatMessage;
+        assistant_message?: ChatMessage;
+        turn?: ChatTurn;
       };
     }
   | {
       event: "phase";
+      sequence?: number;
       data: {
         phase: ChatPhase;
       };
     }
   | {
+      event: "turn_queued" | "turn_running" | "retry_scheduled" | "turn_cancel_requested";
+      sequence?: number;
+      data: Record<string, unknown>;
+    }
+  | {
       event: "thinking_started";
+      sequence?: number;
       data: Record<string, never>;
     }
   | {
       event: "thinking_delta";
+      sequence?: number;
       data: {
         content: string;
       };
     }
   | {
       event: "tool_call_started" | "tool_call_failed";
+      sequence?: number;
       data: {
         tool_name: string | null;
         arguments: Record<string, unknown> | null;
@@ -328,6 +376,7 @@ export type ChatStreamEvent =
     }
   | {
       event: "tool_call_completed";
+      sequence?: number;
       data: {
         tool_name: string | null;
         arguments: Record<string, unknown> | null;
@@ -336,20 +385,30 @@ export type ChatStreamEvent =
     }
   | {
       event: "assistant_delta";
+      sequence?: number;
       data: {
         content: string;
       };
     }
   | {
-      event: "message_completed" | "message_failed";
+      event: "assistant_snapshot";
+      sequence?: number;
       data: {
+        content: string;
+      };
+    }
+  | {
+      event: "message_completed" | "message_failed" | "message_cancelled";
+      sequence?: number;
+      data: {
+        turn: ChatTurn;
         conversation: ChatConversation;
         user_message: ChatMessage;
         assistant_message: ChatMessage;
       };
     };
 
-export type IntelligenceStatus = "pending" | "processing" | "ready" | "failed";
+export type IntelligenceStatus = "pending" | "processing" | "ready" | "failed" | "cancelled";
 
 /** Stored payload for a ready ask session. */
 export interface AskSessionResult {
