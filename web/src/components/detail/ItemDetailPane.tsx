@@ -23,12 +23,14 @@ import { useSetSelectedId } from "@/hooks/useSelection";
 import { useCitationJump } from "@/hooks/useCitationJump";
 import { isTauriRuntime, openExternalUrl } from "@/lib/external-navigation";
 import { ReaderFind } from "./readerFind";
+import { useReaderPreferences } from "@/hooks/useReaderPreferences";
 
 export type DetailMode = "inbox" | "library" | "ask";
 
 interface ItemDetailPaneProps {
   documentId: string | null;
   mode: DetailMode;
+  onClose?: () => void;
 }
 
 const ENTITY_CHIP_LIMIT = 8;
@@ -36,6 +38,7 @@ const ENTITY_CHIP_LIMIT = 8;
 export function ItemDetailPane({
   documentId,
   mode,
+  onClose,
 }: ItemDetailPaneProps) {
   const setSelected = useSetSelectedId();
   const { data: doc, isLoading, isError, error } = useDocument(documentId);
@@ -49,6 +52,7 @@ export function ItemDetailPane({
   const articleRef = useRef<HTMLElement | null>(null);
   const readerContentRef = useRef<HTMLElement | null>(null);
   const { target: citationTarget, clear: clearCitationJump } = useCitationJump();
+  const { preferences: readerPreferences } = useReaderPreferences();
 
   // When a citation is clicked, the matching document is opened via the URL
   // selection param; once that document has rendered here, scroll to the cited
@@ -148,6 +152,16 @@ export function ItemDetailPane({
       <div className="flex h-full flex-col">
         <div className="sticky top-0 z-10 flex h-14 items-center justify-between border-b border-outline-variant bg-surface/90 px-gutter backdrop-blur-lg">
           <div className="flex gap-6">
+            {onClose && (
+              <button
+                type="button"
+                className="inline-flex min-h-8 items-center gap-1 font-label text-caption font-semibold text-on-surface-variant transition-colors hover:text-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
+                onClick={onClose}
+              >
+                <Icon name="arrow_back" className="text-base" />
+                Back to list
+              </button>
+            )}
             {mode === "inbox" && (
               <button
                 type="button"
@@ -188,7 +202,7 @@ export function ItemDetailPane({
         </div>
 
         <ScrollArea className="flex-1">
-          <article ref={articleRef} className="mx-auto w-full max-w-200 space-y-10 p-8 pb-24 md:p-12">
+          <article ref={articleRef} className="mx-auto w-full max-w-200 space-y-10 p-4 pb-24 sm:p-8 md:p-12">
             <header className="space-y-6">
               <div className="flex flex-wrap items-center gap-3">
                 <span className="rounded-full border border-outline-variant bg-surface-container px-3 py-1 font-label text-micro font-bold uppercase tracking-widest text-primary">
@@ -249,10 +263,17 @@ export function ItemDetailPane({
                 <h3 className="mb-6 border-b border-outline-variant pb-3 font-display text-3xl text-on-surface">
                   Full Article
                 </h3>
-                <MarkdownContent
-                  content={articleContent}
-                  className="max-w-[70ch] text-body-lg text-on-surface/85"
-                />
+                <div
+                  data-reader-content
+                  data-reader-font-size={readerPreferences.fontSize}
+                  data-reader-text-width={readerPreferences.textWidth}
+                  data-reader-spacing={readerPreferences.spacing}
+                >
+                  <MarkdownContent
+                    content={articleContent}
+                    className="reader-prose text-on-surface/85"
+                  />
+                </div>
               </section>
             ) : (
               <p className="text-body-md text-on-surface-variant">No content yet</p>

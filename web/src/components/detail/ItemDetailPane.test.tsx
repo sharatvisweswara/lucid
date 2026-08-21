@@ -9,6 +9,11 @@ const mocks = vi.hoisted(() => ({
   reprocessMutate: vi.fn(),
   deleteMutate: vi.fn(),
   setSelected: vi.fn(),
+  readerPreferences: {
+    fontSize: "standard",
+    textWidth: "standard",
+    spacing: "comfortable",
+  },
 }));
 
 vi.mock("@/data/hooks", () => ({
@@ -23,6 +28,10 @@ vi.mock("@/data/hooks", () => ({
 
 vi.mock("@/hooks/useSelection", () => ({
   useSetSelectedId: () => mocks.setSelected,
+}));
+
+vi.mock("@/hooks/useReaderPreferences", () => ({
+  useReaderPreferences: () => ({ preferences: mocks.readerPreferences }),
 }));
 
 const baseDoc: Document = {
@@ -49,6 +58,11 @@ function renderPane(mode: DetailMode): string {
 
 describe("ItemDetailPane actions", () => {
   beforeEach(() => {
+    mocks.readerPreferences = {
+      fontSize: "standard",
+      textWidth: "standard",
+      spacing: "comfortable",
+    };
     mocks.useDocument.mockReturnValue({
       data: baseDoc,
       isLoading: false,
@@ -117,6 +131,44 @@ describe("ItemDetailPane actions", () => {
     expect(renderPane("library")).toContain("Find");
     mocks.useDocument.mockReturnValue({ data: baseDoc, isLoading: false, isError: false, error: null });
     expect(renderPane("library")).not.toContain("Find");
+  });
+
+  it("applies reader preferences only to normalized Full Article content", () => {
+    mocks.readerPreferences = {
+      fontSize: "large",
+      textWidth: "narrow",
+      spacing: "relaxed",
+    };
+    mocks.useDocument.mockReturnValue({
+      data: {
+        ...baseDoc,
+        normalized_content: "## Reader heading\n\nLong-form reader text.",
+        summary: { abstract: "Summary text.", summary: null },
+      },
+      isLoading: false,
+      isError: false,
+      error: null,
+    });
+
+    const html = renderPane("library");
+    const readerStart = html.indexOf("data-reader-content");
+
+    expect(html).toContain('data-reader-font-size="large"');
+    expect(html).toContain('data-reader-text-width="narrow"');
+    expect(html).toContain('data-reader-spacing="relaxed"');
+    expect(readerStart).toBeGreaterThan(html.indexOf("Summary text."));
+    expect(readerStart).toBeGreaterThan(html.indexOf("Full Article"));
+    expect(html.indexOf("Long-form reader text.")).toBeGreaterThan(readerStart);
+  });
+
+  it("shows an optional Back to list action in narrow takeover mode", () => {
+    const onClose = vi.fn();
+    const html = renderToStaticMarkup(
+      <ItemDetailPane documentId={baseDoc.id} mode="library" onClose={onClose} />,
+    );
+
+    expect(html).toContain("Back to list");
+    expect(renderPane("library")).not.toContain("Back to list");
   });
 
   it("keeps Open source as a normal external browser link", () => {
