@@ -27,6 +27,7 @@ import {
   SYSTEM_DARK_THEME_ID,
   SYSTEM_LIGHT_THEME_ID,
 } from "@/theme/theme.registry";
+import { ReaderSettings } from "@/components/settings/ReaderSettings";
 
 function streamConfigSummary(stream: Stream): string {
   const cfg = stream.config ?? {};
@@ -86,7 +87,7 @@ export function SettingsPage() {
   const sections = [
     { id: "backend", label: "Backend" },
     { id: "sources", label: "Sources" },
-    { id: "appearance", label: "Theme" },
+    { id: "appearance", label: "Appearance" },
     { id: "processing", label: "Processing" },
     { id: "dev", label: "Dev" },
   ] as const;
@@ -477,6 +478,7 @@ export function SettingsPage() {
                   })}
                 </div>
               </section>
+              <ReaderSettings />
             </div>
           )}
 

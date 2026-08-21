@@ -759,7 +759,7 @@ test("persists theme and backend settings across browser reload", async ({ page,
       .poll(() => page.evaluate(() => window.localStorage.getItem("hermione-backend-origin")))
       .toBe(backendOrigin);
 
-    await page.getByRole("button", { name: "Theme", exact: true }).click();
+    await page.getByRole("button", { name: "Appearance", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Theme", exact: true })).toBeVisible();
     await page.locator('label[for="theme-sage-ledger"]').click();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "sage-ledger");
@@ -767,12 +767,50 @@ test("persists theme and backend settings across browser reload", async ({ page,
       .poll(() => page.evaluate(() => window.localStorage.getItem("hermione-theme-id")))
       .toBe("sage-ledger");
 
+    await page.locator('label[for="reader-font-size-large"]').click();
+    await page.locator('label[for="reader-text-width-narrow"]').click();
+    await page.locator('label[for="reader-spacing-relaxed"]').click();
+    await expect
+      .poll(() =>
+        page.evaluate(() => JSON.parse(window.localStorage.getItem("hermione-reader-preferences") ?? "null")),
+      )
+      .toEqual({
+        version: 1,
+        values: { fontSize: "large", textWidth: "narrow", spacing: "relaxed" },
+      });
+
     await page.reload();
     await expect(page.getByRole("heading", { name: "Theme", exact: true })).toBeVisible();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "sage-ledger");
     await expect(page.locator("#theme-sage-ledger")).toBeChecked();
+    await expect(page.locator("#reader-font-size-large")).toBeChecked();
+    await expect(page.locator("#reader-text-width-narrow")).toBeChecked();
+    await expect(page.locator("#reader-spacing-relaxed")).toBeChecked();
+    await saveShot(page, "16-reader-settings.png");
 
-    await page.getByRole("button", { name: "Sources" }).click();
+    await page.goto(`${baseURL}/library`);
+    await page.locator("main").getByRole("option", { name: urlTitle }).click();
+    const reader = page.locator("[data-reader-content]");
+    await expect(reader).toHaveAttribute("data-reader-font-size", "large");
+    await expect(reader).toHaveAttribute("data-reader-text-width", "narrow");
+    await expect(reader).toHaveAttribute("data-reader-spacing", "relaxed");
+    await expect(reader.locator(".reader-prose")).toHaveCSS("font-size", "18px");
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    const mobileDetail = page.locator("aside").filter({ has: page.getByText("Full Article") });
+    await expect(mobileDetail).toBeVisible();
+    const mobileBounds = await mobileDetail.boundingBox();
+    expect(mobileBounds).not.toBeNull();
+    expect(mobileBounds!.x + mobileBounds!.width).toBeLessThanOrEqual(390);
+    await expect(page.getByRole("separator", { name: "Resize detail panel" })).toHaveCount(0);
+    await expect(mobileDetail.getByRole("button", { name: "Back to list" })).toBeVisible();
+    await saveShot(page, "17-reader-mobile.png");
+    await mobileDetail.getByRole("button", { name: "Back to list" }).click();
+    await expect(page).not.toHaveURL(/selected=/);
+    await expect(mobileDetail).toHaveCount(0);
+    await page.setViewportSize({ width: 1440, height: 1100 });
+
+    await page.goto(`${baseURL}/settings?tab=sources`);
     await expect(page.getByRole("heading", { name: "Subscriptions" })).toBeVisible();
     const launchMailbox = page.locator("li").filter({ hasText: launchMailboxTitle });
     const inboxModeSwitch = launchMailbox.getByRole("switch", { name: "Inbox mode" });

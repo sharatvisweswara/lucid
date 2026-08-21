@@ -121,6 +121,10 @@ export function AppShell({
   }, [selectedId, setSelected]);
 
   const effectiveRailCollapsed = veryNarrow || railCollapsed;
+  const narrowDetailTakeover = Boolean(veryNarrow && showDetail && !detailCollapsed && selectedId);
+  const showDetailPane = Boolean(
+    showDetail && !detailCollapsed && (!veryNarrow || selectedId),
+  );
   const openCommandCenter = () => setCommandCenterOpen(true);
   const content =
     typeof children === "function" ? children({ openCommandCenter }) : children;
@@ -140,7 +144,7 @@ export function AppShell({
         collapsed={effectiveRailCollapsed}
         onToggleCollapse={() => setRailCollapsed((c) => !c)}
         width={railWidth}
-        resizing={resizing}
+        resizing={resizing || veryNarrow}
         onOpenCommand={() => setCommandOpen(true)}
       />
       {!effectiveRailCollapsed && (
@@ -156,31 +160,35 @@ export function AppShell({
           onOpenCommandCenter={openCommandCenter}
         />
         <div className="flex min-h-0 flex-1">
-          <main className="flex h-full min-w-0 flex-1 flex-col overflow-hidden border-r border-outline-variant bg-surface-container-lowest">
+          <main
+            className={cn(
+              "flex h-full min-w-0 flex-1 flex-col overflow-hidden border-r border-outline-variant bg-surface-container-lowest",
+              narrowDetailTakeover && "hidden",
+            )}
+          >
             {content}
           </main>
-          {showDetail && !detailCollapsed && (
+          {showDetailPane && !veryNarrow && (
             <ResizeHandle
               ariaLabel="Resize detail panel"
               onResizingChange={setResizing}
               onResize={(dx) => setDetailWidth((w) => clamp(w - dx, DETAIL_MIN, DETAIL_MAX))}
             />
           )}
-          {showDetail && (
+          {showDetailPane && (
             <aside
-              style={!detailCollapsed ? { width: detailWidth } : undefined}
+              style={veryNarrow ? undefined : { width: detailWidth }}
               className={cn(
-                "h-full shrink-0 overflow-hidden border-l border-outline-variant bg-surface",
-                !resizing && "transition-[width]",
-                detailCollapsed && "w-0",
+                "h-full min-w-0 overflow-hidden border-l border-outline-variant bg-surface",
+                veryNarrow ? "w-0 flex-1" : "shrink-0",
+                !resizing && !veryNarrow && "transition-[width]",
               )}
             >
-              {!detailCollapsed && (
-                <ItemDetailPane
-                  documentId={selectedId}
-                  mode={detailMode}
-                />
-              )}
+              <ItemDetailPane
+                documentId={selectedId}
+                mode={detailMode}
+                onClose={veryNarrow ? () => setSelected(null) : undefined}
+              />
             </aside>
           )}
         </div>
