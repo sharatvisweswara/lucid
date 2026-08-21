@@ -1,11 +1,20 @@
 """Focused tests for document service inbox transitions."""
 
 import uuid
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
 from hermione.db import async_session
-from hermione.docs.service import InboxTransitionError, query_library, transition_inbox_documents
+from hermione.docs.service import (
+    InboxTransitionError,
+    SnoozeChangedError,
+    cancel_inbox_snooze,
+    query_library,
+    release_due_snoozes,
+    snooze_inbox_document,
+    transition_inbox_documents,
+)
 from hermione.graph.service import merge_entities
 from hermione.models.knowledge import (
     Document,
@@ -62,6 +71,46 @@ async def test_transition_inbox_documents_rejects_ineligible_batch_without_chang
 
     async with async_session() as session:
         assert (await session.get(Document, active.id)).archived_at is None
+
+
+async def test_snooze_compare_and_set_cancel_and_due_release():
+    async with async_session() as session:
+        source = Source(name="rss")
+        stream = Stream(
+            kind=StreamKind.rss,
+            mode=StreamMode.inbox,
+            url="https://snooze.example.test/feed",
+        )
+        session.add_all([source, stream])
+        await session.commit()
+        await session.refresh(source)
+        await session.refresh(stream)
+
+    document = await _inbox_document(stream=stream, source=source, title="Snooze me")
+    now = datetime(2026, 8, 20, 12, tzinfo=UTC)
+    first_until = now + timedelta(hours=1)
+    second_until = now + timedelta(hours=2)
+
+    assert (
+        await snooze_inbox_document(document.id, until=first_until, expected_until=None, now=now)
+        == first_until
+    )
+    assert (
+        await snooze_inbox_document(
+            document.id, until=second_until, expected_until=first_until, now=now
+        )
+        == second_until
+    )
+    with pytest.raises(SnoozeChangedError):
+        await cancel_inbox_snooze(document.id, expected_until=first_until, now=now)
+
+    assert await release_due_snoozes(second_until) == 1
+    assert await release_due_snoozes(second_until) == 0
+    async with async_session() as session:
+        updated = await session.get(Document, document.id)
+        assert updated is not None
+        assert updated.snoozed_until is None
+        assert updated.resurfaced_at == second_until
 
 
 async def test_query_library_resolves_retired_entity_id():

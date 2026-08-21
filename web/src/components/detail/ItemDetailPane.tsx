@@ -5,15 +5,18 @@ import { MarkdownContent } from "@/components/shared/MarkdownContent";
 import { formatRelativeTime, originLabel, sectionAnchor } from "@/lib/utils";
 import { StatusMarker } from "@/components/shared/StatusMarker";
 import { Button } from "@/components/ui/button";
+import { UndoToast } from "@/components/shell/UndoToast";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   useArchiveInboxItem,
+  useCancelInboxSnooze,
   useDocument,
   useDocumentEntities,
   useDocumentLinks,
   useInbox,
   useReprocessDocument,
+  useSnoozeInboxItem,
 } from "@/data/hooks";
 import { resolveLinkType } from "@/lib/registries/linkType";
 import { SOURCE_KIND_REGISTRY, resolveSourceKind } from "@/lib/registries/sourceKind";
@@ -35,6 +38,14 @@ interface ItemDetailPaneProps {
 
 const ENTITY_CHIP_LIMIT = 8;
 
+function localSnoozeTime(instant: string): string {
+  return new Intl.DateTimeFormat(undefined, {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZoneName: "short",
+  }).format(new Date(instant));
+}
+
 export function ItemDetailPane({
   documentId,
   mode,
@@ -45,10 +56,17 @@ export function ItemDetailPane({
   const { data: entities = [] } = useDocumentEntities(documentId);
   const { data: links = [] } = useDocumentLinks(documentId);
   const { data: inboxData } = useInbox("all");
+  const { data: snoozedInboxData } = useInbox("snoozed");
   const archive = useArchiveInboxItem();
+  const snooze = useSnoozeInboxItem();
+  const cancelSnooze = useCancelInboxSnooze();
   const reprocess = useReprocessDocument();
   const [showAllEntities, setShowAllEntities] = useState(false);
   const [reprocessError, setReprocessError] = useState<string | null>(null);
+  const [snoozeOpen, setSnoozeOpen] = useState(false);
+  const [snoozeInput, setSnoozeInput] = useState("");
+  const [snoozeError, setSnoozeError] = useState<string | null>(null);
+  const [snoozeUndo, setSnoozeUndo] = useState<{ id: string; until: string } | null>(null);
   const articleRef = useRef<HTMLElement | null>(null);
   const readerContentRef = useRef<HTMLElement | null>(null);
   const { target: citationTarget, clear: clearCitationJump } = useCitationJump();
@@ -146,6 +164,47 @@ export function ItemDetailPane({
       },
     });
   };
+  const scheduledUntil =
+    snoozedInboxData?.items.find((item) => item.document.id === doc.id)?.snoozed_until ?? null;
+  const deviceTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const submitSnooze = (until: string) => {
+    const date = new Date(until);
+    if (Number.isNaN(date.getTime()) || date.getTime() <= Date.now()) {
+      setSnoozeError("Choose a future date and time.");
+      return;
+    }
+    setSnoozeError(null);
+    snooze.mutate(
+      { id: doc.id, until: date.toISOString(), expectedUntil: scheduledUntil },
+      {
+        onSuccess: (canonicalUntil) => {
+          setSnoozeOpen(false);
+          setSnoozeInput("");
+          setSnoozeUndo({ id: doc.id, until: canonicalUntil });
+          if (!scheduledUntil) {
+            const items = inboxData?.items ?? [];
+            setSelected(selectAdjacentId(items, doc.id, (item) => item.document.id));
+          }
+        },
+        onError: (error) =>
+          setSnoozeError(error instanceof Error ? error.message : "Could not snooze this item."),
+      },
+    );
+  };
+  const cancelCurrentSnooze = (expectedUntil: string, dismissUndo = true) => {
+    setSnoozeError(null);
+    cancelSnooze.mutate(
+      { id: doc.id, expectedUntil },
+      {
+        onSuccess: () => {
+          if (dismissUndo) setSnoozeUndo(null);
+          setSnoozeOpen(false);
+        },
+        onError: (error) =>
+          setSnoozeError(error instanceof Error ? error.message : "Could not cancel snooze."),
+      },
+    );
+  };
 
   return (
     <TooltipProvider>
@@ -163,20 +222,44 @@ export function ItemDetailPane({
               </button>
             )}
             {mode === "inbox" && (
-              <button
-                type="button"
-                className="font-label text-micro font-bold tracking-widest text-on-surface-variant transition-colors hover:text-secondary"
-                onClick={() => {
-                  const items = inboxData?.items ?? [];
-                  archive.mutate(doc.id, {
-                    onSuccess: () => {
-                      setSelected(selectAdjacentId(items, doc.id, (item) => item.document.id));
-                    },
-                  });
-                }}
-              >
-                ARCHIVE
-              </button>
+              <>
+                {!scheduledUntil && (
+                  <button
+                    type="button"
+                    className="font-label text-micro font-bold tracking-widest text-on-surface-variant transition-colors hover:text-secondary"
+                    onClick={() => {
+                      const items = inboxData?.items ?? [];
+                      archive.mutate(doc.id, {
+                        onSuccess: () => {
+                          setSelected(selectAdjacentId(items, doc.id, (item) => item.document.id));
+                        },
+                      });
+                    }}
+                  >
+                    ARCHIVE
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="font-label text-micro font-bold tracking-widest text-on-surface-variant transition-colors hover:text-secondary"
+                  onClick={() => {
+                    setSnoozeOpen((open) => !open);
+                    setSnoozeError(null);
+                  }}
+                >
+                  {scheduledUntil ? "CHANGE SNOOZE" : "SNOOZE"}
+                </button>
+                {scheduledUntil && (
+                  <button
+                    type="button"
+                    className="font-label text-micro font-bold tracking-widest text-on-surface-variant transition-colors hover:text-secondary"
+                    onClick={() => cancelCurrentSnooze(scheduledUntil)}
+                    disabled={cancelSnooze.isPending}
+                  >
+                    UNSNOOZE
+                  </button>
+                )}
+              </>
             )}
           </div>
           <div className="flex items-center gap-4">
@@ -201,6 +284,62 @@ export function ItemDetailPane({
           </div>
         </div>
 
+        {mode === "inbox" && snoozeOpen && (
+          <form
+            className="flex flex-wrap items-end gap-2 border-b border-outline-variant bg-surface-container-low px-gutter py-3"
+            onSubmit={(event) => {
+              event.preventDefault();
+              submitSnooze(snoozeInput);
+            }}
+          >
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => submitSnooze(new Date(Date.now() + 4 * 60 * 60_000).toISOString())}
+            >
+              Later today
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => submitSnooze(new Date(Date.now() + 24 * 60 * 60_000).toISOString())}
+            >
+              Tomorrow
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => submitSnooze(new Date(Date.now() + 7 * 24 * 60 * 60_000).toISOString())}
+            >
+              Next week
+            </Button>
+            <label className="font-label text-caption text-on-surface-variant" htmlFor="snooze-until">
+              Custom time ({deviceTimeZone})
+              <input
+                id="snooze-until"
+                type="datetime-local"
+                value={snoozeInput}
+                onChange={(event) => setSnoozeInput(event.target.value)}
+                className="ml-2 rounded border border-outline-variant bg-surface px-2 py-1 text-on-surface"
+              />
+            </label>
+            <p className="basis-full font-label text-micro text-on-surface-variant">
+              Custom times use this device timezone and are stored as an absolute UTC instant.
+            </p>
+            <Button type="submit" size="sm" disabled={snooze.isPending || !snoozeInput}>
+              {snooze.isPending ? "Saving…" : "Save"}
+            </Button>
+            {snoozeError && (
+              <p role="alert" className="basis-full text-caption text-status-failed">
+                {snoozeError}
+              </p>
+            )}
+          </form>
+        )}
+
         <ScrollArea className="flex-1">
           <article ref={articleRef} className="mx-auto w-full max-w-200 space-y-10 p-4 pb-24 sm:p-8 md:p-12">
             <header className="space-y-6">
@@ -208,6 +347,11 @@ export function ItemDetailPane({
                 <span className="rounded-full border border-outline-variant bg-surface-container px-3 py-1 font-label text-micro font-bold uppercase tracking-widest text-primary">
                   {kindLabel}
                 </span>
+                {scheduledUntil && (
+                  <span className="font-label text-micro font-bold uppercase tracking-widest text-secondary">
+                    Snoozed until {localSnoozeTime(scheduledUntil)}
+                  </span>
+                )}
                 <span className="font-label text-micro font-bold uppercase tracking-widest text-outline">
                   {[origin, formatRelativeTime(doc.created_at)].filter(Boolean).join(" · ")}
                 </span>
@@ -347,7 +491,14 @@ export function ItemDetailPane({
           </article>
         </ScrollArea>
       </div>
-
+      {snoozeUndo && (
+        <UndoToast
+          key={`${snoozeUndo.id}:${snoozeUndo.until}`}
+          message="Snoozed"
+          onUndo={() => cancelCurrentSnooze(snoozeUndo.until, false)}
+          onDismiss={() => setSnoozeUndo(null)}
+        />
+      )}
     </TooltipProvider>
   );
 }

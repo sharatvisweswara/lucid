@@ -5,7 +5,7 @@ so requests run on the same event loop as the patched test-DB session factory.
 """
 
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -1464,3 +1464,45 @@ async def test_bulk_unarchive_rejects_active_documents_atomically(client):
 
     async with async_session() as session:
         assert (await session.get(Document, first_id)).archived_at is not None
+
+
+async def test_snooze_api_hides_item_and_requires_current_schedule_for_cancel(client):
+    stream_id = await _seed_stream(kind=StreamKind.rss, mode=StreamMode.inbox)
+    document_id = await _seed_document(
+        title="Reminder item",
+        source_name="rss",
+        stream_id=stream_id,
+        external_id="snooze-1",
+    )
+    until = (datetime.now(UTC) + timedelta(days=1)).isoformat()
+    response = await client.post(
+        f"/api/inbox/{document_id}/snooze",
+        json={"snoozed_until": until, "expected_snoozed_until": None},
+    )
+    assert response.status_code == 200
+    scheduled_until = response.json()["snoozed_until"]
+    replacement_until = (datetime.now(UTC) + timedelta(days=2)).isoformat()
+    replacement = await client.post(
+        f"/api/inbox/{document_id}/snooze",
+        json={"snoozed_until": replacement_until, "expected_snoozed_until": scheduled_until},
+    )
+    assert replacement.status_code == 200
+    replacement_schedule = replacement.json()["snoozed_until"]
+
+    focus = await client.get("/api/inbox?segment=all")
+    assert str(document_id) not in [item["document"]["id"] for item in focus.json()["items"]]
+    snoozed = await client.get("/api/inbox?segment=snoozed")
+    assert str(document_id) in [item["document"]["id"] for item in snoozed.json()["items"]]
+
+    stale = await client.request(
+        "DELETE",
+        f"/api/inbox/{document_id}/snooze",
+        json={"expected_snoozed_until": scheduled_until},
+    )
+    assert stale.status_code == 409
+    cancelled = await client.request(
+        "DELETE",
+        f"/api/inbox/{document_id}/snooze",
+        json={"expected_snoozed_until": replacement_schedule},
+    )
+    assert cancelled.status_code == 200

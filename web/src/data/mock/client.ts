@@ -161,6 +161,7 @@ function mockError(code: string, message: string): never {
 }
 
 function inboxItemsForSegment(segment: InboxSegment): InboxItem[] {
+  releaseDueMockSnoozes();
   const streamIds = streamDocumentIds();
   // Only inbox-mode stream documents appear in the inbox
   const inboxStreamIds = new Set(
@@ -170,15 +171,26 @@ function inboxItemsForSegment(segment: InboxSegment): InboxItem[] {
 
   if (segment === "archived") {
     ids = ids.filter((id) => (store.inboxMeta[id]?.archived_at ?? null) !== null);
+  } else if (segment === "snoozed") {
+    ids = ids.filter(
+      (id) =>
+        (store.inboxMeta[id]?.archived_at ?? null) === null &&
+        (store.inboxMeta[id]?.snoozed_until ?? null) !== null,
+    );
   } else if (segment.startsWith("stream:")) {
     const streamId = segment.slice("stream:".length);
     ids = ids.filter(
       (id) =>
         store.documents[id]?.stream_id === streamId &&
-        (store.inboxMeta[id]?.archived_at ?? null) === null,
+        (store.inboxMeta[id]?.archived_at ?? null) === null &&
+        (store.inboxMeta[id]?.snoozed_until ?? null) === null,
     );
   } else {
-    ids = ids.filter((id) => (store.inboxMeta[id]?.archived_at ?? null) === null);
+    ids = ids.filter(
+      (id) =>
+        (store.inboxMeta[id]?.archived_at ?? null) === null &&
+        (store.inboxMeta[id]?.snoozed_until ?? null) === null,
+    );
   }
 
   return ids
@@ -193,12 +205,30 @@ function inboxItemsForSegment(segment: InboxSegment): InboxItem[] {
         classifier_score: meta.classifier_score,
         decided_by_rule: meta.decided_by_rule,
         disposition: meta.disposition,
+        snoozed_until: meta.snoozed_until ?? null,
       } satisfies InboxItem;
     })
-    .sort(
-      (a, b) =>
-        new Date(b.document.created_at).getTime() - new Date(a.document.created_at).getTime(),
-    );
+    .sort((a, b) => {
+      if (segment === "snoozed") {
+        return (a.snoozed_until ?? "").localeCompare(b.snoozed_until ?? "");
+      }
+      const resurfacedA = store.inboxMeta[a.document.id]?.resurfaced_at ?? "";
+      const resurfacedB = store.inboxMeta[b.document.id]?.resurfaced_at ?? "";
+      return (
+        resurfacedB.localeCompare(resurfacedA) ||
+        new Date(b.document.created_at).getTime() - new Date(a.document.created_at).getTime()
+      );
+    });
+}
+
+function releaseDueMockSnoozes() {
+  const now = new Date().toISOString();
+  for (const meta of Object.values(store.inboxMeta)) {
+    if (meta.archived_at === null && meta.snoozed_until && meta.snoozed_until <= now) {
+      meta.snoozed_until = null;
+      meta.resurfaced_at = now;
+    }
+  }
 }
 
 function filterLibrary(filters: LibraryFilters): Document[] {
@@ -262,6 +292,7 @@ function transitionInboxItems(ids: string[], archived: boolean): string[] {
       !document ||
       !inboxStreamIds.has(document.stream_id ?? "") ||
       (archived ? (meta?.archived_at ?? null) !== null : (meta?.archived_at ?? null) === null)
+      || (archived && (meta?.snoozed_until ?? null) !== null)
     );
   });
 
@@ -276,6 +307,10 @@ function transitionInboxItems(ids: string[], archived: boolean): string[] {
   for (const id of affectedIds) {
     store.inboxMeta[id] ??= { archived_at: null, triage_labels: [] };
     store.inboxMeta[id].archived_at = archivedAt;
+    if (archived) {
+      store.inboxMeta[id].snoozed_until = null;
+      store.inboxMeta[id].resurfaced_at = null;
+    }
   }
   return affectedIds;
 }
@@ -1362,7 +1397,11 @@ const baseMockDataClient: DataClient = {
 
   async archiveInboxItem(id) {
     await mockDelay();
-    if (store.inboxMeta[id]) store.inboxMeta[id].archived_at = new Date().toISOString();
+    if (store.inboxMeta[id]) {
+      store.inboxMeta[id].archived_at = new Date().toISOString();
+      store.inboxMeta[id].snoozed_until = null;
+      store.inboxMeta[id].resurfaced_at = null;
+    }
   },
 
   async unarchiveInboxItem(id) {
@@ -1378,6 +1417,31 @@ const baseMockDataClient: DataClient = {
   async unarchiveInboxItems(ids) {
     await mockDelay();
     return transitionInboxItems(ids, false);
+  },
+
+  async snoozeInboxItem(id, until, expectedUntil) {
+    await mockDelay();
+    const meta = store.inboxMeta[id];
+    if (!meta || meta.archived_at !== null || (meta.snoozed_until ?? null) !== expectedUntil) {
+      mockError("INVALID_INBOX_TRANSITION", "Snooze schedule changed; refresh and try again");
+    }
+    if (new Date(until).getTime() <= Date.now()) {
+      mockError("INVALID_SNOOZE_TIME", "Snoozed time must be in the future");
+    }
+    const normalized = new Date(until).toISOString();
+    meta.snoozed_until = normalized;
+    meta.resurfaced_at = null;
+    return normalized;
+  },
+
+  async cancelInboxSnooze(id, expectedUntil) {
+    await mockDelay();
+    const meta = store.inboxMeta[id];
+    if (!meta || meta.archived_at !== null || (meta.snoozed_until ?? null) !== expectedUntil) {
+      mockError("INVALID_INBOX_TRANSITION", "Snooze schedule changed; refresh and try again");
+    }
+    meta.snoozed_until = null;
+    meta.resurfaced_at = new Date().toISOString();
   },
 
   async listQuarantine(_stream, _cursor): Promise<QuarantineResponse> {

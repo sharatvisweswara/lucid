@@ -60,6 +60,14 @@ real mail client. Archiving never removes an item from the corpus; it only clear
 triage view. Triage disposition (`indexed`/`quarantined`/`rejected`) is the orthogonal
 "does this belong in the corpus" axis and is unaffected.
 
+Snooze is a temporary visibility overlay, not another handled state. A future
+`snoozed_until` hides an active Inbox document from Focus while retaining it in the
+corpus; a worker releases it by clearing that field and setting `resurfaced_at`, which
+orders it ahead of ordinary newly ingested items. Snoozed items are managed in their
+own Inbox segment. Hermione does not send external reminder notifications: a running
+foreground Inbox refreshes periodically and an Inbox read recovers reminders that
+became due while the worker was unavailable.
+
 ## Quarantine page (separate from inbox)
 
 `/quarantine` is a separate page for adjudicating items the triage classifier held

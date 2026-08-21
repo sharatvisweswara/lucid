@@ -7,6 +7,8 @@ const mocks = vi.hoisted(() => ({
   useDocument: vi.fn(),
   archiveMutate: vi.fn(),
   reprocessMutate: vi.fn(),
+  snoozeMutate: vi.fn(),
+  cancelSnoozeMutate: vi.fn(),
   deleteMutate: vi.fn(),
   setSelected: vi.fn(),
   readerPreferences: {
@@ -18,12 +20,14 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@/data/hooks", () => ({
   useArchiveInboxItem: () => ({ mutate: mocks.archiveMutate }),
+  useCancelInboxSnooze: () => ({ mutate: mocks.cancelSnoozeMutate, isPending: false }),
   useDeleteDocument: () => ({ mutate: mocks.deleteMutate, isPending: false }),
   useDocument: mocks.useDocument,
   useDocumentEntities: () => ({ data: [] }),
   useDocumentLinks: () => ({ data: [] }),
   useInbox: () => ({ data: { items: [] } }),
   useReprocessDocument: () => ({ mutate: mocks.reprocessMutate, isPending: false }),
+  useSnoozeInboxItem: () => ({ mutate: mocks.snoozeMutate, isPending: false }),
 }));
 
 vi.mock("@/hooks/useSelection", () => ({

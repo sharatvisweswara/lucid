@@ -514,6 +514,7 @@ class InboxItemModel(BaseModel):
     classifier_score: float | None = None
     decided_by_rule: str | None = None
     disposition: str | None = None
+    snoozed_until: str | None = None
 
 
 class InboxResponseModel(BaseModel):
@@ -539,6 +540,23 @@ class InboxBatchActionResponse(BaseModel):
     """The unique document ids changed by an inbox batch action."""
 
     affected_document_ids: list[uuid.UUID]
+
+
+class SnoozeRequest(BaseModel):
+    """Create or conditionally replace an Inbox document snooze."""
+
+    snoozed_until: datetime
+    expected_snoozed_until: datetime | None = None
+
+
+class CancelSnoozeRequest(BaseModel):
+    """Conditionally cancel the exact schedule the caller last observed."""
+
+    expected_snoozed_until: datetime
+
+
+class SnoozeResponse(BaseModel):
+    snoozed_until: datetime
 
 
 class RejectRequest(BaseModel):

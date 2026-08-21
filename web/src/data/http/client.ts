@@ -295,7 +295,7 @@ export function createHttpDataClient(backendOrigin: string): DataClient {
       let segParam: string | undefined;
       let streamParam: string | undefined;
 
-      if (segment === "archived") {
+      if (segment === "archived" || segment === "snoozed") {
         segParam = "archived";
       } else if (segment.startsWith("stream:")) {
         streamParam = segment.slice("stream:".length);
@@ -667,6 +667,21 @@ export function createHttpDataClient(backendOrigin: string): DataClient {
       },
     );
     return response.affected_document_ids;
+  },
+
+  async snoozeInboxItem(id: string, until: string, expectedUntil: string | null): Promise<string> {
+    const response = await apiFetch<{ snoozed_until: string }>(baseUrl, `/inbox/${id}/snooze`, {
+      method: "POST",
+      body: JSON.stringify({ snoozed_until: until, expected_snoozed_until: expectedUntil }),
+    });
+    return response.snoozed_until;
+  },
+
+  async cancelInboxSnooze(id: string, expectedUntil: string): Promise<void> {
+    await apiFetch<unknown>(baseUrl, `/inbox/${id}/snooze`, {
+      method: "DELETE",
+      body: JSON.stringify({ expected_snoozed_until: expectedUntil }),
+    });
   },
 
   listQuarantine(stream?: string, cursor?: string): Promise<QuarantineResponse> {

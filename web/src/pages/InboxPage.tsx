@@ -58,7 +58,8 @@ export function InboxPage() {
   const navigate = useNavigate();
   const patchSearch = usePatchSearch();
   const rawSegment = search.segment ?? "all";
-  const stateSegment: "all" | "archived" = rawSegment === "archived" ? "archived" : "all";
+  const stateSegment: "all" | "archived" | "snoozed" =
+    rawSegment === "archived" || rawSegment === "snoozed" ? rawSegment : "all";
   const activeTriageTab: TriageTab =
     (TRIAGE_TABS.find((t) => t.value === search.triage)?.value as TriageTab | undefined) ?? "all";
   const triageLabel = activeTriageTab === "all" ? undefined : activeTriageTab;
@@ -97,12 +98,14 @@ export function InboxPage() {
     stream: selectedStreamId,
   });
   const isArchived = stateSegment === "archived";
+  const isSnoozed = stateSegment === "snoozed";
   const visibleItemIds = useMemo(() => visibleItems.map((item) => item.document.id), [visibleItems]);
   const multiSelection = useInboxMultiSelection(visibleItemIds);
   const isBatchPending = archiveItems.isPending || unarchiveItems.isPending;
 
   const title = useMemo(() => {
     if (stateSegment === "archived") return "Archive";
+    if (stateSegment === "snoozed") return "Snoozed";
     return "Inbox";
   }, [stateSegment]);
 
@@ -147,6 +150,7 @@ export function InboxPage() {
     const ids = [...multiSelection.ids];
     if (ids.length === 0 || isBatchPending) return;
     setActionError(null);
+    if (isSnoozed) return;
     const mutation = isArchived ? unarchiveItems : archiveItems;
     mutation.mutate(ids, {
       onSuccess: (affectedIds) => {
@@ -166,12 +170,13 @@ export function InboxPage() {
       },
       onError: (error) => setActionError(error instanceof Error ? error.message : "Bulk action failed"),
     });
-  }, [archiveItems, isArchived, isBatchPending, multiSelection, selectedId, setSelected, unarchiveItems, visibleItems]);
+  }, [archiveItems, isArchived, isBatchPending, isSnoozed, multiSelection, selectedId, setSelected, unarchiveItems, visibleItems]);
 
   useKeyboardNav({
     onDown: () => moveSelection(1),
     onUp: () => moveSelection(-1),
     onArchive: () => {
+      if (isSnoozed) return;
       if (multiSelection.ids.size > 0) {
         runBatchAction();
         return;
@@ -187,7 +192,7 @@ export function InboxPage() {
       if (selectedId && isArchived) unarchive.mutate(selectedId);
     },
     onMark: () => {
-      if (selectedId) multiSelection.toggle(selectedId);
+      if (selectedId && !isSnoozed) multiSelection.toggle(selectedId);
     },
     onGoTo: (key) => {
       const to = GO_TO_ROUTES[key as keyof typeof GO_TO_ROUTES];
@@ -299,7 +304,7 @@ export function InboxPage() {
             <Kbd>e</Kbd> archive / unarchive
           </span>
           <span className="flex items-center gap-1.5">
-            <Kbd>x</Kbd> mark · Shift-click selects a visible range
+            {!isSnoozed && <><Kbd>x</Kbd> mark · Shift-click selects a visible range</>}
           </span>
           <span className="flex items-center gap-1.5">
             <Kbd>g</Kbd> then <Kbd>i</Kbd> <Kbd>a</Kbd> <Kbd>l</Kbd> <Kbd>g</Kbd> <Kbd>s</Kbd>{" "}
@@ -358,9 +363,9 @@ export function InboxPage() {
 
       {!isLoading && !isError && visibleItems.length === 0 && streams.length > 0 && (
         <div className="flex flex-1 flex-col items-center justify-center gap-2 p-8 text-center">
-          <p className="text-heading font-semibold">{isArchived ? "No archived items" : "Inbox zero"}</p>
+          <p className="text-heading font-semibold">{isArchived ? "No archived items" : isSnoozed ? "No snoozed items" : "Inbox zero"}</p>
           <p className="text-body text-muted-foreground">
-            {isArchived ? "Nothing has been archived yet." : "All caught up — nothing active in this view."}
+            {isArchived ? "Nothing has been archived yet." : isSnoozed ? "No reminders are scheduled." : "All caught up — nothing active in this view."}
           </p>
         </div>
       )}
@@ -387,7 +392,7 @@ export function InboxPage() {
           </div>
         </div>
       )}
-      {multiSelection.ids.size > 0 && (
+      {multiSelection.ids.size > 0 && !isSnoozed && (
         <div
           className="sticky bottom-0 z-10 flex items-center justify-between gap-4 border-t border-outline-variant bg-surface-container-high px-4 py-3 shadow-lg"
           role="status"

@@ -29,7 +29,7 @@ export type TriageLabel =
   | "promotional"
   | "informational";
 
-export type InboxSegment = "all" | "archived" | `stream:${string}`;
+export type InboxSegment = "all" | "archived" | "snoozed" | `stream:${string}`;
 
 // Provisional reject-reason vocabulary — easy to revise; defined in one place.
 export type RejectReason = "promotional" | "not_relevant" | "spam" | "duplicate" | "other";
@@ -107,6 +107,7 @@ export interface InboxItem {
   classifier_score?: number;
   decided_by_rule?: string;
   disposition?: "pending" | "admitted" | "rejected";
+  snoozed_until?: string | null;
 }
 
 export interface InboxResponse {

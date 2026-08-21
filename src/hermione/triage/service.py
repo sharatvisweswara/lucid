@@ -76,6 +76,8 @@ class FeedItem:
     created_at: datetime | None
     decided_by_rule: str | None = None
     archived_at: datetime | None = None
+    snoozed_until: datetime | None = None
+    resurfaced_at: datetime | None = None
     doc_summary: str | None = None
     url: str | None = None
 
@@ -257,19 +259,29 @@ async def get_inbox_feed(
 
     - ``all``: inbox-mode streams, non-archived documents, newest-first.
     - ``archived``: inbox-mode streams, archived documents, newest-archived-first.
+    - ``snoozed``: future scheduled Inbox documents, next due first.
 
     When ``label`` is given only rows whose ledger ``labels`` array contains
     that value are returned.
     """
+    from hermione.docs.service import release_due_snoozes
+
+    now = datetime.now(UTC)
+    await release_due_snoozes(now)
     async with async_session() as session:
-        archived_filter = (
-            Document.archived_at.isnot(None)
-            if segment == "archived"
-            else Document.archived_at.is_(None)
-        )
-        order = (
-            Document.archived_at.desc() if segment == "archived" else Document.created_at.desc()
-        )
+        if segment == "archived":
+            visibility = (Document.archived_at.is_not(None),)
+            order = (Document.archived_at.desc(), Document.id.desc())
+        elif segment == "snoozed":
+            visibility = (Document.archived_at.is_(None), Document.snoozed_until.is_not(None))
+            order = (Document.snoozed_until.asc(), Document.id.asc())
+        else:
+            visibility = (Document.archived_at.is_(None), Document.snoozed_until.is_(None))
+            order = (
+                Document.resurfaced_at.desc().nulls_last(),
+                Document.created_at.desc(),
+                Document.id.desc(),
+            )
 
         stmt = (
             select(
@@ -289,8 +301,8 @@ async def get_inbox_feed(
             .outerjoin(Summary, Summary.document_id == Document.id)
             .where(Document.stream_id.isnot(None))
             .where(Stream.mode == StreamMode.inbox)
-            .where(archived_filter)
-            .order_by(order)
+            .where(*visibility)
+            .order_by(*order)
             .limit(limit)
         )
         if stream_id is not None:
@@ -320,6 +332,8 @@ async def get_inbox_feed(
                     created_at=doc.created_at,
                     decided_by_rule=ledger.decided_by_rule if ledger else None,
                     archived_at=doc.archived_at,
+                    snoozed_until=doc.snoozed_until,
+                    resurfaced_at=doc.resurfaced_at,
                     doc_summary=doc_summary,
                 )
             )
@@ -373,8 +387,7 @@ async def unreject_quarantined(ledger_id: int) -> None:
             raise RuntimeError(f"Ledger entry {ledger_id} not found")
         if row.disposition != TriageDisposition.rejected:
             raise RuntimeError(
-                f"Ledger entry {ledger_id} has disposition"
-                f" {row.disposition.value!r}, not rejected"
+                f"Ledger entry {ledger_id} has disposition {row.disposition.value!r}, not rejected"
             )
         await session.execute(
             update(StreamTriageLedger)

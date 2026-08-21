@@ -44,7 +44,9 @@ All paths are prefixed with `/api`.
 |---|---|---|
 | `GET /bootstrap` | — | Product handshake for frontend onboarding. Returns backend version, API compatibility version, capability flags, and supported stream kinds. |
 | `GET /capabilities` | — | Feature flags: `triage`, `handled_state`, `dev_streams`, `graph_viz`. Split mode currently reports `triage=true`, `handled_state=true`, `dev_streams=false`, `graph_viz=false`. |
-| `GET /inbox?segment&stream&cursor&limit` | `triage.service.get_inbox_feed` | `segment=all` (or `?stream=<uuid>`) lists indexed stream documents newest-first; `segment=quarantine` lists quarantined ledger rows. |
+| `GET /inbox?segment&stream&cursor&limit` | `triage.service.get_inbox_feed` | `segment=all`, `archived`, or `snoozed` lists indexed inbox-stream documents. Focus excludes future snoozes; Snoozed lists schedules next-due first. |
+| `POST /inbox/{id}/snooze` | `docs.service.snooze_inbox_document` | Creates/replaces a future RFC 3339 schedule using `snoozed_until` and `expected_snoozed_until` optimistic-concurrency values. |
+| `DELETE /inbox/{id}/snooze` | `docs.service.cancel_inbox_snooze` | Cancels exactly the supplied `expected_snoozed_until`; stale schedules return `409 snooze_changed`. |
 | `GET /library?source_type&status&entity&from&to&cursor&limit` | `docs.service.query_library` | Filtered document list, newest-first. `from`/`to`/`cursor` are ISO-8601 datetimes; `cursor` is keyset pagination on `created_at`. |
 | `GET /documents/{id}` | `docs.service.get_document` | Document detail with summary, source kind, and metadata. |
 | `GET /documents/{id}/entities` | `graph.service.get_document_entities` | Entities extracted from the document. |

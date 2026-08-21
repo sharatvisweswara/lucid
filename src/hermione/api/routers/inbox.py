@@ -5,16 +5,24 @@ from fastapi import APIRouter
 from hermione.api.errors import APIError
 from hermione.api.routers._common import parse_uuid
 from hermione.api.schemas import (
+    CancelSnoozeRequest,
     DocumentSummary,
     InboxBatchActionRequest,
     InboxBatchActionResponse,
     InboxDocumentModel,
     InboxItemModel,
     InboxResponseModel,
+    SnoozeRequest,
+    SnoozeResponse,
 )
 from hermione.docs.service import (
+    InboxDocumentNotFoundError,
     InboxTransitionError,
+    SnoozeChangedError,
+    SnoozeTimeError,
     archive_document,
+    cancel_inbox_snooze,
+    snooze_inbox_document,
     transition_inbox_documents,
     unarchive_document,
 )
@@ -22,7 +30,7 @@ from hermione.triage.service import FeedItem, get_inbox_feed
 
 router = APIRouter()
 
-_SEGMENTS = {"all", "archived"}
+_SEGMENTS = {"all", "archived", "snoozed"}
 
 # Map triage service disposition values to the frontend's InboxItem.disposition values.
 # "indexed" → None (omit the field).
@@ -43,6 +51,7 @@ def _to_inbox_item(item: FeedItem) -> InboxItemModel:
     disposition = _DISP_MAP.get(item.disposition or "")
     ts = item.created_at.isoformat() if item.created_at else ""
     archived_at = item.archived_at.isoformat() if item.archived_at else None
+    snoozed_until = item.snoozed_until.isoformat() if item.snoozed_until else None
     return InboxItemModel(
         document=InboxDocumentModel(
             id=doc_id,
@@ -64,6 +73,7 @@ def _to_inbox_item(item: FeedItem) -> InboxItemModel:
         classifier_score=classifier_score,
         decided_by_rule=item.decided_by_rule,
         disposition=disposition,
+        snoozed_until=snoozed_until,
     )
 
 
@@ -84,7 +94,7 @@ async def get_inbox(
     if segment not in _SEGMENTS:
         raise APIError(
             "invalid_segment",
-            f"unknown segment {segment!r}; valid: all, archived",
+            f"unknown segment {segment!r}; valid: all, archived, snoozed",
             400,
         )
     stream_id = parse_uuid(stream, "stream") if stream else None
@@ -132,3 +142,42 @@ async def unarchive(document_id: str) -> dict:
     if not found:
         raise APIError("not_found", f"document {document_id} not found", 404)
     return {"unarchived": True}
+
+
+@router.post("/inbox/{document_id}/snooze", response_model=SnoozeResponse)
+async def snooze(document_id: str, request: SnoozeRequest) -> SnoozeResponse:
+    """Create or conditionally replace an active Inbox document's schedule."""
+    try:
+        until = await snooze_inbox_document(
+            parse_uuid(document_id, "document"),
+            until=request.snoozed_until,
+            expected_until=request.expected_snoozed_until,
+        )
+    except InboxDocumentNotFoundError as exc:
+        raise APIError("not_found", str(exc), 404) from exc
+    except SnoozeTimeError as exc:
+        raise APIError("invalid_snooze_time", str(exc), 422) from exc
+    except SnoozeChangedError as exc:
+        raise APIError("snooze_changed", str(exc), 409) from exc
+    except InboxTransitionError as exc:
+        raise APIError("invalid_inbox_transition", str(exc), 409) from exc
+    return SnoozeResponse(snoozed_until=until)
+
+
+@router.delete("/inbox/{document_id}/snooze")
+async def cancel_snooze(document_id: str, request: CancelSnoozeRequest) -> dict:
+    """Conditionally cancel the currently scheduled Inbox reminder."""
+    try:
+        await cancel_inbox_snooze(
+            parse_uuid(document_id, "document"),
+            expected_until=request.expected_snoozed_until,
+        )
+    except InboxDocumentNotFoundError as exc:
+        raise APIError("not_found", str(exc), 404) from exc
+    except SnoozeTimeError as exc:
+        raise APIError("invalid_snooze_time", str(exc), 422) from exc
+    except SnoozeChangedError as exc:
+        raise APIError("snooze_changed", str(exc), 409) from exc
+    except InboxTransitionError as exc:
+        raise APIError("invalid_inbox_transition", str(exc), 409) from exc
+    return {"unsnoozed": True}

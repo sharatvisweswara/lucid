@@ -128,6 +128,8 @@ export interface DataClient {
   unarchiveInboxItem(id: string): Promise<void>;
   archiveInboxItems(ids: string[]): Promise<string[]>;
   unarchiveInboxItems(ids: string[]): Promise<string[]>;
+  snoozeInboxItem(id: string, until: string, expectedUntil: string | null): Promise<string>;
+  cancelInboxSnooze(id: string, expectedUntil: string): Promise<void>;
   listQuarantine(stream?: string, cursor?: string): Promise<QuarantineResponse>;
   getQuarantineItem(ledgerId: number): Promise<QuarantineItem>;
   admitQuarantined(ledgerId: number): Promise<void>;

@@ -52,6 +52,7 @@ export function useInbox(segment: InboxSegment, label?: string) {
   return useQuery({
     queryKey: queryKeys.inbox(segment, label),
     queryFn: () => dataClient.inbox(segment, undefined, undefined, label),
+    refetchInterval: segment === "all" ? 60_000 : false,
   });
 }
 
@@ -450,6 +451,30 @@ export function useUnarchiveInboxItems() {
     mutationFn: (ids: string[]) => dataClient.unarchiveInboxItems(ids),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ["inbox"] });
+    },
+  });
+}
+
+export function useSnoozeInboxItem() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, until, expectedUntil }: { id: string; until: string; expectedUntil: string | null }) =>
+      dataClient.snoozeInboxItem(id, until, expectedUntil),
+    onSuccess: (_until, variables) => {
+      void qc.invalidateQueries({ queryKey: ["inbox"] });
+      void qc.invalidateQueries({ queryKey: queryKeys.document(variables.id) });
+    },
+  });
+}
+
+export function useCancelInboxSnooze() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, expectedUntil }: { id: string; expectedUntil: string }) =>
+      dataClient.cancelInboxSnooze(id, expectedUntil),
+    onSuccess: (_result, variables) => {
+      void qc.invalidateQueries({ queryKey: ["inbox"] });
+      void qc.invalidateQueries({ queryKey: queryKeys.document(variables.id) });
     },
   });
 }

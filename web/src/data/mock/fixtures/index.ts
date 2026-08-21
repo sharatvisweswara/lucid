@@ -551,6 +551,8 @@ export const inboxMeta: Record<
     classifier_score?: number;
     decided_by_rule?: string;
     disposition?: InboxItem["disposition"];
+    snoozed_until?: string | null;
+    resurfaced_at?: string | null;
   }
 > = {
   // RSS (inbox-mode stream) — active items

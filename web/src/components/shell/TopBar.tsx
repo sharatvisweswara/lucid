@@ -13,8 +13,8 @@ interface TopBarProps {
 
 const INBOX_TABS = [
   { value: "all", label: "Focus" },
+  { value: "snoozed", label: "Snoozed" },
   { value: "archived", label: "Archive" },
-  { value: "trash", label: "Trash" },
 ] as const;
 
 export function TopBar({ title, onOpenCommandCenter }: TopBarProps) {
@@ -29,7 +29,7 @@ export function TopBar({ title, onOpenCommandCenter }: TopBarProps) {
   const activeStream = streams.find((stream) => stream.id === activeStreamId);
   const failing = streams.filter((s) => s.consecutive_failures > 0);
   const inboxMode = pathname === "/";
-  const segment = search.segment === "archived" ? "archived" : "all";
+  const segment = search.segment === "archived" || search.segment === "snoozed" ? search.segment : "all";
 
   const darkAppearance = themeDefinition.meta.appearance === "dark";
   const subtitleText = inboxMode
@@ -52,7 +52,7 @@ export function TopBar({ title, onOpenCommandCenter }: TopBarProps) {
         {inboxMode && (
           <nav className="hidden items-center gap-6 md:flex" aria-label="Inbox views">
             {INBOX_TABS.map((tab) => {
-              const active = tab.value === "trash" ? false : segment === tab.value;
+              const active = segment === tab.value;
               return (
                 <button
                   key={tab.value}
@@ -62,10 +62,8 @@ export function TopBar({ title, onOpenCommandCenter }: TopBarProps) {
                     active
                       ? "border-secondary font-bold text-secondary"
                       : "border-transparent font-medium text-on-surface-variant hover:text-on-surface",
-                    tab.value === "trash" && "opacity-60",
                   )}
                   onClick={() => {
-                    if (tab.value === "trash") return;
                     patchSearch({ segment: tab.value, selected: undefined });
                   }}
                 >

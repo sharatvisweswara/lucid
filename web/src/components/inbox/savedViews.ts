@@ -5,7 +5,7 @@ export const SAVED_INBOX_VIEWS_STORAGE_KEY = "hermione-saved-inbox-views";
 export const SAVED_INBOX_VIEWS_STORAGE_VERSION = 1;
 const SAVED_INBOX_VIEWS_CHANGE_EVENT = "hermione:saved-inbox-views-change";
 
-export type InboxViewSegment = "all" | "archived";
+export type InboxViewSegment = "all" | "archived" | "snoozed";
 export type InboxViewTriage = "all" | TriageLabel;
 
 export interface SavedInboxViewFilters {
@@ -47,7 +47,7 @@ function isInboxViewFilters(value: unknown): value is SavedInboxViewFilters {
   if (!isRecord(value)) return false;
   const { segment, triage, stream } = value;
   return (
-    (segment === "all" || segment === "archived") &&
+    (segment === "all" || segment === "archived" || segment === "snoozed") &&
     typeof triage === "string" &&
     TRIAGE_VALUES.includes(triage as InboxViewTriage) &&
     (stream === undefined || (typeof stream === "string" && stream.length > 0))
@@ -139,7 +139,7 @@ export function buildInboxViewFilters(search: {
   stream?: string;
 }): SavedInboxViewFilters {
   return {
-    segment: search.segment === "archived" ? "archived" : "all",
+    segment: search.segment === "archived" || search.segment === "snoozed" ? search.segment : "all",
     triage: TRIAGE_VALUES.includes(search.triage as InboxViewTriage)
       ? (search.triage as InboxViewTriage)
       : "all",
@@ -153,7 +153,7 @@ export function toInboxViewSearch(filters: SavedInboxViewFilters): {
   stream?: string;
 } {
   return {
-    ...(filters.segment === "archived" ? { segment: "archived" } : {}),
+    ...(filters.segment !== "all" ? { segment: filters.segment } : {}),
     ...(filters.triage !== "all" ? { triage: filters.triage } : {}),
     ...(filters.stream ? { stream: filters.stream } : {}),
   };

@@ -88,6 +88,25 @@ hermione docs list --status ready --limit 20
 
 ---
 
+## inbox
+
+### `hermione inbox list --segment snoozed`
+
+List Focus, Archive, or Snoozed Inbox items. Snoozed rows include their canonical
+UTC schedule.
+
+### `hermione inbox snooze <document-id> --until <RFC3339>`
+
+Snooze an active Inbox item until an absolute future timestamp with an explicit
+UTC offset.
+
+### `hermione inbox unsnooze <document-id> --expected-until <RFC3339>`
+
+Cancel the exact schedule returned by `inbox list`. A stale value safely returns
+a conflict instead of cancelling a newer reminder.
+
+---
+
 ## query
 
 ### `hermione query search <query>`
