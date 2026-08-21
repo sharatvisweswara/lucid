@@ -1,0 +1,130 @@
+// @vitest-environment jsdom
+
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { mockDataClient } from "@/data";
+import {
+  BackendConnectionError,
+  BackendRuntimeContext,
+  DEFAULT_BACKEND_ORIGIN,
+  type BackendRuntimeValue,
+} from "@/data/runtime-context";
+import type { Bootstrap } from "@/data/types";
+import { BackendOnboardingPage } from "./BackendOnboardingPage";
+
+const bootstrap: Bootstrap = {
+  product_name: "Hermione",
+  backend_version: "0.1.0",
+  api_version: "2026-06-16",
+  capabilities: {
+    triage: true,
+    handled_state: true,
+    dev_streams: false,
+    graph_viz: false,
+  },
+  supported_stream_kinds: ["rss"],
+};
+
+function runtime(overrides: Partial<BackendRuntimeValue> = {}): BackendRuntimeValue {
+  return {
+    mode: "http",
+    backendOrigin: null,
+    endpointKey: "unset",
+    connectionState: "needs_setup",
+    connectionError: null,
+    dataClient: mockDataClient,
+    setBackendOrigin: vi.fn().mockResolvedValue(bootstrap),
+    clearBackendOrigin: vi.fn(),
+    testBackendOrigin: vi.fn().mockResolvedValue(bootstrap),
+    retryBackendOrigin: vi.fn().mockResolvedValue(bootstrap),
+    ...overrides,
+  };
+}
+
+function renderPage(value: BackendRuntimeValue): { root: Root; container: HTMLDivElement } {
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  document.body.appendChild(container);
+  act(() => {
+    root.render(
+      <BackendRuntimeContext.Provider value={value}>
+        <BackendOnboardingPage />
+      </BackendRuntimeContext.Provider>,
+    );
+  });
+  return { root, container };
+}
+
+describe("BackendOnboardingPage", () => {
+  beforeEach(() => {
+    (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  });
+
+  afterEach(() => {
+    document.body.innerHTML = "";
+    vi.restoreAllMocks();
+  });
+
+  it("renders an accessible form and focuses the origin input", () => {
+    const { root, container } = renderPage(runtime());
+    const input = container.querySelector<HTMLInputElement>("#backend-origin");
+    const form = container.querySelector("form");
+
+    expect(form).toBeTruthy();
+    expect(container.querySelector('label[for="backend-origin"]')?.textContent).toBe(
+      "Backend Origin",
+    );
+    expect(input?.getAttribute("aria-describedby")).toBe(
+      "backend-origin-help backend-origin-error",
+    );
+    expect(document.activeElement).toBe(input);
+    expect(container.querySelector('button[type="submit"]')?.textContent).toContain(
+      "Connect Backend",
+    );
+    act(() => root.unmount());
+  });
+
+  it("submits the origin through the runtime and exposes checking state", async () => {
+    let resolve!: (value: Bootstrap) => void;
+    const setBackendOrigin = vi.fn(
+      () => new Promise<Bootstrap>((done) => {
+        resolve = done;
+      }),
+    );
+    const { root, container } = renderPage(runtime({ setBackendOrigin }));
+    const button = container.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+
+    act(() => button.click());
+    expect(setBackendOrigin).toHaveBeenCalledWith(DEFAULT_BACKEND_ORIGIN);
+    expect(button.disabled).toBe(true);
+    expect(button.textContent).toContain("Checking");
+
+    await act(async () => resolve(bootstrap));
+    expect(button.disabled).toBe(false);
+    act(() => root.unmount());
+  });
+
+  it("announces a connection failure and focuses the alert", async () => {
+    const setBackendOrigin = vi.fn().mockRejectedValue(
+      new BackendConnectionError(
+        "incompatible_backend",
+        "incompatible",
+        "This URL did not return a Hermione backend.",
+      ),
+    );
+    const { root, container } = renderPage(runtime({ setBackendOrigin }));
+
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
+    });
+
+    const alert = container.querySelector('[role="alert"]');
+    expect(alert?.textContent).toContain("This URL did not return a Hermione backend.");
+    expect(document.activeElement).toBe(alert);
+    expect(container.querySelector<HTMLInputElement>("#backend-origin")?.getAttribute("aria-invalid")).toBe(
+      "true",
+    );
+    act(() => root.unmount());
+  });
+});

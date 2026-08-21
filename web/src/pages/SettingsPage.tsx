@@ -71,6 +71,7 @@ export function SettingsPage() {
   const [backendStatus, setBackendStatus] = useState<string | null>(null);
   const [backendError, setBackendError] = useState<string | null>(null);
   const [backendBusy, setBackendBusy] = useState(false);
+  const mockMode = mode === "mock";
 
   // Re-sync the editable draft when the persisted backend origin changes, using the
   // render-phase update pattern (https://react.dev/learn/you-might-not-need-an-effect).
@@ -141,49 +142,79 @@ export function SettingsPage() {
                   origin locally and reconnects there on the next launch.
                 </p>
                 <div className="mt-5 space-y-3">
-                  <label className="block text-caption font-semibold uppercase tracking-wide text-muted-foreground">
+                  <label
+                    htmlFor="settings-backend-origin"
+                    className="block text-caption font-semibold uppercase tracking-wide text-muted-foreground"
+                  >
                     Backend Origin
                   </label>
                   <input
+                    id="settings-backend-origin"
                     type="url"
                     value={draftOrigin}
+                    disabled={mockMode}
+                    aria-describedby="settings-backend-origin-help settings-backend-origin-error"
                     onChange={(event) => setDraftOrigin(event.target.value)}
                     placeholder={DEFAULT_BACKEND_ORIGIN}
                     className="h-11 w-full rounded-md border border-border bg-background px-3 text-body text-on-surface outline-none transition-shadow focus:ring-2 focus:ring-primary/30"
                   />
-                  <p className="text-micro text-muted-foreground">
+                  <p id="settings-backend-origin-help" className="text-micro text-muted-foreground">
                     Use the backend origin, for example {DEFAULT_BACKEND_ORIGIN}. Do not include{" "}
                     <code>/api</code>.
                   </p>
+                  {mockMode && (
+                    <p role="status" className="text-caption text-muted-foreground">
+                      Mock mode is active. Backend connection settings are read-only and do not
+                      probe or persist an endpoint.
+                    </p>
+                  )}
                   <div className="flex flex-wrap items-center gap-2">
                     <Button
                       onClick={() => void testBackend(false)}
-                      disabled={!draftOrigin.trim() || backendBusy}
+                      disabled={mockMode || !draftOrigin.trim() || backendBusy}
                     >
                       {backendBusy ? "Testing…" : "Test"}
                     </Button>
                     <Button
                       onClick={() => void testBackend(true)}
-                      disabled={!draftOrigin.trim() || backendBusy}
+                      disabled={mockMode || !draftOrigin.trim() || backendBusy}
                     >
                       Save
                     </Button>
-                    {mode === "http" && backendOrigin && (
+                    {!mockMode && backendOrigin && (
                       <Button
                         variant="outline"
                         onClick={() => {
-                          clearBackendOrigin();
-                          setDraftOrigin(DEFAULT_BACKEND_ORIGIN);
-                          setBackendStatus(null);
-                          setBackendError(null);
+                          try {
+                            clearBackendOrigin();
+                            setDraftOrigin(DEFAULT_BACKEND_ORIGIN);
+                            setBackendStatus(null);
+                            setBackendError(null);
+                          } catch (error) {
+                            setBackendError(
+                              error instanceof Error
+                                ? error.message
+                                : "Could not clear the saved backend origin.",
+                            );
+                          }
                         }}
                       >
                         Clear
                       </Button>
                     )}
                   </div>
-                  {backendStatus && <p className="text-caption text-primary">{backendStatus}</p>}
-                  {backendError && <p className="text-caption text-status-failed">{backendError}</p>}
+                  <p
+                    id="settings-backend-origin-error"
+                    role={backendError ? "alert" : undefined}
+                    className={backendError ? "text-caption text-status-failed" : "sr-only"}
+                  >
+                    {backendError ?? ""}
+                  </p>
+                  {backendStatus && (
+                    <p className="text-caption text-primary" role="status" aria-live="polite">
+                      {backendStatus}
+                    </p>
+                  )}
                 </div>
               </section>
             </div>

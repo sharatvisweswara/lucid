@@ -32,7 +32,7 @@ import type {
 } from "./types";
 
 export interface DataClient {
-  bootstrap(): Promise<Bootstrap>;
+  bootstrap(signal?: AbortSignal): Promise<Bootstrap>;
   capabilities(): Promise<Capabilities>;
   inbox(
     segment: InboxSegment,

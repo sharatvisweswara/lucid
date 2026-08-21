@@ -35,11 +35,13 @@ import type {
 interface ApiError {
   code: string;
   message: string;
+  status?: number;
 }
 
-function buildApiError(code: string, message: string): ApiError {
+function buildApiError(code: string, message: string, status?: number): ApiError {
   const error = new Error(message) as Error & ApiError;
   error.code = code;
+  if (status !== undefined) error.status = status;
   return error;
 }
 
@@ -51,6 +53,7 @@ async function parseApiError(response: Response, path: string): Promise<ApiError
     return buildApiError(
       "parse_error",
       `Non-JSON response from ${path} (status ${response.status})`,
+      response.status,
     );
   }
   const errBody = body as { error?: { code?: string; message?: string } };
@@ -58,6 +61,7 @@ async function parseApiError(response: Response, path: string): Promise<ApiError
   return buildApiError(
     apiErr?.code ?? String(response.status),
     apiErr?.message ?? response.statusText,
+    response.status,
   );
 }
 
@@ -90,6 +94,7 @@ async function apiFetch<T>(baseUrl: string, path: string, options: RequestInit =
     throw buildApiError(
       "parse_error",
       `Non-JSON response from ${path} (status ${response.status})`,
+      response.status,
     );
   }
 
@@ -273,8 +278,8 @@ export function createHttpDataClient(backendOrigin: string): DataClient {
   const baseUrl = `${backendOrigin.replace(/\/$/, "")}/api`;
 
   return {
-    bootstrap(): Promise<Bootstrap> {
-      return apiFetch<Bootstrap>(baseUrl, "/bootstrap");
+    bootstrap(signal?: AbortSignal): Promise<Bootstrap> {
+      return apiFetch<Bootstrap>(baseUrl, "/bootstrap", { signal });
     },
 
     capabilities(): Promise<Capabilities> {
