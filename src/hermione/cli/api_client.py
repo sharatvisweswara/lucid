@@ -218,6 +218,23 @@ class HermioneAPIClient:
     def processing_queue(self) -> list[dict[str, Any]]:
         return self._request("GET", "/processing-queue")
 
+    def inbox(self, *, segment: str = "all", limit: int = 50) -> dict[str, Any]:
+        return self._request("GET", "/inbox", params={"segment": segment, "limit": limit})
+
+    def snooze_inbox(self, document_id: str, until: str) -> dict[str, Any]:
+        return self._request(
+            "POST",
+            f"/inbox/{document_id}/snooze",
+            json_body={"snoozed_until": until, "expected_snoozed_until": None},
+        )
+
+    def cancel_inbox_snooze(self, document_id: str, expected_until: str) -> dict[str, Any]:
+        return self._request(
+            "DELETE",
+            f"/inbox/{document_id}/snooze",
+            json_body={"expected_snoozed_until": expected_until},
+        )
+
     def quarantine(self, *, stream: str | None = None, limit: int = 50) -> dict[str, Any]:
         return self._request("GET", "/quarantine", params={"stream": stream, "limit": limit})
 

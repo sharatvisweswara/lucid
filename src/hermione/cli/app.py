@@ -58,6 +58,7 @@ graph_entity_app = typer.Typer(
 graph_alias_app = typer.Typer(help="Add, list, and remove entity aliases.")
 feed_app = typer.Typer(help="Manage RSS feed subscriptions.")
 triage_app = typer.Typer(help="Inspect and manage stream triage decisions.")
+inbox_app = typer.Typer(help="Inspect Inbox items and schedule reminders.")
 secrets_app = typer.Typer(help="Manage the backend encryption key and secret storage.")
 
 app.add_typer(endpoint_app, name="endpoint")
@@ -69,6 +70,7 @@ graph_app.add_typer(graph_entity_app, name="entity")
 graph_entity_app.add_typer(graph_alias_app, name="alias")
 app.add_typer(feed_app, name="feed")
 app.add_typer(triage_app, name="triage")
+app.add_typer(inbox_app, name="inbox")
 app.add_typer(secrets_app, name="secrets")
 
 
@@ -85,6 +87,71 @@ def _require_api_client() -> HermioneAPIClient:
 
 def _print_api_error(exc: CLIAPIError) -> None:
     console.print(f"[red]{exc.message}[/red]")
+
+
+@inbox_app.command("list")
+def inbox_list(
+    segment: str = typer.Option("all", help="Inbox segment: all, archived, or snoozed."),
+    limit: int = typer.Option(50, help="Maximum number of items to return."),
+) -> None:
+    """List Inbox items, including scheduled reminder times when present."""
+    if segment not in {"all", "archived", "snoozed"}:
+        console.print("[red]segment must be all, archived, or snoozed.[/red]")
+        raise typer.Exit(2) from None
+    try:
+        with _require_api_client() as client:
+            payload = client.inbox(segment=segment, limit=limit)
+    except CLIAPIError as exc:
+        _print_api_error(exc)
+        raise typer.Exit(1) from None
+    items = payload["items"]
+    if not items:
+        console.print("[yellow]No Inbox items found.[/yellow]")
+        return
+    table = Table(show_header=True)
+    table.add_column("ID", style="dim")
+    table.add_column("Title", style="bold")
+    table.add_column("Labels")
+    table.add_column("Snoozed until")
+    for item in items:
+        document = item["document"]
+        table.add_row(
+            str(document["id"]),
+            document["title"],
+            ", ".join(item.get("triage_labels") or []),
+            item.get("snoozed_until") or "",
+        )
+    console.print(table)
+
+
+@inbox_app.command("snooze")
+def inbox_snooze(
+    document_id: str,
+    until: str = typer.Option(..., help="Future RFC 3339 timestamp with explicit offset."),
+) -> None:
+    """Snooze an active Inbox item until an absolute timestamp."""
+    try:
+        with _require_api_client() as client:
+            result = client.snooze_inbox(document_id, until)
+    except CLIAPIError as exc:
+        _print_api_error(exc)
+        raise typer.Exit(1) from None
+    console.print(f"[green]Snoozed until {result['snoozed_until']}.[/green]")
+
+
+@inbox_app.command("unsnooze")
+def inbox_unsnooze(
+    document_id: str,
+    expected_until: str = typer.Option(..., help="The schedule timestamp returned by inbox list."),
+) -> None:
+    """Cancel exactly the schedule last observed for an Inbox item."""
+    try:
+        with _require_api_client() as client:
+            client.cancel_inbox_snooze(document_id, expected_until)
+    except CLIAPIError as exc:
+        _print_api_error(exc)
+        raise typer.Exit(1) from None
+    console.print("[green]Reminder cancelled; item is back in Focus.[/green]")
 
 
 @endpoint_app.command("show")

@@ -133,6 +133,8 @@ class Document(Base):
     )
     external_id: Mapped[str | None] = mapped_column(Text, nullable=True)
     archived_at: Mapped[datetime | None] = mapped_column(_ts, nullable=True, default=None)
+    snoozed_until: Mapped[datetime | None] = mapped_column(_ts, nullable=True, default=None)
+    resurfaced_at: Mapped[datetime | None] = mapped_column(_ts, nullable=True, default=None)
     created_at: Mapped[datetime] = mapped_column(_ts, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         _ts, server_default=func.now(), onupdate=func.now()
@@ -164,6 +166,11 @@ class Document(Base):
             postgresql_where=text("stream_id IS NOT NULL"),
         ),
         Index("ix_documents_stream_archived", "stream_id", "archived_at"),
+        Index(
+            "ix_documents_snoozed_due",
+            "snoozed_until",
+            postgresql_where=text("snoozed_until IS NOT NULL AND archived_at IS NULL"),
+        ),
     )
 
 

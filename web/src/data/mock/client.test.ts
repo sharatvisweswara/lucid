@@ -80,6 +80,34 @@ describe("mockDataClient inbox batch archive", () => {
   });
 });
 
+describe("mockDataClient inbox snooze", () => {
+  it("moves an item to Snoozed and protects a replacement schedule from stale undo", async () => {
+    const client = createMockDataClient();
+    const item = (await client.inbox("all")).items[0]!;
+    const firstUntil = new Date(Date.now() + 60 * 60_000).toISOString();
+    const replacementUntil = new Date(Date.now() + 2 * 60 * 60_000).toISOString();
+
+    const scheduled = await client.snoozeInboxItem(item.document.id, firstUntil, null);
+    expect((await client.inbox("all")).items.map((entry) => entry.document.id)).not.toContain(
+      item.document.id,
+    );
+    expect((await client.inbox("snoozed")).items).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ document: expect.objectContaining({ id: item.document.id }) }),
+      ]),
+    );
+
+    const replacement = await client.snoozeInboxItem(item.document.id, replacementUntil, scheduled);
+    await expect(client.cancelInboxSnooze(item.document.id, scheduled)).rejects.toMatchObject({
+      code: "INVALID_INBOX_TRANSITION",
+    });
+    await client.cancelInboxSnooze(item.document.id, replacement);
+    expect((await client.inbox("all")).items.map((entry) => entry.document.id)).toContain(
+      item.document.id,
+    );
+  });
+});
+
 describe("mockDataClient chat conversations", () => {
   it("persists a created conversation and exposes it in recent intelligence", async () => {
     const conversation = await mockDataClient.createChatConversation("What do I know about RRF?");

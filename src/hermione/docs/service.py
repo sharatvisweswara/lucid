@@ -304,7 +304,7 @@ async def archive_document(document_id: uuid.UUID) -> bool:
         result = await session.execute(
             update(Document)
             .where(Document.id == document_id)
-            .values(archived_at=datetime.now(UTC))
+            .values(archived_at=datetime.now(UTC), snoozed_until=None, resurfaced_at=None)
             .returning(Document.id)
         )
         await session.commit()
@@ -326,6 +326,90 @@ async def unarchive_document(document_id: uuid.UUID) -> bool:
 
 class InboxTransitionError(Exception):
     """Raised when a requested inbox batch cannot be transitioned as a whole."""
+
+
+class InboxDocumentNotFoundError(Exception):
+    """Raised when an inbox action targets a document that does not exist."""
+
+
+class SnoozeTimeError(ValueError):
+    """Raised when a snooze time is not an aware future instant."""
+
+
+class SnoozeChangedError(InboxTransitionError):
+    """Raised when a conditional snooze mutation observes a newer schedule."""
+
+
+def _as_utc(value: datetime) -> datetime:
+    if value.tzinfo is None or value.utcoffset() is None:
+        raise SnoozeTimeError("snoozed_until must include a UTC offset")
+    return value.astimezone(UTC)
+
+
+async def snooze_inbox_document(
+    document_id: uuid.UUID,
+    *,
+    until: datetime,
+    expected_until: datetime | None,
+    now: datetime | None = None,
+) -> datetime:
+    """Create or replace an active inbox document's schedule conditionally."""
+    now_utc = _as_utc(now or datetime.now(UTC))
+    until_utc = _as_utc(until)
+    expected_utc = _as_utc(expected_until) if expected_until is not None else None
+    if until_utc <= now_utc:
+        raise SnoozeTimeError("snoozed_until must be in the future")
+
+    async with async_session() as session, session.begin():
+        doc = await session.get(Document, document_id, with_for_update=True)
+        if doc is None:
+            raise InboxDocumentNotFoundError(f"document {document_id} not found")
+        stream = await session.get(Stream, doc.stream_id) if doc.stream_id is not None else None
+        if stream is None or stream.mode != StreamMode.inbox or doc.archived_at is not None:
+            raise InboxTransitionError("document is not an active inbox item")
+        if doc.snoozed_until != expected_utc:
+            raise SnoozeChangedError("snooze schedule changed; refresh and try again")
+        doc.snoozed_until = until_utc
+        doc.resurfaced_at = None
+    return until_utc
+
+
+async def cancel_inbox_snooze(
+    document_id: uuid.UUID,
+    *,
+    expected_until: datetime,
+    now: datetime | None = None,
+) -> None:
+    """Conditionally cancel an inbox document's schedule and resurface it."""
+    now_utc = _as_utc(now or datetime.now(UTC))
+    expected_utc = _as_utc(expected_until)
+    async with async_session() as session, session.begin():
+        doc = await session.get(Document, document_id, with_for_update=True)
+        if doc is None:
+            raise InboxDocumentNotFoundError(f"document {document_id} not found")
+        stream = await session.get(Stream, doc.stream_id) if doc.stream_id is not None else None
+        if stream is None or stream.mode != StreamMode.inbox or doc.archived_at is not None:
+            raise InboxTransitionError("document is not an active inbox item")
+        if doc.snoozed_until != expected_utc:
+            raise SnoozeChangedError("snooze schedule changed; refresh and try again")
+        doc.snoozed_until = None
+        doc.resurfaced_at = now_utc
+
+
+async def release_due_snoozes(now: datetime | None = None) -> int:
+    """Release every due active Inbox schedule. Safe to run repeatedly."""
+    now_utc = _as_utc(now or datetime.now(UTC))
+    async with async_session() as session, session.begin():
+        result = await session.execute(
+            update(Document)
+            .where(
+                Document.snoozed_until.is_not(None),
+                Document.snoozed_until <= now_utc,
+                Document.archived_at.is_(None),
+            )
+            .values(snoozed_until=None, resurfaced_at=now_utc)
+        )
+        return result.rowcount or 0
 
 
 async def transition_inbox_documents(
@@ -353,6 +437,7 @@ async def transition_inbox_documents(
                         Document.id.in_(unique_ids),
                         Stream.mode == StreamMode.inbox,
                         source_state,
+                        Document.snoozed_until.is_(None) if archived else True,
                     )
                     .with_for_update()
                 )
@@ -361,11 +446,12 @@ async def transition_inbox_documents(
         if len(eligible_ids) != len(unique_ids):
             raise InboxTransitionError("all documents must be eligible for this inbox transition")
 
-        await session.execute(
-            update(Document)
-            .where(Document.id.in_(unique_ids))
-            .values(archived_at=datetime.now(UTC) if archived else None)
-        )
+        values: dict[str, datetime | None] = {
+            "archived_at": datetime.now(UTC) if archived else None
+        }
+        if archived:
+            values.update(snoozed_until=None, resurfaced_at=None)
+        await session.execute(update(Document).where(Document.id.in_(unique_ids)).values(**values))
 
     return unique_ids
 

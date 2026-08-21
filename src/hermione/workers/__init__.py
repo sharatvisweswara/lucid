@@ -11,6 +11,7 @@ app = procrastinate.App(
         "hermione.workers.streams",
         "hermione.workers.intelligence",
         "hermione.workers.chat",
+        "hermione.workers.snooze",
     ],
     worker_defaults={"delete_jobs": "always"},
 )
