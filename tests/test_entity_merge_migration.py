@@ -274,5 +274,5 @@ def test_entity_merge_migration_supports_fresh_database_upgrade():
             assert {"entities", "entity_aliases", "entity_curation_events"} <= tables
             assert (
                 connection.execute("select version_num from alembic_version").fetchone()[0]
-                == "e8f0a1b2c3d4"
+                == "e8f2b3c4d5e6"
             )
