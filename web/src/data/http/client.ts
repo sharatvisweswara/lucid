@@ -555,7 +555,7 @@ export function createHttpDataClient(backendOrigin: string): DataClient {
       });
     },
 
-    addJiraStream(data: {
+  addJiraStream(data: {
       site_url: string;
       project: string;
       email: string;
@@ -568,6 +568,22 @@ export function createHttpDataClient(backendOrigin: string): DataClient {
         body: JSON.stringify(data),
       });
     },
+
+  startSlackOAuth(): Promise<{ authorize_url: string }> {
+    return apiFetch<{ authorize_url: string }>(baseUrl, "/streams/slack/oauth/start", {
+      method: "POST",
+    });
+  },
+
+  selectSlackChannels(
+    id: string,
+    data: { channel_ids: string[]; mode?: StreamMode },
+  ): Promise<Stream> {
+    return apiFetch<Stream>(baseUrl, `/streams/${id}/slack-channels`, {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    });
+  },
 
   updateStream(
     id: string,

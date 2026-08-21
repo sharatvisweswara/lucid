@@ -6,7 +6,8 @@ export type SourceKind =
   | "rss"
   | "calendar"
   | "github"
-  | "jira";
+  | "jira"
+  | "slack";
 
 export type ColorRole =
   | "neutral-strong"
@@ -19,6 +20,7 @@ export type ColorRole =
   | "blue-deep"
   | "github"
   | "email"
+  | "slack"
   | "rss";
 
 export interface SourceKindConfig {
@@ -36,6 +38,7 @@ export const SOURCE_KIND_REGISTRY: Record<SourceKind, SourceKindConfig> = {
   calendar: { icon: "calendar_today", colorRole: "purple", label: "Calendar" },
   github: { icon: "account_tree", colorRole: "github", label: "GitHub" },
   jira: { icon: "view_kanban", colorRole: "blue-deep", label: "Jira" },
+  slack: { icon: "forum", colorRole: "purple", label: "Slack" },
 };
 
 const COLOR_ROLE_CLASSES: Record<ColorRole, string> = {
@@ -49,6 +52,7 @@ const COLOR_ROLE_CLASSES: Record<ColorRole, string> = {
   "blue-deep": "text-primary bg-surface-container-high",
   github: "text-source-github bg-surface-container",
   email: "text-source-email bg-surface-container",
+  slack: "text-on-surface-variant bg-surface-container-highest",
   rss: "text-source-rss bg-surface-container",
 };
 
@@ -65,6 +69,7 @@ const SOURCE_NAME_TO_KIND: Record<string, SourceKind> = {
   calendar: "calendar",
   github: "github",
   jira: "jira",
+  slack: "slack",
 };
 
 const STREAM_KIND_TO_SOURCE: Record<string, SourceKind> = {
@@ -73,6 +78,7 @@ const STREAM_KIND_TO_SOURCE: Record<string, SourceKind> = {
   calendar: "calendar",
   github: "github",
   jira: "jira",
+  slack: "slack",
 };
 
 export function resolveSourceKind(

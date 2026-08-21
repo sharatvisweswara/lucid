@@ -688,6 +688,29 @@ class JiraStreamCreateRequest(BaseModel):
     mode: str | None = None
 
 
+class SlackOAuthStartResponse(BaseModel):
+    """A local-admin browser authorization URL; it contains no access token."""
+
+    authorize_url: str
+
+
+class SlackChannelSelectionRequest(BaseModel):
+    """The selected channel IDs to capture after the local OAuth callback."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    channel_ids: list[str] = Field(min_length=1, max_length=3)
+    mode: str | None = None
+
+    @field_validator("channel_ids")
+    @classmethod
+    def validate_channel_ids(cls, value: list[str]) -> list[str]:
+        cleaned = list(dict.fromkeys(item.strip() for item in value if item.strip()))
+        if not cleaned or len(cleaned) > 3 or any(len(item) > 255 for item in cleaned):
+            raise ValueError("select between one and three valid Slack channel IDs")
+        return cleaned
+
+
 # --- ingest ------------------------------------------------------------------
 
 

@@ -114,6 +114,10 @@ async def poll_stream(stream_id: str) -> None:
         from hermione.ingest.streams.jira import poll_jira_stream
 
         await poll_jira_stream(stream)
+    elif stream.kind == StreamKind.slack:
+        from hermione.ingest.streams.slack import poll_slack_stream
+
+        await poll_slack_stream(stream)
     else:
         log.warning("poll_stream: unknown kind %s for stream %s", stream.kind, stream_id)
 

@@ -22,6 +22,7 @@ from hermione.models.knowledge import (
     EmailTriageConfig,
     Source,
     Stream,
+    StreamKind,
     StreamMode,
     StreamTriageLedger,
     Summary,
@@ -900,7 +901,7 @@ async def document_id_for_stream_item(stream_id: uuid.UUID, external_id: str) ->
 
 
 async def admit_quarantined(ledger_id: int) -> uuid.UUID:
-    """Admit a quarantined item: fetch from IMAP, run ingest, update ledger.
+    """Admit a quarantined item using its provider-safe retained payload.
 
     Returns the document_id of the newly ingested document.
     Raises RuntimeError if the ledger row is not found or not quarantined.
@@ -927,6 +928,40 @@ async def admit_quarantined(ledger_id: int) -> uuid.UUID:
         stream_id = row.stream_id
         external_id = row.external_id
         message_ref = row.message_ref or {}
+
+    if stream.kind == StreamKind.slack:
+        from hermione.ingest.acquire import AcquiredContent
+        from hermione.streams.service import upsert_stream_item
+
+        summary = str(message_ref.get("summary") or "").strip()
+        title = str(message_ref.get("title") or "Slack conversation").strip()
+        if not summary:
+            raise RuntimeError(f"Ledger entry {ledger_id} has no retained Slack summary")
+        slack_meta = {
+            key: value
+            for key, value in message_ref.items()
+            if key in {"team_id", "channel_id", "root_ts", "reply_count"}
+        }
+        acquired = AcquiredContent(
+            raw_bytes=(f"# {title}\n\n## Summary\n\n{summary}\n").encode(),
+            content_type="text/markdown",
+            title=title,
+            meta={"slack": {"schema_version": 1, **slack_meta}},
+        )
+        doc_id = await upsert_stream_item(acquired, "slack", stream_id, external_id)
+        async with async_session() as session:
+            await session.execute(
+                update(StreamTriageLedger)
+                .where(StreamTriageLedger.id == ledger_id)
+                .values(
+                    disposition=TriageDisposition.indexed,
+                    document_id=doc_id,
+                    reviewed_at=datetime.now(UTC),
+                    review_decision="admitted",
+                )
+            )
+            await session.commit()
+        return doc_id
 
     retained_rfc822 = message_ref.get("raw_rfc822_b64")
     if retained_rfc822:

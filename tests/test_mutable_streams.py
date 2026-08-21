@@ -506,6 +506,65 @@ async def test_cross_source_reference_skips_missing_target():
 
 
 @pytest.mark.asyncio
+async def test_slack_summary_references_github_and_jira():
+    slack_stream = await create_stream(
+        kind=StreamKind.slack,
+        url="slack:workspace:T123",
+    )
+    github_stream = await create_stream(
+        kind=StreamKind.github,
+        url="https://github.com/acme/platform/pulls",
+    )
+    jira_stream = await create_stream(
+        kind=StreamKind.jira,
+        url="https://jira.example.com/projects/PLAT",
+    )
+    github_doc_id = await upsert_stream_item(
+        _markdown_acquired(
+            title="acme/platform#42",
+            body="Implementation pull request.",
+            url="https://github.com/acme/platform/pull/42",
+        ),
+        "github",
+        github_stream.id,
+        "acme/platform#42",
+    )
+    jira_doc_id = await upsert_stream_item(
+        _markdown_acquired(
+            title="PLAT-9",
+            body="Implementation ticket.",
+            url="https://jira.example.com/browse/PLAT-9",
+        ),
+        "jira",
+        jira_stream.id,
+        "PLAT-9",
+    )
+
+    slack_doc_id = await upsert_stream_item(
+        _markdown_acquired(
+            title="Slack conversation C123/1724087700.000100",
+            body="Decision: merge acme/platform#42 after PLAT-9 is complete.",
+            url=None,
+        ),
+        "slack",
+        slack_stream.id,
+        "slack:v1:T123:C123:1724087700.000100",
+    )
+
+    async with async_session() as session:
+        links = (
+            await session.execute(
+                select(Link).where(
+                    Link.from_document_id == slack_doc_id,
+                    Link.link_type == "references",
+                )
+            )
+        ).scalars().all()
+
+    assert {link.to_document_id for link in links} == {github_doc_id, jira_doc_id}
+
+
+@pytest.mark.asyncio
 async def test_reprocessing_creates_missing_reference_once_without_duplicates():
     github_stream = await create_stream(
         kind=StreamKind.github,
