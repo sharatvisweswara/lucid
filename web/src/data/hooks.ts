@@ -647,6 +647,23 @@ export function useAddJiraStream() {
   });
 }
 
+export function useStartSlackOAuth() {
+  return useMutation({
+    mutationFn: () => dataClient.startSlackOAuth(),
+  });
+}
+
+export function useSelectSlackChannels() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, channelIds }: { id: string; channelIds: string[] }) =>
+      dataClient.selectSlackChannels(id, { channel_ids: channelIds }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: queryKeys.streams });
+    },
+  });
+}
+
 export function useDeleteStream() {
   const qc = useQueryClient();
   return useMutation({

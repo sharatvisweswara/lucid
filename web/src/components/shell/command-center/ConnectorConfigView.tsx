@@ -3,7 +3,13 @@ import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
 import { EmailCaptureChoices } from "@/components/streams/EmailCaptureEditor";
-import { useAddEmailStream, useAddStream } from "@/data/hooks";
+import {
+  useAddEmailStream,
+  useAddStream,
+  useSelectSlackChannels,
+  useStartSlackOAuth,
+  useStreams,
+} from "@/data/hooks";
 import type { DataClientError, EmailCaptureStrategy } from "@/data/types";
 import type { ConnectorKind } from "./connectors";
 import { CONNECTORS } from "./connectors";
@@ -177,6 +183,94 @@ function EmailConfig({ onIngested }: { onIngested: () => void }) {
   );
 }
 
+function SlackConfig({ onIngested }: { onIngested: () => void }) {
+  const [channelIds, setChannelIds] = useState("");
+  const streams = useStreams();
+  const startOAuth = useStartSlackOAuth();
+  const selectChannels = useSelectSlackChannels();
+  const pendingStream = streams.data?.find((stream) => stream.kind === "slack" && !stream.enabled);
+  const activeStream = streams.data?.find((stream) => stream.kind === "slack" && stream.enabled);
+  const error = (startOAuth.error ?? selectChannels.error) as DataClientError | null;
+
+  const connect = () => {
+    startOAuth.mutate(undefined, {
+      onSuccess: ({ authorize_url }) => window.location.assign(authorize_url),
+    });
+  };
+  const activate = () => {
+    if (!pendingStream) return;
+    const values = [...new Set(channelIds.split(",").map((id) => id.trim()).filter(Boolean))];
+    if (values.length < 1 || values.length > 3) return;
+    selectChannels.mutate(
+      { id: pendingStream.id, channelIds: values },
+      { onSuccess: onIngested },
+    );
+  };
+
+  if (activeStream) {
+    const selected = (activeStream.config?.channel_names as Record<string, string> | undefined) ?? {};
+    const names = Object.values(selected);
+    return (
+      <div className="space-y-4">
+        <p className="font-body text-body-sm text-on-surface-variant">
+          Slack snapshots selected channels every 15 minutes and saves only conversation summaries.
+        </p>
+        <p className="font-label text-caption text-on-surface">
+          Connected: {names.length ? names.map((name) => `#${name}`).join(", ") : "selected channels"}
+        </p>
+      </div>
+    );
+  }
+
+  if (pendingStream) {
+    const parsed = [...new Set(channelIds.split(",").map((id) => id.trim()).filter(Boolean))];
+    return (
+      <div className="space-y-4">
+        <p className="font-body text-body-sm text-on-surface-variant">
+          Slack authorization is complete. Enter one to three approved channel IDs to activate
+          summary snapshots. Individual messages are never stored.
+        </p>
+        <label className="block">
+          <span className="mb-1 block font-label text-caption uppercase tracking-wide text-outline">
+            Channel IDs
+          </span>
+          <Input
+            value={channelIds}
+            onChange={(event) => setChannelIds(event.target.value)}
+            placeholder="C01234567, C07654321"
+            className="h-10 w-full"
+          />
+        </label>
+        <FieldError error={error} />
+        <div className="flex justify-end">
+          <Button
+            onClick={activate}
+            disabled={parsed.length < 1 || parsed.length > 3 || selectChannels.isPending}
+          >
+            {selectChannels.isPending ? "Activating…" : "Activate snapshots"}
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      <p className="font-body text-body-sm text-on-surface-variant">
+        Connect a locally administered Slack workspace with read-only OAuth. Hermione snapshots
+        selected channels every 15 minutes and stores summaries of eligible conversations, never
+        individual messages.
+      </p>
+      <FieldError error={error} />
+      <div className="flex justify-end">
+        <Button onClick={connect} disabled={startOAuth.isPending || streams.isLoading}>
+          {startOAuth.isPending ? "Opening Slack…" : "Connect Slack"}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 export function ConnectorConfigView({ kind, onBack, onIngested }: ConnectorConfigViewProps) {
   const connector = CONNECTORS.find((c) => c.kind === kind)!;
 
@@ -204,6 +298,7 @@ export function ConnectorConfigView({ kind, onBack, onIngested }: ConnectorConfi
       <div className="min-h-0 flex-1 overflow-y-auto pr-1">
         {kind === "rss" && <RssConfig onIngested={onIngested} />}
         {kind === "email" && <EmailConfig onIngested={onIngested} />}
+        {kind === "slack" && <SlackConfig onIngested={onIngested} />}
       </div>
     </div>
   );

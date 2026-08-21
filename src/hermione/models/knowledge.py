@@ -48,6 +48,7 @@ class StreamKind(enum.Enum):
     calendar = "calendar"
     github = "github"
     jira = "jira"
+    slack = "slack"
 
 
 class StreamMode(enum.Enum):

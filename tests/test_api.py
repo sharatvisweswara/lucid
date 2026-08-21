@@ -127,7 +127,18 @@ async def test_bootstrap(client):
     body = resp.json()
     assert body["product_name"] == "Hermione"
     assert body["capabilities"]["dev_streams"] is True
-    assert body["supported_stream_kinds"] == ["rss", "email", "github", "jira"]
+    assert body["supported_stream_kinds"] == ["rss", "email", "github", "jira", "slack"]
+
+
+async def test_slack_oauth_start_requires_local_client_configuration(client, monkeypatch):
+    from hermione.config import settings
+
+    monkeypatch.setattr(settings, "slack_oauth_client_id", "")
+    monkeypatch.setattr(settings, "slack_oauth_client_secret", "")
+    response = await client.post("/api/streams/slack/oauth/start")
+
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "slack_oauth_unconfigured"
 
 
 # --- streams -----------------------------------------------------------------

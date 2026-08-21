@@ -11,6 +11,8 @@ from hermione.api.schemas import (
     EmailStreamCreateRequest,
     GithubStreamCreateRequest,
     JiraStreamCreateRequest,
+    SlackChannelSelectionRequest,
+    SlackOAuthStartResponse,
     StreamCreateRequest,
     StreamModel,
     StreamUpdateRequest,
@@ -255,12 +257,101 @@ async def create_jira(body: JiraStreamCreateRequest) -> StreamModel:
     return _to_model(stream)
 
 
+@router.post("/streams/slack/oauth/start", response_model=SlackOAuthStartResponse)
+async def slack_oauth_start() -> SlackOAuthStartResponse:
+    """Start local-admin Slack OAuth; the browser receives no bearer token."""
+    from hermione.ingest.streams.slack import slack_oauth_authorize_url
+
+    try:
+        return SlackOAuthStartResponse(authorize_url=slack_oauth_authorize_url())
+    except RuntimeError as exc:
+        raise APIError("slack_oauth_unconfigured", str(exc), 409) from None
+
+
+@router.get("/streams/slack/oauth/callback", response_model=StreamModel)
+async def slack_oauth_callback(code: str, state: str, error: str | None = None) -> StreamModel:
+    """Finish OAuth and create a disabled Slack stream pending channel selection."""
+    from hermione.ingest.streams.slack import SlackAPIError, exchange_slack_oauth_code
+
+    if error:
+        raise APIError("slack_oauth_denied", "Slack authorization was not completed", 400)
+    try:
+        exchange = await exchange_slack_oauth_code(code, state)
+        stream = await create_stream(
+            kind=StreamKind.slack,
+            url=f"slack:workspace:{exchange.team_id}",
+            title=exchange.team_name or exchange.team_id,
+            config={
+                "team_id": exchange.team_id,
+                "team_name": exchange.team_name,
+                "installing_user_id": exchange.user_id,
+                "channel_ids": [],
+                "channel_names": {},
+            },
+            poll_interval_seconds=900,
+            mode=StreamMode.capture,
+            secret_value=exchange.token,
+        )
+        stream = await update_stream(stream.id, enabled=False)
+        assert stream is not None
+        return _to_model(stream)
+    except (SlackAPIError, ValueError) as exc:
+        code = exc.code if isinstance(exc, SlackAPIError) else "invalid_state"
+        raise APIError(
+            "slack_oauth_failed",
+            f"Slack authorization failed: {code}",
+            400,
+        ) from None
+    except RuntimeError as exc:
+        raise APIError("slack_oauth_unconfigured", str(exc), 409) from None
+    except IntegrityError:
+        raise APIError(
+            "stream_exists", "a Slack stream for this workspace already exists", 409
+        ) from None
+
+
+@router.patch("/streams/{stream_id}/slack-channels", response_model=StreamModel)
+async def select_slack_channels(
+    stream_id: str, body: SlackChannelSelectionRequest
+) -> StreamModel:
+    """Validate an explicit channel allow-list and activate a Slack stream."""
+    from hermione.ingest.streams.slack import SlackAPIError
+    from hermione.ingest.streams.slack import select_slack_channels as configure
+
+    try:
+        stream = await configure(
+            parse_uuid(stream_id), body.channel_ids, mode=_parse_mode(body.mode)
+        )
+    except SlackAPIError as exc:
+        raise APIError(
+            "slack_channel_invalid", f"Slack channel setup failed: {exc.code}", 400
+        ) from None
+    if stream is None:
+        raise APIError("not_found", f"stream {stream_id} not found", 404)
+    if stream.kind != StreamKind.slack:
+        raise APIError("not_slack_stream", "channel selection applies only to Slack streams", 400)
+    return _to_model(stream)
+
+
 @router.patch("/streams/{stream_id}", response_model=StreamModel)
 async def update(stream_id: str, body: StreamUpdateRequest) -> StreamModel:
     """Enable/disable a stream, change its poll interval, or change its mode."""
     mode = _parse_mode(body.mode)
+    stream_id_parsed = parse_uuid(stream_id)
+    if body.poll_interval_seconds is not None:
+        streams = await get_streams()
+        existing = next((item for item in streams if item.id == stream_id_parsed), None)
+        if existing is not None and existing.kind == StreamKind.slack:
+            from hermione.config import settings
+
+            if body.poll_interval_seconds < settings.slack_snapshot_interval_seconds:
+                raise APIError(
+                    "slack_interval_too_short",
+                    "Slack snapshots may run no more often than every 15 minutes",
+                    400,
+                )
     stream = await update_stream(
-        parse_uuid(stream_id),
+        stream_id_parsed,
         enabled=body.enabled,
         poll_interval_seconds=body.poll_interval_seconds,
         mode=mode,

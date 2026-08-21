@@ -96,6 +96,21 @@ class Settings(BaseSettings):
     imap_signal_recheck_batch_size: int = Field(default=200, ge=1, le=1000)
     imap_capture_batch_size: int = Field(default=20, ge=1, le=100)
 
+    # Slack summary snapshots. Slack is deliberately rate- and privacy-bounded:
+    # raw messages are transient inputs to a summary, never corpus documents.
+    slack_oauth_client_id: str = ""
+    slack_oauth_client_secret: str = ""
+    slack_oauth_redirect_uri: str = "http://127.0.0.1:8000/api/streams/slack/oauth/callback"
+    slack_snapshot_interval_seconds: int = Field(default=900, ge=900)
+    slack_max_channels: int = Field(default=3, ge=1, le=10)
+    slack_initial_backfill_roots: int = Field(default=100, ge=1, le=500)
+    slack_history_pages_per_poll: int = Field(default=2, ge=1, le=10)
+    slack_snapshot_batch_size: int = Field(default=20, ge=1, le=100)
+    slack_max_messages_per_thread: int = Field(default=100, ge=1, le=500)
+    slack_reconciliation_roots_per_poll: int = Field(default=20, ge=1, le=100)
+    slack_temporary_thread_chars: int = Field(default=12 * 1024, ge=512, le=128 * 1024)
+    slack_summary_max_chars: int = Field(default=2_000, ge=200, le=10_000)
+
     # ``extra="ignore"`` so deployment-specific env files may carry extra keys
     # without failing to load.
     model_config = {

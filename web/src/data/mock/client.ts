@@ -689,7 +689,7 @@ const baseMockDataClient: DataClient = {
         dev_streams: false,
         graph_viz: true,
       },
-      supported_stream_kinds: ["rss"],
+      supported_stream_kinds: ["rss", "email", "github", "jira", "slack"],
     };
   },
 
@@ -1227,6 +1227,20 @@ const baseMockDataClient: DataClient = {
     };
     store.streams.push(stream);
     return stream;
+  },
+
+  async startSlackOAuth() {
+    await mockDelay();
+    throw { code: "UNAVAILABLE", message: "Slack OAuth is available only with the local API." };
+  },
+
+  async selectSlackChannels(id, data) {
+    await mockDelay();
+    const stream = store.streams.find((item) => item.id === id && item.kind === "slack");
+    if (!stream) throw { code: "NOT_FOUND", message: `Slack stream ${id} not found` };
+    stream.config = { ...(stream.config ?? {}), channel_ids: data.channel_ids };
+    stream.enabled = true;
+    return clone(stream);
   },
 
   async updateStream(id, data) {

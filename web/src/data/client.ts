@@ -109,6 +109,11 @@ export interface DataClient {
     jql?: string;
     mode?: StreamMode;
   }): Promise<Stream>;
+  startSlackOAuth(): Promise<{ authorize_url: string }>;
+  selectSlackChannels(
+    id: string,
+    data: { channel_ids: string[]; mode?: StreamMode },
+  ): Promise<Stream>;
   updateStream(
     id: string,
     data: { enabled?: boolean; poll_interval_seconds?: number; mode?: StreamMode },

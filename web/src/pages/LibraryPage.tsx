@@ -38,7 +38,7 @@ type LibrarySearch = LibraryFilters & { selected?: string; entity_name?: string;
 
 const SOURCE_TYPES = ["document", "url", "note", "email", "rss", "calendar", "github", "jira"];
 const STATUSES: DocumentStatus[] = ["pending", "processing", "ready", "failed"];
-const STREAM_KINDS = ["rss", "email", "calendar", "github", "jira"];
+const STREAM_KINDS = ["rss", "email", "calendar", "github", "jira", "slack"];
 const ORIGIN_FILTERS = [
   { value: "all", label: "All" },
   { value: "stream", label: "Streams" },

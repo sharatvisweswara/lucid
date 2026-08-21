@@ -972,7 +972,7 @@ async def extract_cross_source_links(
     document_id: uuid.UUID,
     text: str,
 ) -> int:
-    """Create resolved cross-source ``references`` links for GitHub/Jira docs."""
+    """Create resolved cross-source ``references`` links for developer/Slack docs."""
     if not text.strip():
         return 0
 
@@ -984,40 +984,54 @@ async def extract_cross_source_links(
         )
     ).scalar_one_or_none()
 
+    target_sets: list[tuple[StreamKind, list[str]]] = []
     if stream_kind == StreamKind.github:
-        references = list(dict.fromkeys(_JIRA_KEY_PATTERN.findall(text)))
-        target_kind = StreamKind.jira
+        target_sets.append(
+            (StreamKind.jira, list(dict.fromkeys(_JIRA_KEY_PATTERN.findall(text))))
+        )
     elif stream_kind == StreamKind.jira:
-        references = list(dict.fromkeys(_GITHUB_REF_PATTERN.findall(text)))
-        target_kind = StreamKind.github
+        target_sets.append(
+            (StreamKind.github, list(dict.fromkeys(_GITHUB_REF_PATTERN.findall(text))))
+        )
+    elif stream_kind == StreamKind.slack:
+        # Slack raw messages are never passed here. Its persisted summary may
+        # deliberately retain explicit Jira/GitHub references only.
+        target_sets.extend(
+            [
+                (StreamKind.jira, list(dict.fromkeys(_JIRA_KEY_PATTERN.findall(text)))),
+                (StreamKind.github, list(dict.fromkeys(_GITHUB_REF_PATTERN.findall(text)))),
+            ]
+        )
     else:
         return 0
 
-    if not references:
+    target_sets = [(kind, refs) for kind, refs in target_sets if refs]
+    if not target_sets:
         return 0
 
-    target_rows = (
-        await session.execute(
-            select(Document.id, Document.external_id)
-            .join(Stream, Document.stream_id == Stream.id)
-            .where(
-                Document.external_id.in_(references),
-                Stream.kind == target_kind,
-                Document.id != document_id,
-            )
-            .order_by(Document.created_at, Document.id)
-        )
-    ).all()
-    if not target_rows:
-        return 0
-
-    targets_by_reference: dict[str, list[uuid.UUID]] = {}
     all_target_ids: list[uuid.UUID] = []
-    for row in target_rows:
-        if row.external_id is None:
-            continue
-        targets_by_reference.setdefault(row.external_id, []).append(row.id)
-        all_target_ids.append(row.id)
+    targets_by_reference: dict[str, list[uuid.UUID]] = {}
+    for target_kind, references in target_sets:
+        target_rows = (
+            await session.execute(
+                select(Document.id, Document.external_id)
+                .join(Stream, Document.stream_id == Stream.id)
+                .where(
+                    Document.external_id.in_(references),
+                    Stream.kind == target_kind,
+                    Document.id != document_id,
+                )
+                .order_by(Document.created_at, Document.id)
+            )
+        ).all()
+        for row in target_rows:
+            if row.external_id is None:
+                continue
+            targets_by_reference.setdefault(row.external_id, []).append(row.id)
+            all_target_ids.append(row.id)
+
+    if not all_target_ids:
+        return 0
 
     existing_target_ids = set(
         (
@@ -1032,20 +1046,21 @@ async def extract_cross_source_links(
     )
 
     created = 0
-    for reference in references:
-        for target_id in targets_by_reference.get(reference, []):
-            if target_id in existing_target_ids:
-                continue
-            session.add(
-                Link(
-                    from_document_id=document_id,
-                    to_document_id=target_id,
-                    link_type="references",
-                    evidence=f"Mentioned {reference}",
+    for _target_kind, references in target_sets:
+        for reference in references:
+            for target_id in targets_by_reference.get(reference, []):
+                if target_id in existing_target_ids:
+                    continue
+                session.add(
+                    Link(
+                        from_document_id=document_id,
+                        to_document_id=target_id,
+                        link_type="references",
+                        evidence=f"Mentioned {reference}",
+                    )
                 )
-            )
-            existing_target_ids.add(target_id)
-            created += 1
+                existing_target_ids.add(target_id)
+                created += 1
 
     return created
 
