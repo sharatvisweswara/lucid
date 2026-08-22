@@ -349,12 +349,17 @@ function JiraConfig({ onIngested }: { onIngested: () => void }) {
 
 function SlackConfig({ onIngested }: { onIngested: () => void }) {
   const [channelIds, setChannelIds] = useState("");
+  const submissionErrorRef = useRef<HTMLParagraphElement>(null);
   const streams = useStreams();
   const startOAuth = useStartSlackOAuth();
   const selectChannels = useSelectSlackChannels();
   const pendingStream = streams.data?.find((stream) => stream.kind === "slack" && !stream.enabled);
   const activeStream = streams.data?.find((stream) => stream.kind === "slack" && stream.enabled);
   const error = (startOAuth.error ?? selectChannels.error) as DataClientError | null;
+
+  useEffect(() => {
+    if (selectChannels.error) submissionErrorRef.current?.focus();
+  }, [selectChannels.error]);
 
   const connect = () => {
     startOAuth.mutate(undefined, {
@@ -388,6 +393,10 @@ function SlackConfig({ onIngested }: { onIngested: () => void }) {
 
   if (pendingStream) {
     const parsed = [...new Set(channelIds.split(",").map((id) => id.trim()).filter(Boolean))];
+    const validationError =
+      parsed.length < 1 || parsed.length > 3
+        ? "Enter between one and three unique Slack channel IDs."
+        : null;
     return (
       <div className="space-y-4">
         <p className="font-body text-body-sm text-on-surface-variant">
@@ -405,7 +414,8 @@ function SlackConfig({ onIngested }: { onIngested: () => void }) {
             className="h-10 w-full"
           />
         </label>
-        <FieldError error={error} />
+        {validationError && <FieldError error={{ code: "slack-validation", message: validationError }} />}
+        <FieldError error={error} elementRef={error ? submissionErrorRef : undefined} />
         <div className="flex justify-end">
           <Button
             onClick={activate}
