@@ -297,6 +297,11 @@
     font-size: 0.875em;
   }
 
+  /* Keep inline code spans together while allowing fenced blocks to scroll. */
+  [data-reader-content] .reader-prose :where(code:not(pre code)) {
+    white-space: nowrap;
+  }
+
   [data-reader-content] .reader-prose :where(pre) {
     max-width: 100%;
     overflow-x: auto;

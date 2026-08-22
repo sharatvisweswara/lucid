@@ -22,4 +22,22 @@ describe("MarkdownContent", () => {
     expect(html).toMatch(/<h1[^>]*id="hybrid-retrieval-patterns"/);
     expect(html).toMatch(/<h2[^>]*id="key-takeaways"/);
   });
+
+  it("keeps inline code in the surrounding paragraph flow", () => {
+    const html = renderToStaticMarkup(
+      <MarkdownContent content={"Use `rowid` or `name` when selecting a record."} />,
+    );
+
+    expect(html).toContain("<p>Use <code>rowid</code> or <code>name</code> when selecting a record.</p>");
+    expect(html).not.toContain("<pre>");
+  });
+
+  it("keeps fenced code in a block while preserving its code content", () => {
+    const html = renderToStaticMarkup(
+      <MarkdownContent content={'```sql\nSELECT `rowid` FROM records;\n```'} />,
+    );
+
+    expect(html).toMatch(/<pre><code[^>]*class="language-sql"[^>]*>SELECT `rowid` FROM records;\n<\/code><\/pre>/);
+    expect(html).not.toContain('<p>SELECT');
+  });
 });
