@@ -165,6 +165,34 @@ describe("HTTP email capture contract", () => {
   });
 });
 
+describe("HTTP GitHub and Jira stream contracts", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("posts each connector setup request to its dedicated endpoint", async () => {
+    const fetchMock = vi.fn().mockImplementation(() =>
+      Promise.resolve(new Response(JSON.stringify({ id: "stream-1", kind: "github" }), {
+        status: 200, headers: { "Content-Type": "application/json" },
+      })),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const client = createHttpDataClient("http://localhost:8000");
+
+    await client.addGithubStream({ owner_repo: "octo-org/repository", token: "github-token" });
+    await client.addJiraStream({
+      site_url: "https://team.atlassian.net", project: "HERM", email: "ada@example.com", token: "jira-token", jql: "project = HERM",
+    });
+
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1, "http://localhost:8000/api/streams/github",
+      expect.objectContaining({ method: "POST", body: '{"owner_repo":"octo-org/repository","token":"github-token"}' }),
+    );
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2, "http://localhost:8000/api/streams/jira",
+      expect.objectContaining({ method: "POST", body: '{"site_url":"https://team.atlassian.net","project":"HERM","email":"ada@example.com","token":"jira-token","jql":"project = HERM"}' }),
+    );
+  });
+});
+
 describe("HTTP entity curation contract", () => {
   afterEach(() => vi.unstubAllGlobals());
 

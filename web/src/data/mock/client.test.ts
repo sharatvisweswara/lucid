@@ -196,6 +196,21 @@ describe("mockDataClient email capture contracts", () => {
   });
 });
 
+describe("mockDataClient GitHub and Jira stream contracts", () => {
+  it("creates connector streams without retaining either access token", async () => {
+    const client = createMockDataClient();
+    const github = await client.addGithubStream({ owner_repo: "octo-org/repository", token: "github-token" });
+    const jira = await client.addJiraStream({
+      site_url: "https://team.atlassian.net", project: "HERM", email: "ada@example.com", token: "jira-token", jql: "project = HERM",
+    });
+
+    expect(github).toMatchObject({ kind: "github", title: "octo-org/repository", config: { repos: ["octo-org/repository"] } });
+    expect(jira).toMatchObject({ kind: "jira", config: { site_url: "https://team.atlassian.net", project: "HERM", email: "ada@example.com", jql: "project = HERM" } });
+    expect(JSON.stringify([github, jira])).not.toContain("github-token");
+    expect(JSON.stringify([github, jira])).not.toContain("jira-token");
+  });
+});
+
 describe("mockDataClient library sorting", () => {
   it("uses the same source and date sorting contract as the HTTP client", async () => {
     const sourceAscending = await mockDataClient.library({ sort: "source", order: "asc" });

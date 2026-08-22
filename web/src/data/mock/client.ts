@@ -1258,7 +1258,12 @@ const baseMockDataClient: DataClient = {
       consecutive_failures: 0,
       last_error: null,
       created_at: new Date().toISOString(),
-      config: { site_url: data.site_url, project: data.project, email: data.email },
+      config: {
+        site_url: data.site_url,
+        project: data.project,
+        email: data.email,
+        ...(data.jql ? { jql: data.jql } : {}),
+      },
     };
     store.streams.push(stream);
     return stream;

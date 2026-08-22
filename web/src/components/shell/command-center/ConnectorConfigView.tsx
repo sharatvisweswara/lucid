@@ -5,6 +5,8 @@ import { Input } from "@/components/ui/input";
 import { EmailCaptureChoices } from "@/components/streams/EmailCaptureEditor";
 import {
   useAddEmailStream,
+  useAddGithubStream,
+  useAddJiraStream,
   useAddStream,
   useSelectSlackChannels,
   useStartSlackOAuth,
@@ -38,6 +40,11 @@ function FieldError({
       {error.message}
     </p>
   );
+}
+
+function safeErrorMessage(error: Pick<Error, "message"> | null, token: string): string | null {
+  if (!error) return null;
+  return token ? error.message.split(token).join("[redacted]") : error.message;
 }
 
 function RssConfig({ onIngested }: { onIngested: () => void }) {
@@ -183,6 +190,163 @@ function EmailConfig({ onIngested }: { onIngested: () => void }) {
   );
 }
 
+function GithubConfig({ onIngested }: { onIngested: () => void }) {
+  const [owner, setOwner] = useState("");
+  const [repository, setRepository] = useState("");
+  const [token, setToken] = useState("");
+  const [validationError, setValidationError] = useState<string | null>(null);
+  const [submissionError, setSubmissionError] = useState<string | null>(null);
+  const ownerRef = useRef<HTMLInputElement>(null);
+  const repositoryRef = useRef<HTMLInputElement>(null);
+  const tokenRef = useRef<HTMLInputElement>(null);
+  const submissionErrorRef = useRef<HTMLParagraphElement>(null);
+  const addGithub = useAddGithubStream();
+
+  useEffect(() => {
+    if (submissionError) submissionErrorRef.current?.focus();
+  }, [submissionError]);
+
+  const submit = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setValidationError(null);
+    setSubmissionError(null);
+    if (!owner.trim() || !repository.trim() || !token) {
+      const invalidField = !owner.trim()
+        ? ownerRef.current
+        : !repository.trim()
+          ? repositoryRef.current
+          : tokenRef.current;
+      setToken("");
+      setValidationError("Owner, repository, and token are required.");
+      invalidField?.focus();
+      return;
+    }
+    addGithub.mutate(
+      { owner_repo: `${owner.trim()}/${repository.trim()}`, token },
+      {
+        onSuccess: () => {
+          setToken("");
+          onIngested();
+        },
+        onError: (error) => {
+          setToken("");
+          setSubmissionError(safeErrorMessage(error, token));
+        },
+      },
+    );
+  };
+
+  const errorMessage = validationError ?? submissionError;
+  return (
+    <form className="space-y-4" onSubmit={submit} noValidate>
+      <p className="font-body text-body-sm text-on-surface-variant">
+        Hermione checks pull requests with your token and stores only the connection details needed for this stream.
+      </p>
+      <label className="block">
+        <span className="mb-1 block font-label text-caption uppercase tracking-wide text-outline">Owner</span>
+        <Input ref={ownerRef} required value={owner} onChange={(event) => setOwner(event.target.value)} placeholder="octo-org" className="h-10 w-full" autoComplete="organization" />
+      </label>
+      <label className="block">
+        <span className="mb-1 block font-label text-caption uppercase tracking-wide text-outline">Repository</span>
+        <Input ref={repositoryRef} required value={repository} onChange={(event) => setRepository(event.target.value)} placeholder="knowledge-base" className="h-10 w-full" />
+      </label>
+      <label className="block">
+        <span className="mb-1 block font-label text-caption uppercase tracking-wide text-outline">Personal access token</span>
+        <Input ref={tokenRef} required type="password" value={token} onChange={(event) => setToken(event.target.value)} autoComplete="new-password" className="h-10 w-full" />
+      </label>
+      {errorMessage && <FieldError elementRef={submissionError ? submissionErrorRef : undefined} error={{ code: "github", message: errorMessage }} />}
+      <div className="flex justify-end">
+        <Button type="submit" disabled={addGithub.isPending}>{addGithub.isPending ? "Initializing…" : "Initialize Stream"}</Button>
+      </div>
+    </form>
+  );
+}
+
+function JiraConfig({ onIngested }: { onIngested: () => void }) {
+  const [siteUrl, setSiteUrl] = useState("");
+  const [project, setProject] = useState("");
+  const [email, setEmail] = useState("");
+  const [token, setToken] = useState("");
+  const [jql, setJql] = useState("");
+  const [validationError, setValidationError] = useState<string | null>(null);
+  const [submissionError, setSubmissionError] = useState<string | null>(null);
+  const siteUrlRef = useRef<HTMLInputElement>(null);
+  const projectRef = useRef<HTMLInputElement>(null);
+  const emailRef = useRef<HTMLInputElement>(null);
+  const tokenRef = useRef<HTMLInputElement>(null);
+  const submissionErrorRef = useRef<HTMLParagraphElement>(null);
+  const addJira = useAddJiraStream();
+
+  useEffect(() => {
+    if (submissionError) submissionErrorRef.current?.focus();
+  }, [submissionError]);
+
+  const submit = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setValidationError(null);
+    setSubmissionError(null);
+    if (!siteUrl.trim() || !project.trim() || !email.trim() || !token) {
+      const invalidField = !siteUrl.trim()
+        ? siteUrlRef.current
+        : !project.trim()
+          ? projectRef.current
+          : !email.trim()
+            ? emailRef.current
+            : tokenRef.current;
+      setToken("");
+      setValidationError("Site URL, project, email, and token are required.");
+      invalidField?.focus();
+      return;
+    }
+    addJira.mutate(
+      { site_url: siteUrl.trim(), project: project.trim(), email: email.trim(), token, ...(jql.trim() ? { jql: jql.trim() } : {}) },
+      {
+        onSuccess: () => {
+          setToken("");
+          onIngested();
+        },
+        onError: (error) => {
+          setToken("");
+          setSubmissionError(safeErrorMessage(error, token));
+        },
+      },
+    );
+  };
+
+  const errorMessage = validationError ?? submissionError;
+  return (
+    <form className="space-y-4" onSubmit={submit} noValidate>
+      <p className="font-body text-body-sm text-on-surface-variant">
+        Hermione checks issues from your Jira project using an API token stored only for this connection.
+      </p>
+      <label className="block">
+        <span className="mb-1 block font-label text-caption uppercase tracking-wide text-outline">Site URL</span>
+        <Input ref={siteUrlRef} required type="url" value={siteUrl} onChange={(event) => setSiteUrl(event.target.value)} placeholder="https://your-team.atlassian.net" className="h-10 w-full" />
+      </label>
+      <label className="block">
+        <span className="mb-1 block font-label text-caption uppercase tracking-wide text-outline">Project</span>
+        <Input ref={projectRef} required value={project} onChange={(event) => setProject(event.target.value)} placeholder="HERM" className="h-10 w-full" />
+      </label>
+      <label className="block">
+        <span className="mb-1 block font-label text-caption uppercase tracking-wide text-outline">Email</span>
+        <Input ref={emailRef} required type="email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="email" placeholder="you@example.com" className="h-10 w-full" />
+      </label>
+      <label className="block">
+        <span className="mb-1 block font-label text-caption uppercase tracking-wide text-outline">API token</span>
+        <Input ref={tokenRef} required type="password" value={token} onChange={(event) => setToken(event.target.value)} autoComplete="new-password" className="h-10 w-full" />
+      </label>
+      <label className="block">
+        <span className="mb-1 block font-label text-caption uppercase tracking-wide text-outline">JQL (optional)</span>
+        <Input value={jql} onChange={(event) => setJql(event.target.value)} placeholder="project = HERM AND statusCategory != Done" className="h-10 w-full" />
+      </label>
+      {errorMessage && <FieldError elementRef={submissionError ? submissionErrorRef : undefined} error={{ code: "jira", message: errorMessage }} />}
+      <div className="flex justify-end">
+        <Button type="submit" disabled={addJira.isPending}>{addJira.isPending ? "Initializing…" : "Initialize Stream"}</Button>
+      </div>
+    </form>
+  );
+}
+
 function SlackConfig({ onIngested }: { onIngested: () => void }) {
   const [channelIds, setChannelIds] = useState("");
   const streams = useStreams();
@@ -298,6 +462,8 @@ export function ConnectorConfigView({ kind, onBack, onIngested }: ConnectorConfi
       <div className="min-h-0 flex-1 overflow-y-auto pr-1">
         {kind === "rss" && <RssConfig onIngested={onIngested} />}
         {kind === "email" && <EmailConfig onIngested={onIngested} />}
+        {kind === "github" && <GithubConfig onIngested={onIngested} />}
+        {kind === "jira" && <JiraConfig onIngested={onIngested} />}
         {kind === "slack" && <SlackConfig onIngested={onIngested} />}
       </div>
     </div>
