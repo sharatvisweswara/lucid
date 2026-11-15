@@ -38,8 +38,11 @@ Execution order:
    worker failure/restart checks. See `docs/guides/server-diagnostics.md`.
 2. **P1 — Release and recovery (D3–D5).** Prepare versioned deployment,
    private authenticated access, backup/restore, upgrades, and a supported MCP
-   connection path. Backup/restore baseline utilities can be developed against
-   the verified D1 stack while released-image validation remains a D3 dependency.
+   connection path. D3 bundle preparation and the D5 transport audit are active.
+   The D4 baseline (`d25e8be`, `7d8557a`) passed source-deleted restore, retrieval,
+   credential and interrupted-work checks plus 44 utility tests. Released-image
+   upgrade and migration-failure recovery remain open. See
+   `docs/history/server-backup-restore-2026-11-14.md`.
 3. **P1 — Server-side decision models (S1 screening complete, acceptance open).**
    `2a3b3ef` records real Strands, Laya, GLiNER and baseline runs on 128
    provisional synthetic messages. Production selection is **NO-GO**: quality
@@ -64,7 +67,7 @@ implementation, still needs product shaping, or should be retired.
 
 | Plan | Roadmap Area | Status |
 |---|---|---|
-| `docs/plans/server-deployment.md` | Milestone 6 / Deployment & Operations | Active. D0–D2 integrated and verified; D3 release preparation is next, with D4 baseline preparation independent of final release validation. |
+| `docs/plans/server-deployment.md` | Milestone 6 / Deployment & Operations | Active. D0–D2 verified; D3 release preparation and D5 transport audit active. D4 independent backup/restore baseline verified; released-image upgrade/recovery acceptance open. |
 | `docs/plans/server-decision-models.md` | Milestone 5 / Intelligence | S1 bounded screening recorded; production NO-GO. Human-reviewed data, target hardware and contention acceptance remain open; S2–S4 blocked. |
 | `docs/future/native-local-desktop-scope.md` | Deferred platform research | Deferred by product decision on 2026-11-14; no Swift/Rust/SQLite rewrite scheduled. |
 | `docs/future/local-decision-models.md` | Decision-model research | Candidate/runtime research supporting the server evaluation plan; embedded paths remain future options. |

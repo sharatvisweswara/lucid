@@ -136,6 +136,17 @@ Priority: P1; depends on D0–D2 before release acceptance.
 
 Priority: P1; depends on D1 persistence and D3 release artifacts.
 
+**Independent backup/restore baseline verified** in `d25e8be`, with streaming and
+early ownership validation in `7d8557a`. The private archive binds the database,
+configuration and original encryption key. Restore generates an isolated fresh
+topology, validates compatible image IDs and leaves API/worker off after
+interrupted-work reconciliation. A source-deleted arm64 roundtrip verified corpus,
+hybrid retrieval/citations, separate-worker credential access and pending jobs;
+44 utility tests pass. See [the guide](../guides/backup-restore.md) and
+[evidence](../history/server-backup-restore-2026-11-14.md). D4 remains open for
+released-version upgrade, actual migration-failure recovery and serving cutover;
+a failed pg_restore cleanup test does not satisfy those acceptance checks.
+
 - Back up database state and the encryption key together with required
   configuration; distinguish optional rebuildable caches. Define how a backup
   treats running jobs and an interrupted chat turn.
