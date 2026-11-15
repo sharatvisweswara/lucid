@@ -63,32 +63,68 @@ async def enqueue_stream_poll(stream: Stream, *, session=None) -> None:
 
 
 async def sync_statuses(streams: list[Stream]) -> dict:
-    """Read native queue status in one query; finished jobs may already be deleted."""
+    """Resolve active jobs first, then terminal events against persisted success.
+
+    Retained failed jobs may predate a successful retry or a different poll. Job
+    IDs do not order executions, and successful jobs/events may be deleted, so
+    compare native terminal-event times with the source's last_success_at too.
+    """
     if not streams:
         return {}
     async with async_session() as session:
         rows = await session.execute(
             text("""
-                SELECT args->>'stream_id' AS stream_id, status::text AS status
-                FROM procrastinate_jobs
-                WHERE task_name = 'poll_stream'
-                  AND args->>'stream_id' = ANY(:ids)
-                  AND status IN ('todo', 'doing', 'failed')
-                ORDER BY id
+                SELECT sources.id::text AS stream_id,
+                       sources.last_success_at, sources.last_error,
+                       bool_or(jobs.status = 'doing') AS running,
+                       bool_or(jobs.status = 'todo') AS queued,
+                       bool_or(jobs.status = 'failed') AS has_failure,
+                       max(events.at) FILTER (WHERE jobs.status = 'failed') AS failed_at,
+                       max(events.at) FILTER (WHERE jobs.status = 'succeeded') AS succeeded_at
+                FROM streams AS sources
+                LEFT JOIN procrastinate_jobs AS jobs
+                  ON jobs.args->>'stream_id' = sources.id::text
+                 AND jobs.task_name = 'poll_stream'
+                 AND jobs.status IN ('todo', 'doing', 'failed', 'succeeded')
+                LEFT JOIN procrastinate_events AS events
+                  ON events.job_id = jobs.id AND events.type::text = jobs.status::text
+                WHERE sources.id::text = ANY(:ids)
+                GROUP BY sources.id
             """),
             {"ids": [str(s.id) for s in streams]},
         )
-        states = {}
-        for row in rows:
-            state = {"todo": "queued", "doing": "running", "failed": "failed"}[row.status]
-            if states.get(row.stream_id) != "running":
-                states[row.stream_id] = state
-    return {
-        s.id: (
-            ("failed" if s.last_error else "disabled")
-            if not can_sync(s)
-            else states.get(str(s.id))
-            or ("failed" if s.last_error else "completed" if s.last_success_at else "idle")
-        )
-        for s in streams
-    }
+        history = {row.stream_id: row for row in rows}
+
+    states = {}
+    for stream in streams:
+        row = history.get(str(stream.id))
+        # Listing and queue reads can straddle a worker completion. Read the
+        # durable source outcome with its native history, including job cleanup.
+        last_error = row.last_error if row is not None else stream.last_error
+        success_at = row.last_success_at if row is not None else stream.last_success_at
+        if not can_sync(stream):
+            state = "failed" if last_error else "disabled"
+        elif row is not None and row.running:
+            state = "running"
+        elif row is not None and row.queued:
+            state = "queued"
+        elif last_error:
+            state = "failed"
+        else:
+            successes = [
+                at for at in (success_at, row.succeeded_at if row else None) if at is not None
+            ]
+            last_success = max(successes, default=None)
+            if (
+                row is not None
+                and row.has_failure
+                and (
+                    last_success is None
+                    or (row.failed_at is not None and row.failed_at > last_success)
+                )
+            ):
+                state = "failed"
+            else:
+                state = "completed" if last_success is not None else "idle"
+        states[stream.id] = state
+    return states

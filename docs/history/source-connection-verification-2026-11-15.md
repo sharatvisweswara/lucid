@@ -122,3 +122,38 @@ Live-provider checks were deliberately not run. Keep the source-setup plan
 active for explicitly authorized disposable IMAP/TLS/mailbox and RSS/GitHub/Jira
 provider acceptance, and retain Slack's existing workspace/privacy/capacity gate.
 The coordinator reviews the local commit before rebuilding walkthrough artifacts.
+
+## Review follow-up: retained queue history
+
+Fixed a status-history bug found after the implementation review: an old retained
+failed job could keep a source failed even after a later successful poll cleared
+its error. The grouped native status query now includes successful terminal
+events, compares failure/success event times with persisted `last_success_at`,
+and gives running then queued jobs priority over terminal history. Execution
+times, rather than job IDs, determine the latest terminal outcome. Persisted
+source errors still report failure even if a connector catches its provider
+error and its native task returns successfully.
+
+The same query reads the current persisted source outcome alongside job history.
+This also covers successful-job/event cleanup and the race where a worker
+finishes between the HTTP handler's source listing and its queue-status query.
+No UI, schema, dependency, provider or runtime changes were needed.
+
+Focused validation (dedicated database only; the coordinator's concurrent
+`hermione_source_combined_test` run was not touched):
+
+```sh
+TEST_DATABASE_URL=postgresql+psycopg://hermione:hermione@127.0.0.1:19432/hermione_source_connection_test .venv/bin/pytest tests/test_source_setup.py -q --disable-warnings --maxfail=1
+.venv/bin/ruff check src/hermione/streams/queue.py tests/test_source_setup.py
+.venv/bin/ruff format --check src/hermione/streams/queue.py tests/test_source_setup.py
+git diff --check
+```
+
+Result: **44 passed**, exit 0, 2.54 seconds; Ruff/format and whitespace checks
+passed. Eleven new mixed-history cases use real native deferral and status-event
+triggers: failed → successful same-job retry/new poll with success retained or
+deleted, retained native success without a source timestamp, old failure plus
+queued/running work (including a later queued follow-up), new failure after old
+success with success retained/deleted, execution order differing from job-ID
+order, and successful cleanup after a stale source-listing snapshot. No full
+suite, browser rerun, provider call, rebuild or push was performed for this fix.

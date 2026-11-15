@@ -547,3 +547,177 @@ async def test_rss_redirect_checks_new_host_before_request(monkeypatch):
         await setup.validate_source(StreamKind.rss, "https://fixture.invalid/feed", {}, None)
     assert SECRET not in str(error.value)
     assert requests == ["https://fixture.invalid/feed"]
+
+
+async def _history_stream(*, success_at=None, last_error=None):
+    stream = await create_stream(kind=StreamKind.rss, url="https://history.fixture.invalid/feed")
+    async with async_session() as session:
+        stream = await session.get(Stream, stream.id)
+        stream.last_success_at = success_at
+        stream.last_error = last_error
+        await session.commit()
+        return stream
+
+
+async def _history_job(stream):
+    """Create through the real native deferrer, preserving queueing-lock behavior."""
+    async with async_session() as session:
+        await enqueue_stream_poll(stream, session=session)
+        job_id = await session.scalar(
+            text(
+                "SELECT id FROM procrastinate_jobs WHERE queueing_lock = :lock AND status = 'todo'"
+            ),
+            {"lock": f"poll:{stream.id}"},
+        )
+        await session.commit()
+        return job_id
+
+
+async def _history_transition(job_id, status, *, at=None):
+    """Use native status triggers, then set deterministic event times for history tests."""
+    async with async_session() as session:
+        await session.execute(
+            text(
+                "UPDATE procrastinate_jobs SET status = CAST(:status AS procrastinate_job_status) "
+                "WHERE id = :id"
+            ),
+            {"id": job_id, "status": status},
+        )
+        if at is not None:
+            result = await session.execute(
+                text(
+                    "UPDATE procrastinate_events SET at = :at "
+                    "WHERE job_id = :id AND type::text = :status"
+                ),
+                {"id": job_id, "status": status, "at": at},
+            )
+            assert result.rowcount == 1
+        await session.commit()
+
+
+@pytest.mark.parametrize("same_job", [False, True], ids=["new-poll", "same-job-retry"])
+@pytest.mark.parametrize(
+    "delete_success", [False, True], ids=["retained-success", "deleted-success"]
+)
+async def test_sync_history_success_recovers_after_failure(same_job, delete_success):
+    from datetime import UTC, datetime, timedelta
+
+    failed_at = datetime.now(UTC) - timedelta(minutes=2)
+    succeeded_at = failed_at + timedelta(minutes=1)
+    stream = await _history_stream()
+    failed_id = await _history_job(stream)
+    await _history_transition(failed_id, "doing")
+    await _history_transition(failed_id, "failed", at=failed_at)
+    assert (await sync_statuses([stream]))[stream.id] == "failed"
+
+    if same_job:
+        await _history_transition(failed_id, "todo")
+        success_id = failed_id
+    else:
+        success_id = await _history_job(stream)
+    await _history_transition(success_id, "doing")
+    await _history_transition(success_id, "succeeded", at=succeeded_at)
+    # Match the poller's durable outcome even when its successful job is cleaned.
+    async with async_session() as session:
+        stream = await session.get(Stream, stream.id)
+        stream.last_error = None
+        stream.last_success_at = succeeded_at
+        if delete_success:
+            await session.execute(
+                text("DELETE FROM procrastinate_jobs WHERE id = :id"), {"id": success_id}
+            )
+        await session.commit()
+    assert (await sync_statuses([stream]))[stream.id] == "completed"
+
+
+async def test_sync_history_retained_native_success_supersedes_old_failure():
+    from datetime import UTC, datetime, timedelta
+
+    failed_at = datetime.now(UTC) - timedelta(minutes=2)
+    stream = await _history_stream()
+    old_job = await _history_job(stream)
+    await _history_transition(old_job, "doing")
+    await _history_transition(old_job, "failed", at=failed_at)
+    new_job = await _history_job(stream)
+    await _history_transition(new_job, "doing")
+    await _history_transition(new_job, "succeeded", at=failed_at + timedelta(minutes=1))
+    # Native success also works without relying on a source timestamp fallback.
+    assert stream.last_success_at is None
+    assert (await sync_statuses([stream]))[stream.id] == "completed"
+
+
+@pytest.mark.parametrize("active,expected", [("todo", "queued"), ("doing", "running")])
+async def test_sync_history_active_poll_takes_priority_over_old_failure(active, expected):
+    from datetime import UTC, datetime
+
+    stream = await _history_stream(last_error="Previous poll failed")
+    old_job = await _history_job(stream)
+    await _history_transition(old_job, "doing")
+    await _history_transition(old_job, "failed", at=datetime.now(UTC))
+    new_job = await _history_job(stream)
+    if active == "doing":
+        await _history_transition(new_job, "doing")
+        # A queued follow-up with a larger ID must not obscure the running poll.
+        await _history_job(stream)
+    assert (await sync_statuses([stream]))[stream.id] == expected
+
+
+@pytest.mark.parametrize("delete_success", [False, True])
+async def test_sync_history_new_failure_after_success_is_visible(delete_success):
+    from datetime import UTC, datetime, timedelta
+
+    succeeded_at = datetime.now(UTC) - timedelta(minutes=2)
+    stream = await _history_stream(success_at=succeeded_at)
+    success_id = await _history_job(stream)
+    await _history_transition(success_id, "doing")
+    await _history_transition(success_id, "succeeded", at=succeeded_at)
+    if delete_success:
+        async with async_session() as session:
+            await session.execute(
+                text("DELETE FROM procrastinate_jobs WHERE id = :id"), {"id": success_id}
+            )
+            await session.commit()
+    failure_id = await _history_job(stream)
+    await _history_transition(failure_id, "doing")
+    await _history_transition(failure_id, "failed", at=succeeded_at + timedelta(minutes=1))
+    assert stream.last_error is None  # isolate the native failure-time rule
+    assert (await sync_statuses([stream]))[stream.id] == "failed"
+
+
+async def test_sync_history_execution_times_override_job_id_order():
+    from datetime import UTC, datetime, timedelta
+
+    succeeded_at = datetime.now(UTC) - timedelta(minutes=2)
+    stream = await _history_stream(success_at=succeeded_at)
+    older_id = await _history_job(stream)
+    await _history_transition(older_id, "doing")
+    newer_id = await _history_job(stream)
+    await _history_transition(newer_id, "doing")
+    await _history_transition(newer_id, "succeeded", at=succeeded_at)
+    await _history_transition(older_id, "failed", at=succeeded_at + timedelta(minutes=1))
+    assert older_id < newer_id
+    assert (await sync_statuses([stream]))[stream.id] == "failed"
+
+
+async def test_sync_history_uses_current_success_after_source_listing_snapshot():
+    from datetime import UTC, datetime, timedelta
+
+    failed_at = datetime.now(UTC) - timedelta(minutes=2)
+    listed_stream = await _history_stream(last_error="Old failure")
+    old_job = await _history_job(listed_stream)
+    await _history_transition(old_job, "doing")
+    await _history_transition(old_job, "failed", at=failed_at)
+    successful_job = await _history_job(listed_stream)
+    await _history_transition(successful_job, "doing")
+    # Simulate the worker committing its source outcome and deleting its job
+    # between get_streams() and sync_statuses() in the HTTP listing request.
+    async with async_session() as session:
+        current = await session.get(Stream, listed_stream.id)
+        current.last_error = None
+        current.last_success_at = failed_at + timedelta(minutes=1)
+        await session.execute(
+            text("DELETE FROM procrastinate_jobs WHERE id = :id"), {"id": successful_job}
+        )
+        await session.commit()
+    assert listed_stream.last_error == "Old failure" and listed_stream.last_success_at is None
+    assert (await sync_statuses([listed_stream]))[listed_stream.id] == "completed"
