@@ -8,6 +8,7 @@ from contextlib import contextmanager
 import psycopg
 from alembic import command
 from alembic.config import Config
+from alembic.script import ScriptDirectory
 from psycopg import sql
 from sqlalchemy.engine import make_url
 
@@ -261,6 +262,7 @@ def test_entity_merge_migration_supports_fresh_database_upgrade():
     with _migration_database() as (database_url, sync_url):
         with _alembic_database(database_url) as config:
             command.upgrade(config, "head")
+            expected_head = ScriptDirectory.from_config(config).get_current_head()
         with psycopg.connect(sync_url) as connection:
             tables = {
                 row[0]
@@ -274,5 +276,5 @@ def test_entity_merge_migration_supports_fresh_database_upgrade():
             assert {"entities", "entity_aliases", "entity_curation_events"} <= tables
             assert (
                 connection.execute("select version_num from alembic_version").fetchone()[0]
-                == "e8f2b3c4d5e6"
+                == expected_head
             )
