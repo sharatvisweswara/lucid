@@ -23,7 +23,8 @@ PROBES = (
     ('selected-backend', f'users/{OWNER}/packages/container/hermione-backend', OLD_API),
     ('authenticated-user-defaults', 'user/packages?package_type=container', OLD_API),
 )
-ALLOWED = frozenset((path, version) for _, path, version in PROBES) | {(REPO_PATH, OLD_API)}
+PACKAGE_ALLOWED = frozenset((path, version) for _, path, version in PROBES)
+ALLOWED = PACKAGE_ALLOWED | {(REPO_PATH, OLD_API)}
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -31,11 +32,13 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def message_only(payload, token):
+def message_only(payload, token, read_token=None):
     message = payload.get('message') if isinstance(payload, dict) else None
     if not isinstance(message, str):
         return None
-    message = message.replace(token, '[REDACTED]') if token else message
+    secrets = {value for value in (token, read_token) if value}
+    for secret in sorted(secrets, key=len, reverse=True):
+        message = message.replace(secret, '[REDACTED]')
     message = re.sub(r'(?:github_pat_|gh[pousr]_)[A-Za-z0-9_]+', '[REDACTED]', message)
     message = re.sub(r'(?i)\b(?:bearer|basic)\s+\S+', '[REDACTED]', message)
     message = ' '.join(''.join(c if 32 <= ord(c) < 127 else ' ' for c in message).split())
@@ -51,11 +54,12 @@ def read_json(response, limit):
         return None
 
 
-def request(path, version, token):
+def request(path, version, token, read_token=None):
     if (path, version) not in ALLOWED or not token:
         raise ValueError('Request outside fixed diagnostic allowlist')
+    credential = read_token if read_token and (path, version) in PACKAGE_ALLOWED else token
     req = urllib.request.Request('https://api.github.com/' + path, method='GET', headers={
-        'Authorization': 'Bearer ' + token,
+        'Authorization': 'Bearer ' + credential,
         'Accept': 'application/vnd.github+json',
         'X-GitHub-Api-Version': version,
     })
@@ -103,14 +107,14 @@ def selected_metadata(rows):
     return selected, valid
 
 
-def probe_results(token):
+def probe_results(token, read_token=None):
     results = []
     valid = True
     for name, path, version in PROBES:
-        status, payload = request(path, version, token)
+        status, payload = request(path, version, token, read_token)
         row = {'probe': name, 'api_version': version, 'http_status': status}
         if status != 200:
-            row['github_message'] = message_only(payload, token)
+            row['github_message'] = message_only(payload, token, read_token)
             valid = False
         else:
             direct = name == 'selected-backend'
@@ -130,13 +134,14 @@ def probe_results(token):
     return results, valid
 
 
-def run(revision, token):
+def run(revision, token, read_token=None):
     report = {'diagnostic_only': True, 'guard_passed': False, 'probes': []}
     if not guard_local(revision) or not token:
         return report, 1
     status, repo = request(REPO_PATH, OLD_API, token)
     if status != 200:
-        report.update(guard_http_status=status, guard_github_message=message_only(repo, token))
+        report.update(guard_http_status=status,
+                      guard_github_message=message_only(repo, token, read_token))
         return report, 1
     owner = repo.get('owner') if isinstance(repo, dict) else None
     login = owner.get('login') if isinstance(owner, dict) else None
@@ -146,7 +151,8 @@ def run(revision, token):
             or full_name.lower() != REPOSITORY):
         return report, 1
     report.update(guard_passed=True, source_revision=revision)
-    report['probes'], valid = probe_results(token)
+    report['package_credential'] = 'personal-read-secret' if read_token else 'job-token'
+    report['probes'], valid = probe_results(token, read_token)
     return report, 0 if valid else 1
 
 
@@ -155,7 +161,8 @@ def main():
     parser.add_argument('--revision', required=True)
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
-    report, status = run(args.revision, os.environ.get('GH_TOKEN'))
+    report, status = run(args.revision, os.environ.get('GH_TOKEN'),
+                         os.environ.get('HERMIONE_PACKAGE_READ_TOKEN'))
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(report, indent=2) + '\n')
     print(json.dumps(report, indent=2))

@@ -490,3 +490,94 @@ no Docker credentials may be extracted/reused, and no secret should be requested
 in chat. The coordinator alone owns the one reviewed diagnostic dispatch and any
 later credential decision; private pulls, desktop/client and released-upgrade
 gates remain separate and open.
+
+## Observed one-shot diagnostic 43703655330 and optional credential split
+
+Read-only inspection and the retained artifact independently confirmed
+[run 43703655330](https://github.com/sharatvisweswara/hermione/actions/runs/43703655330)
+at reviewed SHA `d3e32c29483e0b4e068bfce7c08001ac1ceb7a29`. It was created at
+2026-11-15 10:21:08 UTC and completed failure at 10:21:28. Diagnostic job
+`132779985649` passed its offline checks and private-personal/source guard
+(`guard_passed: true`), collected the complete fixed comparison and exited
+nonzero. Artifact upload succeeded. No build/publish job exists in this workflow.
+
+| Exact observation | API version | HTTP | Bounded standard message |
+| --- | --- | --- | --- |
+| Personal user container list, default pagination | 2022-11-28 | 400 | Invalid argument. |
+| Same personal list, per_page=30 and page=1 | 2022-11-28 | 400 | Invalid argument. |
+| Same personal list, per_page=100 and page=1 | 2022-11-28 | 400 | Invalid argument. |
+| Same original page100 list | 2026-03-10 | 400 | Invalid argument. |
+| Direct personal hermione-backend metadata | 2022-11-28 | 404 | Package not found. |
+| Authenticated-user container list, default pagination | 2022-11-28 | 400 | Invalid argument. |
+
+The comparison found no successful namespace-list request shape or API-version
+variant in **this run**. Its direct 404 is not proof of absence, and these
+observations do not establish categorical GitHub behavior for every token or
+repository. No private package metadata, collision availability, image manifest,
+publication attestation or registry-pull success was established.
+
+Artifact `hermione-personal-package-access-diagnostics`, ID `14157650954`, is
+450 bytes with API-reported archive digest
+`sha256:c44bf0070d76d90ff47cd4a9e76220a0c737f149adf07320caf4d2e3b506f045`,
+expiring 2026-12-15 10:21:23 UTC. Extracted JSON SHA-256 is
+`68142da46e1be2d8987f7e4065c4659f563f357d69b4540708ba5666153bc0cd`; it is retained under
+`/tmp/hermione-m4-d3-20261115/run-43703655330/artifact/`. No further endpoint
+investigation or remote diagnostic/publication run was performed by this worker.
+
+### Prepared optional read-only metadata credential
+
+The coordinator authorized `HERMIONE_PACKAGE_READ_TOKEN` support, not secret
+creation or use of broader scopes. GH_TOKEN remains GITHUB_TOKEN in every
+workflow Python step and remains required for private repository identity/
+contents checks. Registry login and image publication still use GITHUB_TOKEN.
+Only the five production Python pre/post metadata steps and the one standalone
+Python probe step receive the optional secret as a step environment value;
+build, registry-login, checkout and artifact actions receive no such input/env.
+
+In `verify-publication.py`, the read credential is selected only for exact
+personal container list/direct-package/version-list GET routes already used:
+`hermione-backend` or `hermione-web`, with bounded existing page100/page1–100
+pagination. Repository, other-owner/host, unrelated package, version-ID/write
+routes and unexpected query variants cannot select that credential. Every
+request explicitly uses GET; redirects are disabled to prevent forwarding a
+credential to another URL. Missing GH_TOKEN still fails even if a read secret
+exists. Missing/empty optional secret uses the existing job token; any access
+error remains a PolicyError, with no automatic alternate-token retry, absence
+assumption or weakening of owner/private/source/version/collision checks.
+
+The manual diagnostic retains its original fixed allowlist. Its optional read
+credential can be selected only for those six package path/version pairs,
+including the documented authenticated-user list; the repository guard always
+uses the job token. Reports label `personal-read-secret` versus `job-token`
+without values. Errors redact **both** known credentials (longest first), token
+prefixes and auth values before the existing printable single-line cap. Raw
+headers/bodies/credentials are not emitted. Success metadata still filters all
+unrelated names and verifies selected personal ownership/privacy.
+
+Ten additional offline split-credential regressions cover allowed metadata and
+version routes, exclusion of other endpoints/owners/hosts/write paths, absent
+optional credentials, required job identity, both-credential redaction, no
+auth-retry fallback and redirect denial, plus the diagnostic's separate routing
+and credential-mode output. All **34** offline checks pass (20 publication and
+14 standalone diagnostic), as do Ruff for the four helpers/tests, Python
+compilation, actionlint for both workflows and `git diff --check`. No image or
+application/runtime input changed, so no rebuild/inference or broad application
+suite was run.
+
+Concrete remaining human action, after coordinator review, is a personal classic
+PAT with **read:packages only** entered directly at the interactive prompts of:
+
+```sh
+gh secret set HERMIONE_PACKAGE_READ_TOKEN --repo sharatvisweswara/hermione
+docker login ghcr.io -u sharatvisweswara
+```
+
+No broad repo, package-write or package-delete scope is required on that PAT;
+GitHub CLI's existing administrative authorization to set the secret and
+GITHUB_TOKEN's repository/publication permissions remain separate. The value
+must never be sent in chat or extracted from existing Docker config/auth. The
+release guide links official package-authentication, GitHub CLI secret and Docker
+login documentation. This worker created no secret, performed no login, changed
+no scope/settings, ran no remote retry and pushed nothing. The optional path is
+reviewable code only; successful read-token metadata access, private publication,
+private registry pulls, desktop/client and released-upgrade gates remain open.
