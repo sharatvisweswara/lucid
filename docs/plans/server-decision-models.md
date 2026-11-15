@@ -42,6 +42,19 @@ No silent cloud fallback or cloud submission of corpus content.
 
 ### S1 Define and evaluate the decisions
 
+**Bounded screening complete; S1 acceptance remains open.** Commit `2a3b3ef`
+adds a standalone pinned harness, raw evidence and 128 provisional synthetic
+messages in 64 disjoint scenario families (48 calibration, 80 test). All final
+model/baseline runs completed without inference errors; 21 harness tests passed.
+The result is **NO-GO for production selection or S2/S3 integration**. Weak label
+quality and non-transferring quarantine bounds do not establish a useful matched
+risk tradeoff. Keep the current classifier. Human-reviewed representative labels,
+a fresh untouched test set, confirmed deployment hardware and concurrent
+ingest/chat resource measurements remain required. CPU Torch candidates and the
+resident Metal Ollama baseline are distinct runtime observations, not a universal
+speed ranking. See [the evaluation guide](../guides/decision-model-evaluation.md)
+for exact artifacts, metrics, limitations and remaining gates.
+
 - Create a reviewed fixture set covering ordinary and ambiguous email,
   newsletters, automated notifications, actionable messages, missing content,
   quoted instructions, and relevant languages. Include messages with multiple

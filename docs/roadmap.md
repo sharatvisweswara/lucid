@@ -32,17 +32,20 @@ separate. See `docs/history/server-configuration-2026-11-14.md`.
 
 Execution order:
 
-1. **P1 — Readiness and diagnostics (D2).** Distinguish compatibility from
-   database/schema, worker/queue, and model readiness. Owner:
-   `docs/plans/server-deployment.md`.
+1. **Readiness and diagnostics (D2) complete** (`494c5e1`). Independent
+   liveness/readiness, durable worker heartbeats, bounded dependency probes and
+   remote CLI diagnostics passed 542 backend tests (2 opt-in skips) and real
+   worker failure/restart checks. See `docs/guides/server-diagnostics.md`.
 2. **P1 — Release and recovery (D3–D5).** Prepare versioned deployment,
    private authenticated access, backup/restore, upgrades, and a supported MCP
    connection path. Backup/restore baseline utilities can be developed against
    the verified D1 stack while released-image validation remains a D3 dependency.
-3. **P1 — Server-side decision models (S1 in progress).** The isolated harness
-   has loaded Strands, Laya, and GLiNER locally and is screening provisional
-   fixtures against the current classifier. No production model is selected;
-   enablement follows quality and deployment gates. Owner:
+3. **P1 — Server-side decision models (S1 screening complete, acceptance open).**
+   `2a3b3ef` records real Strands, Laya, GLiNER and baseline runs on 128
+   provisional synthetic messages. Production selection is **NO-GO**: quality
+   and matched-risk results do not justify integration. Human-reviewed data,
+   confirmed server hardware and concurrent workload measurements remain gates;
+   retain the current classifier and keep S2–S4 blocked. Owner:
    `docs/plans/server-decision-models.md`.
 
 Existing feature closure remains bounded: snooze needs DST and reminder-loop
@@ -61,8 +64,8 @@ implementation, still needs product shaping, or should be retired.
 
 | Plan | Roadmap Area | Status |
 |---|---|---|
-| `docs/plans/server-deployment.md` | Milestone 6 / Deployment & Operations | Active. D0/D1 integrated and verified; D2 readiness is next, with D4 baseline preparation independent of final D3 release validation. |
-| `docs/plans/server-decision-models.md` | Milestone 5 / Intelligence | S1 in progress: isolated harness and real candidate smokes; provisional screening does not select a production model. S2–S4 remain gated on useful evaluation. |
+| `docs/plans/server-deployment.md` | Milestone 6 / Deployment & Operations | Active. D0–D2 integrated and verified; D3 release preparation is next, with D4 baseline preparation independent of final release validation. |
+| `docs/plans/server-decision-models.md` | Milestone 5 / Intelligence | S1 bounded screening recorded; production NO-GO. Human-reviewed data, target hardware and contention acceptance remain open; S2–S4 blocked. |
 | `docs/future/native-local-desktop-scope.md` | Deferred platform research | Deferred by product decision on 2026-11-14; no Swift/Rust/SQLite rewrite scheduled. |
 | `docs/future/local-decision-models.md` | Decision-model research | Candidate/runtime research supporting the server evaluation plan; embedded paths remain future options. |
 | `docs/plans/agentic-chat-agno.md` | Milestone 5 / Intelligence | Conversation, streaming, opt-in Ollama smoke tests, and durable background turns implemented. Background strategy is resolved in `docs/history/agentic-chat-background-jobs.md`; reconcile older plan prose before archival. |
@@ -333,8 +336,8 @@ Python/Postgres/Procrastinate architecture.
 - [x] **[P0] Repeatable configuration and secrets.** `fa5f714` adds the current
   settings inventory, private persistent shared key, model overrides/probes,
   and fresh separate API/worker credential/restart verification (D1).
-- [ ] **[P1] Useful readiness and diagnostics.** Database/schema, worker/queue,
-  required models, bounded health probes, and actionable operator output (D2).
+- [x] **[P1] Useful readiness and diagnostics.** `494c5e1` verifies bounded
+  database/schema, native worker/queue and model checks with CLI reports (D2).
 - [ ] **[P1] Versioned private deployment.** Release images/bundle, persistent
   storage/caches, ordered migrations, authenticated access, remote client origin
   setup, and tested advertised architectures (D3).

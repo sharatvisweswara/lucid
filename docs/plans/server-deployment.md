@@ -30,9 +30,11 @@ validation, and bounded optional model checks. It is implemented in `fa5f714`
 and merged in `4540983`; fresh container and restart verification is recorded in
 [the configuration evidence](../history/server-configuration-2026-11-14.md).
 
-Readiness/diagnostics, versioned release images, authenticated remote access,
-parser/model cache policy, backup/restore and upgrades still need the supported
-contracts below. MCP currently requires direct backend/database access.
+D2 now provides independent liveness/readiness and remote CLI diagnostics in
+`494c5e1`; see [the diagnostics guide](../guides/server-diagnostics.md).
+Versioned release images, authenticated remote access, parser/model cache policy,
+backup/restore and upgrades still need the supported contracts below. MCP
+currently requires direct backend/database access.
 
 The saved-origin startup/reload failure in
 [the reconciliation record](../history/roadmap-reconciliation-2026-11-14.md) was
@@ -86,9 +88,16 @@ passed 516 backend tests (2 skipped) and all five browser workflows.
   retains access. Invalid keys and unreachable/missing models produce useful
   errors without exposing credentials. Verify on a fresh disposable install.
 
-### D2 Expose useful diagnostics and readiness
+### D2 Expose useful diagnostics and readiness — complete
 
-Priority: P1; depends on D1 configuration semantics.
+Completed in `494c5e1`. Verification: 542 backend tests with 2 opt-in skips;
+fresh/repeated migrations; real native heartbeat advancement with the default
+worker slot busy; stopped, killed/stale and restarted worker; missing models;
+unreachable database; CLI success/failure; preserved bootstrap/library access.
+Probes are bounded and cached, use independent DB access, and do not gate library
+routes. Blocking the worker event loop correctly produces stale readiness.
+This is source-level acceptance, not released-image or inference-throughput
+acceptance. The original contract follows for regression coverage.
 
 - Keep compatibility bootstrap distinct from liveness and readiness.
 - Report database reachability/schema readiness, queue/worker heartbeat,
