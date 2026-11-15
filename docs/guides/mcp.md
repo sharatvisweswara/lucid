@@ -1,40 +1,190 @@
 # MCP Server
 
-Hermione exposes its knowledge base through an MCP server. Any MCP-compatible client — Claude Desktop, Cursor, etc. — can connect and use the tools below.
+Hermione exposes 18 tools through the existing Python MCP stdio server, with
+no resources or prompts. For an independent Mac client, the first private
+connection path launches that server inside the installed backend container
+through SSH. The client needs SSH and its desktop app; it needs no Hermione,
+Python SDK, Postgres credentials or model runtime.
 
-## Starting the server
+The launcher and local transport checks are implemented. D3 release-bundle
+packaging, real SSH/separate-host use and Claude Desktop/Cursor certification
+remain acceptance work; this guide does not claim those checks have passed.
+See [the architecture and evidence](../architecture/remote-mcp.md) for the full
+contract, HTTP alternatives and remaining checks.
 
-**During development:**
+## Private server connection
 
-```bash
-task mcp
+The server must already be installed, configured and running through D3's
+operator deployment path. The release artifact must install `mcp-stdio.sh`
+**beside** `release.env`, `operator.env` and `compose.yaml`, for example at
+`/opt/hermione/mcp-stdio.sh`. Bundle packaging is coordinated separately from
+this launcher change. Keep the launcher/config directory writable only by the
+operator; make the launcher executable. Do not install it under a separate
+`bin` directory or run a symlink from elsewhere: it locates its adjacent files
+from its invocation path.
+
+The launcher rejects arguments, requires all three files, reads exactly one
+literal `HERMIONE_PROJECT=<name>` from `release.env`, and pins that project
+explicitly. Project names must start with a lowercase letter/digit and contain
+only lowercase letters, digits, `_` or `-`; quoting, expansion and duplicate
+assignments are refused. Env files are never sourced as shell programs. It
+executes only the running `api` service's `/app/.venv/bin/hermione-mcp`, with
+stdin attached and no TTY. It starts no server, worker, migration, build or
+package download. Failed Docker/Compose/container commands preserve their exit
+status and diagnostics on stderr. Keep Docker available in the remote
+noninteractive shell's PATH and use the same D3 operator Docker context.
+
+### Prepare noninteractive SSH
+
+Use the D3 operator's existing SSH access to the server. This requires command
+execution and Docker access, which are operator privileges; it is not a sandbox
+for untrusted clients. No system SSH daemon setup is performed by the launcher.
+A dedicated local alias avoids a forwarding-only profile:
+
+```sshconfig
+Host hermione-server
+    HostName your-private-server
+    User your-operator
+    IdentityFile ~/.ssh/id_ed25519
+    IdentitiesOnly yes
+    BatchMode yes
+    StrictHostKeyChecking yes
+    RequestTTY no
 ```
 
-**In production / as a long-running process:**
+Provision the correct server host key into the client's `known_hosts`, comparing
+its fingerprint through a trusted operator channel before accepting it. Do not
+bypass checks with `StrictHostKeyChecking=no` or blindly trust a scan result.
+Prepare a key or local agent usable by the desktop's GUI process. An agent/key
+that works only in a terminal session may be unavailable to a desktop launched
+at login. The launcher never forwards the agent to the server or accepts a
+password/passphrase through MCP.
 
-```bash
-uv run hermione-mcp
+Check noninteractive authentication from the intended client context before
+adding the desktop config:
+
+```sh
+/usr/bin/ssh -T -o BatchMode=yes -o StrictHostKeyChecking=yes \
+  -o ClearAllForwardings=yes hermione-server true
 ```
 
-The entry point is `hermione.mcp.server:main`, registered as the `hermione-mcp` console script in `pyproject.toml`.
+Unknown/changed keys or unavailable credentials must fail immediately with an
+SSH diagnostic. Resolve them outside the AI conversation. Use the equivalent
+absolute SSH executable path if certifying a platform other than macOS.
 
-## Configuring Claude Desktop
+### Claude Desktop
 
-Add the following to `~/Library/Application Support/Claude/claude_desktop_config.json` (macOS):
+Add this to
+`~/Library/Application Support/Claude/claude_desktop_config.json` on the Mac,
+replacing the alias and fixed remote launcher path with the installed values:
 
 ```json
 {
   "mcpServers": {
     "hermione": {
-      "command": "uv",
-      "args": ["run", "hermione-mcp"],
-      "cwd": "/path/to/hermione"
+      "command": "/usr/bin/ssh",
+      "args": [
+        "-T", "-a", "-x",
+        "-o", "BatchMode=yes",
+        "-o", "StrictHostKeyChecking=yes",
+        "-o", "ClearAllForwardings=yes",
+        "-o", "ConnectTimeout=10",
+        "-o", "ServerAliveInterval=15",
+        "-o", "ServerAliveCountMax=3",
+        "hermione-server", "/opt/hermione/mcp-stdio.sh"
+      ]
     }
   }
 }
 ```
 
-Replace `/path/to/hermione` with the absolute path to this repo. Restart Claude Desktop after saving.
+Fully restart the desktop after editing. This is a **local subprocess** entry.
+[Claude's remote connectors](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp)
+connect from Anthropic's cloud, including when configured in Desktop, and cannot
+reach a private server through the Mac's loopback tunnel. Do not publish the
+server to make a cloud connector reach it.
+
+### Cursor Desktop
+
+Use this in the Mac's `~/.cursor/mcp.json` (or a private project MCP config):
+
+```json
+{
+  "mcpServers": {
+    "hermione": {
+      "type": "stdio",
+      "command": "/usr/bin/ssh",
+      "args": [
+        "-T", "-a", "-x",
+        "-o", "BatchMode=yes",
+        "-o", "StrictHostKeyChecking=yes",
+        "-o", "ClearAllForwardings=yes",
+        "-o", "ConnectTimeout=10",
+        "-o", "ServerAliveInterval=15",
+        "-o", "ServerAliveCountMax=3",
+        "hermione-server", "/opt/hermione/mcp-stdio.sh"
+      ]
+    }
+  }
+}
+```
+
+[Cursor documents local stdio and Streamable HTTP](https://cursor.com/docs/mcp).
+This first path uses stdio for both named desktops. Hermione currently mounts
+no HTTP MCP endpoint; a Cursor URL entry is not supported by this launcher.
+Do not infer cloud-agent/private-network behavior from desktop support.
+
+### Stream purity, paths and recovery
+
+Keep the remote command a fixed, operator-owned absolute path. SSH remote
+commands pass through the remote user's shell; do not interpolate tool inputs,
+URLs, model text or arbitrary commands into it. The examples deliberately use
+paths without spaces/metacharacters. Paths containing spaces require remote
+shell quoting when configuring the fixed command. Do not add `-n`, `-f`, `-N`,
+a PTY, detached Compose exec, `sudo` prompts or shell banners. Both SSH and
+container exec must retain stdin. `ClearAllForwardings=yes` prevents duplicate
+HTTP/web forward bindings in this MCP command channel; D3's ordinary UI/API
+forwards stay separate.
+
+Stdout must contain only MCP JSON. Shell startup/SSH rc hooks, Docker and
+application diagnostics belong on stderr, which the desktop can log. Do not
+merge stderr into stdout or hide all stderr to mask a configuration failure.
+An `exec` process inherits container-created environment/cache mounts, not
+later shell exports made by PID 1. Keep configuration in D3's bundle/container
+configuration; server DB/provider secrets never enter desktop config.
+
+All 18 tools execute on the server. URL DNS/fetching and model access originate
+inside the backend container, so a Mac-only or client `localhost` URL is not
+reachable through this stdio channel. Existing MCP tools accept **no file
+paths**. Do not pass a Mac PDF path to the server; upload local file bytes using
+the existing web/HTTP CLI client through D3's tunnel. Paths appearing in source
+metadata are evidence strings, not files the Mac can open. A future path tool
+would need explicit server-versus-client semantics.
+
+Capture and answers wait for the existing service to finish. Notes can also
+invoke enrichment. There is one final result, no token stream, durable job ID
+or guaranteed progress notification. SSH connect timeout is 10 seconds;
+keepalive interval/count 15/3 detects a broken link, not a hung model call.
+Desktop tool deadlines remain client-specific and have not been certified.
+Explicit cancellation can stop awaited work; it cannot undo a committed change
+or reliably stop synchronous parsing/provider-side computation.
+
+Closing the desktop connection loses that protocol session; restarting the API
+container terminates its MCP processes. Reconnect launches a new process; it does not resume a durable task.
+Local Compose tests passed clean EOF and abrupt attachment-kill cleanup, but
+real SSH loss, host shutdown, GUI launch and desktop behavior remain unverified.
+There is no automatic retry or server startup. After a lost mutation response,
+inspect the server's state before repeating capture/deletion/curation: the
+operation may have committed. Reuse the exact IDs and original optional merge
+idempotency key for a deliberate merge replay. Request IDs do not deduplicate
+ingestion; cancellation/disconnect does not promise rollback.
+
+## Local development
+
+From a configured backend checkout, `task mcp` or `uv run hermione-mcp` starts
+the existing stdio server. The entry point remains `hermione.mcp.server:main`.
+This developer path has the full backend/database dependencies; the remote Mac
+connection above does not. Neither command runs a daemon listening on a port.
 
 ## Tools
 
@@ -225,6 +375,73 @@ Returns typed relationships between a document and other documents in the knowle
 
 Returns a list of links. Each link includes the relationship type, direction (`outgoing` or `incoming`), the related document title, a confidence score, and an evidence string if available.
 
-## Resources
+### `add_feed`
 
-No MCP resources are currently exposed. All access is through tools.
+Subscribes to RSS using `url: string` and optional `title: string = ""`.
+The server checks that the URL resolves publicly before fetching. Returns a
+sanitized title and stream ID, a duplicate-subscription message or an error.
+There is no confirmation flag or general request idempotency key.
+
+---
+
+### `list_feeds`
+
+Takes no parameters and returns stream IDs, sanitized titles, enabled/disabled
+state and consecutive-failure counts. As currently implemented this lists
+**all stream kinds**, despite the name; the transport preserves that behavior.
+
+---
+
+### `list_mailboxes`
+
+Takes no parameters and lists email stream IDs, usernames, hosts, watched
+mailboxes and status. Passwords and encrypted secret IDs are never returned.
+
+---
+
+### `remove_feed`
+
+Takes `stream_id: string` (UUID) and deletes that subscription while retaining
+and unlinking existing documents. As currently implemented it accepts **any
+stream kind**, despite the name. There is no confirmation flag; invalid/missing
+IDs return a text message, and a second deletion reports missing rather than
+replaying the original result.
+
+## Resources and prompts
+
+No resources, resource templates or prompts are exposed. All corpus access is
+through tools. Successful SDK calls return text content plus
+`structuredContent={"result": "..."}`; confirmation refusals and caught domain
+errors retain that envelope. The SSH launcher does not translate results or
+change tool schemas. See [the exact contract](../architecture/remote-mcp.md#exact-existing-surface-to-retain)
+for defaults, formats and error behavior across all 18 tools.
+
+## Developer transport checks
+
+With an existing Python environment containing the locked backend SDK, run the
+isolated suite from the repository root (no pytest/global DB fixtures):
+
+```sh
+python -m unittest discover -s scripts/mcp_remote_tests -v
+```
+
+The suite uses the actual server/SDK, service doubles only for central transport
+cases, and network guards. It checks all 18 discovery schemas, confirmation,
+result/error envelopes, cancellation, EOF and fixed launcher argv. Existing
+business contracts remain covered by `tests/test_entity_curation_mcp.py`,
+`tests/test_feed_mcp.py` and the entity-search regression in `tests/test_api.py`;
+those DB-backed tests are not replaced by transport mirrors.
+
+An optional local container probe requires an **already-built** backend image;
+it does not build, pull or install anything:
+
+```sh
+python scripts/mcp_remote_tests/probe_docker.py --image YOUR_LOCAL_BACKEND_IMAGE
+```
+
+It creates one unique, labeled container with no network or published ports,
+uses the real launcher and Compose exec, checks idle/active EOF and abrupt
+local attachment kill, then verifies/removes only its own container. It uses
+no DB/provider. It does not enable SSH, launch desktop apps, certify a separate
+host, or establish real parsing/provider behavior on disconnect. Exact current
+results and remaining release gates are in the architecture document.

@@ -1,6 +1,6 @@
 # Private remote MCP (D5 scope)
 
-Status: implementation-ready recommendation; no runtime change in this audit.
+Status: bounded first-path preparation implemented; release/SSH/desktop acceptance remains open.
 Audited 2026-11-14 against `3c2b37f`, the installed/locked `mcp==1.27.1`,
 [the deployment plan](../plans/server-deployment.md), and
 [the roadmap](../roadmap.md). D0–D2 are integrated. D5 release acceptance follows
@@ -197,7 +197,7 @@ of the proposed installation contract, not already installed artifacts):
         "-o", "ConnectTimeout=10",
         "-o", "ServerAliveInterval=15",
         "-o", "ServerAliveCountMax=3",
-        "hermione-server", "/opt/hermione/bin/hermione-mcp-stdio"
+        "hermione-server", "/opt/hermione/mcp-stdio.sh"
       ]
     }
   }
@@ -223,42 +223,46 @@ No password/key contents enter MCP args, logs or the remote command. Validate
 from the same GUI launch context: a key loaded only in a terminal shell may
 not be available to the desktop.
 
-The server launcher is a script writable only by the operator at a
-fixed absolute path. For a bundle installed at `/opt/hermione`, its command body
-can be structurally as small as:
+The implemented [launcher](../../scripts/mcp-stdio.sh) is installed beside
+`release.env`, `operator.env` and `compose.yaml`, not in a separate `bin`
+directory or through a symlink from elsewhere. The operator owns the script
+and directory. It rejects all arguments and fails before Docker if any adjacent
+file is missing/unreadable. It reads exactly one unquoted literal
+`HERMIONE_PROJECT=<name>` from `release.env` without sourcing either env file;
+the name must match `[a-z0-9][a-z0-9_-]*`. Duplicate/missing/quoted/expanded or
+invalid values fail on stderr. The final command is:
 
 ```sh
-#!/bin/sh
-set -eu
-if [ "$#" -ne 0 ]; then
-  echo "This launcher takes no arguments." >&2
-  exit 64
-fi
-exec /usr/bin/docker compose \
-  --project-directory /opt/hermione \
-  --file /opt/hermione/compose.yaml \
+exec docker compose \
+  --project-directory "$bundle_dir" \
+  --env-file "$bundle_dir/release.env" \
+  --env-file "$bundle_dir/operator.env" \
+  --file "$bundle_dir/compose.yaml" \
+  --project-name "$project" \
   exec -T --interactive api /app/.venv/bin/hermione-mcp
 ```
 
-D3 supplies the actual Docker executable, release Compose filename/project
-identity and installation path; use its exact values rather than a source
-checkout or container-ID guess. Reject launcher arguments. Do not let tool
-inputs, document text, URLs, environment interpolation from clients or an
-arbitrary remote shell snippet select commands, services or paths. SSH sends a
-remote command through the remote user's shell, so local argument arrays do not
-remove remote-shell quoting requirements. A single fixed absolute launcher path
-without shell metacharacters avoids that ambiguity. Paths with spaces must be
-quoted for the remote shell during installation, not assembled from MCP input.
+`--project-name` explicitly overrides ambient `COMPOSE_PROJECT_NAME` and the
+Compose top-level name. Absolute file paths and the explicit project directory
+avoid accidental cwd/`COMPOSE_FILE` selection. The Docker executable/context
+still come from the trusted operator's noninteractive environment. D3 packaging
+must place the reviewed executable beside its actual generated files; no source
+checkout, fixed container-ID guess or extra local client package is needed.
+Do not let tool inputs, document text, URLs or an arbitrary remote shell snippet
+select commands, services or paths. SSH sends the fixed remote command through
+the user's shell; an argument array alone does not escape that shell. The
+example absolute path has no shell metacharacters/spaces. If an install path
+contains spaces, quote it for the remote shell when configuring the fixed
+command, never by incorporating MCP input.
 
-Compose exec retains stdin and separates stdout/stderr only when no TTY is
-allocated. The released image already contains the executable and backend
-environment; run it directly, not `uv run`/install/build, API startup, migration,
-worker startup or `compose run`. It inherits container-created configuration,
-networks and cache/key mounts; do not copy DB/provider credentials to the Mac.
-The API container must already be running from D3's validated/migrated install.
-If D3 changes secret provisioning to process-only exports, update the launcher
-to load the same server configuration explicitly; Docker exec does not inherit
-later changes in PID 1's shell environment.
+Compose exec keeps stdin attached and separates stderr without a TTY. Run the
+image-installed MCP executable directly, without `uv run`, installs/builds,
+API startup, migrations, worker startup or `compose run`. The API container
+must already be running from D3's validated/migrated install. Exec inherits
+container-created configuration, networks and key/cache mounts, not later
+PID 1 shell exports. If D3 changes provisioning to process-only exports, the
+launcher will need the equivalent server-side configuration loader. Backend
+DB/provider secrets never enter the Mac configuration.
 
 Stdout is exclusively newline-delimited MCP JSON. Keep shell startup scripts,
 SSH rc hooks, launcher, Compose diagnostics, configuration checks and library
@@ -279,19 +283,21 @@ or accidentally import the API entrypoint to run stdio. Two active desktops
 can load duplicate parsing/model-client memory and make concurrent requests;
 acceptance measures this bounded cost and DB connection use for two clients.
 
-- Closing idle stdin makes the SDK's stdio server return; local subprocess
-  probing confirmed clean exit. OS process exit releases DB sockets and clients.
-  Do not add a queue lifecycle that current tools do not use. Verify graceful
-  container exec EOF, remote PID disappearance and connection release under
-  the real SSH path, including during active work.
+- Closing stdin makes the SDK's stdio server return; native subprocess tests
+  passed idle EOF and EOF while an awaited service double ran. The actual local
+  launcher/Compose exec probe also passed both cases with no MCP PID remaining.
+  OS process exit releases sockets, but real DB pool use was not exercised.
+  Verify the real SSH path and connection release during actual work before
+  claiming full release acceptance; do not add an unused queue lifecycle.
 - Forward MCP `notifications/cancelled` unchanged via stdio. The SDK can cancel
   awaited work by request ID; a probe verified a slow service double stops and
   the same session still pings. Cancellation cannot undo committed mutations,
   reliably abort provider-side computation or kill synchronous/thread parsing.
   The SDK owns its cancellation wire outcome; do not invent replacement text.
 - Killing local SSH or losing the network does not guarantee immediate remote
-  process death or rollback. Docker exec teardown must be verified; it must not
-  be assumed to forward every local signal. Keepalive bounds detect a dead link,
+  process death or rollback. Local Compose attachment SIGKILL left no MCP
+  process in the bounded probe; this does not establish every SSH signal or
+  network-loss path. Keepalive bounds detect a dead link,
   not a blocked remote Python function. If release tests leave orphan processes,
   add a small server-side supervisor/EOF cleanup tied to the exec session in
   this launcher slice and test bounded termination. Do not advertise clean
@@ -377,49 +383,38 @@ server-side feed-validation parity, shared formatting/error contracts and
 adapter conformance tests. The chosen SSH stdio path needs none of those HTTP
 business routes. Do not add a generic “execute arbitrary service function” API.
 
-## Minimum first-path implementation tasks and files
+## Implemented preparation and remaining integration
 
-These are future edits for a D5 implementation dispatch, not runtime changes
-performed here. The audit owns only this architecture document.
+Only these bounded files are involved:
 
-1. **Ship a fixed remote launcher.** Add `scripts/mcp-stdio.sh` as the source
-   template installed in D3's bundle at a fixed operator-owned command path.
-   Reject arguments and `exec` Compose with its exact project/file/service,
-   stdin retained, no TTY, direct image-installed MCP entry point. Validate
-   missing/not-running API, Docker permission failure and exit/status purity.
-   No root Compose, image dependency, API/config/CLI change should be needed.
-   D3 owner integrates its existing packaging/install mechanism; do not build
-   a second deployment framework or installer in D5.
-2. **Verify stdio and launcher lifecycle.** Add
-   `tests/test_mcp_stdio.py` using SDK/subprocess protocol tests and
-   `tests/test_mcp_launcher.py` using a fake Docker executable for argv,
-   argument refusal and exit-code forwarding. Tests needing no DB should live
-   in an isolated fixture scope or standalone subprocess harness because root
-   `tests/conftest.py` recreates Postgres automatically. Do not modify unrelated
-   global fixtures merely to run a transport probe. Only add an EOF supervisor
-   or explicit server cleanup if real container/SSH tests demonstrate a gap;
-   keep that correction within the launcher/MCP lifecycle, preserving tools.
-3. **Document the supported connection.** Update `docs/guides/mcp.md` during
-   implementation: all 18 tools, both desktop SSH command configs, verified
-   versions, D3 identity/known_hosts setup link, GUI-agent troubleshooting,
-   stdout purity, timeouts/reconnect/cancellation, server-local path semantics
-   and no automatic replay. Retain the local development entry point and
-   explain why cloud remote connectors cannot use this private setup.
-4. **Record release evidence.** Use a second Mac against the released D3 bundle
-   and its authenticated operator access. Record exact image/desktop/SSH/Compose
-   versions, command/config, two-client resource/lifecycle results and failure
-   cases. Keep any release evidence under `docs/history/`; coordinate bundle
-   installation/access changes with D3's owner. No public listener, local
-   backend installation, new client package or dependency install is part of
-   this audit or a prerequisite to implementing the launcher.
+- `scripts/mcp-stdio.sh`: executable fixed launcher with adjacent-file checks,
+  inert/validated project selection, explicit Compose project/files, retained
+  stdin, no TTY, direct existing MCP entrypoint and exit forwarding.
+- `scripts/mcp_remote_tests/test_launcher.py`: temporary bundles and fake Docker
+  verify exact argv/project pinning despite conflicting ambient Compose values,
+  a bundle path with spaces, arguments/missing files, no shell sourcing and
+  failure/stdout/stderr propagation.
+- `scripts/mcp_remote_tests/test_stdio.py` and `stdio_fixture.py`: isolated
+  standard-library unittest discovery outside global pytest DB fixtures; the
+  existing server/SDK supplies all 18 schemas. Central refusal/success/error,
+  strict entity validation, cancellation and idle/active EOF use bounded
+  subprocesses with forbidden real-service imports and network audit guards.
+  Service doubles do not mirror the 18 business implementations.
+- `scripts/mcp_remote_tests/probe_docker.py`: explicit opt-in probe requiring an
+  already-local image. Creates one uniquely labeled network-disabled container,
+  checks actual launcher/Compose exec discovery/refusal/EOF plus active EOF and
+  abrupt local attachment loss, checks for remaining MCP PIDs, then removes
+  only its own verified container. No build, pull, DB, provider or public port.
+- `docs/guides/mcp.md` and this document: operator SSH examples, all 18 tools,
+  fixed command/config/path/retry contract and actual evidence/limits.
 
-The first path intentionally needs **no app/dependency/config/CLI edit**, HTTP
-coverage expansion, FastMCP factory refactor or new client package. Existing
-MCP behavior is reused; only a demonstrated lifecycle defect would justify a
-small server change in implementation. HTTP alternatives would require
-`src/hermione/mcp/server.py` factory extraction,
-`src/hermione/api/app.py` parent lifecycle/mount tests, and an isolated relay
-package for Claude Desktop; do not mix those into the SSH-first task.
+No application, API, CLI, dependency, config, root Compose or deployment bundle
+file changed. No demonstrated lifecycle defect required a server change.
+D3's owner/coordinator must still package `mcp-stdio.sh` executable beside the
+three bundle files and arrange release evidence; packaging is deliberately not
+implemented in this slice. Real SSH/separate-host and desktop certification
+remain gates below. The HTTP alternatives are future scope, not bundled into
+this first path.
 
 ## Test acceptance for implementation
 
@@ -428,12 +423,14 @@ package for Claude Desktop; do not mix those into the SSH-first task.
   FastMCP discovery. Preserve empty resource/template/prompt listings and
   initialization metadata. Test string and integer request IDs and full text
   plus structured results, including SDK errors rather than rewrapped text.
-- Exercise every tool with deterministic service doubles through stdio and the
-  launcher harness. Cover source/title defaults, empty results, score/metadata
-  formatting, invalid UUID/status/IDs, Boolean/numeric-string entity IDs,
-  failed ingestion and caught curation codes. Verify canonical resolution,
-  feed sanitization and actual all-kind list/remove behavior. Compare answer
-  title sets across processes rather than imposing new ordering.
+- Preserve all existing business tests rather than duplicating 18 tool bodies
+  in new transport fixtures. The new suite compares every full discovery schema
+  with actual registrations and exercises central refusal/success/error paths,
+  default title conversion and strict ID validation over the wire. Original
+  curation/feed tests and the API entity-search limit regression remain evidence
+  for replay, canonical resolution, feed sanitization and all-kind behavior.
+  Run those against an explicitly disposable DB in release regression checks;
+  they were read, not run, in this no-DB preparation slice.
 - All three curation tools must refuse before mutation without confirmation;
   merge forwards the exact optional key. Existing service tests must retain
   successful/incompatible merge replay, alias duplicate/removal and feed
@@ -473,7 +470,7 @@ client version certification are routine implementation/release acceptance
 work, not architectural approval gates. Do not declare D5 shipped from the
 local probes alone.
 
-## Audit evidence and verification limits
+## Initial audit evidence and verification limits
 
 Read the roadmap/deployment plan, MCP guide/server, existing MCP curation/feed
 tests and entity-search limit regression, API app/routes/schemas and the ingest,
@@ -516,8 +513,8 @@ Ran ephemeral stdin Python probes with `PYTHONPATH=src` and
    the awaited function within five seconds; a subsequent ping succeeded and
    EOF exited code 0. No application file or real service state was changed.
 
-The SSH/container path itself was not exercised: no remote host or released D3
-bundle was supplied. Local EOF/cancellation tests establish SDK behavior, not
+At initial audit time the SSH/container path was not exercised: no remote host
+or released D3 bundle was supplied; the later local container probe is recorded below. Local EOF/cancellation tests establish SDK behavior, not
 Docker exec teardown or desktop certification. Inspected the current Dockerfile,
 API startup/config validation, DB engine and queue connector as well: the image
 contains `/app/.venv/bin/hermione-mcp`; exec inherits container configuration;
@@ -535,3 +532,52 @@ use the [versioned FastMCP source](https://github.com/modelcontextprotocol/pytho
 and [versioned stdio transport](https://github.com/modelcontextprotocol/python-sdk/blob/v1.27.1/src/mcp/server/stdio.py)
 alongside local probes when implementing. Do not copy newer API names or session
 defaults without verifying the release actually being shipped.
+
+## Preparation verification (2026-11-14)
+
+The 11 isolated tests passed using the already-installed Python environment:
+
+```sh
+PYTHONDONTWRITEBYTECODE=1 /Users/sharat/orca/workspaces/hermione/hermione-d0-connection/.venv/bin/python \
+  -m unittest discover -s scripts/mcp_remote_tests -v
+```
+
+Coverage includes all 18 exact discovered schemas/metadata, empty resources/
+templates/prompts, both text and structured result content, all three curation
+refusals before real service import, invalid integer/Boolean/string IDs,
+unknown-tool SDK errors, unchanged note-adapter success/default title, original
+request-ID cancellation followed by ping and EOF during active awaited work.
+All subprocess stdout was protocol JSON; attempted network access is forbidden
+by the test audit hook. Launcher tests cover explicit project precedence,
+exact absolute argv, retained stdin, separated stdout/stderr, refused arguments,
+missing files, malformed/duplicate/expansion project values and Docker exit 73.
+Shell syntax, Ruff lint/format, document JSON/local links and diff checks passed.
+
+The optional actual Docker probe passed with:
+
+```sh
+PYTHONDONTWRITEBYTECODE=1 /Users/sharat/orca/workspaces/hermione/hermione-d0-connection/.venv/bin/python \
+  scripts/mcp_remote_tests/probe_docker.py --image hermione-d3-bundle-smoke-api:latest
+```
+
+Recorded local image ID:
+`sha256:d5fb1db289ad5edc20f6ee1d525fa298c87197dff20d39d1d8b923ff87a1be85`
+(linux/arm64, SDK 1.27.1); Docker server 6.0.2 and Compose 2.35.1.
+Fixture `hermione-mcp-probe-7fed254c0899` had network mode `none`, no published
+ports and only a readonly test helper bind. Its PID 1 was a sleeping Python
+fixture, **not an actual API/worker deployment**. Existing image code and the
+real launcher returned 18 tools and the intact merge refusal; idle EOF exited
+zero with no extra stdout. Compose exec of that existing server with only a
+slow service double exited zero on active EOF. SIGKILL of the local Compose
+attachment during the same awaited work left no MCP process according to
+`docker top` checks. The uniquely labeled container was ownership-verified and
+removed; no Docker network or volume was created or removed.
+
+This establishes local Compose exec attachment/EOF behavior for that image and
+runtime, without DB/provider calls. It does not establish actual parser or DB
+cleanup, real SSH network loss/host shutdown, two simultaneous desktop resource
+use, GUI key-agent behavior, released bundle installation or separate-host
+Claude/Cursor operation. No system SSH daemon was enabled, dependencies
+installed, paid calls made, ports opened or artifacts published. The first-path
+preparation is complete; D5's release outcome remains open until packaging and
+those real-client checks pass.
