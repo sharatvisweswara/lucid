@@ -9,6 +9,7 @@ from sqlalchemy import select
 
 from hermione.db import async_session
 from hermione.models.knowledge import Stream, StreamKind
+from hermione.streams.queue import SyncQueueError, can_sync, enqueue_stream_poll
 from hermione.workers import app
 
 log = logging.getLogger(__name__)
@@ -76,14 +77,9 @@ async def scheduler_tick(timestamp: int) -> None:
                 continue
 
         try:
-            await poll_stream.configure(queueing_lock=f"poll:{stream.id}").defer_async(
-                stream_id=str(stream.id)
-            )
-        except Exception as exc:
-            if _is_duplicate_queueing_lock(exc):
-                log.info("poll job already queued for stream %s; skipping", stream.id)
-                continue
-            log.exception("failed to enqueue poll job for stream %s", stream.id)
+            await enqueue_stream_poll(stream)
+        except SyncQueueError:
+            log.error("failed to enqueue poll job for stream %s", stream.id)
 
 
 @app.task(name="poll_stream", queue="poll")
@@ -98,28 +94,38 @@ async def poll_stream(stream_id: str) -> None:
         log.warning("poll_stream: stream %s not found, skipping", stream_id)
         return
 
-    if stream.kind == StreamKind.rss:
-        from hermione.streams.service import poll_rss_stream
+    if not can_sync(stream):
+        return
 
-        await poll_rss_stream(stream)
-    elif stream.kind == StreamKind.email:
-        from hermione.streams.service import poll_email_stream
+    try:
+        if stream.kind == StreamKind.rss:
+            from hermione.streams.service import poll_rss_stream
 
-        await poll_email_stream(stream)
-    elif stream.kind == StreamKind.github:
-        from hermione.ingest.streams.github import poll_github_stream
+            await poll_rss_stream(stream)
+        elif stream.kind == StreamKind.email:
+            from hermione.streams.service import poll_email_stream
 
-        await poll_github_stream(stream)
-    elif stream.kind == StreamKind.jira:
-        from hermione.ingest.streams.jira import poll_jira_stream
+            await poll_email_stream(stream)
+        elif stream.kind == StreamKind.github:
+            from hermione.ingest.streams.github import poll_github_stream
 
-        await poll_jira_stream(stream)
-    elif stream.kind == StreamKind.slack:
-        from hermione.ingest.streams.slack import poll_slack_stream
+            await poll_github_stream(stream)
+        elif stream.kind == StreamKind.jira:
+            from hermione.ingest.streams.jira import poll_jira_stream
 
-        await poll_slack_stream(stream)
-    else:
-        log.warning("poll_stream: unknown kind %s for stream %s", stream.kind, stream_id)
+            await poll_jira_stream(stream)
+        elif stream.kind == StreamKind.slack:
+            from hermione.ingest.streams.slack import poll_slack_stream
+
+            await poll_slack_stream(stream)
+        else:
+            log.warning("poll_stream: unknown kind %s for stream %s", stream.kind, stream_id)
+    except Exception:
+        from hermione.streams.service import record_stream_failure
+
+        message = "Sync failed. Check source settings and retry."
+        await record_stream_failure(sid, message, threshold=5)
+        raise RuntimeError(message) from None
 
 
 @app.task(name="ingest_email_message", queue="ingest")

@@ -50,7 +50,12 @@ def register_error_handlers(app: FastAPI) -> None:
     ) -> JSONResponse:
         return JSONResponse(
             status_code=422,
-            content=_error_body("validation_error", str(exc.errors())),
+            content=_error_body(
+                "validation_error",
+                "; ".join(
+                    f"{'.'.join(map(str, error['loc']))}: {error['msg']}" for error in exc.errors()
+                ),
+            ),
         )
 
     @app.exception_handler(Exception)

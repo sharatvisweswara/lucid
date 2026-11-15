@@ -251,16 +251,22 @@ export function SettingsPage() {
                                 <p className="text-small text-muted-foreground">
                                   {streamConfigSummary(stream)}
                                 </p>
+                                {stream.sync_status && (
+                                  <p role="status" className="text-micro text-muted-foreground">
+                                    Sync {stream.sync_status}
+                                  </p>
+                                )}
                                 {stream.last_polled_at && (
                                   <p className="text-micro text-muted-foreground">
                                     Last polled {formatRelativeTime(stream.last_polled_at)}
                                   </p>
                                 )}
-                                {stream.consecutive_failures > 0 && (
+                                {stream.last_error && (
                                   <p className="mt-1 flex items-center gap-1 text-micro text-status-failed">
                                     <Icon name="warning" className="text-xs" />
-                                    {stream.consecutive_failures} failure
-                                    {stream.consecutive_failures !== 1 ? "s" : ""} —{" "}
+                                    {stream.consecutive_failures > 0
+                                      ? `${stream.consecutive_failures} failure${stream.consecutive_failures !== 1 ? "s" : ""}`
+                                      : "Sync failed"} —{" "}
                                     {stream.last_error}
                                   </p>
                                 )}

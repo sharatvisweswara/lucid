@@ -332,19 +332,25 @@ async def select_slack_channels(
     if not token:
         raise SlackAPIError("invalid_auth")
 
-    names: dict[str, str] = {}
-    for channel_id in channel_ids:
-        payload = await _slack_get(token, "conversations.info", {"channel": channel_id})
-        channel = payload.get("channel") or {}
-        if (
-            not isinstance(channel, dict)
-            or channel.get("is_im")
-            or channel.get("is_mpim")
-            or channel.get("is_ext_shared")
-            or not (channel.get("is_channel") or channel.get("is_group"))
-        ):
-            raise SlackAPIError("unsupported_channel")
-        names[channel_id] = _clean_text(channel.get("name"))
+    import asyncio
+
+    try:
+        async with asyncio.timeout(15):
+            names: dict[str, str] = {}
+            for channel_id in channel_ids:
+                payload = await _slack_get(token, "conversations.info", {"channel": channel_id})
+                channel = payload.get("channel") or {}
+                if (
+                    not isinstance(channel, dict)
+                    or channel.get("is_im")
+                    or channel.get("is_mpim")
+                    or channel.get("is_ext_shared")
+                    or not (channel.get("is_channel") or channel.get("is_group"))
+                ):
+                    raise SlackAPIError("unsupported_channel")
+                names[channel_id] = _clean_text(channel.get("name"))
+    except (TimeoutError, httpx.HTTPError):
+        raise SlackAPIError("connection_unavailable") from None
 
     async with async_session() as session:
         stream = await session.get(Stream, stream_id)
@@ -361,6 +367,10 @@ async def select_slack_channels(
         )
         stream.enabled = True
         stream.last_error = None
+        from hermione.streams.queue import enqueue_stream_poll
+
+        await session.flush()
+        await enqueue_stream_poll(stream, session=session)
         await session.commit()
         await session.refresh(stream)
         return stream
@@ -714,7 +724,7 @@ async def _process_pending(stream: Stream, token: str, user_id: str) -> None:
             )
             continue
 
-        channel_names = (config.get("channel_names") or {})
+        channel_names = config.get("channel_names") or {}
         title = _safe_summary_title(channel_names.get(channel_id), root_ts)
         updated_at = _clean_text(messages[-1].get("ts"))
         meta = {

@@ -84,7 +84,7 @@ describe("Email capture controls", () => {
     }
   });
 
-  it("clears the password, announces validation errors, and focuses the first invalid field", async () => {
+  it("retains the password in memory, announces validation errors, and focuses the first invalid field", async () => {
     const addEmail = vi.fn();
     setActiveDataClient({ ...mockDataClient, addEmailStream: addEmail } as DataClient);
     const { container } = render(
@@ -99,7 +99,7 @@ describe("Email capture controls", () => {
     });
 
     expect(addEmail).not.toHaveBeenCalled();
-    expect(password?.value).toBe("");
+    expect(password?.value).toBe("secret");
     expect(container.querySelector('[role="alert"]')?.textContent).toContain(
       "Host, username, and password are required.",
     );
@@ -133,7 +133,7 @@ describe("Email capture controls", () => {
     });
   });
 
-  it("clears the password and announces an Email connector submission failure", async () => {
+  it("retains correction fields and announces an Email connector submission failure", async () => {
     const rejected = vi.fn().mockRejectedValue({ code: "BAD_HOST", message: "Could not connect" });
     setActiveDataClient({ ...mockDataClient, addEmailStream: rejected } as DataClient);
     const { container } = render(
@@ -151,7 +151,7 @@ describe("Email capture controls", () => {
 
     expect(rejected).toHaveBeenCalledOnce();
     expect(host?.value).toBe("imap.example.com");
-    expect(password?.value).toBe("");
+    expect(password?.value).toBe("secret");
     const alert = container.querySelector('[role="alert"]');
     expect(alert?.textContent).toContain("Could not connect");
     expect(document.activeElement).toBe(alert);

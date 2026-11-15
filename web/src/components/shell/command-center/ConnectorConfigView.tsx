@@ -47,17 +47,30 @@ function safeErrorMessage(error: Pick<Error, "message"> | null, token: string): 
   return token ? error.message.split(token).join("[redacted]") : error.message;
 }
 
+function useSubmissionGuard() {
+  const submitting = useRef(false);
+  return {
+    start: () => {
+      if (submitting.current) return false;
+      submitting.current = true;
+      return true;
+    },
+    finish: () => { submitting.current = false; },
+  };
+}
+
 function RssConfig({ onIngested }: { onIngested: () => void }) {
   const [feedUrl, setFeedUrl] = useState("");
   const addStream = useAddStream();
+  const submission = useSubmissionGuard();
   const error = addStream.error as DataClientError | null;
 
   const submit = () => {
     const value = feedUrl.trim();
-    if (!value) return;
+    if (!value || !submission.start()) return;
     addStream.mutate(
       { kind: "rss", url: value },
-      { onSuccess: () => { setFeedUrl(""); onIngested(); } },
+      { onSuccess: () => { setFeedUrl(""); onIngested(); }, onSettled: submission.finish },
     );
   };
 
@@ -79,9 +92,10 @@ function RssConfig({ onIngested }: { onIngested: () => void }) {
           className="h-10 w-full"
         />
         <FieldError error={error} />
+        {addStream.isPending && <p role="status">Validating connection and queueing first sync…</p>}
         <div className="mt-3 flex justify-end">
           <Button onClick={submit} disabled={!feedUrl.trim() || addStream.isPending}>
-            {addStream.isPending ? "Initializing…" : "Initialize Stream"}
+            {addStream.isPending ? "Validating connection…" : "Initialize Stream"}
           </Button>
         </div>
       </div>
@@ -103,6 +117,7 @@ function EmailConfig({ onIngested }: { onIngested: () => void }) {
   const passwordRef = useRef<HTMLInputElement>(null);
   const submissionErrorRef = useRef<HTMLParagraphElement>(null);
   const addEmail = useAddEmailStream();
+  const submission = useSubmissionGuard();
   const mutationError = addEmail.error as DataClientError | null;
 
   useEffect(() => {
@@ -118,18 +133,17 @@ function EmailConfig({ onIngested }: { onIngested: () => void }) {
         : !username.trim()
           ? usernameRef.current
           : passwordRef.current;
-      setPassword("");
       setValidationError("Host, username, and password are required.");
       invalidField?.focus();
       return;
     }
     const parsedPort = Number(port);
     if (!Number.isInteger(parsedPort) || parsedPort < 1 || parsedPort > 65535) {
-      setPassword("");
       setValidationError("Port must be between 1 and 65535.");
       portRef.current?.focus();
       return;
     }
+    if (!submission.start()) return;
     addEmail.mutate(
       {
         host: host.trim(),
@@ -144,7 +158,7 @@ function EmailConfig({ onIngested }: { onIngested: () => void }) {
           setPassword("");
           onIngested();
         },
-        onError: () => setPassword(""),
+        onSettled: submission.finish,
       },
     );
   };
@@ -181,9 +195,10 @@ function EmailConfig({ onIngested }: { onIngested: () => void }) {
           error={{ code: "email", message: validationError ?? mutationError!.message }}
         />
       )}
+      {addEmail.isPending && <p role="status">Validating connection and queueing first sync…</p>}
       <div className="flex justify-end">
         <Button type="submit" disabled={addEmail.isPending}>
-          {addEmail.isPending ? "Initializing…" : "Initialize Stream"}
+          {addEmail.isPending ? "Validating connection…" : "Initialize Stream"}
         </Button>
       </div>
     </form>
@@ -201,6 +216,7 @@ function GithubConfig({ onIngested }: { onIngested: () => void }) {
   const tokenRef = useRef<HTMLInputElement>(null);
   const submissionErrorRef = useRef<HTMLParagraphElement>(null);
   const addGithub = useAddGithubStream();
+  const submission = useSubmissionGuard();
 
   useEffect(() => {
     if (submissionError) submissionErrorRef.current?.focus();
@@ -216,11 +232,11 @@ function GithubConfig({ onIngested }: { onIngested: () => void }) {
         : !repository.trim()
           ? repositoryRef.current
           : tokenRef.current;
-      setToken("");
       setValidationError("Owner, repository, and token are required.");
       invalidField?.focus();
       return;
     }
+    if (!submission.start()) return;
     addGithub.mutate(
       { owner_repo: `${owner.trim()}/${repository.trim()}`, token },
       {
@@ -228,8 +244,8 @@ function GithubConfig({ onIngested }: { onIngested: () => void }) {
           setToken("");
           onIngested();
         },
+        onSettled: submission.finish,
         onError: (error) => {
-          setToken("");
           setSubmissionError(safeErrorMessage(error, token));
         },
       },
@@ -255,8 +271,9 @@ function GithubConfig({ onIngested }: { onIngested: () => void }) {
         <Input ref={tokenRef} required type="password" value={token} onChange={(event) => setToken(event.target.value)} autoComplete="new-password" className="h-10 w-full" />
       </label>
       {errorMessage && <FieldError elementRef={submissionError ? submissionErrorRef : undefined} error={{ code: "github", message: errorMessage }} />}
+      {addGithub.isPending && <p role="status">Validating connection and queueing first sync…</p>}
       <div className="flex justify-end">
-        <Button type="submit" disabled={addGithub.isPending}>{addGithub.isPending ? "Initializing…" : "Initialize Stream"}</Button>
+        <Button type="submit" disabled={addGithub.isPending}>{addGithub.isPending ? "Validating connection…" : "Initialize Stream"}</Button>
       </div>
     </form>
   );
@@ -276,6 +293,7 @@ function JiraConfig({ onIngested }: { onIngested: () => void }) {
   const tokenRef = useRef<HTMLInputElement>(null);
   const submissionErrorRef = useRef<HTMLParagraphElement>(null);
   const addJira = useAddJiraStream();
+  const submission = useSubmissionGuard();
 
   useEffect(() => {
     if (submissionError) submissionErrorRef.current?.focus();
@@ -293,11 +311,11 @@ function JiraConfig({ onIngested }: { onIngested: () => void }) {
           : !email.trim()
             ? emailRef.current
             : tokenRef.current;
-      setToken("");
       setValidationError("Site URL, project, email, and token are required.");
       invalidField?.focus();
       return;
     }
+    if (!submission.start()) return;
     addJira.mutate(
       { site_url: siteUrl.trim(), project: project.trim(), email: email.trim(), token, ...(jql.trim() ? { jql: jql.trim() } : {}) },
       {
@@ -305,8 +323,8 @@ function JiraConfig({ onIngested }: { onIngested: () => void }) {
           setToken("");
           onIngested();
         },
+        onSettled: submission.finish,
         onError: (error) => {
-          setToken("");
           setSubmissionError(safeErrorMessage(error, token));
         },
       },
@@ -340,8 +358,9 @@ function JiraConfig({ onIngested }: { onIngested: () => void }) {
         <Input value={jql} onChange={(event) => setJql(event.target.value)} placeholder="project = HERM AND statusCategory != Done" className="h-10 w-full" />
       </label>
       {errorMessage && <FieldError elementRef={submissionError ? submissionErrorRef : undefined} error={{ code: "jira", message: errorMessage }} />}
+      {addJira.isPending && <p role="status">Validating connection and queueing first sync…</p>}
       <div className="flex justify-end">
-        <Button type="submit" disabled={addJira.isPending}>{addJira.isPending ? "Initializing…" : "Initialize Stream"}</Button>
+        <Button type="submit" disabled={addJira.isPending}>{addJira.isPending ? "Validating connection…" : "Initialize Stream"}</Button>
       </div>
     </form>
   );
@@ -353,6 +372,7 @@ function SlackConfig({ onIngested }: { onIngested: () => void }) {
   const streams = useStreams();
   const startOAuth = useStartSlackOAuth();
   const selectChannels = useSelectSlackChannels();
+  const submission = useSubmissionGuard();
   const pendingStream = streams.data?.find((stream) => stream.kind === "slack" && !stream.enabled);
   const activeStream = streams.data?.find((stream) => stream.kind === "slack" && stream.enabled);
   const error = (startOAuth.error ?? selectChannels.error) as DataClientError | null;
@@ -369,10 +389,10 @@ function SlackConfig({ onIngested }: { onIngested: () => void }) {
   const activate = () => {
     if (!pendingStream) return;
     const values = [...new Set(channelIds.split(",").map((id) => id.trim()).filter(Boolean))];
-    if (values.length < 1 || values.length > 3) return;
+    if (values.length < 1 || values.length > 3 || !submission.start()) return;
     selectChannels.mutate(
       { id: pendingStream.id, channelIds: values },
-      { onSuccess: onIngested },
+      { onSuccess: onIngested, onSettled: submission.finish },
     );
   };
 
@@ -421,7 +441,7 @@ function SlackConfig({ onIngested }: { onIngested: () => void }) {
             onClick={activate}
             disabled={parsed.length < 1 || parsed.length > 3 || selectChannels.isPending}
           >
-            {selectChannels.isPending ? "Activating…" : "Activate snapshots"}
+            {selectChannels.isPending ? "Validating channels…" : "Activate snapshots"}
           </Button>
         </div>
       </div>

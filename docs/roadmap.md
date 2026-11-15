@@ -93,10 +93,14 @@ real-workspace verification and its original triage/capacity release gate.
 Complete these workflows before expanding source coverage. Calendar,
 synthesized reports, graph visualization, and the native rewrite remain deferred.
 
-Walkthrough repair requested 2026-11-15: **P0 source connection setup** must
-validate connection/authentication and queue the first background sync immediately,
-with actionable errors and visible progress. Implementation dispatched under
-`docs/plans/source-connection-startup.md`; existing supported sources only.
+Walkthrough repair requested 2026-11-15: **P0 source connection setup** now
+validates supported source connections before persistence and atomically queues
+the first native background poll, with correction/retry and visible sync status.
+199 isolated backend tests, 201 frontend tests, TypeScript/lint, and standalone
+Orca browser verification passed with provider/indexing doubles. Live-provider
+acceptance remains open; retain `docs/plans/source-connection-startup.md` until
+those checks pass. See `docs/guides/source-setup.md`; the installed walkthrough
+app/backend have not been rebuilt by this implementation.
 
 The merged-work audit and current test outcomes are recorded in
 `docs/history/roadmap-reconciliation-2026-11-14.md`. The browser failure recorded there was subsequently repaired in `b829fd2`.
@@ -108,6 +112,7 @@ implementation, still needs product shaping, or should be retired.
 
 | Plan | Roadmap Area | Status |
 |---|---|---|
+| `docs/plans/source-connection-startup.md` | Milestone 5 / Source setup | Implemented and deterministically verified, including standalone Orca browser/native-worker coverage; live-provider acceptance remains open. |
 | `docs/plans/server-deployment.md` | Milestone 6 / Deployment & Operations | Active. Full arm64/M4 local acceptance and loopback SSH passed. Awaiting personal package-read secret and Mac GHCR login; nothing published. Release/pull, versioned upgrade and real desktop/separate-host acceptance remain open. |
 | `docs/plans/server-decision-models.md` | Milestone 5 / Intelligence | Optional shadow ensemble implemented and verified: single/multiple deciders, majority voting, explicit ties/unknowns and ledger evidence. S1 production selection NO-GO; personal observations, reviewed data, contention and optional runtime release acceptance remain open. |
 | `docs/future/native-local-desktop-scope.md` | Deferred platform research | Deferred by product decision on 2026-11-14; no Swift/Rust/SQLite rewrite scheduled. |
@@ -320,6 +325,13 @@ stream, not an email client — an item is either done with (archived) or not. A
 
 ### Cross-cutting
 
+- [ ] **[P0] Source connection setup acceptance.** Validation, atomic encrypted
+  persistence plus initial durable poll, shared scheduler deduplication, and
+  Command Center pending/retry/progress are implemented for email/RSS/GitHub/Jira;
+  Slack queues only at explicit validated channel activation. Deterministic
+  backend/frontend and standalone browser checks pass. Authorized disposable
+  live-provider checks remain open in `docs/plans/source-connection-startup.md`;
+  Slack's existing release gate remains separate.
 - [x] **[P0] Command palette with verbs.** `CommandPalette` now runs archive for an eligible selected inbox item, reprocess for a failed selected document, ask about the selected content, and opens the Theme settings tab. Ineligible contextual actions are absent and archive is disabled while pending.
 - [x] **[P1] Live keyboard-shortcut overlay.** `KeyboardHelp` and shared shortcut registry now exist.
 - [x] **[P1] Processing visibility.** Settings exposes the processing queue and retry path; a top-bar count remains optional polish.

@@ -1,3 +1,4 @@
+import { useStreams } from "@/data/hooks";
 import { Icon } from "@/components/ui/icon";
 import { type ConnectorKind, CONNECTORS } from "./connectors";
 
@@ -5,7 +6,17 @@ interface DataStreamsSectionProps {
   onSelectConnector: (kind: ConnectorKind) => void;
 }
 
+const SYNC_LABELS: Record<string, string> = {
+  queued: "Sync queued",
+  running: "Sync running",
+  completed: "Sync completed",
+  failed: "Sync failed — check source settings and retry",
+  disabled: "Not active",
+  idle: "Waiting for sync",
+};
+
 export function DataStreamsSection({ onSelectConnector }: DataStreamsSectionProps) {
+  const streams = useStreams();
   return (
     <section>
       <div className="mb-3 flex items-center gap-2">
@@ -13,6 +24,13 @@ export function DataStreamsSection({ onSelectConnector }: DataStreamsSectionProp
         <h3 className="font-display text-title font-semibold text-on-surface">Data Streams</h3>
       </div>
 
+      <div className="mb-3 space-y-2" aria-live="polite">
+        {streams.data?.filter((stream) => stream.sync_status).map((stream) => (
+          <p key={stream.id} className="font-label text-caption text-on-surface-variant">
+            {stream.title ?? stream.kind}: {SYNC_LABELS[stream.sync_status ?? "idle"]}
+          </p>
+        ))}
+      </div>
       <p className="mb-3 font-label text-micro font-bold uppercase tracking-widest text-outline">
         Available sources
       </p>
@@ -34,6 +52,7 @@ export function DataStreamsSection({ onSelectConnector }: DataStreamsSectionProp
           </button>
         ))}
       </div>
+
     </section>
   );
 }

@@ -9,9 +9,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from hermione.config import settings
 from hermione.models.knowledge import Base
 
-_DEFAULT_TEST_DATABASE_URL = (
-    "postgresql+psycopg://hermione:hermione@127.0.0.1:19432/hermione_test"
-)
+_DEFAULT_TEST_DATABASE_URL = "postgresql+psycopg://hermione:hermione@127.0.0.1:19432/hermione_test"
 _SAFE_DATABASE_NAME = re.compile(r"^[A-Za-z0-9_]+$")
 
 
@@ -77,6 +75,16 @@ async def _setup_test_db():
         await conn.run_sync(Base.metadata.create_all)
     await test_engine.dispose()
 
+    import procrastinate
+
+    queue = procrastinate.App(
+        connector=procrastinate.PsycopgConnector(
+            conninfo=test_db_url.replace("postgresql+psycopg://", "postgresql://")
+        )
+    )
+    async with queue.open_async():
+        await queue.schema_manager.apply_schema_async()
+
     import hermione.db as db_mod
 
     settings.database_url = test_db_url
@@ -100,5 +108,6 @@ async def _clean_tables():
     import hermione.db as db_mod
 
     async with db_mod.engine.begin() as conn:
+        await conn.execute(text("TRUNCATE procrastinate_jobs CASCADE"))
         for table in reversed(Base.metadata.sorted_tables):
             await conn.execute(table.delete())

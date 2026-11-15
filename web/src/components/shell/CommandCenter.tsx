@@ -88,7 +88,7 @@ export function CommandCenter({ open, onOpenChange }: CommandCenterProps) {
                   kind={view}
                   onBack={() => setView("main")}
                   onIngested={() => {
-                    onIngested("Stream added.");
+                    onIngested("Connected. First sync queued.");
                     setView("main");
                   }}
                 />

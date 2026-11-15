@@ -269,6 +269,8 @@ async def create_stream(
     poll_interval_seconds: int | None = None,
     mode: StreamMode | None = None,
     secret_value: str | None = None,
+    enabled: bool = True,
+    session=None,
 ) -> Stream:
     """Create a new stream subscription. Raises IntegrityError if (kind, url) already exists."""
     from hermione.config import settings
@@ -276,23 +278,37 @@ async def create_stream(
     interval = poll_interval_seconds or settings.stream_poll_interval_seconds
     resolved_mode = mode if mode is not None else _default_mode(kind)
 
-    async with async_session() as session:
-        secret = None
-        if secret_value:
-            secret = await create_encrypted_secret(secret_value, session=session)
-        stream = Stream(
-            kind=kind,
-            mode=resolved_mode,
-            url=url,
-            title=title,
-            config=config,
-            secret_id=secret.id if secret is not None else None,
-            poll_interval_seconds=interval,
-        )
-        session.add(stream)
-        await session.commit()
-        await session.refresh(stream)
-        return stream
+    if session is None:
+        async with async_session() as owned_session:
+            stream = await create_stream(
+                kind=kind,
+                url=url,
+                title=title,
+                config=config,
+                poll_interval_seconds=interval,
+                mode=resolved_mode,
+                secret_value=secret_value,
+                enabled=enabled,
+                session=owned_session,
+            )
+            await owned_session.commit()
+            return stream
+    secret = None
+    if secret_value:
+        secret = await create_encrypted_secret(secret_value, session=session)
+    stream = Stream(
+        kind=kind,
+        mode=resolved_mode,
+        url=url,
+        title=title,
+        config=config,
+        secret_id=secret.id if secret is not None else None,
+        poll_interval_seconds=interval,
+        enabled=enabled,
+    )
+    session.add(stream)
+    await session.flush()
+    return stream
 
 
 async def get_streams(

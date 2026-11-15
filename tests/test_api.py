@@ -33,6 +33,13 @@ from hermione.models.knowledge import (
 )
 
 
+@pytest.fixture(autouse=True)
+def _stub_source_validation(monkeypatch):
+    # These API fixture hosts are deliberately fictional. Setup validation itself
+    # has dedicated provider doubles in test_source_setup.py.
+    monkeypatch.setattr("hermione.streams.setup.validate_source", AsyncMock(return_value=None))
+
+
 @pytest.fixture
 async def client():
     transport = ASGITransport(app=app)
@@ -217,6 +224,8 @@ async def test_streams_crud_and_secret_backed_connectors(client, monkeypatch):
     assert resp.json()["enabled"] is False
     assert resp.json()["poll_interval_seconds"] == 120
 
+    await client.patch(f"/api/streams/{stream_id}", json={"enabled": True})
+
     # poll (mock the actual network poll) — response is now a StreamModel
     with patch("hermione.api.routers.streams.poll_rss_stream", new_callable=AsyncMock) as poll:
         resp = await client.post(f"/api/streams/{stream_id}/poll")
@@ -237,7 +246,7 @@ async def test_streams_crud_and_secret_backed_connectors(client, monkeypatch):
 async def test_rss_stream_create_resolves_feed_title(client):
     fake_title = "Netflix TechBlog - Medium"
     with patch(
-        "hermione.api.routers.streams.resolve_feed_title",
+        "hermione.streams.setup.validate_source",
         new=AsyncMock(return_value=fake_title),
     ) as mock_resolve:
         resp = await client.post(
@@ -249,8 +258,10 @@ async def test_rss_stream_create_resolves_feed_title(client):
     stream = resp.json()
     assert stream["title"] == fake_title
     mock_resolve.assert_awaited_once_with(
+        StreamKind.rss,
         "https://netflixtechblog.com/feed",
-        fallback="https://netflixtechblog.com/feed",
+        {},
+        None,
     )
 
 
@@ -426,7 +437,7 @@ async def test_email_capture_strategy_patch_preserves_omitted_backfill_count(cli
     }
 
 
-async def test_stream_list_uses_two_queries_for_grouped_email_capture_status(client):
+async def test_stream_list_groups_capture_and_queue_status_in_three_queries(client):
     async with async_session() as session:
         session.add_all(
             [
@@ -468,7 +479,7 @@ async def test_stream_list_uses_two_queries_for_grouped_email_capture_status(cli
         for stream in response.json()
         if stream["kind"] == "email"
     )
-    assert len(statements) == 2
+    assert len(statements) == 3
     assert sum("stream_triage_ledger" in statement for statement in statements) == 1
 
 

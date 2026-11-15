@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import {
   useMutation,
   useQuery,
@@ -203,10 +204,18 @@ export function useMergeEntities() {
 }
 
 export function useStreams() {
-  return useQuery({
+  const qc = useQueryClient();
+  const query = useQuery({
     queryKey: queryKeys.streams,
     queryFn: () => dataClient.getStreams(),
+    refetchInterval: (state) => state.state.data?.some(
+      (stream) => stream.sync_status === "queued" || stream.sync_status === "running",
+    ) ? 2000 : false,
   });
+  useEffect(() => {
+    if (query.dataUpdatedAt) invalidateAfterIngest(qc);
+  }, [qc, query.dataUpdatedAt]);
+  return query;
 }
 
 export function useProcessingQueue() {
@@ -628,6 +637,7 @@ export function useAddStream() {
     }) => dataClient.addStream(data),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: queryKeys.streams });
+      invalidateAfterIngest(qc);
     },
   });
 }
@@ -646,6 +656,7 @@ export function useAddEmailStream() {
       dataClient.addEmailStream(data),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: queryKeys.streams });
+      invalidateAfterIngest(qc);
     },
   });
 }
@@ -657,6 +668,7 @@ export function useAddGithubStream() {
       dataClient.addGithubStream(data),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: queryKeys.streams });
+      invalidateAfterIngest(qc);
     },
   });
 }
@@ -668,6 +680,7 @@ export function useAddJiraStream() {
       dataClient.addJiraStream(data),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: queryKeys.streams });
+      invalidateAfterIngest(qc);
     },
   });
 }
@@ -685,6 +698,7 @@ export function useSelectSlackChannels() {
       dataClient.selectSlackChannels(id, { channel_ids: channelIds }),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: queryKeys.streams });
+      invalidateAfterIngest(qc);
     },
   });
 }

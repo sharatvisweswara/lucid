@@ -370,34 +370,22 @@ async def add_feed(url: str, title: str = "") -> str:
     The URL must resolve to a public address — private/loopback addresses are blocked.
     Returns a confirmation message with the feed ID, or an error string.
     """
-    import feedparser
     from sqlalchemy.exc import IntegrityError
 
-    from hermione.ingest.streams.rss import _assert_public
     from hermione.models.knowledge import StreamKind
-    from hermione.streams.service import create_stream
+    from hermione.streams.queue import SyncQueueError
+    from hermione.streams.setup import SourceValidationError, connect_source
 
     try:
-        _assert_public(url)
-    except ValueError:
-        return "URL must resolve to a public address."
-
-    try:
-        import asyncio as _asyncio
-
-        parsed = await _asyncio.get_event_loop().run_in_executor(
-            None, lambda: feedparser.parse(url)
-        )
-        feed_title = _safe_title(title or getattr(parsed.feed, "title", "") or url)
-    except Exception:
-        feed_title = _safe_title(title or url)
-
-    try:
-        stream = await create_stream(kind=StreamKind.rss, url=url, title=feed_title)
+        stream = await connect_source(kind=StreamKind.rss, url=url, title=title or None)
+    except (SourceValidationError, SyncQueueError) as exc:
+        return str(exc)
     except IntegrityError:
         return f"Feed already subscribed: {_safe_title(url)}"
 
-    return f"Subscribed to feed {feed_title!r} (id={stream.id})."
+    return (
+        f"Subscribed to feed {_safe_title(stream.title or url)!r} (id={stream.id}); sync queued."
+    )
 
 
 @mcp.tool()

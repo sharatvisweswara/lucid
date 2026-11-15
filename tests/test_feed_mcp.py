@@ -25,40 +25,26 @@ def _get_tool(name: str):
 
 @pytest.mark.asyncio
 async def test_add_feed_creates_stream():
-    with (
-        patch("hermione.ingest.streams.rss._is_private_ip", return_value=False),
-        patch(
-            "hermione.ingest.streams.rss._parse_feed",
-            new=AsyncMock(return_value=_fake_parsed_feed("My Feed")),
-        ),
-        patch("feedparser.parse", return_value=_fake_parsed_feed("My Feed")),
-    ):
+    with patch("hermione.streams.setup.validate_source", AsyncMock(return_value="My Feed")):
         result = await _get_tool("add_feed")(url="https://mcp-add.example.com/feed")
-
-    assert "mcp-add" in result or "My Feed" in result
+    assert "My Feed" in result
+    assert "sync queued" in result
 
 
 @pytest.mark.asyncio
 async def test_add_feed_ssrf_blocked():
     with patch("hermione.ingest.streams.rss._is_private_ip", return_value=True):
         result = await _get_tool("add_feed")(url="https://192.168.1.1/feed")
-
-    assert "public" in result.lower() or "block" in result.lower() or "private" in result.lower()
+    assert "Could not validate" in result
 
 
 @pytest.mark.asyncio
 async def test_add_feed_title_strips_markdown_metacharacters():
-    """Feed titles must be sanitized before appearing in MCP responses (prompt injection guard)."""
-    with (
-        patch("hermione.ingest.streams.rss._is_private_ip", return_value=False),
-        patch(
-            "hermione.ingest.streams.rss._parse_feed",
-            new=AsyncMock(return_value=_fake_parsed_feed("[Injected](evil://x)")),
-        ),
-        patch("feedparser.parse", return_value=_fake_parsed_feed("[Injected](evil://x)")),
+    """Feed titles must be sanitized before appearing in MCP responses."""
+    with patch(
+        "hermione.streams.setup.validate_source", AsyncMock(return_value="[Injected](evil://x)")
     ):
         result = await _get_tool("add_feed")(url="https://mcp-safe.example.com/feed")
-
     assert "evil://" not in result
     assert "[Injected]" not in result
 
@@ -117,23 +103,3 @@ async def test_remove_feed_removes_stream():
 async def test_remove_feed_not_found():
     result = await _get_tool("remove_feed")(stream_id=str(uuid.uuid4()))
     assert "not found" in result.lower() or "no feed" in result.lower()
-
-
-# ---------------------------------------------------------------------------
-# helpers
-# ---------------------------------------------------------------------------
-
-
-def _fake_parsed_feed(title: str):
-    """Build a minimal feedparser-like result object."""
-    from types import SimpleNamespace
-    from unittest.mock import MagicMock
-
-    feed_meta = SimpleNamespace(title=title, link="https://example.com")
-    fake = MagicMock()
-    fake.bozo = False
-    fake.entries = []
-    fake.feed = feed_meta
-    fake.status = 200
-    fake.headers = {}
-    return fake

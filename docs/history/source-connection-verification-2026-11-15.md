@@ -1,0 +1,124 @@
+# Source connection setup verification — 2026-11-15
+
+Implementation baseline: `7d121fe` on local `main`, including the approved
+`docs/plans/source-connection-startup.md`. This dispatch authored the changes
+directly in `/Users/sharat/Projects/hermione`, without helper agents. Nothing was
+pushed or published; no app GitHub resources, personal/work sources, live
+providers, models, walkthrough containers, operator configuration or installed
+Hermione application were changed or consumed.
+
+## Implementation provenance
+
+- `streams/setup.py`: bounded read-only email/RSS/GitHub/Jira validation outside
+  DB transactions, followed by atomic source/secret/native-job persistence.
+- `streams/queue.py`: shared queueing-lock deferral, native status reads, and
+  completeness guards. Uses the existing locked Procrastinate 3.8.1 external
+  connection support on SQLAlchemy's psycopg driver connection; no queue or
+  dependency migration. Real Postgres tests exercise its actual stored procedure
+  and duplicate savepoint handling, not just a deferrer mock.
+- `streams/service.py`: optional caller-owned transaction for bare persistence;
+  existing internal callers keep network-free behavior. HTTP setup endpoints,
+  API-backed CLI source setup, and MCP RSS use the orchestrated path.
+- IMAP: verified TLS remains the existing default; setup uses the existing
+  mailbox wire encoder plus `EXAMINE`. Failed/cancelled authentication and all
+  validation exits close transport and cancel/await connection/greeting tasks.
+- Slack: OAuth persists disabled in one transaction; selected-channel activation
+  and its initial native job commit together. No expansion of its release gate.
+- Command Center, typed data seam and Settings: pending validation, guarded
+  submission, correction/retry, secret-free queued/running/completed/failed
+  progress and source/inbox/Library refresh. Request validation no longer echoes
+  rejected input values, including credentials.
+
+## Automated checks
+
+All commands below ran from the repo root unless a `cd web` is shown. No shared
+database was reset: every backend invocation explicitly selected
+`127.0.0.1:19432/hermione_source_connection_test`.
+
+```sh
+TEST_DATABASE_URL=postgresql+psycopg://hermione:hermione@127.0.0.1:19432/hermione_source_connection_test .venv/bin/pytest tests/test_source_setup.py tests/test_api.py tests/test_stream_workers.py tests/test_feed_mcp.py tests/test_stream_service.py tests/test_selective_email_e2e.py tests/test_selective_email_polling.py tests/test_imap_acquire.py tests/test_slack_adapter.py tests/test_feed_cli.py tests/test_mailbox_cli.py tests/test_cli_secrets.py tests/test_api_client.py -q --disable-warnings --maxfail=2
+```
+
+Result: **199 passed**, exit 0, 8.73 seconds. Includes provider credential/mailbox,
+unreachable/TLS/timeout failure, secret-safe errors and rollback, concurrent
+create races, native queue deduplication, enqueue failure/retry, disabled and
+incomplete sources, actual native-worker dispatch, Slack activation rollback,
+HTTP stream cleanup and redirect guard tests.
+
+After the final greeting-task cleanup improvement:
+
+```sh
+TEST_DATABASE_URL=postgresql+psycopg://hermione:hermione@127.0.0.1:19432/hermione_source_connection_test .venv/bin/pytest tests/test_source_setup.py tests/test_imap_acquire.py tests/test_selective_email_e2e.py tests/test_stream_workers.py -q --disable-warnings
+```
+
+Result: **88 passed**, exit 0, 3.09 seconds. This adds assertions that IMAP
+protocol greeting tasks are cancelled on failure/timeout/cancellation as well
+as the socket task and transport. The test teardown removed the browser fixture
+from the dedicated database after its API was stopped.
+
+```sh
+.venv/bin/ruff check src/hermione/streams src/hermione/ingest/streams/{imap,slack}.py src/hermione/workers/streams.py src/hermione/api/{errors,schemas,routers/streams}.py src/hermione/mcp/server.py tests/{conftest,test_api,test_feed_mcp,test_stream_workers,test_source_setup}.py scripts/source_connection/fixture.py
+.venv/bin/ruff format --check src/hermione/streams src/hermione/ingest/streams/{imap,slack}.py src/hermione/workers/streams.py src/hermione/api/{errors,schemas,routers/streams}.py src/hermione/mcp/server.py tests/{conftest,test_api,test_feed_mcp,test_stream_workers,test_source_setup}.py scripts/source_connection/fixture.py
+git diff --check
+cd web
+npm test -- --reporter=dot
+npx tsc -p tsconfig.app.json --noEmit
+npm run lint
+```
+
+Results: Ruff checks and formatting, diff whitespace and TypeScript passed;
+**43 frontend files / 201 tests passed**, exit 0, 21.08 seconds. Frontend lint
+exited 0 with the two existing warnings in `VirtualList.tsx` and
+`QuarantinePage.tsx`; no new errors/warnings.
+
+## Standalone Orca browser check
+
+Used the committed `scripts/source_connection/fixture.py` and the exact commands
+in `docs/guides/source-setup.md`: dedicated API `127.0.0.1:8018`, Vite
+`127.0.0.1:5178`. The native queue/worker, selective-email poller and Postgres
+ledger execute; provider I/O and expensive document indexing use the established
+stateful selective-email test doubles. The existing `task e2e` guard and shared
+`hermione_e2e` database were not touched.
+
+Orca executable: `/Applications/Orca.app/Contents/Resources/bin/orca`.
+Browser page: `2b6ed0b2-014c-4f9d-a6e3-b21a2beb7afa`. Representative commands:
+
+```sh
+/Applications/Orca.app/Contents/Resources/bin/orca tab create --url http://127.0.0.1:5178 --json
+/Applications/Orca.app/Contents/Resources/bin/orca wait --page 2b6ed0b2-014c-4f9d-a6e3-b21a2beb7afa --text 'Authentication failed' --json
+/Applications/Orca.app/Contents/Resources/bin/orca wait --page 2b6ed0b2-014c-4f9d-a6e3-b21a2beb7afa --text 'Sync queued' --json
+curl -fsS -X POST http://127.0.0.1:8018/fixture/start-sync
+/Applications/Orca.app/Contents/Resources/bin/orca wait --page 2b6ed0b2-014c-4f9d-a6e3-b21a2beb7afa --text 'Sync running' --json
+/Applications/Orca.app/Contents/Resources/bin/orca wait --page 2b6ed0b2-014c-4f9d-a6e3-b21a2beb7afa --text 'Sync completed' --json
+curl -fsS http://127.0.0.1:8018/fixture/evidence
+```
+
+Observed: visible validation status and disabled submit; safe failed-auth alert
+with correction fields retained; correction/retry leading to queued, running,
+completed; one `selective 2` document in Library. Focus remained empty because
+email capture mode is intentionally preserved. Fixture evidence:
+
+```json
+{"body_fetches":1,"indexed_count":1,"validation_connections_closed":true}
+```
+
+The unflagged message's body was never fetched. Screenshots were visually
+inspected; the progress line was moved above the connector tiles so it remains
+visible after success. Files retained locally (git-ignored):
+
+- `.e2e-artifacts/source-connection-2026-11-15/validation-retry.png`
+- `.e2e-artifacts/source-connection-2026-11-15/sync-queued.png`
+- `.e2e-artifacts/source-connection-2026-11-15/sync-running.png`
+- `.e2e-artifacts/source-connection-2026-11-15/sync-completed.png`
+- `.e2e-artifacts/source-connection-2026-11-15/library-captured.png`
+- `.e2e-artifacts/source-connection-2026-11-15/evidence.json`
+
+Closed only this browser tab and stopped only this fixture API/Vite process
+(PIDs 80413 and 80506). No fixture services remain listening on 8018/5178.
+
+## Remaining acceptance
+
+Live-provider checks were deliberately not run. Keep the source-setup plan
+active for explicitly authorized disposable IMAP/TLS/mailbox and RSS/GitHub/Jira
+provider acceptance, and retain Slack's existing workspace/privacy/capacity gate.
+The coordinator reviews the local commit before rebuilding walkthrough artifacts.

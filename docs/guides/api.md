@@ -57,13 +57,14 @@ All paths are prefixed with `/api`.
 | `POST /answer` | `query.service.answer` | Body `{question, limit?, source_type?}` → `{answer, citations[]}`. |
 | `GET /entities?query&type&limit` | `graph.service.get_entities` | Entity list. |
 | `GET /entities/{id}` | `graph.service.get_entity_detail` | `{entity, documents[], connected_entities[]}` — connected = co-occurring entities. |
-| `GET /streams` | `streams.service.get_streams` | All configured streams with status fields; stored credentials are not returned. |
-| `POST /streams` | `streams.service.create_stream` | Body `{kind, url, title?, config?, poll_interval_seconds?}`. Generic creation supports `kind="rss"` only; other sources use dedicated setup endpoints. |
-| `POST /streams/email` | Stream/secret services | Email setup with encrypted password and capture configuration. |
-| `POST /streams/github` | Stream/secret services | GitHub setup with encrypted token. |
-| `POST /streams/jira` | Stream/secret services | Jira setup with encrypted token. |
+| `GET /streams` | Stream/queue services | All configured streams with secret-free capture and native `sync_status` fields. |
+| `POST /streams` | `streams.setup.connect_source` | Body `{kind, url, title?, config?, poll_interval_seconds?}`. RSS only: validate feed, persist, and durably queue first poll atomically. |
+| `POST /streams/email` | `streams.setup.connect_source` | Validate IMAP TLS/auth/mailbox access without bodies, then atomically persist encrypted password/capture policy and queue first poll. |
+| `POST /streams/github` | `streams.setup.connect_source` | Validate token/repository read access, then atomically persist encrypted token and queue first poll. |
+| `POST /streams/jira` | `streams.setup.connect_source` | Validate identity/project/JQL access, then atomically persist encrypted token and queue first poll. |
 | `POST /streams/slack/oauth/start` | Slack OAuth adapter | Begins configured Slack authorization; requires backend client configuration. |
 | `GET /streams/slack/oauth/callback` | Slack OAuth/stream services | Exchanges the code and creates a disabled stream pending channel selection. |
+| `PATCH /streams/{id}/slack-channels` | Slack setup service | Validate selected channel access, then atomically activate and queue first snapshot; OAuth alone remains inactive. |
 | `PATCH /streams/{id}` | `streams.service.update_stream` | Body `{enabled?, poll_interval_seconds?}`. |
 | `DELETE /streams/{id}` | `streams.service.delete_stream` | Unsubscribe; documents retained but unlinked. |
 | `POST /streams/{id}/poll` | Stream polling services | Force a supported stream poll now. |
@@ -120,3 +121,10 @@ Smoke tests for every route group live in `tests/test_api.py` and run as part of
 `task test:db`. They use httpx's `ASGITransport` (the async-native equivalent of
 FastAPI's `TestClient`) against a dedicated Postgres test database provisioned by
 `tests/conftest.py`.
+
+Source setup is bounded and returns `source_validation_failed` (400),
+`sync_queue_unavailable` (503, source/secret rolled back), or `stream_exists`
+(409) on failure. Successful create/activation responses report `sync_status` as
+`queued`; listings resolve queued/running/completed/failed/disabled/idle from the
+native queue and source outcomes. Source creation never performs full sync in
+the HTTP request. See [source setup and isolated verification](source-setup.md).

@@ -612,6 +612,7 @@ class StreamModel(BaseModel):
     created_at: datetime
     config: dict | None = None
     capture_status: "EmailCaptureStatusModel | None" = None
+    sync_status: str | None = None
 
 
 class EmailCaptureStatusModel(BaseModel):

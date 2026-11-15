@@ -1,5 +1,6 @@
 """IMAP email acquire adapter."""
 
+import asyncio
 import base64
 import email
 import html
@@ -101,18 +102,38 @@ async def connect_imap(config: dict, password: str):
     port = config.get("port", 993)
     username = config["username"]
 
-    _assert_public_host(host)
+    await asyncio.to_thread(_assert_public_host, host)
 
     conn = aioimaplib.IMAP4_SSL(host=host, port=port)
-    await conn.wait_hello_from_server()
+    try:
+        await conn.wait_hello_from_server()
+        resp = await conn.login(username, password)
+        if resp.result != "OK":
+            raise PermissionError("IMAP authentication failed")
+        return conn
+    except BaseException:
+        await close_imap(conn)
+        raise
 
-    resp = await conn.login(username, password)
-    if resp.result != "OK":
-        raise PermissionError(
-            f"IMAP authentication failed for {username!r} on {host!r}: result={resp.result!r}"
-        )
 
-    return conn
+async def close_imap(conn) -> None:
+    """Close transport and connection task even after failed auth or cancellation.
+
+    IMAP CLOSE can expunge mail, so never use it for validation cleanup.
+    """
+    protocol = getattr(conn, "protocol", None)
+    transport = getattr(protocol, "transport", None)
+    if transport is not None:
+        transport.close()
+    tasks = set(getattr(conn, "tasks", ())) | set(getattr(protocol, "tasks", ()))
+    client_task = getattr(conn, "_client_task", None)
+    if client_task is not None:
+        tasks.add(client_task)
+    tasks.discard(asyncio.current_task())
+    for task in tasks:
+        task.cancel()
+    if tasks:
+        await asyncio.gather(*tasks, return_exceptions=True)
 
 
 _UID_RE = re.compile(rb"UID\s+(\d+)", re.IGNORECASE)
@@ -244,9 +265,9 @@ def metadata_external_id(
         return normalized_message_id[:512]
 
     canonical_mailbox = canonicalize_mailbox(mailbox)
-    encoded_mailbox = base64.urlsafe_b64encode(canonical_mailbox.encode("utf-8")).decode(
-        "ascii"
-    ).rstrip("=")
+    encoded_mailbox = (
+        base64.urlsafe_b64encode(canonical_mailbox.encode("utf-8")).decode("ascii").rstrip("=")
+    )
     return f"imap-fallback:v1:{encoded_mailbox}:{uidvalidity}:{uid}"
 
 
@@ -614,9 +635,7 @@ async def poll_imap_metadata(
     if is_initial:
         initial_count = min(initial_backfill_count, exists_count)
         if exists_count and initial_count == 0:
-            highest_uid = max(
-                await _fetch_uids_by_seq_chunked(conn, exists_count, exists_count)
-            )
+            highest_uid = max(await _fetch_uids_by_seq_chunked(conn, exists_count, exists_count))
         elif initial_count:
             seq_start = exists_count - initial_count + 1
             initial_uids = sorted(

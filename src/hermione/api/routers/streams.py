@@ -21,8 +21,8 @@ from hermione.ingest.streams.email_capture import (
     parse_email_capture_config,
     validate_watched_mailboxes,
 )
-from hermione.ingest.streams.rss import resolve_feed_title
 from hermione.models.knowledge import Stream, StreamKind, StreamMode
+from hermione.streams.queue import SyncQueueError, can_sync, sync_statuses
 from hermione.streams.service import (
     create_stream,
     delete_stream,
@@ -33,6 +33,7 @@ from hermione.streams.service import (
     update_email_capture_config,
     update_stream,
 )
+from hermione.streams.setup import SourceValidationError, connect_source
 
 router = APIRouter()
 
@@ -80,7 +81,7 @@ def _safe_config(config: dict | None) -> dict | None:
     return filter_value(config)
 
 
-def _to_model(stream: Stream, capture_status=None) -> StreamModel:
+def _to_model(stream: Stream, capture_status=None, sync_status=None) -> StreamModel:
     """Build the API response model from a Stream row, serializing kind/mode enums."""
     safe_config = _safe_config(stream.config)
     capture = None
@@ -114,6 +115,7 @@ def _to_model(stream: Stream, capture_status=None) -> StreamModel:
         created_at=stream.created_at,
         config=safe_config,
         capture_status=capture,
+        sync_status=sync_status,
     )
 
 
@@ -124,7 +126,8 @@ async def list_streams() -> list[StreamModel]:
     statuses = await get_email_capture_statuses(
         [s.id for s in streams if s.kind == StreamKind.email]
     )
-    return [_to_model(s, statuses.get(s.id)) for s in streams]
+    sync = await sync_statuses(streams)
+    return [_to_model(s, statuses.get(s.id), sync.get(s.id)) for s in streams]
 
 
 @router.post("/streams", response_model=StreamModel)
@@ -144,10 +147,8 @@ async def create(body: StreamCreateRequest) -> StreamModel:
         )
     mode = _parse_mode(body.mode)
     title = body.title
-    if kind == StreamKind.rss and not title:
-        title = await resolve_feed_title(body.url, fallback=body.url)
     try:
-        stream = await create_stream(
+        stream = await connect_source(
             kind=kind,
             url=body.url,
             title=title,
@@ -155,13 +156,17 @@ async def create(body: StreamCreateRequest) -> StreamModel:
             poll_interval_seconds=body.poll_interval_seconds,
             mode=mode,
         )
+    except SourceValidationError as exc:
+        raise APIError("source_validation_failed", str(exc), 400) from None
+    except SyncQueueError as exc:
+        raise APIError("sync_queue_unavailable", str(exc), 503) from None
     except IntegrityError:
         raise APIError(
             "stream_exists",
             f"a {body.kind} stream for {body.url} already exists",
             409,
         ) from None
-    return _to_model(stream)
+    return _to_model(stream, sync_status="queued")
 
 
 @router.post("/streams/email", response_model=StreamModel)
@@ -171,7 +176,7 @@ async def create_email(body: EmailStreamCreateRequest) -> StreamModel:
     mailboxes = validate_watched_mailboxes(mailboxes)
     capture_config = body.email_capture or parse_email_capture_config(None)
     try:
-        stream = await create_stream(
+        stream = await connect_source(
             kind=StreamKind.email,
             url=f"imap://{body.host}",
             title=body.username,
@@ -185,13 +190,17 @@ async def create_email(body: EmailStreamCreateRequest) -> StreamModel:
             mode=_parse_mode(body.mode),
             secret_value=body.password,
         )
+    except SourceValidationError as exc:
+        raise APIError("source_validation_failed", str(exc), 400) from None
+    except SyncQueueError as exc:
+        raise APIError("sync_queue_unavailable", str(exc), 503) from None
     except IntegrityError:
         raise APIError(
             "stream_exists",
             f"an email stream for {body.host} already exists",
             409,
         ) from None
-    return _to_model(stream)
+    return _to_model(stream, sync_status="queued")
 
 
 @router.patch("/streams/{stream_id}/email-capture", response_model=StreamModel)
@@ -214,7 +223,7 @@ async def update_email_capture(stream_id: str, body: EmailCaptureUpdateRequest) 
 async def create_github(body: GithubStreamCreateRequest) -> StreamModel:
     """Create a GitHub stream and store its token encrypted in the database."""
     try:
-        stream = await create_stream(
+        stream = await connect_source(
             kind=StreamKind.github,
             url=f"https://api.github.com/repos/{body.owner_repo}",
             title=body.owner_repo,
@@ -222,20 +231,24 @@ async def create_github(body: GithubStreamCreateRequest) -> StreamModel:
             mode=_parse_mode(body.mode),
             secret_value=body.token,
         )
+    except SourceValidationError as exc:
+        raise APIError("source_validation_failed", str(exc), 400) from None
+    except SyncQueueError as exc:
+        raise APIError("sync_queue_unavailable", str(exc), 503) from None
     except IntegrityError:
         raise APIError(
             "stream_exists",
             f"a github stream for {body.owner_repo} already exists",
             409,
         ) from None
-    return _to_model(stream)
+    return _to_model(stream, sync_status="queued")
 
 
 @router.post("/streams/jira", response_model=StreamModel)
 async def create_jira(body: JiraStreamCreateRequest) -> StreamModel:
     """Create a Jira stream and store its token encrypted in the database."""
     try:
-        stream = await create_stream(
+        stream = await connect_source(
             kind=StreamKind.jira,
             url=body.site_url,
             title=f"{body.project} @ {body.site_url}",
@@ -248,13 +261,17 @@ async def create_jira(body: JiraStreamCreateRequest) -> StreamModel:
             mode=_parse_mode(body.mode),
             secret_value=body.token,
         )
+    except SourceValidationError as exc:
+        raise APIError("source_validation_failed", str(exc), 400) from None
+    except SyncQueueError as exc:
+        raise APIError("sync_queue_unavailable", str(exc), 503) from None
     except IntegrityError:
         raise APIError(
             "stream_exists",
             f"a jira stream for {body.site_url} already exists",
             409,
         ) from None
-    return _to_model(stream)
+    return _to_model(stream, sync_status="queued")
 
 
 @router.post("/streams/slack/oauth/start", response_model=SlackOAuthStartResponse)
@@ -291,9 +308,8 @@ async def slack_oauth_callback(code: str, state: str, error: str | None = None) 
             poll_interval_seconds=900,
             mode=StreamMode.capture,
             secret_value=exchange.token,
+            enabled=False,
         )
-        stream = await update_stream(stream.id, enabled=False)
-        assert stream is not None
         return _to_model(stream)
     except (SlackAPIError, ValueError) as exc:
         code = exc.code if isinstance(exc, SlackAPIError) else "invalid_state"
@@ -311,9 +327,7 @@ async def slack_oauth_callback(code: str, state: str, error: str | None = None) 
 
 
 @router.patch("/streams/{stream_id}/slack-channels", response_model=StreamModel)
-async def select_slack_channels(
-    stream_id: str, body: SlackChannelSelectionRequest
-) -> StreamModel:
+async def select_slack_channels(stream_id: str, body: SlackChannelSelectionRequest) -> StreamModel:
     """Validate an explicit channel allow-list and activate a Slack stream."""
     from hermione.ingest.streams.slack import SlackAPIError
     from hermione.ingest.streams.slack import select_slack_channels as configure
@@ -322,15 +336,19 @@ async def select_slack_channels(
         stream = await configure(
             parse_uuid(stream_id), body.channel_ids, mode=_parse_mode(body.mode)
         )
-    except SlackAPIError as exc:
+    except SlackAPIError:
         raise APIError(
-            "slack_channel_invalid", f"Slack channel setup failed: {exc.code}", 400
+            "slack_channel_invalid",
+            "Slack channel setup failed. Check channel access and retry.",
+            400,
         ) from None
+    except SyncQueueError as exc:
+        raise APIError("sync_queue_unavailable", str(exc), 503) from None
     if stream is None:
         raise APIError("not_found", f"stream {stream_id} not found", 404)
     if stream.kind != StreamKind.slack:
         raise APIError("not_slack_stream", "channel selection applies only to Slack streams", 400)
-    return _to_model(stream)
+    return _to_model(stream, sync_status="queued")
 
 
 @router.patch("/streams/{stream_id}", response_model=StreamModel)
@@ -380,6 +398,10 @@ async def poll(stream_id: str) -> StreamModel:
     stream = next((s for s in streams if s.id == sid), None)
     if stream is None:
         raise APIError("not_found", f"stream {stream_id} not found", 404)
+    if not can_sync(stream):
+        raise APIError(
+            "source_inactive", "Complete source setup and enable it before syncing.", 409
+        )
     if stream.kind == StreamKind.rss:
         await poll_rss_stream(stream)
     else:

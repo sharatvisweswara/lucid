@@ -461,6 +461,7 @@ export interface Stream {
   created_at: string;
   config: Record<string, unknown> | null;
   capture_status?: EmailCaptureStatus | null;
+  sync_status?: "idle" | "queued" | "running" | "completed" | "failed" | "disabled" | null;
 }
 
 export interface DataClientError {

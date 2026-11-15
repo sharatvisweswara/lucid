@@ -136,8 +136,7 @@ async def test_scheduler_tick_ignores_duplicate_queueing_lock_errors():
     ):
         await scheduler_tick(timestamp=int(datetime.now(UTC).timestamp()))
 
-    assert mock_log.info.called
-    mock_log.exception.assert_not_called()
+    mock_log.error.assert_not_called()
 
 
 # ---------------------------------------------------------------------------
