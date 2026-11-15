@@ -9,7 +9,8 @@ import os
 from dataclasses import dataclass, field
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, model_validator
+from pydantic_core import PydanticCustomError
 from pydantic_settings import BaseSettings
 
 # Allow a deployment-specific env file. Falls back to the repo-level ``.env``.
@@ -36,6 +37,10 @@ class Settings(BaseSettings):
     )
     hermione_log_level: str = "INFO"
     hermione_encryption_key: str | None = Field(default=None, repr=False)
+    # Native Procrastinate durable worker heartbeat; independent of job slots.
+    worker_heartbeat_seconds: float = Field(default=10.0, ge=1.0, le=60.0)
+    worker_stale_seconds: float = Field(default=60.0, ge=3.0, le=600.0)
+    queue_lag_warning_seconds: float = Field(default=300.0, ge=1.0)
     # Exact-match allowlist. Covers the production Tauri webview origins, which
     # use a custom scheme no regex can sensibly cover: http://tauri.localhost on
     # Windows/Android, tauri://localhost on macOS/Linux/iOS.
@@ -122,6 +127,15 @@ class Settings(BaseSettings):
         "extra": "ignore",
         "hide_input_in_errors": True,
     }
+
+    @model_validator(mode="after")
+    def validate_heartbeat_window(self):
+        if self.worker_stale_seconds < 3 * self.worker_heartbeat_seconds:
+            raise PydanticCustomError(
+                "heartbeat_window",
+                "WORKER_STALE_SECONDS must be at least 3x WORKER_HEARTBEAT_SECONDS.",
+            )
+        return self
 
     @property
     def llm_provider_config(self) -> LLMProviderConfig:

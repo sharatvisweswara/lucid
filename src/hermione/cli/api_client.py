@@ -88,6 +88,25 @@ class HermioneAPIClient:
     def bootstrap(self) -> dict[str, Any]:
         return self._request("GET", "/bootstrap")
 
+    def diagnostics(self) -> dict[str, Any]:
+        """Preserve the structured readiness report even on HTTP 503."""
+        try:
+            response = self._client.get("/health/ready", timeout=6.0)
+            if response.status_code not in {200, 503}:
+                raise ValueError
+            report = response.json()
+            if not isinstance(report.get("ready"), bool) or not isinstance(
+                report.get("components"), dict
+            ):
+                raise ValueError
+            return report
+        except (httpx.HTTPError, ValueError, AttributeError):
+            # Never print arbitrary error bodies or exception text from proxies.
+            raise CLIAPIError(
+                "diagnostics_unavailable",
+                "Diagnostics unavailable; check backend origin, network and server version.",
+            ) from None
+
     def capabilities(self) -> dict[str, Any]:
         return self._request("GET", "/capabilities")
 

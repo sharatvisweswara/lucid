@@ -7,6 +7,7 @@ session does.
 
 import asyncio
 
+from hermione.config import settings
 from hermione.logging import setup_logging
 from hermione.workers import app
 
@@ -19,7 +20,10 @@ def main() -> None:
         # Procrastinate requires the app to be opened (connection pool acquired)
         # before the worker loop can run.
         async with app.open_async():
-            await app.run_worker_async()
+            await app.run_worker_async(
+                update_heartbeat_interval=settings.worker_heartbeat_seconds,
+                stalled_worker_timeout=settings.worker_stale_seconds,
+            )
 
     asyncio.run(_run())
 

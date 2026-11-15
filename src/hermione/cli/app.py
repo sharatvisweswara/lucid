@@ -209,6 +209,30 @@ def endpoint_test(
     console.print(f"[green]OK[/green] {bootstrap['product_name']} {bootstrap['backend_version']}")
 
 
+@endpoint_app.command("diagnostics")
+def endpoint_diagnostics(
+    origin: str = typer.Argument("", help="Optional backend origin; otherwise use saved origin."),
+) -> None:
+    """Report component readiness; exit 1 if any required component is unavailable."""
+    import json
+
+    target = origin or load_backend_origin()
+    if not target:
+        console.print(
+            "No backend endpoint configured; run hermione endpoint set first.", markup=False
+        )
+        raise typer.Exit(1)
+    try:
+        with HermioneAPIClient(target) as client:
+            report = client.diagnostics()
+    except CLIAPIError as exc:
+        _print_api_error(exc)
+        raise typer.Exit(1) from None
+    console.print(json.dumps(report, indent=2), markup=False, highlight=False)
+    if not report["ready"]:
+        raise typer.Exit(1)
+
+
 @secrets_app.command("ensure-key")
 def secrets_ensure_key(
     env_file: Annotated[

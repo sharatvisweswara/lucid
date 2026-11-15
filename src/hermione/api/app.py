@@ -12,6 +12,7 @@ from hermione.api.routers import (
     capabilities,
     documents,
     entities,
+    health,
     inbox,
     ingest,
     intelligence,
@@ -41,9 +42,11 @@ def create_app() -> FastAPI:
     packaged-web mode from the presence of frontend build artifacts.
     """
     from hermione.config import settings
+    from hermione.health import HealthReporter
 
     setup_logging()
     app = FastAPI(title="Hermione API", version="0.1.0", lifespan=_lifespan)
+    app.state.health_reporter = HealthReporter(settings)
 
     if settings.cors_origins or settings.cors_origin_regex:
         app.add_middleware(
@@ -59,6 +62,7 @@ def create_app() -> FastAPI:
 
     for module in (
         capabilities,
+        health,
         inbox,
         quarantine,
         library,

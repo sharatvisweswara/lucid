@@ -164,7 +164,9 @@ def main() -> None:
         errors = configuration_errors(settings)
     except ValidationError as exc:
         errors = [
-            f"{'.'.join(str(part).upper() for part in error['loc'])}: invalid configuration."
+            "WORKER_STALE_SECONDS must be at least 3x WORKER_HEARTBEAT_SECONDS."
+            if error["type"] == "heartbeat_window"
+            else f"{'.'.join(str(part).upper() for part in error['loc'])}: invalid configuration."
             for error in exc.errors()
         ]
     except SettingsError:
