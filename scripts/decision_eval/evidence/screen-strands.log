@@ -1,0 +1,23 @@
+W1114 22:27:40.227000 36535 .venv/lib/python3.12/site-packages/torch/distributed/elastic/multiprocessing/redirects.py:35] NOTE: Redirects are currently not supported in MacOs.
+Loading weights:   0%|          | 0/320 [00:00<?, ?it/s]Loading weights: 100%|██████████| 320/320 [00:00<00:00, 7868.82it/s]
+/Users/sharat/orca/workspaces/hermione/hermione-s1-decision-evaluation/scripts/decision_eval/.venv/lib/python3.12/site-packages/transformers/modeling_utils.py:3303: FutureWarning: `is_gradient_checkpointing` is deprecated and will be removed in v6. Use `is_activation_checkpointing` instead.
+  warnings.warn(
+[transformers] `chunk_gated_delta_rule` is falling back to its reference PyTorch implementation because `flash-linear-attention` is not installed. This is correct but much slower; install `flash-linear-attention` for the optimized kernel.
+strands: 1/128 ok 3162.6 ms
+strands: 8/128 ok 830.1 ms
+strands: 16/128 ok 853.7 ms
+strands: 24/128 ok 849.2 ms
+strands: 32/128 ok 833.9 ms
+strands: 40/128 ok 850.9 ms
+strands: 48/128 ok 827.1 ms
+strands: 56/128 ok 833.0 ms
+strands: 64/128 ok 818.5 ms
+strands: 72/128 ok 829.0 ms
+strands: 80/128 ok 848.1 ms
+strands: 88/128 ok 838.8 ms
+strands: 96/128 ok 795.0 ms
+strands: 104/128 ok 828.6 ms
+strands: 112/128 ok 826.0 ms
+strands: 120/128 ok 825.9 ms
+strands: 128/128 ok 836.3 ms
+{"out": "scripts/decision_eval/evidence/screen-strands", "load_ms": 11073.202750005294, "peak_rss": 6298796032, "statuses": {"ok": 73, "unknown": 7, "unavailable": 0, "error": 0}, "failures": 0}

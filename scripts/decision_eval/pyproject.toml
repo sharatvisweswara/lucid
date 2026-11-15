@@ -1,0 +1,17 @@
+[project]
+name = "hermione-decision-eval"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "torch==2.15.0",
+  "transformers==5.23.0",
+  "peft==0.21.3",
+  "huggingface-hub==2.4.0",
+  "strands-decider==0.3.0",
+  "laya==0.4.32",
+  "gliner2[local]==2.1.0",
+  "psutil==7.2.2",
+]
+
+[tool.uv]
+package = false

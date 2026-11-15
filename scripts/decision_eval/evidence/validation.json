@@ -1,0 +1,58 @@
+{
+  "scope": "S1 bounded provisional screening deliverable; production acceptance incomplete",
+  "database_connected": false,
+  "focused_tests": 21,
+  "checks": [
+    {
+      "command": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "scripts/decision_eval",
+        "-p",
+        "test_*.py",
+        "-v"
+      ],
+      "exit_code": 0
+    },
+    {
+      "command": [
+        "ruff",
+        "check",
+        "scripts/decision_eval"
+      ],
+      "exit_code": 0
+    },
+    {
+      "command": [
+        "ruff",
+        "format",
+        "--check",
+        "scripts/decision_eval"
+      ],
+      "exit_code": 0
+    },
+    {
+      "command": [
+        "git",
+        "diff",
+        "--check"
+      ],
+      "exit_code": 0
+    }
+  ],
+  "artifact_integrity": "passed for seven full runs; 128 records each, calibration/test separation, recorded hashes and zero final inference failures",
+  "remaining_gates": [
+    "human-reviewed representative labels",
+    "confirmed deployment hardware",
+    "concurrent ingest/embedding/chat budget",
+    "fresh untouched test after future tuning"
+  ],
+  "notes": [
+    "Initial keyword metric scoring exited 1 due temperature saturation; regression fixed and final rerun passed",
+    "Initial Ollama refresh overlapped calibration diagnostics; preserved and excluded, final sequential digest-pinned rerun passed"
+  ],
+  "test_database_name": "hermione_decision_eval_s1_test"
+}

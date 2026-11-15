@@ -1,0 +1,82 @@
+{
+  "rubric": "screen-v1",
+  "fixture_sha256": "119201d11b13f1290b900b30d1c35daae422405a095bd068f7f7030b922adc14",
+  "fit_ids": [
+    "screen-000-0",
+    "screen-000-1",
+    "screen-001-0",
+    "screen-001-1",
+    "screen-002-0",
+    "screen-002-1",
+    "screen-008-0",
+    "screen-008-1",
+    "screen-009-0",
+    "screen-009-1",
+    "screen-010-0",
+    "screen-010-1",
+    "screen-016-0",
+    "screen-016-1",
+    "screen-017-0",
+    "screen-017-1",
+    "screen-018-0",
+    "screen-018-1",
+    "screen-024-0",
+    "screen-024-1",
+    "screen-025-0",
+    "screen-025-1",
+    "screen-026-0",
+    "screen-026-1",
+    "screen-032-0",
+    "screen-032-1",
+    "screen-033-0",
+    "screen-033-1",
+    "screen-034-0",
+    "screen-034-1",
+    "screen-040-0",
+    "screen-040-1",
+    "screen-041-0",
+    "screen-041-1",
+    "screen-042-0",
+    "screen-042-1",
+    "screen-048-0",
+    "screen-048-1",
+    "screen-049-0",
+    "screen-049-1",
+    "screen-050-0",
+    "screen-050-1",
+    "screen-056-0",
+    "screen-056-1",
+    "screen-057-0",
+    "screen-057-1",
+    "screen-058-0",
+    "screen-058-1"
+  ],
+  "temperatures": {
+    "promotional": {
+      "temperature": 1.0,
+      "n": 36,
+      "fitted": true,
+      "calibration_log_loss": 0.41615017733672993
+    },
+    "urgent": {
+      "temperature": 1.0,
+      "n": 36,
+      "fitted": true,
+      "calibration_log_loss": 0.37818159947812763
+    },
+    "needs_reply": {
+      "temperature": 1.5,
+      "n": 38,
+      "fitted": true,
+      "calibration_log_loss": 0.5884950253956663
+    },
+    "informational": {
+      "temperature": 6.0,
+      "n": 36,
+      "fitted": true,
+      "calibration_log_loss": 0.6873393386279028
+    }
+  },
+  "method": "fixed temperature grid minimizing binary log loss on calibration only; native temperatures applied first",
+  "numeric_clipping": "input [1e-7,1-1e-7]; temperature-scaled output [1e-12,1-1e-12] for finite proper scoring"
+}

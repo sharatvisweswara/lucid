@@ -1,0 +1,290 @@
+[
+  {
+    "candidate": "laya",
+    "repo": "convaiinnovations/laya",
+    "revision": "85cc74ddae6109077ebe2853a9b3077fb6606a78",
+    "file": "README.md",
+    "bytes": 23856,
+    "sha256": "20f96041d6a50a69db0163aa481afb0906267a19620bdc669fa5f4a9abc86422"
+  },
+  {
+    "candidate": "laya",
+    "repo": "convaiinnovations/laya",
+    "revision": "85cc74ddae6109077ebe2853a9b3077fb6606a78",
+    "file": "config.json",
+    "bytes": 160,
+    "sha256": "7add7c041b53f7091e65908553af79ab3f077946e5f2312d510ae13b17c7c134"
+  },
+  {
+    "candidate": "laya",
+    "repo": "convaiinnovations/laya",
+    "revision": "85cc74ddae6109077ebe2853a9b3077fb6606a78",
+    "file": "encoder/config.json",
+    "bytes": 2083,
+    "sha256": "bf3ab80598fdccf414855a2ce80f22859e4492d06ca8a62ddd1cfb63972f8979"
+  },
+  {
+    "candidate": "laya",
+    "repo": "convaiinnovations/laya",
+    "revision": "85cc74ddae6109077ebe2853a9b3077fb6606a78",
+    "file": "model.safetensors",
+    "bytes": 842609210,
+    "sha256": "891102d372688fc2a094dac56a384bc537b87c63f21f9f3dac0be2b7cbc8d86c"
+  },
+  {
+    "candidate": "laya",
+    "repo": "convaiinnovations/laya",
+    "revision": "85cc74ddae6109077ebe2853a9b3077fb6606a78",
+    "file": "rl_agent_config.json",
+    "bytes": 745,
+    "sha256": "ae287b56bbcf5f8c4f4541ae9dfd00c914c4c48b940b8398c3058af37ba92bbd"
+  },
+  {
+    "candidate": "laya",
+    "repo": "convaiinnovations/laya",
+    "revision": "85cc74ddae6109077ebe2853a9b3077fb6606a78",
+    "file": "tokenizer/tokenizer.json",
+    "bytes": 3583228,
+    "sha256": "6c8aaa9a542084f2457eab775d4eeb51f92a70c0fd9de28d5edb0ddec3c08d30"
+  },
+  {
+    "candidate": "laya",
+    "repo": "convaiinnovations/laya",
+    "revision": "85cc74ddae6109077ebe2853a9b3077fb6606a78",
+    "file": "tokenizer/tokenizer_config.json",
+    "bytes": 308,
+    "sha256": "50044de60daaa73df97d262e15a40d4faf0160e7d742df64b377877a1320dd12"
+  },
+  {
+    "candidate": "gliner",
+    "repo": "fastino/GLiNER2.5-Decide",
+    "revision": "9d1bfb848cd16d93ee56ccbc59cd92bf0f284d90",
+    "file": "README.md",
+    "bytes": 20089,
+    "sha256": "09a9705ee8c30392bb5a82ac503c01b889ff7e957a4c96bf7249f05acde709a3"
+  },
+  {
+    "candidate": "gliner",
+    "repo": "fastino/GLiNER2.5-Decide",
+    "revision": "9d1bfb848cd16d93ee56ccbc59cd92bf0f284d90",
+    "file": "config.json",
+    "bytes": 1612,
+    "sha256": "501c6579278518e72dbba5a1f248b421dd5bfb13600db45d86c94c224368670b"
+  },
+  {
+    "candidate": "gliner",
+    "repo": "fastino/GLiNER2.5-Decide",
+    "revision": "9d1bfb848cd16d93ee56ccbc59cd92bf0f284d90",
+    "file": "encoder_config/config.json",
+    "bytes": 920,
+    "sha256": "bd32f1484ba5a199f7a63df44df3814b839fffcf6e64478323c4689868ef6015"
+  },
+  {
+    "candidate": "gliner",
+    "repo": "fastino/GLiNER2.5-Decide",
+    "revision": "9d1bfb848cd16d93ee56ccbc59cd92bf0f284d90",
+    "file": "model.safetensors",
+    "bytes": 1945828140,
+    "sha256": "40a5a23ff860dc3dff426cecd1048cacdd29c648c96db209dad818e9686dc997"
+  },
+  {
+    "candidate": "gliner",
+    "repo": "fastino/GLiNER2.5-Decide",
+    "revision": "9d1bfb848cd16d93ee56ccbc59cd92bf0f284d90",
+    "file": "special_tokens_map.json",
+    "bytes": 2414,
+    "sha256": "84ea70143f533d7e99b393d87f20010887a9ac2cba955828ef313886e4e83f4f"
+  },
+  {
+    "candidate": "gliner",
+    "repo": "fastino/GLiNER2.5-Decide",
+    "revision": "9d1bfb848cd16d93ee56ccbc59cd92bf0f284d90",
+    "file": "tokenizer.json",
+    "bytes": 8333952,
+    "sha256": "3ad87d9ffe669147063e70850927dd2da90249e2acc5c8527f1eb65df467bcc8"
+  },
+  {
+    "candidate": "gliner",
+    "repo": "fastino/GLiNER2.5-Decide",
+    "revision": "9d1bfb848cd16d93ee56ccbc59cd92bf0f284d90",
+    "file": "tokenizer_config.json",
+    "bytes": 3356,
+    "sha256": "323199a4e946039410899f3779f2aa3eaef1500213c512727ad0f623d4f21309"
+  },
+  {
+    "candidate": "strands",
+    "repo": "StrandsAgents/strands-decider-2B-qwen3.5-v1-2610",
+    "revision": "216d1ccb46a9e9b036eb9187b248db98480f77d4",
+    "file": "LICENSE.md",
+    "bytes": 12636,
+    "sha256": "c0d777a0fed01cceb107d91f1aef96d51737be04f2ed75b1b933286a170d7411"
+  },
+  {
+    "candidate": "strands",
+    "repo": "StrandsAgents/strands-decider-2B-qwen3.5-v1-2610",
+    "revision": "216d1ccb46a9e9b036eb9187b248db98480f77d4",
+    "file": "README.md",
+    "bytes": 18036,
+    "sha256": "a5c93bdea3200566e89ec5055e2a4fbe5ce9928021b90c9b9f0f089e947bdb5d"
+  },
+  {
+    "candidate": "strands",
+    "repo": "StrandsAgents/strands-decider-2B-qwen3.5-v1-2610",
+    "revision": "216d1ccb46a9e9b036eb9187b248db98480f77d4",
+    "file": "chat_template.jinja",
+    "bytes": 7755,
+    "sha256": "273d8e0e683b885071fb17e08d71e5f2a5ddfb5309756181681de4f5a1822d80"
+  },
+  {
+    "candidate": "strands",
+    "repo": "StrandsAgents/strands-decider-2B-qwen3.5-v1-2610",
+    "revision": "216d1ccb46a9e9b036eb9187b248db98480f77d4",
+    "file": "head.safetensors",
+    "bytes": 12605928,
+    "sha256": "ace56742545b505e6fae34ada85c8edbeedb23ba8974d8680aebe0380d6083a1"
+  },
+  {
+    "candidate": "strands",
+    "repo": "StrandsAgents/strands-decider-2B-qwen3.5-v1-2610",
+    "revision": "216d1ccb46a9e9b036eb9187b248db98480f77d4",
+    "file": "lora/adapter_config.json",
+    "bytes": 1271,
+    "sha256": "0ced130cefbad13b092425de87680347ce01d09c833cf8e3870e8156db18ffcc"
+  },
+  {
+    "candidate": "strands",
+    "repo": "StrandsAgents/strands-decider-2B-qwen3.5-v1-2610",
+    "revision": "216d1ccb46a9e9b036eb9187b248db98480f77d4",
+    "file": "lora/adapter_model.safetensors",
+    "bytes": 201878888,
+    "sha256": "ae1d0cd1ac3edec6df0a519a3ad18f1c382099032d493f8f98c96a80cfebb4c7"
+  },
+  {
+    "candidate": "strands",
+    "repo": "StrandsAgents/strands-decider-2B-qwen3.5-v1-2610",
+    "revision": "216d1ccb46a9e9b036eb9187b248db98480f77d4",
+    "file": "provenance.json",
+    "bytes": 967,
+    "sha256": "8713fedb4e67fb6c60f41dc73c937635377506671e09978f92a2d447ac5264bd"
+  },
+  {
+    "candidate": "strands",
+    "repo": "StrandsAgents/strands-decider-2B-qwen3.5-v1-2610",
+    "revision": "216d1ccb46a9e9b036eb9187b248db98480f77d4",
+    "file": "strands_decider_config.json",
+    "bytes": 746,
+    "sha256": "1d9625055e88c254d50089116992d08b0567286c9d6fcefb3c025922058ee65a"
+  },
+  {
+    "candidate": "strands",
+    "repo": "StrandsAgents/strands-decider-2B-qwen3.5-v1-2610",
+    "revision": "216d1ccb46a9e9b036eb9187b248db98480f77d4",
+    "file": "tokenizer.json",
+    "bytes": 19989592,
+    "sha256": "a2cdd2e108566b09079afa8d266e9e65e7c280f27b771218237a06de5ba9cd86"
+  },
+  {
+    "candidate": "strands",
+    "repo": "StrandsAgents/strands-decider-2B-qwen3.5-v1-2610",
+    "revision": "216d1ccb46a9e9b036eb9187b248db98480f77d4",
+    "file": "tokenizer_config.json",
+    "bytes": 1128,
+    "sha256": "8671bed7c852ce9e661be94f179a7b4ffd091c2a65aea0363e5501c20318ee45"
+  },
+  {
+    "candidate": "strands",
+    "repo": "StrandsAgents/strands-decider-2B-qwen3.5-v1-2610",
+    "revision": "216d1ccb46a9e9b036eb9187b248db98480f77d4",
+    "file": "train_config.json",
+    "bytes": 2232,
+    "sha256": "85e5dbda4fb646a5182dc5c9895b653837592cf1e685d0c67fa2747c9d6cd649"
+  },
+  {
+    "candidate": "strands-base",
+    "repo": "Qwen/Qwen3.5-2B-Base",
+    "revision": "b1485b2fa6dfa1287294f269f5fb618e03d52d7c",
+    "file": "LICENSE",
+    "bytes": 11343,
+    "sha256": "50cbab8a892c5f2993b8c7351a99182507472def3b1374558308605d99b86b32"
+  },
+  {
+    "candidate": "strands-base",
+    "repo": "Qwen/Qwen3.5-2B-Base",
+    "revision": "b1485b2fa6dfa1287294f269f5fb618e03d52d7c",
+    "file": "README.md",
+    "bytes": 3721,
+    "sha256": "50ca45b87d976d9850de95ad00e76fba77e105c2cdef1093b8e3bb261d9a1787"
+  },
+  {
+    "candidate": "strands-base",
+    "repo": "Qwen/Qwen3.5-2B-Base",
+    "revision": "b1485b2fa6dfa1287294f269f5fb618e03d52d7c",
+    "file": "config.json",
+    "bytes": 2908,
+    "sha256": "ed1c1723241f23f7f4e23430759cbd7dcfb4103cbdfe052bfe7626b57c2615b4"
+  },
+  {
+    "candidate": "strands-base",
+    "repo": "Qwen/Qwen3.5-2B-Base",
+    "revision": "b1485b2fa6dfa1287294f269f5fb618e03d52d7c",
+    "file": "merges.txt",
+    "bytes": 3353259,
+    "sha256": "a9d356d7bdf1ef4949e3e748e95b8e10ad9d4e2e838eddc38a0a7b6b94d1db8d"
+  },
+  {
+    "candidate": "strands-base",
+    "repo": "Qwen/Qwen3.5-2B-Base",
+    "revision": "b1485b2fa6dfa1287294f269f5fb618e03d52d7c",
+    "file": "model.safetensors-00001-of-00001.safetensors",
+    "bytes": 4548221488,
+    "sha256": "928acbf11878c32185bbd863514d191769285065ab9ea14fbfe431303f5fdf2d"
+  },
+  {
+    "candidate": "strands-base",
+    "repo": "Qwen/Qwen3.5-2B-Base",
+    "revision": "b1485b2fa6dfa1287294f269f5fb618e03d52d7c",
+    "file": "model.safetensors.index.json",
+    "bytes": 64460,
+    "sha256": "74d2ddfe79f10f35b27b498632f02b97b60dd9ec39b35d7c5a890c399284e319"
+  },
+  {
+    "candidate": "strands-base",
+    "repo": "Qwen/Qwen3.5-2B-Base",
+    "revision": "b1485b2fa6dfa1287294f269f5fb618e03d52d7c",
+    "file": "preprocessor_config.json",
+    "bytes": 390,
+    "sha256": "27225450ac9c6529872ee1924fcb0962ff5634834f817040f444118116f4e516"
+  },
+  {
+    "candidate": "strands-base",
+    "repo": "Qwen/Qwen3.5-2B-Base",
+    "revision": "b1485b2fa6dfa1287294f269f5fb618e03d52d7c",
+    "file": "tokenizer.json",
+    "bytes": 12807196,
+    "sha256": "fe000e3ed39ed12b8d2481d527d44f93c65d37e87645d2dcc80d1bf9d50d2927"
+  },
+  {
+    "candidate": "strands-base",
+    "repo": "Qwen/Qwen3.5-2B-Base",
+    "revision": "b1485b2fa6dfa1287294f269f5fb618e03d52d7c",
+    "file": "tokenizer_config.json",
+    "bytes": 16712,
+    "sha256": "e611fbccc7c29ef3b1cafb1cb7ea548d189968632901d678fd62be68c47885de"
+  },
+  {
+    "candidate": "strands-base",
+    "repo": "Qwen/Qwen3.5-2B-Base",
+    "revision": "b1485b2fa6dfa1287294f269f5fb618e03d52d7c",
+    "file": "video_preprocessor_config.json",
+    "bytes": 386,
+    "sha256": "d039cd7d88b3502a99edd455496b75b44ecf7dd3b3669748bafac37e6cecc085"
+  },
+  {
+    "candidate": "strands-base",
+    "repo": "Qwen/Qwen3.5-2B-Base",
+    "revision": "b1485b2fa6dfa1287294f269f5fb618e03d52d7c",
+    "file": "vocab.json",
+    "bytes": 6722759,
+    "sha256": "ce99b4cb2983d118806ce0a8b777a35b093e2000a503ebde25853284c9dfa003"
+  }
+]

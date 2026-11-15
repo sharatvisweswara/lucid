@@ -1,0 +1,164 @@
+[
+  {
+    "command": [
+      "nice",
+      "-n",
+      "10",
+      "scripts/decision_eval/.venv/bin/python",
+      "scripts/decision_eval/evaluate.py",
+      "run",
+      "--adapter",
+      "laya",
+      "--style",
+      "noul",
+      "--smoke",
+      "--out",
+      "scripts/decision_eval/evidence/smoke-laya-2",
+      "--max-seconds",
+      "180"
+    ],
+    "exit_code": 0
+  },
+  {
+    "command": [
+      "nice",
+      "-n",
+      "10",
+      "scripts/decision_eval/.venv/bin/python",
+      "scripts/decision_eval/evaluate.py",
+      "run",
+      "--adapter",
+      "laya",
+      "--style",
+      "choice",
+      "--smoke",
+      "--out",
+      "scripts/decision_eval/evidence/smoke-laya-choice-1",
+      "--max-seconds",
+      "180"
+    ],
+    "exit_code": 0
+  },
+  {
+    "command": [
+      "nice",
+      "-n",
+      "10",
+      "scripts/decision_eval/.venv/bin/python",
+      "scripts/decision_eval/evaluate.py",
+      "run",
+      "--adapter",
+      "laya",
+      "--style",
+      "choice",
+      "--smoke",
+      "--out",
+      "scripts/decision_eval/evidence/smoke-laya-choice-2",
+      "--max-seconds",
+      "180"
+    ],
+    "exit_code": 0
+  },
+  {
+    "command": [
+      "nice",
+      "-n",
+      "10",
+      "scripts/decision_eval/.venv/bin/python",
+      "scripts/decision_eval/evaluate.py",
+      "run",
+      "--adapter",
+      "gliner",
+      "--style",
+      "noul",
+      "--smoke",
+      "--out",
+      "scripts/decision_eval/evidence/smoke-gliner-2",
+      "--max-seconds",
+      "180"
+    ],
+    "exit_code": 0
+  },
+  {
+    "command": [
+      "nice",
+      "-n",
+      "10",
+      "scripts/decision_eval/.venv/bin/python",
+      "scripts/decision_eval/evaluate.py",
+      "run",
+      "--adapter",
+      "strands",
+      "--style",
+      "noul",
+      "--smoke",
+      "--out",
+      "scripts/decision_eval/evidence/smoke-strands-2",
+      "--max-seconds",
+      "180"
+    ],
+    "exit_code": 0
+  },
+  {
+    "command": [
+      "nice",
+      "-n",
+      "10",
+      "scripts/decision_eval/.venv/bin/python",
+      "scripts/decision_eval/evaluate.py",
+      "run",
+      "--adapter",
+      "ollama",
+      "--expected-digest",
+      "a80c4f17acd55265feec403c7aef86be0c25983ab279d83f3bcd3abbcb5b8b72",
+      "--pause-seconds",
+      "0.2",
+      "--out",
+      "scripts/decision_eval/evidence/screen-ollama",
+      "--max-seconds",
+      "600"
+    ],
+    "exit_code": 0
+  },
+  {
+    "command": [
+      "nice",
+      "-n",
+      "10",
+      "scripts/decision_eval/.venv/bin/python",
+      "scripts/decision_eval/evaluate.py",
+      "run",
+      "--adapter",
+      "ollama",
+      "--expected-digest",
+      "a80c4f17acd55265feec403c7aef86be0c25983ab279d83f3bcd3abbcb5b8b72",
+      "--pause-seconds",
+      "0.2",
+      "--out",
+      "scripts/decision_eval/evidence/screen-ollama",
+      "--max-seconds",
+      "600"
+    ],
+    "exit_code": 0,
+    "note": "Final sequential baseline rerun; earlier overlap retained separately"
+  },
+  {
+    "command": [
+      "nice",
+      "-n",
+      "10",
+      "scripts/decision_eval/.venv/bin/python",
+      "scripts/decision_eval/evaluate.py",
+      "run",
+      "--adapter",
+      "gliner",
+      "--smoke",
+      "--out",
+      "scripts/decision_eval/evidence/smoke-gliner-public-api",
+      "--max-seconds",
+      "180"
+    ],
+    "exit_code": 0,
+    "note": "Public Classifier.score smoke; exact first-case parity with prior direct scorer"
+  }
+]

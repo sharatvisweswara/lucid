@@ -1,0 +1,18 @@
+ollama: 1/128 ok 580.5 ms
+ollama: 8/128 ok 579.1 ms
+ollama: 16/128 ok 580.4 ms
+ollama: 24/128 ok 580.7 ms
+ollama: 32/128 ok 602.5 ms
+ollama: 40/128 ok 583.4 ms
+ollama: 48/128 ok 581.0 ms
+ollama: 56/128 ok 611.3 ms
+ollama: 64/128 ok 581.0 ms
+ollama: 72/128 ok 577.9 ms
+ollama: 80/128 ok 582.0 ms
+ollama: 88/128 ok 579.0 ms
+ollama: 96/128 ok 571.2 ms
+ollama: 104/128 ok 608.9 ms
+ollama: 112/128 ok 586.3 ms
+ollama: 120/128 ok 608.5 ms
+ollama: 128/128 ok 607.8 ms
+{"out": "scripts/decision_eval/evidence/screen-ollama", "load_ms": 15.654916991479695, "peak_rss": 40583168, "statuses": {"ok": 77, "unknown": 3, "unavailable": 0, "error": 0}, "failures": 0}

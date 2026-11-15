@@ -1,0 +1,9 @@
+{
+  "python": "Python 3.12.10 (main, Apr  9 2025, 03:49:38) [Clang 20.1.0 ]",
+  "uv": "uv 0.12.23 (Homebrew 2026-10-03 aarch64-apple-darwin)",
+  "test_database_name": "hermione_decision_eval_s1_test",
+  "database_used": false,
+  "additional_configured_model_endpoint_overrides_found": false,
+  "final_prediction_runs": 7,
+  "last_ollama_digest": "a80c4f17acd55265feec403c7aef86be0c25983ab279d83f3bcd3abbcb5b8b72"
+}

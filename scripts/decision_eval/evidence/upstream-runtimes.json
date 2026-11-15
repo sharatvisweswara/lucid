@@ -1,0 +1,37 @@
+{
+  "strands-decider": {
+    "version": "0.3.0",
+    "license": "Apache-2.0",
+    "source": "https://pypi.org/pypi/strands-decider/0.3.0/json"
+  },
+  "laya": {
+    "version": "0.4.32",
+    "license": "Apache-2.0",
+    "source": "https://pypi.org/pypi/laya/0.4.32/json"
+  },
+  "gliner2": {
+    "version": "2.1.0",
+    "license": "Apache-2.0",
+    "source": "https://pypi.org/pypi/gliner2/2.1.0/json"
+  },
+  "torch": {
+    "version": "2.15.0",
+    "license": "Apache-2.0 AND Apache-2.0 WITH LLVM-exception AND BSD-2-Clause AND BSD-3-Clause AND BSL-1.0 AND ISC AND MIT AND Zlib",
+    "source": "https://pypi.org/pypi/torch/2.15.0/json"
+  },
+  "transformers": {
+    "version": "5.23.0",
+    "license": "Apache 2.0 License",
+    "source": "https://pypi.org/pypi/transformers/5.23.0/json"
+  },
+  "peft": {
+    "version": "0.21.3",
+    "license": "Apache",
+    "source": "https://pypi.org/pypi/peft/0.21.3/json"
+  },
+  "huggingface-hub": {
+    "version": "2.4.0",
+    "license": "Apache-2.0",
+    "source": "https://pypi.org/pypi/huggingface-hub/2.4.0/json"
+  }
+}

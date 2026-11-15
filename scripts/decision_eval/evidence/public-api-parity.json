@@ -1,0 +1,13 @@
+{
+  "model": "gliner",
+  "case": "screen-000-0",
+  "earlier_path": "ClassificationScorer.score",
+  "final_path": "Classifier.score delegates to same scorer",
+  "absolute_score_differences": {
+    "promotional": 0.0,
+    "urgent": 0.0,
+    "needs_reply": 0.0,
+    "informational": 0.0
+  },
+  "passed_tolerance": 1e-05
+}

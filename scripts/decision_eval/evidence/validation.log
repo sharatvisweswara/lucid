@@ -1,0 +1,35 @@
+COMMAND: ['python3', '-m', 'unittest', 'discover', '-s', 'scripts/decision_eval', '-p', 'test_*.py', '-v']
+test_calibration_cannot_read_test_labels (test_evaluation.EvaluationTests.test_calibration_cannot_read_test_labels) ... ok
+test_calibration_requires_both_classes (test_evaluation.EvaluationTests.test_calibration_requires_both_classes) ... ok
+test_cloud_endpoint_and_credentials_forbidden (test_evaluation.EvaluationTests.test_cloud_endpoint_and_credentials_forbidden) ... ok
+test_constant_scores_finite_log_loss (test_evaluation.EvaluationTests.test_constant_scores_finite_log_loss) ... ok
+test_deny_then_allow_then_bulk_precedence_from_current_source (test_evaluation.EvaluationTests.test_deny_then_allow_then_bulk_precedence_from_current_source) ... ok
+test_domain_rules_preserve_precedence (test_evaluation.EvaluationTests.test_domain_rules_preserve_precedence) ... ok
+test_excerpt_records_omitted_evidence (test_evaluation.EvaluationTests.test_excerpt_records_omitted_evidence) ... ok
+test_fixture_artifact_matches_reproducible_authoring_source (test_evaluation.EvaluationTests.test_fixture_artifact_matches_reproducible_authoring_source) ... ok
+test_fixture_loader_rejects_family_leak (test_evaluation.EvaluationTests.test_fixture_loader_rejects_family_leak) ... ok
+test_grouped_nonoverlapping_provisional_fixture_set (test_evaluation.EvaluationTests.test_grouped_nonoverlapping_provisional_fixture_set) ... ok
+test_invalid_native_numbers_fail_closed (test_evaluation.EvaluationTests.test_invalid_native_numbers_fail_closed) ... ok
+test_metrics_known_numeric_example (test_evaluation.EvaluationTests.test_metrics_known_numeric_example) ... ok
+test_missing_pinned_checkpoint_is_explicit (test_evaluation.EvaluationTests.test_missing_pinned_checkpoint_is_explicit) ... ok
+test_null_targets_excluded_from_proper_scoring (test_evaluation.EvaluationTests.test_null_targets_excluded_from_proper_scoring) ... ok
+test_representation_selection_ignores_held_out_labels (test_evaluation.EvaluationTests.test_representation_selection_ignores_held_out_labels) ... ok
+test_representation_selection_rejects_unequal_coverage (test_evaluation.EvaluationTests.test_representation_selection_rejects_unequal_coverage) ... ok
+test_rule_quarantine_included_in_useful_risk (test_evaluation.EvaluationTests.test_rule_quarantine_included_in_useful_risk) ... ok
+test_schema_is_four_binary_decisions (test_evaluation.EvaluationTests.test_schema_is_four_binary_decisions) ... ok
+test_source_capture_disable_bypasses_classifier (test_evaluation.EvaluationTests.test_source_capture_disable_bypasses_classifier) ... ok
+test_unavailability_not_hidden_by_conditional_recall (test_evaluation.EvaluationTests.test_unavailability_not_hidden_by_conditional_recall) ... ok
+test_unknown_is_not_four_negative (test_evaluation.EvaluationTests.test_unknown_is_not_four_negative) ... ok
+
+----------------------------------------------------------------------
+Ran 21 tests in 0.930s
+
+OK
+
+COMMAND: ['ruff', 'check', 'scripts/decision_eval']
+All checks passed!
+
+COMMAND: ['ruff', 'format', '--check', 'scripts/decision_eval']
+7 files already formatted
+
+COMMAND: ['git', 'diff', '--check']
