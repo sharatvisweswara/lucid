@@ -31,16 +31,20 @@ installation builds from a source checkout; worker readiness, authenticated
 remote access, parser/model caches, backup/restore, and release procedures need
 a supported contract. MCP currently requires direct backend/database access.
 
-The current browser suite also fails before normal workflows after saved-origin
-startup/reload. The API bootstrap succeeds, but the UI remains at “Checking
-backend…”. See [the reconciliation record](../history/roadmap-reconciliation-2026-11-14.md).
+The saved-origin startup/reload failure in
+[the reconciliation record](../history/roadmap-reconciliation-2026-11-14.md) was
+repaired in `b829fd2`. All five existing browser workflows now pass; broader
+manual onboarding acceptance remains open.
 
 ## Task order and acceptance
 
-### D0 Repair saved endpoint startup and reload
+### D0 Repair saved endpoint startup and reload — complete
 
-Owner: [onboarding completion](onboarding-completion.md). Priority: P0; first
-implementation task, before declaring a deployable release.
+Owner: [onboarding completion](onboarding-completion.md). Completed in `b829fd2`.
+Three new StrictMode tests reproduced the failure before the fix. Verification:
+35 focused connection tests, 198 total web tests, all five existing browser
+workflows, web lint, and production build passed. The acceptance contract below
+is retained for regression coverage.
 
 - Reproduce the saved-origin lifecycle under the real app's React StrictMode.
   Inspect the startup effect's `startupChecked` guard and cancellation path;

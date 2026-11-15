@@ -23,20 +23,21 @@ server installation and operation path. The native/embedded monolith is deferred
 Docker Compose remains the deployment baseline. There are zero users and no
 legacy data to migrate, so new setup conventions need no compatibility bridge.
 
+Completed prerequisite: **D0 saved-backend startup/reload** is fixed in
+`b829fd2`. StrictMode lifecycle regressions, all five existing real-stack browser
+workflows, 198 web tests, lint, and the production build passed. Broader manual
+onboarding acceptance remains separate.
+
 Execution order:
 
-1. **P0 — Restore saved-backend startup/reload.** All five workflows in the
-   current real-stack browser run fail behind “Checking backend…”. Repair the
-   lifecycle, add a regression, and restore the green browser baseline first.
-   Owner: `docs/plans/onboarding-completion.md`, deployment task D0.
-2. **P0 — Repeatable server configuration and secrets.** Align environment
+1. **P0 — Repeatable server configuration and secrets.** Align environment
    names, share/persist the encryption key across API and worker, configure
    model connectivity, and validate a fresh install. Owner:
    `docs/plans/server-deployment.md`, task D1.
-3. **P1 — Make the server operable.** Dependency/worker readiness, versioned
+2. **P1 — Make the server operable.** Dependency/worker readiness, versioned
    deployment artifacts, private authenticated access, backup/restore, upgrades,
    and a supported MCP connection path. Same plan, D2–D5.
-4. **P1 — Evaluate server-side decision models.** Start with four independent
+3. **P1 — Evaluate server-side decision models.** Start with four independent
    email-triage judgments; compare Strands, Laya, and GLiNER with the current
    local generative classifier before integrating a winner. Owner:
    `docs/plans/server-decision-models.md`. Fixture preparation can start earlier;
@@ -49,8 +50,7 @@ Complete these workflows before expanding source coverage. Calendar,
 synthesized reports, graph visualization, and the native rewrite remain deferred.
 
 The merged-work audit and current test outcomes are recorded in
-`docs/history/roadmap-reconciliation-2026-11-14.md`. Historical passes do not
-supersede the current browser failure.
+`docs/history/roadmap-reconciliation-2026-11-14.md`. The browser failure recorded there was subsequently repaired in `b829fd2`.
 
 ### Execution Plan Index
 
@@ -59,13 +59,13 @@ implementation, still needs product shaping, or should be retired.
 
 | Plan | Roadmap Area | Status |
 |---|---|---|
-| `docs/plans/server-deployment.md` | Milestone 6 / Deployment & Operations | Active. D0 restores the browser baseline; D1 makes configuration/secrets repeatable; D2–D5 cover operation, releases, recovery, and MCP. |
+| `docs/plans/server-deployment.md` | Milestone 6 / Deployment & Operations | Active. D0 verified in `b829fd2`; D1 configuration/secrets is next; D2–D5 cover operation, releases, recovery, and MCP. |
 | `docs/plans/server-decision-models.md` | Milestone 5 / Intelligence | Next. Server-side triage evaluation → selected adapter → controlled integration → model deployment; no native conversion dependency. |
 | `docs/future/native-local-desktop-scope.md` | Deferred platform research | Deferred by product decision on 2026-11-14; no Swift/Rust/SQLite rewrite scheduled. |
 | `docs/future/local-decision-models.md` | Decision-model research | Candidate/runtime research supporting the server evaluation plan; embedded paths remain future options. |
 | `docs/plans/agentic-chat-agno.md` | Milestone 5 / Intelligence | Conversation, streaming, opt-in Ollama smoke tests, and durable background turns implemented. Background strategy is resolved in `docs/history/agentic-chat-background-jobs.md`; reconcile older plan prose before archival. |
 | `docs/history/agentic-chat-background-jobs.md` | Milestone 5 / Intelligence | Implemented and previously verified against Postgres/Procrastinate/Ollama; reload-safe turn state, replay, cancellation, and retry. |
-| `docs/plans/onboarding-completion.md` | Milestone 5 / Connection UX | Runtime implemented with focused tests; current browser verification stalls on saved-origin startup/reload. Repair and rerun the real-stack suite before acceptance/archival. |
+| `docs/plans/onboarding-completion.md` | Milestone 5 / Connection UX | Saved-origin StrictMode regression fixed and real-stack suite green in `b829fd2`; remaining manual desktop/accessibility/endpoint acceptance stays open. |
 | `docs/plans/reader-controls.md` | Milestone 5 / Reader | Preferences, Settings controls, reader integration, and browser coverage implemented; final acceptance review remains. |
 | `docs/plans/snooze-remind-later.md` | Milestone 5 / Inbox | Snooze/cancel/release implemented with optimistic concurrency and worker recovery; DST behavior and reminder-loop browser coverage remain open. |
 | `docs/plans/slack-integration.md` | Milestone 3 / Personal Streams | Summary connector and setup implemented with focused tests; real-workspace and release-gate validation remain open. |
@@ -186,10 +186,9 @@ Shipped quality baseline:
   AI responses, a disposable `hermione_e2e` database, saved screenshots in
   `.e2e-artifacts/`, and seeded quarantine coverage.
 
-The earlier P0 workflow baseline has recorded verification. The current
-real-stack run is blocked by saved-origin startup/reload, so those historical
-passes are not a green release baseline for this checkout. Later merged
-features also have the acceptance gaps below.
+The earlier P0 workflow baseline has recorded verification. The saved-origin startup/reload blocker was repaired in `b829fd2`, and all
+five existing browser workflows passed again. Later merged features still have
+the acceptance gaps below.
 
 Product note: read/unread status is deliberately excluded. This is an information
 stream, not an email client — an item is either done with (archived) or not. Any
@@ -271,10 +270,12 @@ stream, not an email client — an item is either done with (archived) or not. A
 - [x] **[P2] Backend connection runtime.** First-run connection, saved-origin
   revalidation, compatibility/error states, retry, and safe endpoint replacement
   are implemented (`8b79339`) with focused tests.
-- [ ] **[P0] Saved-backend startup/reload recovery.** The current real-stack
-  run stalls at “Checking backend…” despite a responsive bootstrap endpoint.
-  Repair the connection lifecycle and rerun the existing browser workflows;
-  then finish the manual matrix in `docs/plans/onboarding-completion.md`.
+- [x] **[P0] Saved-backend startup/reload recovery.** `b829fd2` fixes the
+  cancelled StrictMode probe guard, preserves error/retry and endpoint isolation,
+  and passes all five existing browser workflows.
+- [ ] **[P2] Onboarding manual acceptance.** Finish the desktop, accessibility,
+  narrow-window, HTTPS/CORS, and endpoint-switch matrix in
+  `docs/plans/onboarding-completion.md`.
 - [x] **[P1] Durable chat turns.** Procrastinate-owned execution, persisted
   events, reload replay, cancellation, and retry shipped (`0c2344b`); previous
   real Ollama verification is recorded in
@@ -325,8 +326,8 @@ Install and operate one private Hermione server without a source-code build or
 ad hoc configuration repair. Keep independent clients and the current
 Python/Postgres/Procrastinate architecture.
 
-- [ ] **[P0] Restore a green client connection baseline.** Fix saved-origin
-  startup/reload and pass all existing browser workflows (D0).
+- [x] **[P0] Restore a green client connection baseline.** Saved-origin
+  startup/reload fixed in `b829fd2`; all five browser workflows passed (D0).
 - [ ] **[P0] Repeatable configuration and secrets.** One configuration inventory,
   persistent shared encryption key, model endpoints, and separate API/worker
   credential verification on a fresh install (D1).
