@@ -23,24 +23,106 @@ For the broader rationale, see the
 
 `api`, `worker`, and `migrate` all build from the single root `Dockerfile`. The
 `web` service builds from `web/Dockerfile`. The corpus, connector ciphertext, and queue state persist in Postgres.
-The encryption key must persist separately and be shared by API and worker;
-model/parser cache persistence is not yet defined by the stock Compose file.
+The encryption key persists in the private operator env file and is shared by API
+and worker. Model/parser cache persistence is not yet defined by the stock Compose file.
 
-## Prerequisites
+## First installation and repeat setup
 
-- [Docker](https://www.docker.com/) with Compose v2 (`docker compose`).
-- [Ollama](https://ollama.com/) running on the host for embeddings and LLM calls.
-  The Compose defaults use `http://host.docker.internal:11434`. Docker Desktop
-  supplies that host name; other Docker hosts need an explicit reachable model
-  endpoint or host-gateway configuration. The stock file has no `extra_hosts`
-  mapping.
+This slice still builds from a source checkout; versioned deployment images are
+future work. Install Docker with **Compose v2.24.4 or newer**. Python/uv on the
+host is optional: provisioning runs the image's existing `hermione secrets
+ensure-key` command. Run these commands from the repository root:
 
-Pull the default models on the host before first ingest:
+```sh
+docker compose build api worker migrate
+scripts/docker/setup.sh
+# Edit .env: choose reachable model endpoints, installed model names, and CORS origins.
+docker compose run --rm --no-deps api /app/.venv/bin/python scripts/docker/check_config.py --models
+docker compose up -d postgres api worker
+```
+
+Building and `task db:up` work before `.env` exists. API, worker, and migrations
+require a provisioned valid key and structurally valid configuration before
+starting. `setup.sh` creates `.env` from `.env.example` if absent, provisions a
+key, and restricts the file to owner read/write. It runs as the invoking host
+UID/GID so the operator file remains editable on Linux. Repeating setup preserves
+both an existing key and other settings. It never starts a database, worker, or
+source integration. Do not run setup on every container startup.
+
+For an operator file outside the checkout, use the same exported path for every
+Compose/setup command (including after a restart):
+
+```sh
+export HERMIONE_ENV_FILE=/absolute/private/path/hermione.env
+scripts/docker/setup.sh
+```
+
+Create that file's parent directory first. `HERMIONE_ENV_FILE` selects the
+backend env file; Compose's `--env-file` alone controls interpolation and does
+not select the injected operator file. Keep the file private and out of git.
+Never paste `docker compose config` or `docker inspect` output into diagnostics:
+those commands can expose container environment values.
+
+An existing environment key may seed a new file. If environment and file keys
+conflict, or the existing key is malformed, `ensure-key` exits nonzero without
+replacing it. Restore the original key for an existing database. Losing it makes
+stored connector credentials unreadable; ordinary restart, setup, and image
+rebuild never rotate it. Back up the database and operator file together.
+
+### Explicit model servers and downloads
+
+The example selects Ollama for local generation, `nomic-embed-text` embeddings,
+and `llama3.2:3b` generation. Pull these models **on the selected model server**
+before ingest, and record the installed model IDs/digests with your deployment:
 
 ```sh
 ollama pull nomic-embed-text
 ollama pull llama3.2:3b
+ollama list
 ```
+
+Downloads are operator actions; backend startup and the diagnostic never download
+models or silently fall back to a cloud provider. `EMBEDDING_DIMENSIONS=768`
+must match the selected embedding model. Model changes can require reindexing;
+do not change a populated corpus's embedding model casually.
+
+Set `EMBEDDING_BASE_URL` and `LLM_OLLAMA_BASE_URL` independently, including `/v1`.
+The example uses `http://host.docker.internal:11434/v1`; Compose supplies a
+`host-gateway` mapping for Linux Docker Engine as well as Docker Desktop.
+The model server must listen on an interface reachable by containers, rather
+than only its own loopback interface. Alternatively set a private server address,
+e.g. `http://192.168.1.10:11434/v1`, for either endpoint. For Python processes
+running directly on the model host, use `http://127.0.0.1:11434/v1`.
+
+`LLM_PROVIDER=openrouter` explicitly selects the separately configured
+`LLM_OPENROUTER_*` settings and requires its sensitive API key and an explicit
+model ID from that provider catalog. It has no default cloud model. Chat inherits
+the selected generation provider unless `CHAT_LLM_BASE_URL`, `CHAT_LLM_MODEL`,
+or `CHAT_LLM_API_KEY` is explicitly set. Omit unused chat overrides; a blank
+endpoint/model is invalid. There are no `LLM_BASE_URL`, `LLM_MODEL`, or
+`LLM_API_KEY` settings.
+
+### Configuration errors and explicit model verification
+
+Startup checks validate key shape, database URL, endpoint URL shape, required
+model names, numeric settings, CORS regex/JSON, and paired optional Slack fields.
+They name invalid settings without printing configured values. Model availability
+is checked only when explicitly requested:
+
+```sh
+# Safe structural check; makes no model/provider calls.
+docker compose run --rm --no-deps api /app/.venv/bin/python scripts/docker/check_config.py
+# Bounded GET /models checks against exactly the configured servers.
+docker compose run --rm --no-deps api /app/.venv/bin/python scripts/docker/check_config.py --models
+```
+
+The model check has a five-second HTTP timeout per request, disables automatic
+redirects, and exits nonzero for an unreachable endpoint, failed authentication,
+invalid model listing, or missing selected model. Errors identify the component
+and recovery action without printing response bodies, endpoints, tokens, or key
+material. Offline models do not block API/library startup. This is a configuration
+check, not comprehensive database/worker readiness or proof of successful model
+inference; see the operational limits below.
 
 ## Start, stop, inspect
 
@@ -117,26 +199,33 @@ NFKC/case/whitespace-equivalent duplicates—rollback means restoring the
 pre-upgrade backup. Do not use a blind Alembic downgrade as an operational undo;
 SHA-28 deliberately has no user-facing merge undo.
 
-## Configuration
+## Operator configuration inventory
 
-The compose file sets backend environment inline (see the `&backend-env`
-anchor). The settings worth knowing:
+[`.env.example`](../../.env.example) is the complete operator inventory matching
+`Settings` in [`config.py`](../../src/hermione/config.py), including optional
+advanced tuning and chat overrides. All listed settings are backend-only.
+`migrate`, `api`, and `worker` receive the same file through Compose `env_file`;
+web receives no backend environment or connector credentials.
 
-| Env var | Purpose | Compose default |
-|---|---|---|
-| `DATABASE_URL` | Postgres connection string | points at the `postgres` service |
-| `HERMIONE_API_HOST` | API bind interface | `0.0.0.0` (reachable outside the container) |
-| `HERMIONE_API_PORT` | API listen port | `8000` |
-| `CORS_ORIGINS` | JSON array of allowed browser origins | local web + tauri origins |
-| `EMBEDDING_BASE_URL` / `LLM_OLLAMA_BASE_URL` | OpenAI-compatible model endpoints | host Ollama |
-| `VITE_DEFAULT_BACKEND_ORIGIN` | Suggested first-run backend origin baked into the web build | `http://127.0.0.1:8000` |
+| Settings | Requirement and sensitivity |
+|---|---|
+| `HERMIONE_ENCRYPTION_KEY` | Required by backend container startup; sensitive persistent Fernet key. Provision once. |
+| `DATABASE_URL` | Required valid Postgres/psycopg URL; sensitive if it contains a password. Compose explicitly overrides the host example with its internal Postgres service URL. |
+| `EMBEDDING_BASE_URL`, `EMBEDDING_MODEL`, `EMBEDDING_DIMENSIONS` | Required model configuration with defaults in the inventory. Endpoint must be reachable from containers for ingest/query. |
+| `EMBEDDING_API_KEY` | Sensitive for authenticated endpoints; `ollama` is a local placeholder. |
+| `LLM_PROVIDER`, `LLM_OLLAMA_*`, `LLM_OPENROUTER_*` | Explicit selected provider, endpoint, and model. Provider API keys are sensitive; OpenRouter key is required only when selected. |
+| `CHAT_LLM_*`, `CHAT_TURN_*` | Optional chat endpoint/key/model overrides and bounded chat limits. Chat API key is sensitive. |
+| `CORS_ORIGINS`, `CORS_ORIGIN_REGEX` | Optional browser allowlist; exact origins use JSON array syntax. Add your client origin for remote browser clients. |
+| `HERMIONE_LOG_LEVEL`, `CHUNK_*` | Optional logging and chunking controls. |
+| `STREAM_*`, `IMAP_*` | Optional polling, backfill, limits, and IMAP defaults. Connector credentials are stored through the API, not in these settings. |
+| `SLACK_OAUTH_CLIENT_ID`, `SLACK_OAUTH_CLIENT_SECRET`, `SLACK_OAUTH_REDIRECT_URI` | Optional OAuth app configuration. Leave both client fields empty to disable; configure both to enable. Client secret is sensitive; redirect must match the registered callback. |
+| Other `SLACK_*` | Optional bounded snapshot/polling controls; current defaults are in the inventory. |
 
-To allow a browser client served from another origin, add it to `CORS_ORIGINS`.
-The backend does not assume same-origin; a cross-origin browser client is
-supported by config alone.
-
-To run the API on a non-default interface or port outside Compose, set
-`HERMIONE_API_HOST` / `HERMIONE_API_PORT` and run `hermione-api` directly.
+`HERMIONE_API_HOST` / `HERMIONE_API_PORT` are process-level bind settings read by
+the API entrypoint outside `Settings`; defaults outside Compose are
+`127.0.0.1:8000`. Compose overrides the host to `0.0.0.0` inside its container
+and publishes port `8000`. `VITE_DEFAULT_BACKEND_ORIGIN` is a separate web build
+argument suggesting the initial client endpoint; never put credentials in it.
 
 ## Connector support and configuration limits
 
@@ -146,16 +235,34 @@ Generic `POST /api/streams` remains RSS-only; credentialed connectors use their
 own endpoints and store ciphertext in the shared `encrypted_secrets` table.
 Clients receive stream metadata, not stored plaintext credentials.
 
-API and worker must receive the same valid `HERMIONE_ENCRYPTION_KEY` to create
-and use encrypted connector credentials. The stock Compose environment does
-not yet pass that setting or the Slack OAuth settings. Configure them for both
-services through a private deployment override; adding a repeatable secret
-provisioning flow remains deployment work. A host `.env` file is not injected
-into containers merely by existing beside `docker-compose.yml`.
+API and worker receive the same validated `HERMIONE_ENCRYPTION_KEY` through the
+operator file. Credentialed connector passwords/tokens are encrypted in the
+backend `encrypted_secrets` table and are never returned in stream responses or
+baked into browser assets.
 
-Slack additionally needs `SLACK_OAUTH_CLIENT_ID`, `SLACK_OAUTH_CLIENT_SECRET`,
-and `SLACK_OAUTH_REDIRECT_URI`. See [Slack verification](slack-verification.md)
-for setup and the remaining real-workspace checks.
+Slack additionally needs the optional OAuth app settings from the inventory.
+See [Slack verification](slack-verification.md) for setup and remaining
+real-workspace checks. Configuring OAuth here does not initiate authorization or
+contact Slack.
+
+## Disposable deployment acceptance check
+
+After building a local backend image, verify a fresh isolated installation with
+synthetic credentials and local HTTP fixtures:
+
+```sh
+# Obtain the image tag with: docker compose images api
+HERMIONE_D1_IMAGE=<local-backend-image-tag> scripts/docker/verify-deployment.sh
+```
+
+The script creates a unique Compose project and Postgres volume, uses only the
+`hermione_d1_test` database, publishes no ports, and removes only its own resources
+on exit. It exercises the supported setup path, migrations, API credentialed
+connector creation, separate worker decryption and fixture authentication,
+repeated setup and restart persistence, malformed/wrong keys, and missing or
+unreachable models. The synthetic connector is disabled before starting the
+worker; no real source/provider is contacted. Do not substitute a production
+Compose project or database for this fixture.
 
 ## Operational limits
 

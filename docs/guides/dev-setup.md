@@ -27,12 +27,20 @@ This runs `uv sync`, creates a virtualenv, and installs all dependencies.
 **3. Configure environment**
 
 ```sh
-cp .env.example .env
+task backend:build
+scripts/docker/setup.sh
 ```
 
-You only need this for manual non-Docker runs such as `task api` against an
-explicit `DATABASE_URL`. The normal local Docker flow does not require editing
-`.env`.
+The setup script creates a private `.env` and provisions one persistent encryption
+key shared by API and worker. Repeating setup preserves the key. Edit `.env` to
+select reachable model endpoints and installed models before ingest; all current
+settings are documented in `.env.example` and
+[backend-deployment.md](backend-deployment.md).
+
+For manual non-Docker Python runs, copy `.env.example` to `.env`, run
+`uv run hermione secrets ensure-key`, and set `EMBEDDING_BASE_URL` and
+`LLM_OLLAMA_BASE_URL` to `http://127.0.0.1:11434/v1` when models run on the same
+host. Keep the provisioned file out of git and back it up with the database.
 
 **4. Pull Ollama models**
 
