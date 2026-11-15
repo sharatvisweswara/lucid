@@ -1,0 +1,169 @@
+{
+  "checked_at": "2026-11-15T17:25:26.700433+00:00",
+  "platform": "macOS-26.5.1-arm64-arm-64bit-Mach-O",
+  "python": "3.13.11",
+  "scope": "One synthetic real two-decider backend+offline-bridge+Ollama request; no database or personal content; no accuracy/contention/release claims.",
+  "report": {
+    "version": 1,
+    "rubric_version": "screen-v1",
+    "status": "ok",
+    "coverage": {
+      "subject_chars_total": 25,
+      "subject_chars_sent": 25,
+      "sender_chars_total": 23,
+      "sender_chars_sent": 23,
+      "body_chars_total": 85,
+      "body_chars_sent": 85,
+      "body_truncated": false,
+      "headers_truncated": false,
+      "complete": true,
+      "meaning": "bounded source input supplied to adapter; native context coverage is separate",
+      "language": "en",
+      "limits": {
+        "subject_chars": 512,
+        "sender_chars": 320,
+        "body_chars": 2000
+      }
+    },
+    "configured_ids": [
+      "laya-pinned",
+      "ollama-pinned"
+    ],
+    "participating_ids": [
+      "laya-pinned",
+      "ollama-pinned"
+    ],
+    "degraded": false,
+    "duration_seconds": 6.07157,
+    "deciders": [
+      {
+        "id": "laya-pinned",
+        "kind": "command",
+        "model": "convaiinnovations/laya",
+        "configured_model": "convaiinnovations/laya",
+        "observed_model": null,
+        "provenance_verification": "command_reported_matching_revision",
+        "configured_revision": "85cc74ddae6109077ebe2853a9b3077fb6606a78",
+        "revision": "85cc74ddae6109077ebe2853a9b3077fb6606a78",
+        "runtime": "isolated_command_cold",
+        "semantics": "native_temperature_scaled_binary_option_probability_unvalidated_for_email",
+        "status": "ok",
+        "code": "ok",
+        "scores": {
+          "promotional": 0.1798,
+          "urgent": 0.0682,
+          "needs_reply": 0.166,
+          "informational": 0.8003
+        },
+        "duration_seconds": 4.74042
+      },
+      {
+        "id": "ollama-pinned",
+        "kind": "ollama",
+        "model": "llama3.2:3b",
+        "configured_model": "llama3.2:3b",
+        "observed_model": "llama3.2:3b",
+        "provenance_verification": "cached_digest_matched_response_model",
+        "configured_revision": "a80c4f17acd55265feec403c7aef86be0c25983ab279d83f3bcd3abbcb5b8b72",
+        "revision": "a80c4f17acd55265feec403c7aef86be0c25983ab279d83f3bcd3abbcb5b8b72",
+        "runtime": "ollama_local",
+        "semantics": "generative_self_reported_bounded_scores_not_calibrated_probability",
+        "status": "ok",
+        "code": "ok",
+        "scores": {
+          "promotional": 0.0,
+          "urgent": 0.0,
+          "needs_reply": 0.0,
+          "informational": 1.0
+        },
+        "native": {
+          "context_tokens": 8192,
+          "max_output_tokens": 256,
+          "prompt_utf8_bytes": 982,
+          "context_coverage": "bounded_input_not_native_attestation",
+          "prompt_eval_count": 236,
+          "eval_count": 34
+        },
+        "duration_seconds": 1.330896
+      }
+    ],
+    "labels": {
+      "promotional": {
+        "decision": "no",
+        "value": false,
+        "yes": 0,
+        "no": 2,
+        "abstain": 0,
+        "failure": 0,
+        "configured": 2,
+        "participating": 2,
+        "participating_ids": [
+          "laya-pinned",
+          "ollama-pinned"
+        ],
+        "degraded": false,
+        "agreement": 1.0
+      },
+      "urgent": {
+        "decision": "no",
+        "value": false,
+        "yes": 0,
+        "no": 2,
+        "abstain": 0,
+        "failure": 0,
+        "configured": 2,
+        "participating": 2,
+        "participating_ids": [
+          "laya-pinned",
+          "ollama-pinned"
+        ],
+        "degraded": false,
+        "agreement": 1.0
+      },
+      "needs_reply": {
+        "decision": "no",
+        "value": false,
+        "yes": 0,
+        "no": 2,
+        "abstain": 0,
+        "failure": 0,
+        "configured": 2,
+        "participating": 2,
+        "participating_ids": [
+          "laya-pinned",
+          "ollama-pinned"
+        ],
+        "degraded": false,
+        "agreement": 1.0
+      },
+      "informational": {
+        "decision": "yes",
+        "value": true,
+        "yes": 2,
+        "no": 0,
+        "abstain": 0,
+        "failure": 0,
+        "configured": 2,
+        "participating": 2,
+        "participating_ids": [
+          "laya-pinned",
+          "ollama-pinned"
+        ],
+        "degraded": false,
+        "agreement": 1.0
+      }
+    },
+    "agreement_meaning": "fraction of valid yes/no votes on the majority side; not confidence"
+  },
+  "implementation": {
+    "core_commit": "1c23584d1a8d2f955457cf3866a787f4b0a3c440",
+    "bridge_commit": "5e823dd",
+    "integration_commit": "fd29cc2b151fb047d3e94022465d01822722560f",
+    "source_sha256": {
+      "src/hermione/decisions/contract.py": "99e10d84b5be9ef277c9b788569a6b041c023eba2467d5a654ad0ce8793eeb7d",
+      "src/hermione/decisions/service.py": "1964e71a5afd08fb2b9f8a9e67cce788d5168ea8ca85212a569b6ae0b57696a8",
+      "src/hermione/decisions/adapters.py": "e44d56e4e7035050e35e03fa39ba7edae3d7614a2c5ce3466dda006339a0bb2b",
+      "scripts/decision_eval/shadow_bridge.py": "27a108cfadc942ad3b41bd226f3966d19e5ce691538d712bd0e1e5702005af40"
+    }
+  }
+}

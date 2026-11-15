@@ -21,7 +21,12 @@ shadow integration independently of production model selection. S1's no-go is
 still a gate on automatic admission/quarantine replacement, not on collecting
 shadow evidence. There are zero users and no legacy data to migrate.
 
-Implementation in progress:
+Implementation verified in `1c23584` (core), `5e823dd` (offline bridge), and
+`fd29cc2` (email integration); diagnostics are in `7ef9bea`. The experiment is
+opt-in and remains disabled in existing operator configuration. See
+[the operator guide](../guides/decision-shadow.md).
+
+Implemented scope:
 
 - Add a reusable four-independent-label decision contract and equal-weight
   ensemble. A single decider passes through. Strict majority is over valid
@@ -70,6 +75,22 @@ precedence, durable ledger serialization and unchanged admission semantics.
 Run a bounded real local model smoke independently of deterministic stubs and
 record its exact scope. Update roadmap and operator guide after verification.
 
+Verification: 75 core tests, 28 integration tests, 14 standalone bridge tests and
+23 diagnostics tests passed. Fresh/repeated migration and downgrade/re-upgrade
+checks passed on an isolated database. A real synthetic two-decider request
+completed through the backend, pinned offline Laya bridge and installed Ollama
+in 6.07 seconds; both returned valid scores. This verifies the assembled
+protocol, not accuracy, independent error diversity or resource contention.
+The source report and limits are in
+[the local evidence](../history/decision-shadow-local-smoke-2026-11-15.md) and
+[the integrated ensemble report](../history/decision-shadow-ensemble-2026-11-15.json).
+Shadow collection applies only to the ordinary classifier path in explicit
+all-mail streams; selective capture and rule short circuits collect no shadow
+reports. A dedicated session advisory-lock connection now uses autocommit so
+model calls do not retain an idle transaction; exclusion and cancellation
+release tests passed. Optional encoder runtime release packaging, personal
+content observations, human-reviewed labels and promotion remain open.
+
 Reference: [local decision model research](../future/local-decision-models.md).
 Its model/runtime observations are dated 2026-11-14; verify current versions,
 licenses, and supported hardware during evaluation rather than pinning this
@@ -79,9 +100,9 @@ plan to mutable upstream defaults.
 
 `src/hermione/ingest/streams/triage.py` currently asks a chat model for four
 floating-point scores in JSON, then maps scores into labels/admission policy.
-The first slice replaces that classifier, preserving deterministic sender
-deny/allow, bulk-header rules, selective capture preferences, and the review
-ledger.
+The shadow slice observes an independent ensemble alongside that classifier.
+Any future automatic replacement must preserve deterministic sender deny/allow,
+bulk-header rules, selective capture preferences, and the review ledger.
 
 Ask four independent yes/no questions: promotional, urgent, needs reply, and
 informational. A message can satisfy several. Do not turn them into a single
@@ -141,6 +162,8 @@ for exact artifacts, metrics, limitations and remaining gates.
 
 The approved shadow ensemble above can implement this interface before S1
 selects a useful candidate. Automatic production use still depends on S1.
+The shadow interface and bounded local adapters are implemented; the remaining
+items below describe promotion and supported serving requirements.
 
 - Put inference adapters behind a service interface shared by ingest and
   workers. Specify typed input/questions and structured output with explicit
@@ -160,6 +183,10 @@ selects a useful candidate. Automatic production use still depends on S1.
   runtime, and malformed results. No database transaction spans model execution.
 
 ### S3 Integrate triage behind a controlled switch
+
+The shadow-only switch, separate ledger report and additive detail API field
+are implemented. The following automatic-policy work remains gated on S1;
+ensemble agreement alone does not satisfy that gate.
 
 - Preserve deterministic rule order and existing source admission semantics.
   Apply calibrated per-task policy to model judgments; keep review and retry

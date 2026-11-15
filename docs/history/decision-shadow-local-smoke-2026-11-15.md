@@ -165,3 +165,60 @@ source marker or add a second protocol object. Ruff check and format check pass.
 .venv/bin/ruff check scripts/decision_eval/shadow_bridge.py scripts/decision_eval/test_shadow_bridge.py
 .venv/bin/ruff format --check scripts/decision_eval/shadow_bridge.py scripts/decision_eval/test_shadow_bridge.py
 ```
+
+## Coordinator assembly and verification
+
+The backend core (`1c23584`), bridge (`5e823dd`), email integration (`fd29cc2`)
+and configuration-only diagnostics (`7ef9bea`) are integrated on main. The
+[sanitized ensemble report](decision-shadow-ensemble-2026-11-15.json) preserves
+the exact source hashes, checkpoint identities, native score semantics, vote
+tallies and elapsed times for one additional synthetic two-decider request.
+No input body, sender, subject, command arguments or cache paths are in that
+report. The fixture was an invented completed-batch FYI with no action/reply
+requested; it was not a human-reviewed quality example.
+
+The application Python 3.13.11 called the actual backend service with explicit
+English and a 60-second total budget. It invoked the retained Python 3.12 Laya
+bridge first, then the existing HTTP loopback Ollama model `llama3.2:3b` pinned
+to digest `a80c4f17acd55265feec403c7aef86be0c25983ab279d83f3bcd3abbcb5b8b72`.
+Both deciders returned `ok`: 4.74042 seconds for the cold-process command and
+1.330896 seconds for the HTTP call, 6.07157 seconds overall. Both voted no for
+promotional/urgent/needs_reply and yes for informational. The check asserted
+valid tallies and majority/tie/unknown behavior without treating agreement as
+accuracy. Model/OS cache residency was uncontrolled; no integrated memory,
+contention, throughput or warm-runtime comparison was measured.
+
+Final source verification:
+
+```sh
+env -u DATABASE_URL TEST_DATABASE_URL=postgresql+psycopg://hermione:hermione@127.0.0.1:19432/hermione_shadow_combined_test uv run pytest -q
+uv run ruff check src tests scripts
+uv run python -m unittest discover -s scripts/decision_eval -p test_evaluation.py -q
+git diff --name-only a956663 HEAD -- '*.py' | xargs uv run ruff format --check
+```
+
+Results: **708 backend tests passed, 2 opt-in tests skipped in 22.14 seconds**;
+Ruff passed; the 21 original evaluation regression tests passed; all 19 changed
+Python files passed format checks. The backend suite includes 75 new core tests,
+28 shadow integration tests and 23 diagnostics tests. The 14 standalone bridge
+tests above passed separately. Fresh/repeated migration and new-migration
+downgrade/re-upgrade checks passed on `hermione_shadow_integration_test`, reaching
+`f6c2a8d1b9e3` with a nullable JSONB column. Only isolated test databases were
+used; the shared Postgres service stayed running.
+
+The first combined run found a stale entity-migration test that upgraded to
+`head` but asserted the previous revision. Test-only commit `3575318` compares
+the actual migration head while retaining real upgrades and entity assertions;
+all five migration tests passed. A later invocation unnecessarily exported
+`DATABASE_URL`, overriding an env-file fixture; the final command above removes
+that override. Neither issue required weakening application assertions or
+changing model/admission behavior.
+
+The feature remains disabled in existing operator configuration. This verifies
+an opt-in source implementation and a synthetic real service invocation, not
+personal-content observations or a published deployment. The first email scope
+is the ordinary classifier branch of explicit all-mail streams; selective
+capture and deterministic rule short circuits do not collect shadow results.
+Optional encoder release packaging, real Strands/GLiNER bridge inference,
+human-reviewed labels, fresh held-out quality, and concurrent workload resource
+measurements remain open. No automatic policy promotion was made.
