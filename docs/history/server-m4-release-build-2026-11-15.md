@@ -286,3 +286,108 @@ this workflow/docs-only change; prior source labels remain accurate. Actual
 GITHUB_TOKEN package-list access is still for the coordinator to discover with
 the reviewed remote run, and the user explicitly deferred local GHCR login
 until local checks finish. No remote action or credential change occurred here.
+
+## Remote run 43702149209: early metadata failure, no publication
+
+The coordinator dispatched the reviewed personal/private workflow at exact main
+SHA `cd26a1b9fcd8101efb45a479d8eb45543e7ad701`, with the repository publication
+variable enabled and manual candidate `v0.1.0-rc.1`, platform linux/arm64 and
+`publish=true`. Read-only monitoring independently verified that head SHA and
+`workflow_dispatch` event on
+[run 43702149209](https://github.com/sharatvisweswara/hermione/actions/runs/43702149209).
+The run was created at 2026-11-15 10:02:48 UTC, started validation at 10:02:53,
+and settled **failure** at 10:03:02; there was no prolonged queue or stalled step.
+
+| Job | ID | Result |
+| --- | --- | --- |
+| validate | 132775400105 | Failed at `Preflight personal private publication before image builds` |
+| build | 132775447243 | Skipped |
+| publish | 132775447416 | Skipped |
+
+The common request, offline policy, syntax and cold-install checks passed.
+At 10:02:57 UTC the first package-list request failed with exactly:
+
+```text
+GitHub metadata request failed: HTTP 400 (users/sharatvisweswara/packages?package_type=container&per_page=100&page=1)
+```
+
+The job's setup log explicitly recorded token permissions `Contents: read`,
+`Metadata: read` and `Packages: read`. Code ordering places this failure after
+request owner/actor/opt-in/version/source and private-personal-repository checks;
+it does not establish successful package visibility or candidate collision
+verification. HTTP 400 was treated as a hard failure. No build, image push,
+manifest, publication attestation, post-push privacy check, or install artifact
+was produced by this run; pre-existing candidate/package state is unknown.
+
+The early evidence upload succeeded:
+
+| Evidence | Value |
+| --- | --- |
+| Artifact | `hermione-v0.1.0-rc.1-arm64-preflight` |
+| Artifact ID | `14156812634` |
+| API-reported archive size | 300 bytes |
+| API-reported archive digest | `sha256:a929d789bf798a8dd4bc4513a91e8e7f5617b93a4c166871c24d07096bcfce43` |
+| Created / expires | 2026-11-15 10:02:58 UTC / 2026-12-15 10:02:58 UTC |
+| Extracted JSON SHA-256 | `de15e8bdbf6fb0bf7359c97f9cc051b67acc860f7936b521dee858f1e429bfbd` |
+
+Its `privacy-early-preflight.json` contains `passed: false` and the exact HTTP
+400 error above. Monitoring used `gh run view` and `gh run download` with
+`--repo sharatvisweswara/hermione`, plus read-only Actions job/artifact API paths
+explicitly under `repos/sharatvisweswara/hermione`. Sanitized failure and
+permission excerpts were inspected without outputting credentials or complete
+environments. Raw GitHub-masked logs and the extracted artifact remain locally
+under `/tmp/hermione-m4-d3-20261115/run-43702149209/`.
+
+### Diagnosis boundary and approved bounded diagnostics
+
+The [official package endpoint documentation](https://docs.github.com/en/rest/packages/packages#list-packages-for-a-user)
+accepts this URI, `package_type=container`, and the first-page parameters;
+100 × 1 is below its documented 10,000 pagination bound. It also lists GitHub
+App installation tokens as supported. GitHub documents the
+[repository-scoped installation nature of GITHUB_TOKEN](https://docs.github.com/en/actions/concepts/security/github_token).
+The coordinator's separate personal OAuth reproduction received a 403 with a
+missing `read:packages` message; that is a different token and response from
+this job's 400. Neither that response nor HTTP 400 alone proves the job token
+was unsupported. No malformed-path or pagination implementation defect was
+identified.
+
+The original helper deliberately discarded the error response body, so its
+artifact cannot recover GitHub's specific 400 reason. A fully offline
+reproduction of the original helper produced the exact same failure artifact
+and confirmed the documented GET URI and absence of retries; supplying a
+synthetic detailed server reason also proved that the original helper omitted
+it. Authentication/access versus another server rejection therefore remains
+unresolved, rather than being presented as a confirmed token-type diagnosis.
+
+After reviewing a concrete local proposal, the coordinator authorized a narrow
+amendment to `deploy/verify-publication.py`:
+
+- Only the exact failed personal listing URI above can supply extra diagnostics;
+  other endpoints' error bodies are not read.
+- Read at most 4,097 bytes and omit the diagnostic if the body exceeds 4,096.
+  Decode only the standard top-level JSON string `message`; ignore every other
+  field, headers, malformed JSON, wrong value types and diagnostic read errors.
+- Mask the actual GH_TOKEN, recognizable GitHub token prefixes, and Bearer/Basic
+  authentication values before truncation. Emit only a printable single ASCII
+  line capped at 512 characters, appended to the existing HTTP status/path.
+- Every HTTP error still raises `PolicyError`, including 400/403/404; there is
+  no absence fallback, retry, token-scope change or alternate namespace/endpoint.
+
+Six meaningful offline regressions were added beside the original eight tests,
+covering message-only selection, redaction before truncation, control removal,
+4,096/4,097-byte and malformed/read-failure boundaries, exact-path restriction,
+and API-level fail-closed/no-retry behavior for 400/403/404. All **14** tests
+passed, as did Ruff for both changed Python files, Python compilation,
+actionlint and `git diff --check`. Import/line/context-manager formatting in
+those two owned files was corrected for the same Ruff check. The workflow
+already runs this test file, so the extra checks need no workflow change.
+
+This amendment improves observability; it does not fix or waive the unresolved
+400 response. No further workflow was run or approved, no resource was mutated
+remotely, and no build/inference or image rebuild was performed during monitoring.
+The coordinator will review/merge the diagnostic commit and may dispatch one
+fresh early preflight at a new exact reviewed SHA to obtain the safe server
+reason before deciding credential requirements. Private publication, manifest/
+privacy/attestation verification, registry pulls, actual desktop/remote-client
+and released-version upgrade gates remain open. Mac Docker GHCR login remains
+unconfigured and explicitly deferred; no login or credential action was taken.

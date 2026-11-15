@@ -3,10 +3,10 @@
 import argparse
 import json
 import os
-from pathlib import Path
 import re
 import urllib.error
 import urllib.request
+from pathlib import Path
 
 OWNER = 'sharatvisweswara'
 REPOSITORY = f'{OWNER}/hermione'
@@ -15,6 +15,29 @@ PACKAGES = ('hermione-backend', 'hermione-web')
 
 class PolicyError(Exception):
     pass
+
+
+def safe_github_error_message(exc, path, token):
+    # Only diagnose the exact failed owner-scoped listing, never arbitrary URLs.
+    if path != "users/sharatvisweswara/packages?package_type=container&per_page=100&page=1":
+        return None
+    try:
+        payload = exc.read(4097)
+        if len(payload) > 4096:
+            return None
+        message = json.loads(payload).get("message")
+        if not isinstance(message, str):
+            return None
+    except Exception:
+        # Best-effort diagnostics must never replace the original policy failure.
+        return None
+    if token:
+        message = message.replace(token, "[REDACTED]")
+    message = re.sub(r"(?:github_pat_|gh[pousr]_)[A-Za-z0-9_]+", "[REDACTED]", message)
+    message = re.sub(r"(?i)\b(?:bearer|basic)\s+\S+", "[REDACTED]", message)
+    # One printable ASCII line prevents log control/annotation injection.
+    message = " ".join("".join(c if 32 <= ord(c) < 127 else " " for c in message).split())
+    return message[:512] or None
 
 
 def api(path):
@@ -30,8 +53,12 @@ def api(path):
         with urllib.request.urlopen(request, timeout=30) as response:
             return json.load(response)
     except urllib.error.HTTPError as exc:
-        # Do not expose response bodies, request headers or credentials.
-        raise PolicyError(f'GitHub metadata request failed: HTTP {exc.code} ({path})') from None
+        # Only the bounded standard message is retained; no headers/raw body.
+        reason = safe_github_error_message(exc, path, token)
+        detail = f'; GitHub message: {reason}' if reason else ''
+        raise PolicyError(
+            f'GitHub metadata request failed: HTTP {exc.code} ({path}){detail}'
+        ) from None
     except (urllib.error.URLError, ValueError):
         raise PolicyError('GitHub metadata unavailable or invalid; refusing publication') from None
 
@@ -97,7 +124,9 @@ def verify(version, revision, phase, selected, digest):
                     raise PolicyError(f'Candidate version already exists: {package}/{version}')
         else:
             matches = [v for v in versions if v.get('name') == digest
-                       and version + '-arm64' in v.get('metadata', {}).get('container', {}).get('tags', [])]
+                       and version + '-arm64' in (
+                           v.get('metadata', {}).get('container', {}).get('tags', [])
+                       )]
             if len(matches) != 1:
                 raise PolicyError(f'Published arm64 tag/digest cannot be verified: {package}')
         evidence.append({'package': package, 'visibility': 'private', 'owner': OWNER,
