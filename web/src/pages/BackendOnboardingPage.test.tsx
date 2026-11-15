@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { act } from "react";
+import { act, StrictMode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mockDataClient } from "@/data";
@@ -8,9 +8,11 @@ import {
   BackendConnectionError,
   BackendRuntimeContext,
   DEFAULT_BACKEND_ORIGIN,
+  useBackendRuntime,
   type BackendRuntimeValue,
 } from "@/data/runtime-context";
 import type { Bootstrap } from "@/data/types";
+import { BackendRuntimeProvider } from "@/data/runtime";
 import { BackendOnboardingPage } from "./BackendOnboardingPage";
 
 const bootstrap: Bootstrap = {
@@ -63,7 +65,9 @@ describe("BackendOnboardingPage", () => {
 
   afterEach(() => {
     document.body.innerHTML = "";
+    window.localStorage.clear();
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
   it("renders an accessible form and focuses the origin input", () => {
@@ -126,5 +130,42 @@ describe("BackendOnboardingPage", () => {
       "true",
     );
     act(() => root.unmount());
+  });
+
+  it.each(["offline", "incompatible"])("offers Retry after a saved %s backend fails under StrictMode", async (failure) => {
+    const savedOrigin = "http://localhost:8000";
+    window.localStorage.setItem("hermione-backend-origin", savedOrigin);
+    const fetchMock = vi.fn().mockImplementation(() => failure === "offline"
+      ? Promise.reject(new TypeError("offline"))
+      : Promise.resolve(new Response(JSON.stringify({ ...bootstrap, api_version: "unsupported" }))));
+    vi.stubGlobal("fetch", fetchMock);
+    function ConnectionGate() {
+      const { connectionState } = useBackendRuntime();
+      return connectionState === "connected" ? <h1>Connected app</h1> : <BackendOnboardingPage />;
+    }
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    act(() => root.render(
+      <StrictMode><BackendRuntimeProvider><ConnectionGate /></BackendRuntimeProvider></StrictMode>,
+    ));
+    expect(container.querySelector<HTMLButtonElement>("button")?.disabled).toBe(true);
+    expect(container.textContent).toContain("Checking backend…");
+    await act(async () => { await Promise.resolve(); });
+
+    const alert = container.querySelector('[role="alert"]');
+    expect(alert?.textContent).toContain(failure === "offline" ? "could not reach" : "unsupported API version");
+    expect(document.activeElement).toBe(alert);
+    expect(container.querySelector<HTMLInputElement>("#backend-origin")?.value).toBe(savedOrigin);
+    const retry = container.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    expect(retry.textContent).toBe("Retry Connection");
+    expect(retry.disabled).toBe(false);
+
+    fetchMock.mockImplementation(() => Promise.resolve(new Response(JSON.stringify(bootstrap))));
+    await act(async () => retry.click());
+    expect(container.querySelector("h1")?.textContent).toBe("Connected app");
+    expect(window.localStorage.getItem("hermione-backend-origin")).toBe(savedOrigin);
+    act(() => root.unmount());
+    container.remove();
   });
 });

@@ -36,19 +36,25 @@ export function BackendRuntimeProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (mode === "mock" || startupChecked.current) return;
-    startupChecked.current = true;
     const origin = backendOrigin;
-    if (!origin) return;
+    if (!origin) {
+      startupChecked.current = true;
+      return;
+    }
 
     let cancelled = false;
     void probeBackendOrigin(origin)
       .then(() => {
         if (cancelled) return;
+        // Cleanup can retire an attempt before it settles (including StrictMode
+        // effect replay). Only a live result completes startup validation.
+        startupChecked.current = true;
         setConnectionError(null);
         setConnectionState("connected");
       })
       .catch((error: unknown) => {
         if (cancelled) return;
+        startupChecked.current = true;
         const backendError =
           error instanceof BackendConnectionError
             ? error

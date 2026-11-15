@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { act } from "react";
+import { act, StrictMode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useBackendRuntime, type BackendRuntimeValue } from "./runtime-context";
@@ -31,7 +31,7 @@ function RuntimeProbe({ onValue }: { onValue: (value: BackendRuntimeValue) => vo
   return null;
 }
 
-function renderRuntime(onValue: (value: BackendRuntimeValue) => void): {
+function renderRuntime(onValue: (value: BackendRuntimeValue) => void, strict = false): {
   root: Root;
   unmount: () => Promise<void>;
 } {
@@ -39,11 +39,12 @@ function renderRuntime(onValue: (value: BackendRuntimeValue) => void): {
   const root = createRoot(container);
   document.body.appendChild(container);
   act(() => {
-    root.render(
+    const provider = (
       <BackendRuntimeProvider>
         <RuntimeProbe onValue={onValue} />
-      </BackendRuntimeProvider>,
+      </BackendRuntimeProvider>
     );
+    root.render(strict ? <StrictMode>{provider}</StrictMode> : provider);
   });
   return {
     root,
@@ -110,6 +111,62 @@ describe("BackendRuntimeProvider", () => {
     await view.unmount();
   });
 
+  it("finishes saved-origin startup and reload after StrictMode effect replay", async () => {
+    window.localStorage.setItem("hermione-backend-origin", "http://localhost:8000");
+    const pending: ((value: Response) => void)[] = [];
+    const fetchMock = vi.fn(() => new Promise<Response>((resolve) => pending.push(resolve)));
+    vi.stubGlobal("fetch", fetchMock);
+    const setItem = vi.spyOn(Storage.prototype, "setItem");
+    let runtime!: BackendRuntimeValue;
+    let view = renderRuntime((value) => { runtime = value; }, true);
+
+    // StrictMode cleans up the first effect and starts a live replacement.
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(runtime.connectionState).toBe("checking");
+    await act(async () => pending[0](response()));
+    expect(runtime.connectionState).toBe("checking");
+    await act(async () => pending[1](response()));
+    expect(runtime.connectionState).toBe("connected");
+    expect(runtime.connectionError).toBeNull();
+    expect(runtime.endpointKey).toBe("http://localhost:8000");
+    expect(setItem).not.toHaveBeenCalled();
+    await view.unmount();
+
+    // A new provider reads the persisted endpoint again, as a reload does.
+    view = renderRuntime((value) => { runtime = value; }, true);
+    expect(runtime.connectionState).toBe("checking");
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+    await act(async () => pending[3](response()));
+    expect(runtime.connectionState).toBe("connected");
+    // A late failure from the retired probe must not replace the live result.
+    await act(async () => pending[2](response(503)));
+    expect(runtime.connectionState).toBe("connected");
+    expect(runtime.connectionError).toBeNull();
+    await view.unmount();
+  });
+
+  it.each([
+    ["unreachable", () => Promise.reject(new TypeError("offline")), "network_error"],
+    ["incompatible", () => Promise.resolve(response(200, { ...bootstrap, api_version: "unsupported" })), "incompatible_backend"],
+  ])("recovers a saved %s origin under StrictMode", async (state, fail, code) => {
+    window.localStorage.setItem("hermione-backend-origin", "http://localhost:8000");
+    const fetchMock = vi.fn(fail);
+    vi.stubGlobal("fetch", fetchMock);
+    let runtime!: BackendRuntimeValue;
+    const view = renderRuntime((value) => { runtime = value; }, true);
+    await act(async () => { await Promise.resolve(); });
+
+    expect(runtime.connectionState).toBe(state);
+    expect(runtime.connectionError).toMatchObject({ code });
+    expect(window.localStorage.getItem("hermione-backend-origin")).toBe("http://localhost:8000");
+
+    fetchMock.mockImplementation(() => Promise.resolve(response()));
+    await act(async () => { await runtime.retryBackendOrigin(); });
+    expect(runtime.connectionState).toBe("connected");
+    expect(runtime.connectionError).toBeNull();
+    await view.unmount();
+  });
+
   it("keeps the old endpoint active when a replacement probe fails", async () => {
     window.localStorage.setItem("hermione-backend-origin", "http://localhost:8000");
     const fetchMock = vi
@@ -138,6 +195,50 @@ describe("BackendRuntimeProvider", () => {
     expect(runtime.backendOrigin).toBe("http://localhost:8000");
     expect(runtime.connectionState).toBe("connected");
     expect(window.localStorage.getItem("hermione-backend-origin")).toBe("http://localhost:8000");
+    await view.unmount();
+  });
+
+  it("ignores retired startup results after clearing the saved origin", async () => {
+    window.localStorage.setItem("hermione-backend-origin", "http://localhost:8000");
+    const pending: ((value: Response) => void)[] = [];
+    vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>((resolve) => pending.push(resolve))));
+    let runtime!: BackendRuntimeValue;
+    const view = renderRuntime((value) => { runtime = value; }, true);
+
+    act(() => runtime.clearBackendOrigin());
+    expect(runtime.connectionState).toBe("needs_setup");
+    expect(runtime.endpointKey).toBe("unset");
+    await act(async () => {
+      pending[0](response());
+      pending[1](response(503));
+    });
+    expect(runtime.connectionState).toBe("needs_setup");
+    expect(runtime.connectionError).toBeNull();
+    expect(runtime.backendOrigin).toBeNull();
+    expect(window.localStorage.getItem("hermione-backend-origin")).toBeNull();
+    await view.unmount();
+  });
+
+  it("changes the endpoint client/cache key only after a replacement is saved", async () => {
+    window.localStorage.setItem("hermione-backend-origin", "http://localhost:8000");
+    const fetchMock = vi.fn().mockImplementation(() => Promise.resolve(response()));
+    vi.stubGlobal("fetch", fetchMock);
+    let runtime!: BackendRuntimeValue;
+    const view = renderRuntime((value) => { runtime = value; }, true);
+    await act(async () => { await Promise.resolve(); });
+    const oldClient = runtime.dataClient;
+
+    await act(async () => { await runtime.testBackendOrigin("http://other-host:8000"); });
+    expect(runtime.endpointKey).toBe("http://localhost:8000");
+    expect(window.localStorage.getItem("hermione-backend-origin")).toBe("http://localhost:8000");
+
+    await act(async () => { await runtime.setBackendOrigin("http://other-host:8000/api/"); });
+    expect(runtime.connectionState).toBe("connected");
+    expect(runtime.endpointKey).toBe("http://other-host:8000");
+    expect(runtime.dataClient).not.toBe(oldClient);
+    expect(window.localStorage.getItem("hermione-backend-origin")).toBe("http://other-host:8000");
+    // Saving an already validated endpoint does not launch another startup probe.
+    expect(fetchMock).toHaveBeenCalledTimes(4);
     await view.unmount();
   });
 

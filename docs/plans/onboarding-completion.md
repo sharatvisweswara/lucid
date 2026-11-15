@@ -2,25 +2,45 @@
 
 ## Status and outcome
 
-**Implemented in `8b79339` (2026-08-20); final acceptance review remains.**
+**Implemented in `8b79339` (2026-08-20); D0 startup repair verified on
+2026-11-14; final manual acceptance review remains.**
 Saved-origin revalidation, explicit connection/error states, validation,
 persistence safety, and retry exist with focused runtime and component tests.
-The 2026-11-14 real-stack browser run stalls at “Checking backend…” when a
-saved endpoint is revalidated after navigation/reload, while `/api/bootstrap`
-remains responsive. Focused runtime tests pass, so this lifecycle failure is a
-release blocker beyond their current coverage. Repair it and rerun the browser
-suite, then finish the manual accessibility, desktop, narrow-window, and
-endpoint-switch matrix. Preserve the implemented runtime and fix the defect
-rather than rebuilding from the original planning baseline.
+The saved-origin “Checking backend…” blocker is repaired: React StrictMode
+effect cleanup cancelled the first probe's result, but `startupChecked` had
+already been set, so the replayed effect never launched a live probe. Startup
+is now marked checked only after an uncancelled probe settles (or immediately
+when no origin is stored). Cleanup still retires stale results; compatibility
+validation, bounded probes, persistence, and endpoint cache boundaries remain.
 
-### Next repair task
+### D0 verification and remaining acceptance
 
-Deployment task D0 is the immediate work: reproduce saved-origin revalidation
-under React StrictMode/effect cleanup, add a regression for startup and reload,
-and fix the lifecycle without removing cancellation or compatibility checks.
-Pass all five existing `task e2e` workflows and the focused runtime tests before
-closing this blocker. Preserve retry/edit recovery for unreachable backends and
-endpoint cache isolation. See [server deployment](server-deployment.md).
+- Before the fix, all three added StrictMode startup/error regressions failed:
+  the replay made no second probe and unavailable/incompatible endpoints stayed
+  in `checking`. The original five provider tests passed, confirming their
+  lifecycle coverage gap.
+- Regression coverage now includes saved-origin startup/remount, cancelled and
+  late probe results, Clear, endpoint replacement/Test persistence semantics,
+  unavailable/incompatible failures, focused alerts, enabled Retry, and recovery
+  through the real runtime and onboarding component under StrictMode.
+- `cd web && npm test -- --run src/data/runtime-context.test.ts
+  src/data/runtime.test.tsx src/pages/BackendOnboardingPage.test.tsx`: 35 passed.
+- `cd web && npm test`: 198 passed across 42 files.
+- `cd web && npm run lint`: passed with two existing warnings in
+  `VirtualList.tsx` and `QuarantinePage.tsx`.
+- `PATH="$PWD/.venv/bin:$PATH" npm --prefix web run build`: passed; the project
+  uv environment provides Pillow for icon derivation. Generated icon changes
+  are restored, with the existing bundle-size warning unchanged.
+- `E2E_DATABASE_URL=postgresql+psycopg://hermione:hermione@127.0.0.1:19432/hermione_e2e
+  task e2e`: all five existing workflows passed, including saved-origin reload.
+  The coordinator reserved this disposable database exclusively for D0; the
+  harness and its reset guard are unchanged, ports are dynamically allocated,
+  and Postgres is left running.
+
+Deployment [D0](server-deployment.md) is verified. The full onboarding plan stays
+open for the manual accessibility, desktop, narrow-window, remote HTTPS/CORS,
+and endpoint-switch/cache matrix below; these checks are not claimed by the
+automated startup repair.
 
 ### Original planning baseline
 
