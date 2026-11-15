@@ -49,8 +49,10 @@ model/baseline runs completed without inference errors; 21 harness tests passed.
 The result is **NO-GO for production selection or S2/S3 integration**. Weak label
 quality and non-transferring quarantine bounds do not establish a useful matched
 risk tradeoff. Keep the current classifier. Human-reviewed representative labels,
-a fresh untouched test set, confirmed deployment hardware and concurrent
-ingest/chat resource measurements remain required. CPU Torch candidates and the
+a fresh untouched test set and concurrent ingest/chat resource measurements
+remain required. The user selected the current M4 Mac as the deployment target
+on 2026-11-15; prior local screening still does not establish contention or
+matched-risk acceptance on that server. CPU Torch candidates and the
 resident Metal Ollama baseline are distinct runtime observations, not a universal
 speed ranking. See [the evaluation guide](../guides/decision-model-evaluation.md)
 for exact artifacts, metrics, limitations and remaining gates.

@@ -59,7 +59,8 @@ Execution order:
    `2a3b3ef` records real Strands, Laya, GLiNER and baseline runs on 128
    provisional synthetic messages. Production selection is **NO-GO**: quality
    and matched-risk results do not justify integration. Human-reviewed data,
-   confirmed server hardware and concurrent workload measurements remain gates;
+   matched-risk validation and concurrent workload measurements on the selected
+   M4 server remain gates;
    retain the current classifier and keep S2–S4 blocked. Owner:
    `docs/plans/server-decision-models.md`.
 
@@ -80,7 +81,7 @@ implementation, still needs product shaping, or should be retired.
 | Plan | Roadmap Area | Status |
 |---|---|---|
 | `docs/plans/server-deployment.md` | Milestone 6 / Deployment & Operations | Active. D0–D2 verified; D3/D4/D5 preparation integrated. Current M4 Mac and private personal GHCR selected; full arm64 build/publication and release acceptance are next. |
-| `docs/plans/server-decision-models.md` | Milestone 5 / Intelligence | S1 bounded screening recorded; production NO-GO. Human-reviewed data, target hardware and contention acceptance remain open; S2–S4 blocked. |
+| `docs/plans/server-decision-models.md` | Milestone 5 / Intelligence | S1 bounded screening recorded; production NO-GO. M4 server selected; human-reviewed data, matched-risk and contention acceptance remain open; S2–S4 blocked. |
 | `docs/future/native-local-desktop-scope.md` | Deferred platform research | Deferred by product decision on 2026-11-14; no Swift/Rust/SQLite rewrite scheduled. |
 | `docs/future/local-decision-models.md` | Decision-model research | Candidate/runtime research supporting the server evaluation plan; embedded paths remain future options. |
 | `docs/plans/agentic-chat-agno.md` | Milestone 5 / Intelligence | Conversation, streaming, opt-in Ollama smoke tests, and durable background turns implemented. Background strategy is resolved in `docs/history/agentic-chat-background-jobs.md`; reconcile older plan prose before archival. |
