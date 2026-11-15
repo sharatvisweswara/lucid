@@ -23,6 +23,19 @@ The system is intended to accept heterogeneous inputs such as URLs, PDFs, markdo
 
 A major architectural principle is to treat the MCP server as the interoperability layer and keep the core backend independent from any one UI or AI product. This keeps the system portable across clients while preserving space for a specialized graph-oriented experience later.[Sources: 1, 8, 3]
 
+## Current platform direction
+
+As of 2026-11-14, Hermione remains a private single-user client-server system:
+a Python/FastAPI/MCP backend with Postgres/pgvector and Procrastinate workers,
+used by independent React web, Tauri desktop, and CLI clients. Local-first means
+the operator controls the server, data, and model endpoints; the client need not
+run on the same machine as the backend.
+
+The next priority is repeatable private server deployment and operation,
+followed by measured server-side decision models for triage. Native monolith
+packaging and the associated language/database rewrite are deferred. The
+execution source of truth is [the roadmap](roadmap.md).
+
 ## Product Goals
 
 The product should serve as a private personal knowledge base with strong AI-native affordances, not merely a file repository. It should make it easy to ingest new information, preserve provenance, summarize content, surface related material, and answer questions with source-backed context across multiple personal and document-centric modalities.[Sources: 9, 5, 10]
@@ -218,7 +231,7 @@ These decisions have effectively been made during the product exploration and sh
 
 | Area | Decision | Rationale |
 |---|---|---|
-| Product shape | Private, single-user, local app | Removes multi-user auth/governance complexity and supports privacy goals. |
+| Product shape | Private, single-user client-server system | Operator-controlled backend and data with independent clients; multiuser governance remains outside scope. |
 | Language | Python | Best ecosystem for document parsing, OCR, transcription, and AI-heavy pipelines.[Sources: 5, 6, 7, 38] |
 | Integration surface | MCP server | Keeps the backend usable from any compatible AI client.[Sources: 1, 8, 3] |
 | Primary database | Postgres + pgvector | Unifies relational, JSON-like metadata, blobs, and vectors in one system with strong ecosystem support.[Sources: 34, 35, 36, 37] |
@@ -244,7 +257,7 @@ Several important questions should remain visible so they are not forgotten, but
 
 | Area | Deferred choice | Why deferred |
 |---|---|---|
-| UI | Whether to build a dedicated local desktop/web UI beyond MCP integration | The current priority is the backend and interoperability surface. |
+| Native UI | Whether to replace the React web/Tauri client with a native UI | Existing clients are implemented; native monolith work is deferred in favor of server deployment. |
 | Graph UX | Specialized graph exploration and relationship visualization | Likely requires a custom interaction model distinct from standard chat UX. |
 | Graph database | Whether to add Neo4j, Memgraph, or another graph store | GraphRAG-lite in Postgres is sufficient initially.[Sources: 10] |
 | Dedicated vector store | Whether to split vector retrieval into Qdrant or another system later | Postgres + pgvector is sufficient for v1. [Sources: 40, 41, 42] |
@@ -252,7 +265,7 @@ Several important questions should remain visible so they are not forgotten, but
 | Deep relationship extraction | How far to go beyond typed links into more exhaustive graph construction | Better informed by real corpus behavior. [Sources: 10] |
 | Sync strategy | Polling vs push vs incremental sync by source type | Becomes more important once RSS, email, and calendar are live.  |
 | Local model stack | Exact model choices for embeddings, reranking, summarization, and transcription | Product vision should remain model-agnostic. |
-| Packaging | Whether this becomes a local daemon, desktop app, or managed background service on one machine | Operational shape can follow usage patterns. |
+| Additional packaging | Whether to offer an embedded native monolith or managed hosting | Current deployment remains a private server with independent clients; alternative packaging is deferred. |
 
 ### Decision timing map
 

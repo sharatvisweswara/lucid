@@ -1,0 +1,164 @@
+# Server deployment and operation
+
+## Outcome and scope
+
+Milestone 6 makes a private, single-user Hermione server straightforward to
+install, connect to, diagnose, back up, and upgrade. Keep Python, FastAPI,
+Procrastinate, Postgres/pgvector, Docling, and independent clients. Docker
+Compose remains the deployment baseline. The native/embedded monolith is
+deferred by product decision on 2026-11-14.
+
+The first supported shape is one operator-controlled server with persistent
+storage and a configured model endpoint. A separate Mac client is supported;
+the client never owns server startup. Keep a CPU-compatible baseline and verify
+Linux amd64/arm64 images before advertising either architecture. GPU-specific
+images and managed hosting are separate work.
+
+There are zero existing users and no data to migrate. Correct configuration
+conventions directly; do not build a legacy data migrator or dual runtime.
+Once real data is stored, upgrades and restore must preserve it.
+
+## Current implementation and gaps
+
+The existing Compose file already separates Postgres, migrations, API, worker,
+and optional static web client. The migration service orders startup, and
+frontend clients select an origin through `/api/bootstrap`.
+
+The stock environment omits the shared encryption key and Slack OAuth settings.
+The environment example uses stale LLM variable names. Model connectivity
+assumes a host name whose availability varies by Docker host. Ordinary
+installation builds from a source checkout; worker readiness, authenticated
+remote access, parser/model caches, backup/restore, and release procedures need
+a supported contract. MCP currently requires direct backend/database access.
+
+The current browser suite also fails before normal workflows after saved-origin
+startup/reload. The API bootstrap succeeds, but the UI remains at “Checking
+backend…”. See [the reconciliation record](../history/roadmap-reconciliation-2026-11-14.md).
+
+## Task order and acceptance
+
+### D0 Repair saved endpoint startup and reload
+
+Owner: [onboarding completion](onboarding-completion.md). Priority: P0; first
+implementation task, before declaring a deployable release.
+
+- Reproduce the saved-origin lifecycle under the real app's React StrictMode.
+  Inspect the startup effect's `startupChecked` guard and cancellation path;
+  confirm the cause before changing it.
+- Add a meaningful regression test for effect cleanup/restart and a stored
+  endpoint. Preserve bounded probes, failure states, endpoint isolation, and
+  retry/edit recovery. Do not disable StrictMode or skip browser tests.
+- Acceptance: `task e2e` passes all five existing workflows, saved-origin
+  reload reaches the app, and an unavailable/incompatible server still reaches
+  an actionable error. Run focused runtime tests and the web build.
+
+### D1 Make server configuration repeatable
+
+Priority: P0; first deployment slice after D0.
+
+- Define one operator-facing configuration inventory matching
+  `src/hermione/config.py`; correct `.env.example`, model defaults, and guide
+  examples. Decide which values are required, optional, and sensitive.
+- Reuse or extend the existing `hermione secrets ensure-key` path to provision
+  one persistent key. Preserve an existing key on repeated setup; never
+  regenerate it on container startup or disclose it in diagnostics.
+- Wire the same key into API and worker, with Slack OAuth configuration where
+  required. Keep passwords/tokens in backend secret storage and out of web
+  assets. Make missing/malformed configuration fail clearly.
+- Make the embedding and generation endpoints explicit. Support an endpoint on
+  the server/host or another private machine without assuming
+  `host.docker.internal` exists on every Docker host. Model downloads must be
+  visible and reproducible; no silent cloud fallback.
+- Acceptance: from the supported setup path, API can create a credentialed
+  connector and a separate worker can decrypt/use it; restart/repeated setup
+  retains access. Invalid keys and unreachable/missing models produce useful
+  errors without exposing credentials. Verify on a fresh disposable install.
+
+### D2 Expose useful diagnostics and readiness
+
+Priority: P1; depends on D1 configuration semantics.
+
+- Keep compatibility bootstrap distinct from liveness and readiness.
+- Report database reachability/schema readiness, queue/worker heartbeat,
+  required model availability, and per-component errors. Treat optional source
+  outages and a disabled decision model separately from a dead backend.
+- Keep health requests bounded and usable while extraction or chat is busy.
+  Add a concise operator diagnostic command/report and documented log locations.
+- Acceptance: stop or misconfigure each dependency in an isolated environment;
+  diagnostics identify the failed component and recovery action. A healthy
+  bootstrap alone must not mask a stopped worker or missing embedding model.
+
+### D3 Ship a versioned private deployment bundle
+
+Priority: P1; depends on D0–D2 before release acceptance.
+
+- Publish versioned backend/web images through a repeatable release process;
+  select registry and package permissions during implementation. Installation
+  should require the deployment bundle/configuration, not compilers, npm, uv,
+  a source checkout, or rebuilding Docling on the server.
+- Define persistence for Postgres, the encryption key, and parser/model caches.
+  Keep migrations an explicit ordered step with a nonzero failure exit; do not
+  start API/worker against a failed migration.
+- Bind internal database/worker/model services privately by default. Provide
+  a supported authenticated access path before exposing a separate server to
+  clients; document TLS, browser-origin, SSE/proxy, and credential boundaries.
+  This is single-user access, not organizations/RBAC/multiuser account work.
+- Make web origin selection work beyond same-machine localhost. Decide the
+  model hosting profile explicitly rather than bundling an untested accelerator
+  matrix into the first release.
+- Acceptance: a clean supported server can install, connect an independent
+  client, ingest note/URL/PDF fixtures, retrieve cited results, and recover
+  after restart using the released artifacts. Test both advertised image
+  architectures; verify private binding and the authenticated client path.
+
+### D4 Verify backup restore and upgrades
+
+Priority: P1; depends on D1 persistence and D3 release artifacts.
+
+- Back up database state and the encryption key together with required
+  configuration; distinguish optional rebuildable caches. Define how a backup
+  treats running jobs and an interrupted chat turn.
+- Restore into an isolated fresh server. Verify documents, summaries,
+  retrieval/citations, connector decryption, and queue reconciliation.
+- Document release selection, migration, failure recovery, and downgrade
+  boundaries. Restore a compatible backup when schema changes are irreversible;
+  do not advertise blind Alembic downgrade as a universal rollback.
+- Acceptance: restore succeeds without the original host; one versioned
+  upgrade and a simulated migration failure preserve recoverability. Stop/start
+  and ordinary updates never delete library volumes or rotate the key.
+
+### D5 Make MCP usable with a separate server
+
+Priority: P1; can be shaped during D2, ships after the access boundary in D3.
+
+- Choose a thin HTTP-backed local stdio bridge or a server-hosted MCP transport
+  after checking the supported AI clients. Preserve the MCP tool contract and
+  reuse backend services; do not give desktop clients database credentials.
+- Apply the same private access/credential policy as the HTTP API. Specify
+  timeouts, reconnect behavior, and how slow ingest/answer work is observed.
+- Acceptance: an AI client on another machine can capture/search/retrieve
+  evidence without installing the Python backend or reaching Postgres directly.
+
+## Verification and completion
+
+Keep the current deterministic API/worker/web suite as the baseline. Add
+deployment checks for behaviors unit tests cannot establish: separate-container
+secret access, migrations, clean installation, restart, model connectivity,
+backup/restore, authentication, and published image architecture.
+
+Use disposable test databases/volumes for destructive checks. Record exact image
+versions, commands, and results in release evidence. Update
+`docs/guides/backend-deployment.md`, `dev-setup.md`, `api.md`, and `mcp.md` with
+the supported contract as each slice ships. Mark milestone outcomes complete
+only after their acceptance criteria pass.
+
+## Non-goals and risks
+
+No native rewrite, SQLite port, Kubernetes, high availability, multiuser
+features, public SaaS, source expansion, or mandatory decision-model service.
+Do not grow optional accelerator/hosting profiles before the baseline works.
+
+The main risks are publishing images that only work on a development machine,
+losing the encryption key, reporting a healthy API with a dead worker, model
+downloads/cache growth, and calling a source-code build a supported install.
+D1–D4 retire those risks with installation and failure-recovery checks.

@@ -13,6 +13,15 @@ suite, then finish the manual accessibility, desktop, narrow-window, and
 endpoint-switch matrix. Preserve the implemented runtime and fix the defect
 rather than rebuilding from the original planning baseline.
 
+### Next repair task
+
+Deployment task D0 is the immediate work: reproduce saved-origin revalidation
+under React StrictMode/effect cleanup, add a regression for startup and reload,
+and fix the lifecycle without removing cancellation or compatibility checks.
+Pass all five existing `task e2e` workflows and the focused runtime tests before
+closing this blocker. Preserve retry/edit recovery for unreachable backends and
+endpoint cache isolation. See [server deployment](server-deployment.md).
+
 ### Original planning baseline
 
 The following section describes the baseline before `8b79339`.

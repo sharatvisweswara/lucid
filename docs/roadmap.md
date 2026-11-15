@@ -2,6 +2,7 @@
 
 Last PM review: 2026-11-14
 Repository audit: `42dcfb8` plus the synthesized-report planning branch `46df3c4`
+Status reconciliation commit: `7a93637`
 
 ## Product Management Operating Model
 
@@ -14,33 +15,42 @@ The maintenance process is documented in `docs/guides/roadmap-management.md`.
 
 ### Current Focus
 
-Active product focus: **Milestone 5: workflow verification and closure**.
+Active product focus: **Milestone 6: Deployment & Operations**.
 
-Core ingestion, retrieval, entities, API, and independent web/Tauri/CLI clients
-are implemented. The audit now includes the 24 commits after the previous PM
-review: durable chat jobs, onboarding recovery, reader controls, snooze, Slack
-summary streams, and GitHub/Jira setup. The remaining synthesized-report
-planning branch is incorporated; the report itself remains deferred.
+Product decision (2026-11-14): keep the Python/Postgres client-server
+architecture and independent web/Tauri/CLI clients. Prioritize an easier private
+server installation and operation path. The native/embedded monolith is deferred;
+Docker Compose remains the deployment baseline. There are zero users and no
+legacy data to migrate, so new setup conventions need no compatibility bridge.
 
-Current closure candidates:
+Execution order:
 
-- **Connection regression:** the 2026-11-14 real-stack browser run stalls on
-  saved-origin reload at “Checking backend…”, blocking downstream workflow
-  verification. Focused runtime tests pass but do not cover this failure.
-- **Snooze:** the service/API/worker/UI path exists, but explicit handling of
-  ambiguous/nonexistent local times and a real-stack reminder loop remain open.
-- **Reader and onboarding:** implementations and automated coverage exist;
-  finish the plans' accessibility, narrow-window, and runtime acceptance checks.
-- **Slack:** OAuth, bounded summary streams, channel selection, and focused
-  tests exist. Real-workspace verification and the original triage/capacity
-  release gate are not established by merging the code.
-- **Deployment configuration:** shared encrypted secrets and dedicated connector
-  setup exist; the stock Compose environment still needs repeatable key/OAuth
-  provisioning and operational validation.
+1. **P0 — Restore saved-backend startup/reload.** All five workflows in the
+   current real-stack browser run fail behind “Checking backend…”. Repair the
+   lifecycle, add a regression, and restore the green browser baseline first.
+   Owner: `docs/plans/onboarding-completion.md`, deployment task D0.
+2. **P0 — Repeatable server configuration and secrets.** Align environment
+   names, share/persist the encryption key across API and worker, configure
+   model connectivity, and validate a fresh install. Owner:
+   `docs/plans/server-deployment.md`, task D1.
+3. **P1 — Make the server operable.** Dependency/worker readiness, versioned
+   deployment artifacts, private authenticated access, backup/restore, upgrades,
+   and a supported MCP connection path. Same plan, D2–D5.
+4. **P1 — Evaluate server-side decision models.** Start with four independent
+   email-triage judgments; compare Strands, Laya, and GLiNER with the current
+   local generative classifier before integrating a winner. Owner:
+   `docs/plans/server-decision-models.md`. Fixture preparation can start earlier;
+   enablement follows the deployment/verification baseline.
 
-Calendar, synthesized reports, graph visualization, and broader source work
-remain deferred. No feature is considered verified solely because its branch
-has merged. See the plan index for implementation versus release status.
+Existing feature closure remains bounded: snooze needs DST and reminder-loop
+coverage; reader/onboarding need remaining acceptance checks; Slack needs
+real-workspace verification and its original triage/capacity release gate.
+Complete these workflows before expanding source coverage. Calendar,
+synthesized reports, graph visualization, and the native rewrite remain deferred.
+
+The merged-work audit and current test outcomes are recorded in
+`docs/history/roadmap-reconciliation-2026-11-14.md`. Historical passes do not
+supersede the current browser failure.
 
 ### Execution Plan Index
 
@@ -49,6 +59,10 @@ implementation, still needs product shaping, or should be retired.
 
 | Plan | Roadmap Area | Status |
 |---|---|---|
+| `docs/plans/server-deployment.md` | Milestone 6 / Deployment & Operations | Active. D0 restores the browser baseline; D1 makes configuration/secrets repeatable; D2–D5 cover operation, releases, recovery, and MCP. |
+| `docs/plans/server-decision-models.md` | Milestone 5 / Intelligence | Next. Server-side triage evaluation → selected adapter → controlled integration → model deployment; no native conversion dependency. |
+| `docs/future/native-local-desktop-scope.md` | Deferred platform research | Deferred by product decision on 2026-11-14; no Swift/Rust/SQLite rewrite scheduled. |
+| `docs/future/local-decision-models.md` | Decision-model research | Candidate/runtime research supporting the server evaluation plan; embedded paths remain future options. |
 | `docs/plans/agentic-chat-agno.md` | Milestone 5 / Intelligence | Conversation, streaming, opt-in Ollama smoke tests, and durable background turns implemented. Background strategy is resolved in `docs/history/agentic-chat-background-jobs.md`; reconcile older plan prose before archival. |
 | `docs/history/agentic-chat-background-jobs.md` | Milestone 5 / Intelligence | Implemented and previously verified against Postgres/Procrastinate/Ollama; reload-safe turn state, replay, cancellation, and retry. |
 | `docs/plans/onboarding-completion.md` | Milestone 5 / Connection UX | Runtime implemented with focused tests; current browser verification stalls on saved-origin startup/reload. Repair and rerun the real-stack suite before acceptance/archival. |
@@ -225,6 +239,20 @@ stream, not an email client — an item is either done with (archived) or not. A
   `docs/plans/intelligence-page.md` is planning only. Reopen after corpus variety
   and generation quality support meaningful validation.
 
+### Decision models
+
+- [ ] **[P1] Evaluate local server-side triage decisions.** Compare task quality,
+  calibration, latency, and memory for Strands/Laya/GLiNER against the current
+  generative classifier. Preserve deterministic capture rules and independent
+  labels. See `docs/plans/server-decision-models.md`, S1.
+- [ ] **[P1] Integrate and operate the selected decision model.** A replaceable
+  backend interface, explicit uncertainty/failure behavior, measured policy,
+  versioned model artifacts, and diagnostics; S2–S4 depend on useful S1 results
+  and the deployment baseline.
+- [ ] **[P2] Extend decisions to routing/relevance.** Separate datasets and
+  acceptance gates after triage is proven; no automatic entity merges or
+  confidence-only factual verification.
+
 ### Library & entities
 
 - [x] **[P0] Failed-document reprocess.** Failed documents can be reprocessed from Library/Settings/detail surfaces.
@@ -290,3 +318,29 @@ features stabilize.
 - [ ] **[P1] Slack deployment verification.** Complete the real-workspace
   OAuth/channel/snapshot flow and bounded privacy/rate-limit checks; focused
   mocks alone do not establish the release gate.
+
+## Milestone 6: Deployment & Operations
+
+Install and operate one private Hermione server without a source-code build or
+ad hoc configuration repair. Keep independent clients and the current
+Python/Postgres/Procrastinate architecture.
+
+- [ ] **[P0] Restore a green client connection baseline.** Fix saved-origin
+  startup/reload and pass all existing browser workflows (D0).
+- [ ] **[P0] Repeatable configuration and secrets.** One configuration inventory,
+  persistent shared encryption key, model endpoints, and separate API/worker
+  credential verification on a fresh install (D1).
+- [ ] **[P1] Useful readiness and diagnostics.** Database/schema, worker/queue,
+  required models, bounded health probes, and actionable operator output (D2).
+- [ ] **[P1] Versioned private deployment.** Release images/bundle, persistent
+  storage/caches, ordered migrations, authenticated access, remote client origin
+  setup, and tested advertised architectures (D3).
+- [ ] **[P1] Backup restore and upgrades.** Restore database plus encryption key
+  on a fresh server; verify connector access, library/query state, interrupted
+  work recovery, and a safe versioned upgrade path (D4).
+- [ ] **[P1] Remote-server MCP access.** A supported AI-client connection without
+  exposing database credentials or installing the backend on each client (D5).
+
+Plan: `docs/plans/server-deployment.md`. Multiuser accounts, Kubernetes, HA,
+managed SaaS, native monolith packaging, and new sources are outside this
+milestone. Close outcomes only after their deployment acceptance checks pass.
