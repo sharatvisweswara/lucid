@@ -7,6 +7,7 @@ Pipeline (cheapest-first):
   4. LLM classifier → scores → policy decision
 """
 
+import asyncio
 import json
 import logging
 import re
@@ -61,6 +62,7 @@ class TriageResult:
     scores: TriageScores | None = None
     labels: list[str] = field(default_factory=list)
     classifier_version: str | None = None
+    shadow_decision: dict | None = None
 
 
 def _check_deny(
@@ -218,6 +220,91 @@ async def _classify(msg: Message) -> TriageScores:
         return TriageScores()
 
 
+_SHADOW_BODY_CHARS = 2000
+_TRUNCATION_MARKER = "\n[TRUNCATED: incomplete email evidence]"
+
+
+def _shadow_body_excerpt(msg: Message) -> tuple[str, bool]:
+    """Keep coverage separate from the legacy classifier's prefix extraction.
+
+    Join inline plain-text parts, excluding attachment subtrees. HTML-only or
+    undecodable bodies are incomplete evidence; they must not become valid votes.
+    """
+    parts: list[str] = []
+    incomplete = False
+    remaining = _SHADOW_BODY_CHARS + 1
+
+    def visit(part: Message) -> None:
+        nonlocal incomplete, remaining
+        if "attachment" in (part.get("Content-Disposition") or "").lower():
+            return
+        if part.is_multipart():
+            for child in part.get_payload():
+                visit(child)
+            return
+        if part.get_content_type() != "text/plain":
+            return
+        payload = part.get_payload(decode=True)
+        if payload is None:
+            incomplete = True
+            return
+        try:
+            content = payload.decode(part.get_content_charset() or "utf-8")
+        except (LookupError, UnicodeDecodeError):
+            content = payload.decode(errors="replace")
+            incomplete = True
+        if parts:
+            remaining -= 1
+        if len(content) > max(remaining, 0):
+            incomplete = True
+        parts.append(content[: max(remaining, 0)])
+        remaining -= len(content)
+
+    visit(msg)
+    body = "\n".join(parts)
+    incomplete = incomplete or not parts or len(body) > _SHADOW_BODY_CHARS
+    if incomplete:
+        body = body[: _SHADOW_BODY_CHARS - len(_TRUNCATION_MARKER)] + _TRUNCATION_MARKER
+    return body, incomplete
+
+
+async def _evaluate_shadow(msg: Message) -> dict | None:
+    from hermione.config import settings
+
+    if not settings.decision_shadow_enabled:
+        return None
+    # This entire boundary is best-effort: extraction/import/runtime errors must
+    # never alter the authoritative classifier result. Cancellation is not caught.
+    try:
+        from hermione.decisions.service import evaluate_shadow
+
+        body, incomplete = _shadow_body_excerpt(msg)
+        subject = decode_mail_header(msg.get("Subject") or "")
+        sender = decode_mail_header(msg.get("From") or "")
+        incomplete = incomplete or len(subject) > 512 or len(sender) > 320
+        async with asyncio.timeout(settings.decision_shadow_timeout_seconds):
+            return await evaluate_shadow(
+                subject=subject[:512],
+                sender=sender[:320],
+                body=body,
+                deciders=settings.decision_shadow_deciders,
+                timeout_seconds=settings.decision_shadow_timeout_seconds,
+                language=settings.decision_shadow_language,
+                body_truncated=incomplete,
+            )
+    except Exception:
+        # Deliberately omit exception text, tracebacks and source/config values.
+        log.warning("email shadow evaluation failed; baseline decision retained")
+        return {
+            "version": 1,
+            "status": "unknown",
+            "code": "shadow_integration_error",
+            "coverage": {"complete": False},
+            "degraded": True,
+            "participating_ids": [],
+        }
+
+
 def _derive_labels(scores: TriageScores) -> list[str]:
     """Derive human-readable labels from classifier scores."""
     labels: list[str] = []
@@ -295,6 +382,7 @@ async def triage_email_message(
             scores=scores,
             labels=labels,
             classifier_version=CLASSIFIER_VERSION,
+            shadow_decision=await _evaluate_shadow(msg),
         )
 
     # No classifier configured — admit by default

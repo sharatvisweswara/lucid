@@ -91,6 +91,12 @@ class Settings(BaseSettings):
     stream_failure_threshold: int = 5
     stream_http_timeout: float = 30.0
 
+    # Experimental, observation-only email decisions; never controls admission.
+    decision_shadow_enabled: bool = False
+    decision_shadow_deciders: list[dict] = Field(default_factory=list, repr=False)
+    decision_shadow_timeout_seconds: float = Field(default=60.0, gt=0.0, le=120.0)
+    decision_shadow_language: str = Field(default="und", min_length=2, max_length=35)
+
     # IMAP defaults
     # Env vars: IMAP_PORT, IMAP_TLS, IMAP_DEFAULT_MAILBOX, IMAP_CONNECTION_TIMEOUT,
     #           IMAP_KEYRING_PREFIX, IMAP_MAX_ATTACHMENT_SIZE_MB
@@ -127,6 +133,23 @@ class Settings(BaseSettings):
         "extra": "ignore",
         "hide_input_in_errors": True,
     }
+
+    @model_validator(mode="after")
+    def validate_shadow_configuration(self):
+        from hermione.decisions.service import validate_deciders
+
+        try:
+            self.decision_shadow_deciders = validate_deciders(self.decision_shadow_deciders)
+        except ValueError:
+            raise PydanticCustomError(
+                "decision_shadow_config", "DECISION_SHADOW_DECIDERS is invalid."
+            ) from None
+        if self.decision_shadow_enabled and not self.decision_shadow_deciders:
+            raise PydanticCustomError(
+                "decision_shadow_config",
+                "DECISION_SHADOW_ENABLED requires at least one configured decider.",
+            )
+        return self
 
     @model_validator(mode="after")
     def validate_heartbeat_window(self):

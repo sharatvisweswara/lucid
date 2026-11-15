@@ -33,6 +33,7 @@ def _to_item(row) -> QuarantineItemModel:
         decided_by_rule=row.decided_by_rule,
         decided_at=row.decided_at,
         message_preview=getattr(row, "message_preview", None),
+        shadow_decision=getattr(row, "shadow_decision", None),
     )
 
 

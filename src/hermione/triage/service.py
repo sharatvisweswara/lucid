@@ -8,7 +8,7 @@ import logging
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 from sqlalchemy import select, text, update
 
@@ -30,6 +30,9 @@ from hermione.models.knowledge import (
 )
 
 log = logging.getLogger(__name__)
+
+# Omitted metadata means preserve; explicit None deliberately clears a rerun.
+_SHADOW_UNSET = object()
 
 
 @dataclass(frozen=True)
@@ -107,6 +110,7 @@ class LedgerRow:
     reviewed_at: datetime | None
     review_decision: str | None
     stream_title: str | None
+    shadow_decision: dict | None = None
 
 
 @dataclass
@@ -140,6 +144,7 @@ class QuarantineDetailRow:
     decided_by_rule: str
     decided_at: datetime
     message_preview: str | None
+    shadow_decision: dict | None = None
 
 
 async def get_ledger_entries(
@@ -177,6 +182,7 @@ async def get_ledger_entries(
                     reviewed_at=ledger.reviewed_at,
                     review_decision=ledger.review_decision,
                     stream_title=stream_title,
+                    shadow_decision=ledger.shadow_decision,
                 )
             )
         return rows
@@ -246,6 +252,7 @@ async def get_quarantine_item(ledger_id: int) -> QuarantineDetailRow | None:
             decided_by_rule=ledger.decided_by_rule,
             decided_at=ledger.decided_at,
             message_preview=preview,
+            shadow_decision=ledger.shadow_decision,
         )
 
 
@@ -825,11 +832,14 @@ async def write_ledger_entry(
     message_ref: dict | None = None,
     source_version: str | None = None,
     content_hash: str | None = None,
+    shadow_decision: dict | None | object = _SHADOW_UNSET,
 ) -> int:
     """Insert or update a ledger row and return its id.
 
     For mutable-item streams an existing row is updated in place so the
     (stream_id, external_id) pair stays unique.
+    Omit shadow_decision to retain its last report on unrelated updates. Pass a
+    report to replace it or explicit None to clear a deliberately rerun decision.
     """
     from datetime import datetime
 
@@ -853,6 +863,8 @@ async def write_ledger_entry(
             row.message_ref = message_ref if message_ref is not None else row.message_ref
             row.source_version = source_version or row.source_version
             row.content_hash = content_hash or row.content_hash
+            if shadow_decision is not _SHADOW_UNSET:
+                row.shadow_decision = cast(dict | None, shadow_decision)
             if document_id is not None:
                 row.last_ingested_at = datetime.now(UTC)
             await session.commit()
@@ -871,6 +883,9 @@ async def write_ledger_entry(
             message_ref=message_ref,
             source_version=source_version,
             content_hash=content_hash,
+            shadow_decision=(
+                None if shadow_decision is _SHADOW_UNSET else cast(dict | None, shadow_decision)
+            ),
             last_ingested_at=datetime.now(UTC) if document_id is not None else None,
         )
         session.add(row)

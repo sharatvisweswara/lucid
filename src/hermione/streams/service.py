@@ -63,6 +63,9 @@ async def stream_poll_lock(stream_id: uuid.UUID):
     # Fold the 128-bit UUID into a positive 63-bit bigint for pg_advisory_lock.
     lock_key = stream_id.int % (2**63)
     async with engine.connect() as conn:
+        # Session-level locks survive commits. Keep the dedicated lock connection
+        # outside a transaction while the poll performs network/model work.
+        conn = await conn.execution_options(isolation_level="AUTOCOMMIT")
         result = await conn.execute(text("SELECT pg_try_advisory_lock(:k)"), {"k": lock_key})
         acquired = bool(result.scalar())
         try:
@@ -957,6 +960,7 @@ async def _triage_and_ingest(
         labels=result.labels,
         classifier_version=result.classifier_version,
         message_ref=message_ref,
+        shadow_decision=getattr(result, "shadow_decision", None),
     )
 
     if result.disposition == TriageDisposition.indexed:

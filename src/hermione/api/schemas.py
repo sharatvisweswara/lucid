@@ -582,6 +582,7 @@ class QuarantineItemModel(BaseModel):
     decided_by_rule: str
     decided_at: datetime
     message_preview: str | None = None
+    shadow_decision: dict | None = None
 
 
 class QuarantineResponse(BaseModel):

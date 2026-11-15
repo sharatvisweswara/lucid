@@ -391,6 +391,7 @@ class StreamTriageLedger(Base):
     external_id: Mapped[str] = mapped_column(Text, nullable=False)
     disposition: Mapped[TriageDisposition] = mapped_column(nullable=False)
     scores: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    shadow_decision: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True), nullable=True)
     labels: Mapped[list | None] = mapped_column(JSONB, nullable=True)
     decided_by_rule: Mapped[str] = mapped_column(Text, nullable=False)
     classifier_version: Mapped[str | None] = mapped_column(Text, nullable=True)
