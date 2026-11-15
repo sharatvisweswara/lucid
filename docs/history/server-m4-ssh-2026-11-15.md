@@ -17,6 +17,7 @@ deployment or configuration correction was needed in this worker's scope.
 |---|---|
 | Host | Apple M4 Pro MacBook Pro, macOS 26.5.1, arm64 |
 | Native SSH | OpenSSH_10.2p1 / LibreSSL 3.3.6; `/usr/sbin/sshd` as uid 501 |
+| Container runtime, subsequently verified | Podman Engine 6.0.2 / Fedora 44 arm64 VM, Docker CLI 28.1.1 / Compose 2.35.1; not Docker Desktop |
 | Local backend tag | `hermione-m4-release-backend:a73c0ae` |
 | Exact backend image ID | `sha256:86f84046bab5e7d6bf4ada086665f4dd2da0277976e7bad03e32d486dda628df` |
 | Platform / MCP SDK | linux/arm64 / 1.27.1 |

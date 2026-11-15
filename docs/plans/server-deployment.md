@@ -14,6 +14,9 @@ the client never owns server startup. On 2026-11-15 the user selected the curren
 Apple M4 Mac as the first server target, using `linux/arm64` containers. Keep a
 CPU-compatible image and host-managed local model endpoint. Do not advertise
 amd64 or accelerator-specific images without their own acceptance checks.
+The observed runtime is Podman Engine 6.0.2 in a Fedora 44 arm64 VM, driven by
+Docker CLI 28.1.1/Compose 2.35.1. No Docker Desktop or other-engine acceptance
+is implied, and the configured engine was not changed.
 
 Use private GHCR packages in personal `SharatVisweswara` (canonical login
 `sharatvisweswara`), with repository `sharatvisweswara/hermione`. Every GitHub
@@ -135,6 +138,22 @@ in `af0ceaa` after the JSON-valued Settings correction in `7c89b81`: explicit
 CORS JSON, private payload checksums, source service resume and worker credential
 decryption all passed. No actual image publication or workflow run occurred.
 
+Full pinned builds then passed in `a73c0ae`/`c74d8f6`, correcting a genuine forced
+cryptography-source Cargo incompatibility without changing the Python lock.
+Compatible frontend lock updates passed all 198 web tests and the coordinator's
+five browser workflows. Production audit has no high/critical findings; retained
+dev/test advisories are explicitly triaged in [the build evidence](../history/server-m4-release-build-2026-11-15.md),
+with no zero-audit claim. Publication now enforces personal/private owner,
+repository, reviewed SHA and candidate collision/privacy checks, including a
+cheap read-only gate before builds (`01a35b4`).
+
+All 14 local full-image checks passed in `bc7b173`: note/URL/PDF actual host
+Ollama inference, 768-dimensional vectors, generated summaries, factual supporting
+citations, restart and exact-image source-deleted restore. See
+[the acceptance evidence](../history/server-m4-acceptance-2026-11-15.md).
+Actual private registry publication, attestations and pulled-digest installation
+remain open. User deferred local registry login until after local checks.
+
 - Publish versioned backend/web images through a repeatable release process;
   select registry and package permissions during implementation. Installation
   should require the deployment bundle/configuration, not compilers, npm, uv,
@@ -169,6 +188,12 @@ hybrid retrieval/citations, separate-worker credential access and pending jobs;
 [evidence](../history/server-backup-restore-2026-11-14.md). D4 remains open for
 released-version upgrade, actual migration-failure recovery and serving cutover;
 a failed pg_restore cleanup test does not satisfy those acceptance checks.
+
+The full-build source-deleted restore additionally passed in `bc7b173`, retaining
+actual inference-derived corpus/vector/summary/canonical fingerprints and
+separate-worker credentials. Internal-only restored retrieval replayed an actual
+source query vector; it does not claim fresh restored inference. Versioned upgrade
+and genuine Alembic failure recovery remain open.
 
 - Back up database state and the encryption key together with required
   configuration; distinguish optional rebuildable caches. Define how a backup

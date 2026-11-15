@@ -576,7 +576,9 @@ PYTHONDONTWRITEBYTECODE=1 /Users/sharat/orca/workspaces/hermione/hermione-d0-con
 
 Recorded local image ID:
 `sha256:d5fb1db289ad5edc20f6ee1d525fa298c87197dff20d39d1d8b923ff87a1be85`
-(linux/arm64, SDK 1.27.1); Docker server 6.0.2 and Compose 2.35.1.
+(linux/arm64, SDK 1.27.1); the Docker-compatible server reports version 6.0.2
+and was subsequently identified as Podman Engine 6.0.2, with Docker CLI 28.1.1
+and Compose 2.35.1. This is not Docker Desktop acceptance.
 Fixture `hermione-mcp-probe-7fed254c0899` had network mode `none`, no published
 ports and only a readonly test helper bind. Its PID 1 was a sleeping Python
 fixture, **not an actual API/worker deployment**. Existing image code and the
