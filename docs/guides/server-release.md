@@ -124,6 +124,33 @@ or a non-executable MCP launcher. `--mcp-launcher` can select a verified launche
 from another integrated source tree; by default it uses `scripts/mcp-stdio.sh`.
 It packages existing images; it neither builds nor publishes them.
 
+## Bounded package metadata diagnosis
+
+Two publication attempts stopped before builds on HTTP 400 from the personal
+package-list endpoint; the diagnostic attempt captured only `Invalid argument.`.
+That message does not distinguish request shape, API version or job-token access.
+The separate `.github/workflows/package-access-diagnostics.yml` is manual-only,
+read-only and guarded to the personal owner/private repository and exact reviewed
+source SHA. It has no image build, login or publication path and does not replace
+any production preflight. The coordinator can dispatch one reviewed comparison
+of the six fixed requests recorded in the
+[M4 evidence](../history/server-m4-release-build-2026-11-15.md). Output contains
+only statuses, bounded redacted standard messages and selected Hermione package
+privacy/count metadata. Single-page results never prove package absence or a
+complete inventory; a direct 404 is still a failure.
+
+If all valid job-token requests fail, personal `read:packages` metadata access
+becomes a real credential requirement before publication can proceed. One option
+is a personal classic PAT with only `read:packages`, supplied through a separately
+authorized repository secret in **sharatvisweswara/hermione**; a future reviewed
+change could use it only for metadata while retaining GITHUB_TOKEN for publishing.
+Another option is to retain the validated local images and defer publication
+until that access is available. Neither option bypasses live owner/private/version
+checks. No PAT/secret input or fallback is wired into this diagnostic workflow.
+Do not paste secrets into chat, extract/reuse Docker registry credentials, or
+change scopes automatically. Mac Docker GHCR login for later private pulls remains
+separate and explicitly deferred until local checks finish.
+
 ## Install without a development toolchain
 
 The operator host needs a Docker-compatible container API, Docker CLI,

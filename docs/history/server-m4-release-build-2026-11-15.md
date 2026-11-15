@@ -391,3 +391,102 @@ reason before deciding credential requirements. Private publication, manifest/
 privacy/attestation verification, registry pulls, actual desktop/remote-client
 and released-version upgrade gates remain open. Mac Docker GHCR login remains
 unconfigured and explicitly deferred; no login or credential action was taken.
+
+## Second remote run 43702888949 and one-shot request comparison
+
+Read-only inspection confirmed
+[run 43702888949](https://github.com/sharatvisweswara/hermione/actions/runs/43702888949)
+was a manual dispatch at reviewed SHA
+`c1bf72d8eff26f62f727a152cc5548d124c4f557`. It was created at
+2026-11-15 10:11:47 UTC and completed **failure** at 10:12:00. Validation job
+`132777651400` failed at the early personal-package preflight; common checks and
+the evidence upload passed. Build `132777699928` and publish `132777700097` were
+skipped, so this run also produced no image, manifest, publication attestation
+or install artifact.
+
+The bounded diagnostic amendment recovered only this standard message:
+
+```text
+GitHub metadata request failed: HTTP 400 (users/sharatvisweswara/packages?package_type=container&per_page=100&page=1); GitHub message: Invalid argument.
+```
+
+Retained artifact `hermione-v0.1.0-rc.1-arm64-preflight`, ID `14157178000`, is
+322 bytes with API-reported archive digest
+`sha256:bf81f649085cd10ad153d378c8b4dcc688a66d5cf04f877a2205b76afe1e0bea`,
+expiring 2026-12-15 10:11:56 UTC. The extracted JSON SHA-256 is
+`9228cab4823ff189d6eace07298a345c5e68db72eb89de95e9f24aaf3f27df48`.
+It records `passed: false` and the exact error above. Local evidence remains at
+`/tmp/hermione-m4-d3-20261115/run-43702888949/`. No authentication conclusion is
+established by the generic message, and HTTP 400 still means a hard blocker.
+
+### Prepared standalone diagnostic, not yet run remotely
+
+The coordinator requested one bounded comparison before deciding credential
+requirements. `.github/workflows/package-access-diagnostics.yml` contains only a
+manual-dispatch, five-minute diagnostic job with `contents:read` and
+`packages:read`. Workflow and probe both require personal owner/actor and exact
+`sharatvisweswara/hermione`; the probe also checks the reviewed 40-character SHA
+matches GITHUB_SHA and confirms the repository API reports private personal User
+ownership. No arbitrary URL, owner, package, API version or token input exists.
+
+After that fixed repository identity GET, `deploy/probe-package-access.py` makes
+each of these six GETs exactly once:
+
+| Probe label | Fixed path | API version |
+| --- | --- | --- |
+| user-defaults | `users/sharatvisweswara/packages?package_type=container` | 2022-11-28 |
+| user-page30 | `users/sharatvisweswara/packages?package_type=container&per_page=30&page=1` | 2022-11-28 |
+| user-page100 | `users/sharatvisweswara/packages?package_type=container&per_page=100&page=1` | 2022-11-28 |
+| user-page100-new-api | Same original page100 path | 2026-03-10 |
+| selected-backend | `users/sharatvisweswara/packages/container/hermione-backend` | 2022-11-28 |
+| authenticated-user-defaults | `user/packages?package_type=container` | 2022-11-28 |
+
+GitHub documents the [user-list/direct-package and authenticated-user-list paths](https://docs.github.com/en/rest/packages/packages).
+Its [API version table](https://docs.github.com/en/rest/about-the-rest-api/api-versions)
+currently lists 2026-03-10 as newest and 2022-11-28 as supported through
+2028-03-10. Thus the comparison tests the request shape/version hypothesis rather
+than assuming an obsolete-version cause. The `/user/packages` request is a
+separate documented observation, never a fallback in the publication workflow.
+No organization/work-namespace endpoint is used.
+
+The probe disables redirects, fixes its origin to HTTPS api.github.com, allows
+only the six path/version pairs plus the one repository guard, and uses GET only
+with 15-second request timeouts and no retries. Error JSON reads are capped at
+4,096 bytes (one extra byte detects oversize), success reads at 1 MiB. Only the
+standard string `message` is emitted on error: actual token, GitHub token prefixes
+and Bearer/Basic values are redacted before a printable single-line ASCII
+512-character cap. No headers, raw bodies, unrelated fields or exception details
+are logged.
+
+On HTTP 200 the probe emits only returned-page item count and metadata for the
+two fixed Hermione package names: verified personal ownership, visibility and
+nonnegative version count when available. Unrelated package names never enter
+the report. Wrong-owner/non-private selected data and invalid JSON shapes fail
+validation. HTTP errors, transport failures and direct 404s retain failure
+status; all six observations are collected once and the process exits nonzero
+on any failed observation. Empty single-page lists do not become absence claims,
+complete inventory claims or publication permission. Every report is explicitly
+diagnostic-only and the workflow has no build, login, push, publication or
+production-policy-edit step. Its sanitized JSON is retained as a separate
+30-day Actions artifact even if a comparison fails.
+
+Ten new offline tests cover owner/source/repository guard ordering, all six
+requests exactly once, fail-closed 400/403/404/transport results, unrelated-name
+filtering, private metadata, invalid response shapes, path/version allowlisting,
+GET/timeouts/no redirects, read bounds and redaction. All ten and the existing
+14 publication regressions pass; Ruff, Python compilation, actionlint for both
+workflows and `git diff --check` also pass. Existing publication guards and
+workflow behavior are unchanged. No diagnostic job was dispatched, no remote
+resource/credential was changed and no images or inference were run here.
+
+If every valid job-token comparison fails, access to a personal metadata
+credential with `read:packages` becomes a real user gate. Options are to provide
+a separately authorized personal classic read-only package PAT through a secret
+in the personal repository for a future reviewed metadata-only integration, or
+to retain local images and defer publication until access is available. Registry
+publishing can retain GITHUB_TOKEN; none of these options justify removing live
+owner/private/version checks. No credential input/fallback has been implemented,
+no Docker credentials may be extracted/reused, and no secret should be requested
+in chat. The coordinator alone owns the one reviewed diagnostic dispatch and any
+later credential decision; private pulls, desktop/client and released-upgrade
+gates remain separate and open.
