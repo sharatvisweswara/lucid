@@ -24,12 +24,15 @@ The existing Compose file already separates Postgres, migrations, API, worker,
 and optional static web client. The migration service orders startup, and
 frontend clients select an origin through `/api/bootstrap`.
 
-The stock environment omits the shared encryption key and Slack OAuth settings.
-The environment example uses stale LLM variable names. Model connectivity
-assumes a host name whose availability varies by Docker host. Ordinary
-installation builds from a source checkout; worker readiness, authenticated
-remote access, parser/model caches, backup/restore, and release procedures need
-a supported contract. MCP currently requires direct backend/database access.
+D1 now supplies the current operator environment inventory, shared private key
+provisioning, backend env injection, explicit model endpoints, structural startup
+validation, and bounded optional model checks. It is implemented in `fa5f714`
+and merged in `4540983`; fresh container and restart verification is recorded in
+[the configuration evidence](../history/server-configuration-2026-11-14.md).
+
+Readiness/diagnostics, versioned release images, authenticated remote access,
+parser/model cache policy, backup/restore and upgrades still need the supported
+contracts below. MCP currently requires direct backend/database access.
 
 The saved-origin startup/reload failure in
 [the reconciliation record](../history/roadmap-reconciliation-2026-11-14.md) was
@@ -56,9 +59,14 @@ is retained for regression coverage.
   reload reaches the app, and an unavailable/incompatible server still reaches
   an actionable error. Run focused runtime tests and the web build.
 
-### D1 Make server configuration repeatable
+### D1 Make server configuration repeatable — complete
 
-Priority: P0; first deployment slice after D0.
+Completed in `fa5f714`, merged in `4540983`. Verification: 209 focused
+regressions; fresh separate API/worker credential use; repeated setup/restart;
+invalid/conflicting keys; missing/unreachable model diagnostics; absent-file
+bootstrap; and host-owned mode 0600 provisioning. The tested backend image is
+linux/arm64, not a cross-platform release claim. Combined main verification
+passed 516 backend tests (2 skipped) and all five browser workflows.
 
 - Define one operator-facing configuration inventory matching
   `src/hermione/config.py`; correct `.env.example`, model defaults, and guide

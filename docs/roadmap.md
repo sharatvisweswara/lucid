@@ -23,25 +23,27 @@ server installation and operation path. The native/embedded monolith is deferred
 Docker Compose remains the deployment baseline. There are zero users and no
 legacy data to migrate, so new setup conventions need no compatibility bridge.
 
-Completed prerequisite: **D0 saved-backend startup/reload** is fixed in
-`b829fd2`. StrictMode lifecycle regressions, all five existing real-stack browser
-workflows, 198 web tests, lint, and the production build passed. Broader manual
-onboarding acceptance remains separate.
+Completed prerequisites: **D0 saved-backend startup/reload** (`b829fd2`) and
+**D1 repeatable configuration/secrets** (`fa5f714`, merged in `4540983`). D1
+passed fresh API/worker container checks and 209 focused regressions. After
+integration, 516 backend tests passed (2 opt-in tests skipped) and all five
+existing browser workflows passed. Broader manual onboarding acceptance remains
+separate. See `docs/history/server-configuration-2026-11-14.md`.
 
 Execution order:
 
-1. **P0 — Repeatable server configuration and secrets.** Align environment
-   names, share/persist the encryption key across API and worker, configure
-   model connectivity, and validate a fresh install. Owner:
-   `docs/plans/server-deployment.md`, task D1.
-2. **P1 — Make the server operable.** Dependency/worker readiness, versioned
-   deployment artifacts, private authenticated access, backup/restore, upgrades,
-   and a supported MCP connection path. Same plan, D2–D5.
-3. **P1 — Evaluate server-side decision models.** Start with four independent
-   email-triage judgments; compare Strands, Laya, and GLiNER with the current
-   local generative classifier before integrating a winner. Owner:
-   `docs/plans/server-decision-models.md`. Fixture preparation can start earlier;
-   enablement follows the deployment/verification baseline.
+1. **P1 — Readiness and diagnostics (D2).** Distinguish compatibility from
+   database/schema, worker/queue, and model readiness. Owner:
+   `docs/plans/server-deployment.md`.
+2. **P1 — Release and recovery (D3–D5).** Prepare versioned deployment,
+   private authenticated access, backup/restore, upgrades, and a supported MCP
+   connection path. Backup/restore baseline utilities can be developed against
+   the verified D1 stack while released-image validation remains a D3 dependency.
+3. **P1 — Server-side decision models (S1 in progress).** The isolated harness
+   has loaded Strands, Laya, and GLiNER locally and is screening provisional
+   fixtures against the current classifier. No production model is selected;
+   enablement follows quality and deployment gates. Owner:
+   `docs/plans/server-decision-models.md`.
 
 Existing feature closure remains bounded: snooze needs DST and reminder-loop
 coverage; reader/onboarding need remaining acceptance checks; Slack needs
@@ -59,8 +61,8 @@ implementation, still needs product shaping, or should be retired.
 
 | Plan | Roadmap Area | Status |
 |---|---|---|
-| `docs/plans/server-deployment.md` | Milestone 6 / Deployment & Operations | Active. D0 verified in `b829fd2`; D1 configuration/secrets is next; D2–D5 cover operation, releases, recovery, and MCP. |
-| `docs/plans/server-decision-models.md` | Milestone 5 / Intelligence | Next. Server-side triage evaluation → selected adapter → controlled integration → model deployment; no native conversion dependency. |
+| `docs/plans/server-deployment.md` | Milestone 6 / Deployment & Operations | Active. D0/D1 integrated and verified; D2 readiness is next, with D4 baseline preparation independent of final D3 release validation. |
+| `docs/plans/server-decision-models.md` | Milestone 5 / Intelligence | S1 in progress: isolated harness and real candidate smokes; provisional screening does not select a production model. S2–S4 remain gated on useful evaluation. |
 | `docs/future/native-local-desktop-scope.md` | Deferred platform research | Deferred by product decision on 2026-11-14; no Swift/Rust/SQLite rewrite scheduled. |
 | `docs/future/local-decision-models.md` | Decision-model research | Candidate/runtime research supporting the server evaluation plan; embedded paths remain future options. |
 | `docs/plans/agentic-chat-agno.md` | Milestone 5 / Intelligence | Conversation, streaming, opt-in Ollama smoke tests, and durable background turns implemented. Background strategy is resolved in `docs/history/agentic-chat-background-jobs.md`; reconcile older plan prose before archival. |
@@ -328,9 +330,9 @@ Python/Postgres/Procrastinate architecture.
 
 - [x] **[P0] Restore a green client connection baseline.** Saved-origin
   startup/reload fixed in `b829fd2`; all five browser workflows passed (D0).
-- [ ] **[P0] Repeatable configuration and secrets.** One configuration inventory,
-  persistent shared encryption key, model endpoints, and separate API/worker
-  credential verification on a fresh install (D1).
+- [x] **[P0] Repeatable configuration and secrets.** `fa5f714` adds the current
+  settings inventory, private persistent shared key, model overrides/probes,
+  and fresh separate API/worker credential/restart verification (D1).
 - [ ] **[P1] Useful readiness and diagnostics.** Database/schema, worker/queue,
   required models, bounded health probes, and actionable operator output (D2).
 - [ ] **[P1] Versioned private deployment.** Release images/bundle, persistent
