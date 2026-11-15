@@ -1,3 +1,4 @@
+from pathlib import Path
 from typing import Annotated
 
 import click
@@ -209,9 +210,17 @@ def endpoint_test(
 
 
 @secrets_app.command("ensure-key")
-def secrets_ensure_key() -> None:
+def secrets_ensure_key(
+    env_file: Annotated[
+        Path | None, typer.Option(help="Private backend env file to provision.")
+    ] = None,
+) -> None:
     """Ensure the backend encryption key exists in the configured env file."""
-    _key, path, created = ensure_encryption_key()
+    try:
+        _key, path, created = ensure_encryption_key(env_file)
+    except (RuntimeError, OSError) as exc:
+        console.print(str(exc), markup=False)
+        raise typer.Exit(1) from None
     if created:
         console.print(f"[green]{ENCRYPTION_KEY_ENV_VAR} added.[/green]")
     else:

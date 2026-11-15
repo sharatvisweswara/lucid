@@ -15,28 +15,25 @@ services:
       timeout: 5s
       retries: 20
 
-  # host.docker.internal (host Ollama) is auto-provided by Docker Desktop and
-  # Podman. On Linux Docker Engine it is not; set EMBEDDING_BASE_URL or
-  # LLM_OLLAMA_BASE_URL to a reachable Ollama address there, or add a
-  # host-gateway extra_hosts entry.
   migrate:
     build: .
     depends_on:
       postgres:
         condition: service_healthy
     command: ["sh", "/app/scripts/docker/migrate.sh"]
+    # Compose's interpolation .env is not automatically a container environment.
+    # All backend settings come from the same private, provisioned operator file.
+    env_file: &backend-env-file
+      - path: ${HERMIONE_ENV_FILE:-.env}
+        # Keep Postgres-only development and image builds usable before setup.
+        # Backend entrypoints enforce required settings before starting.
+        required: false
+    extra_hosts: &model-hosts
+      - "host.docker.internal:host-gateway"
     environment: &backend-env
+      # Host-side DATABASE_URL is for manual runs; containers use the service DNS.
       DATABASE_URL: postgresql+psycopg://hermione:hermione@postgres:5432/hermione
       HERMIONE_API_HOST: 0.0.0.0
-      # Exact-match origins (production Tauri webview). Any localhost/127.0.0.1
-      # port is covered by CORS_ORIGIN_REGEX, so dev servers need no entry here.
-      CORS_ORIGINS: '["http://tauri.localhost","tauri://localhost"]'
-      CORS_ORIGIN_REGEX: 'https?://(localhost|127\.0\.0\.1)(:\d+)?'
-      EMBEDDING_BASE_URL: http://host.docker.internal:11434/v1
-      EMBEDDING_API_KEY: ollama
-      LLM_OLLAMA_BASE_URL: http://host.docker.internal:11434/v1
-      LLM_OLLAMA_API_KEY: ollama
-      LLM_OLLAMA_MODEL: llama3.2:3b
     restart: "no"
 
   api:
@@ -47,6 +44,8 @@ services:
       migrate:
         condition: service_completed_successfully
     command: ["sh", "/app/scripts/docker/start-api.sh"]
+    env_file: *backend-env-file
+    extra_hosts: *model-hosts
     environment: *backend-env
     ports:
       - "8000:8000"
@@ -59,6 +58,8 @@ services:
       migrate:
         condition: service_completed_successfully
     command: ["sh", "/app/scripts/docker/start-worker.sh"]
+    env_file: *backend-env-file
+    extra_hosts: *model-hosts
     environment: *backend-env
 
   web:

@@ -6,7 +6,7 @@ deployment wants a non-default config file.
 """
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Literal
 
 from pydantic import Field
@@ -21,7 +21,7 @@ class LLMProviderConfig:
     name: Literal["ollama", "openrouter"]
     kind: Literal["openai_like", "openrouter"]
     base_url: str
-    api_key: str
+    api_key: str = field(repr=False)
     model: str
     supports_structured_outputs: bool = True
     timeout_seconds: float | None = None
@@ -31,9 +31,11 @@ class Settings(BaseSettings):
     """Application settings, loaded from environment variables and .env file."""
 
     # Default local Docker connection string.
-    database_url: str = "postgresql+psycopg://hermione:hermione@localhost:19432/hermione"
+    database_url: str = Field(
+        default="postgresql+psycopg://hermione:hermione@localhost:19432/hermione", repr=False
+    )
     hermione_log_level: str = "INFO"
-    hermione_encryption_key: str | None = None
+    hermione_encryption_key: str | None = Field(default=None, repr=False)
     # Exact-match allowlist. Covers the production Tauri webview origins, which
     # use a custom scheme no regex can sensibly cover: http://tauri.localhost on
     # Windows/Android, tauri://localhost on macOS/Linux/iOS.
@@ -49,20 +51,21 @@ class Settings(BaseSettings):
 
     # embedding (OpenAI-compatible API — works with Ollama, OpenRouter, etc.)
     embedding_base_url: str = "http://127.0.0.1:11434/v1"
-    embedding_api_key: str = "ollama"
+    embedding_api_key: str = Field(default="ollama", repr=False)
     embedding_model: str = "nomic-embed-text"
     embedding_dimensions: int = 768
 
     # llm providers
     llm_provider: Literal["ollama", "openrouter"] = "ollama"
     llm_ollama_base_url: str = "http://127.0.0.1:11434/v1"
-    llm_ollama_api_key: str = "ollama"
+    llm_ollama_api_key: str = Field(default="ollama", repr=False)
     llm_ollama_model: str = "llama3.2:3b"
     llm_openrouter_base_url: str = "https://openrouter.ai/api/v1"
-    llm_openrouter_api_key: str = ""
-    llm_openrouter_model: str = "llama3.2:3b"
+    llm_openrouter_api_key: str = Field(default="", repr=False)
+    # Cloud model IDs use the selected provider catalog, not Ollama tags.
+    llm_openrouter_model: str = ""
     chat_llm_base_url: str | None = None
-    chat_llm_api_key: str | None = None
+    chat_llm_api_key: str | None = Field(default=None, repr=False)
     chat_llm_model: str | None = None
     chat_llm_timeout: float = 300.0
     chat_turn_timeout: float = Field(default=600.0, ge=30.0)
@@ -99,7 +102,7 @@ class Settings(BaseSettings):
     # Slack summary snapshots. Slack is deliberately rate- and privacy-bounded:
     # raw messages are transient inputs to a summary, never corpus documents.
     slack_oauth_client_id: str = ""
-    slack_oauth_client_secret: str = ""
+    slack_oauth_client_secret: str = Field(default="", repr=False)
     slack_oauth_redirect_uri: str = "http://127.0.0.1:8000/api/streams/slack/oauth/callback"
     slack_snapshot_interval_seconds: int = Field(default=900, ge=900)
     slack_max_channels: int = Field(default=3, ge=1, le=10)
@@ -117,6 +120,7 @@ class Settings(BaseSettings):
         "env_file": _env_file,
         "env_file_encoding": "utf-8",
         "extra": "ignore",
+        "hide_input_in_errors": True,
     }
 
     @property
