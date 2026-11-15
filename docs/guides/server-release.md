@@ -117,12 +117,18 @@ It packages existing images; it neither builds nor publishes them.
 
 ## Install without a development toolchain
 
-The operator host needs Docker Engine/Desktop, Compose v2.24.4+, POSIX shell,
-standard Unix utilities and SSH. Python, npm, uv and compilers are unnecessary
-for installation; host Python 3.11+ is needed only for the standalone backup
-utility. Choose a Linux image architecture matching the server. On Linux use a
-current Docker release with the localhost-published-port isolation fix (28+),
-and keep the server firewall private as defense in depth; Docker documents the
+The operator host needs a Docker-compatible container API, Docker CLI,
+Compose v2.24.4+, POSIX shell, standard Unix utilities and SSH. The actual
+2026-11-15 M4 profile is macOS 26.5.1 arm64, Docker CLI 28.1.1 and Compose 2.35.1
+using context `default`, connected to **Podman Engine 6.0.2** on Fedora 44 arm64
+(kernel 7.1.3-200.fc44.aarch64), with four vCPUs and about 9.7 GiB RAM. BuildKit
+built the Dockerfiles; Podman's Docker-compatible API ran the containers. This
+bounded configured profile passed local bundle checks; this record does not
+establish Docker Desktop runtime acceptance. No engine/context switch is needed. Python, npm, uv and compilers are
+unnecessary for installation; host Python 3.11+ is needed only for the standalone backup
+utility. Choose a Linux image architecture matching the server. With Docker Engine, use
+28+ for its localhost-published-port isolation fix; the observed Podman profile
+was checked directly for private bindings. Keep the server firewall private; Docker documents the
 older-engine localhost publishing caveat in
 [port publishing](https://docs.docker.com/engine/network/port-publishing/).
 
@@ -251,9 +257,49 @@ make those externally accessible.
 
 Parser downloads are explicit via `download-parser-models`; normal application
 PDF conversion can also download missing default assets lazily if not warmed.
-Cache capacity needs monitoring and the required repositories must be reachable
-for downloads. This bundle does not claim offline PDF acceptance or pin every
-upstream model revision. Record the warmed model snapshots for a candidate;
+The `download-parser-models` command warms layout/tableformer/rapidocr, but it
+**does not alone warm PDF structure-aware chunking**. Docling's default
+HybridChunker also requires tokenizer/config files from
+`sentence-transformers/all-MiniLM-L6-v2` in `HF_HOME`. The M4 acceptance probe used
+revision `1110a243fdf4706b3f48f1d95db1a4f5529b4d41`: `config.json`,
+`sentence_bert_config.json`, `special_tokens_map.json`, `tokenizer.json`,
+`tokenizer_config.json`, and `vocab.txt` (698,882 bytes total, no model weights).
+It also selected `DOCLING_ARTIFACTS_PATH=/var/cache/hermione/docling/models` for the
+downloaded layout/table/OCR assets. Put that setting in the private operator file
+when using this warmed profile; the API and worker must use the same cache.
+
+Hugging Face [documents revision-pinned and file-filtered downloads](https://huggingface.co/docs/huggingface_hub/guides/download).
+A bounded explicit tokenizer-cache provisioning command, using the selected
+backend and its existing cache volume after `setup`, is:
+
+```sh
+docker compose --env-file release.env --env-file operator.env -f compose.yaml \
+  run --rm -T --no-deps --pull never migrate \
+  timeout 180 /app/.venv/bin/python - <<'PY_TOKENIZER'
+from pathlib import Path
+from huggingface_hub import snapshot_download
+revision = "1110a243fdf4706b3f48f1d95db1a4f5529b4d41"
+files = ["config.json", "sentence_bert_config.json", "special_tokens_map.json",
+         "tokenizer.json", "tokenizer_config.json", "vocab.txt"]
+snapshot = Path(snapshot_download("sentence-transformers/all-MiniLM-L6-v2",
+                                revision=revision, allow_patterns=files, max_workers=2))
+assert sum((snapshot / name).stat().st_size for name in files) == 698882
+# HybridChunker's default resolves main; select this exact cached revision offline.
+reference = snapshot.parent.parent / "refs" / "main"
+reference.parent.mkdir(parents=True, exist_ok=True)
+reference.write_text(revision)
+print("Tokenizer cache prepared; no inference weights downloaded")
+PY_TOKENIZER
+```
+
+This explicit command is a provisioning recipe, not a new executed download in
+the build evidence; the acceptance harness independently verifies pinned file
+blob IDs and offline normalize/chunk behavior. Runtime online resolution can
+refresh the default tokenizer's `main` reference; retain the verified snapshot
+and record cache revisions. Do not infer complete offline support from cache
+markers or the parser-download command alone. Cache capacity needs monitoring and
+the required repositories must be reachable for downloads. This bundle does not
+claim general offline PDF acceptance or pin every upstream model revision. Record the warmed model snapshots for a candidate;
 clear/rebuild only the parser-cache volume while services are stopped, never the
 database volume. Keep optional cache backups separate from required library/key
 backups. Restart preserves caches; a cache marker check does not establish that
@@ -299,7 +345,10 @@ selections before requesting any pull, and never needs operator secrets.
 
 The earlier preparation evidence below predates the full frozen M4 build; see
 [the M4 build record](../history/server-m4-release-build-2026-11-15.md) for current
-image identities and verification. The earlier tested target was **linux/arm64 under Docker Desktop**.
+image identities and verification. Earlier evidence identified **linux/arm64**
+but called the engine Docker Desktop without establishing its identity. Current
+inspection identifies the Podman profile above; retain that correction when
+interpreting the old local image evidence.
 The backend smoke image reuses D1's CPU-compatible dependency image with current
 D2 source/migrations/scripts copied in; this is not a full build of the pinned
 release Dockerfile. The nginx web image is built from `web/Dockerfile`. Record
