@@ -1,0 +1,386 @@
+{
+  "StrandsAgents/strands-decider-2B-qwen3.5-v1-2610": {
+    "revision": "216d1ccb46a9e9b036eb9187b248db98480f77d4",
+    "license": "apache-2.0",
+    "files": [
+      {
+        "name": ".gitattributes",
+        "bytes": 1570
+      },
+      {
+        "name": "LICENSE.md",
+        "bytes": 12636
+      },
+      {
+        "name": "MANIFEST.sha256",
+        "bytes": 2484
+      },
+      {
+        "name": "README.md",
+        "bytes": 18036
+      },
+      {
+        "name": "chat_template.jinja",
+        "bytes": 7755
+      },
+      {
+        "name": "eval/internal/eval.log",
+        "bytes": 6606
+      },
+      {
+        "name": "eval/internal/recipe_heldout.json",
+        "bytes": 2480
+      },
+      {
+        "name": "eval/jevbench-w4096/health.json",
+        "bytes": 270
+      },
+      {
+        "name": "eval/jevbench-w4096/manifest.json",
+        "bytes": 482
+      },
+      {
+        "name": "eval/jevbench-w4096/paired.json",
+        "bytes": 2242
+      },
+      {
+        "name": "eval/jevbench-w4096/paired.txt",
+        "bytes": 1749
+      },
+      {
+        "name": "eval/jevbench-w4096/results.jsonl",
+        "bytes": 177093
+      },
+      {
+        "name": "eval/jevbench-w4096/run_meta.json",
+        "bytes": 964
+      },
+      {
+        "name": "eval/jevbench-w4096/summary.json",
+        "bytes": 47145
+      },
+      {
+        "name": "eval/summary.json",
+        "bytes": 3503
+      },
+      {
+        "name": "head.safetensors",
+        "bytes": 12605928
+      },
+      {
+        "name": "lora/adapter_config.json",
+        "bytes": 1271
+      },
+      {
+        "name": "lora/adapter_model.safetensors",
+        "bytes": 201878888
+      },
+      {
+        "name": "provenance.json",
+        "bytes": 967
+      },
+      {
+        "name": "strands_decider_config.json",
+        "bytes": 746
+      },
+      {
+        "name": "tokenizer.json",
+        "bytes": 19989592
+      },
+      {
+        "name": "tokenizer_config.json",
+        "bytes": 1128
+      },
+      {
+        "name": "train_config.json",
+        "bytes": 2232
+      },
+      {
+        "name": "training/configs/v1-qwen3.5-2b-s0.yaml",
+        "bytes": 1159
+      },
+      {
+        "name": "training/configs/v1-qwen3.5-2b-s1.yaml",
+        "bytes": 1159
+      },
+      {
+        "name": "training/configs/v1-qwen3.5-2b-s2.yaml",
+        "bytes": 1159
+      },
+      {
+        "name": "training/data_sha256.txt",
+        "bytes": 1943
+      },
+      {
+        "name": "training/sources.md",
+        "bytes": 32448
+      },
+      {
+        "name": "training/stages.jsonl",
+        "bytes": 138
+      }
+    ]
+  },
+  "convaiinnovations/laya": {
+    "revision": "85cc74ddae6109077ebe2853a9b3077fb6606a78",
+    "license": "apache-2.0",
+    "files": [
+      {
+        "name": ".gitattributes",
+        "bytes": 1913
+      },
+      {
+        "name": "README.md",
+        "bytes": 23856
+      },
+      {
+        "name": "assets/laya_benchmark.png",
+        "bytes": 260892
+      },
+      {
+        "name": "assets/laya_benchmark_common.png",
+        "bytes": 278159
+      },
+      {
+        "name": "assets/laya_vs_jev.png",
+        "bytes": 216412
+      },
+      {
+        "name": "assets/laya_vs_jev_full.png",
+        "bytes": 487005
+      },
+      {
+        "name": "assets/logo-lockup-dark.png",
+        "bytes": 27666
+      },
+      {
+        "name": "assets/logo-lockup-dark.svg",
+        "bytes": 1590
+      },
+      {
+        "name": "assets/logo-lockup.png",
+        "bytes": 26761
+      },
+      {
+        "name": "assets/logo-lockup.svg",
+        "bytes": 1590
+      },
+      {
+        "name": "assets/logo-mark-ink.png",
+        "bytes": 17378
+      },
+      {
+        "name": "assets/logo-mark-ink.svg",
+        "bytes": 1320
+      },
+      {
+        "name": "assets/logo-mark-mono.svg",
+        "bytes": 1380
+      },
+      {
+        "name": "assets/logo-mark.png",
+        "bytes": 17962
+      },
+      {
+        "name": "assets/logo-mark.svg",
+        "bytes": 1320
+      },
+      {
+        "name": "config.json",
+        "bytes": 160
+      },
+      {
+        "name": "email_utils.py",
+        "bytes": 3937
+      },
+      {
+        "name": "encoder/config.json",
+        "bytes": 2083
+      },
+      {
+        "name": "eval/benchmark_comparison.png",
+        "bytes": 467466
+      },
+      {
+        "name": "eval/reliability_eval_in.png",
+        "bytes": 65436
+      },
+      {
+        "name": "eval/reliability_eval_zs.png",
+        "bytes": 72014
+      },
+      {
+        "name": "eval/results.json",
+        "bytes": 2976
+      },
+      {
+        "name": "eval/results.md",
+        "bytes": 1608
+      },
+      {
+        "name": "model.safetensors",
+        "bytes": 842609210
+      },
+      {
+        "name": "multilingual/encoder/config.json",
+        "bytes": 1938
+      },
+      {
+        "name": "multilingual/model.safetensors",
+        "bytes": 643835514
+      },
+      {
+        "name": "multilingual/rl_agent_config.json",
+        "bytes": 472
+      },
+      {
+        "name": "multilingual/tokenizer/tokenizer.json",
+        "bytes": 34363188
+      },
+      {
+        "name": "multilingual/tokenizer/tokenizer_config.json",
+        "bytes": 524
+      },
+      {
+        "name": "rl_agent_api.py",
+        "bytes": 4732
+      },
+      {
+        "name": "rl_agent_config.json",
+        "bytes": 745
+      },
+      {
+        "name": "rl_common.py",
+        "bytes": 19139
+      },
+      {
+        "name": "tokenizer/tokenizer.json",
+        "bytes": 3583228
+      },
+      {
+        "name": "tokenizer/tokenizer_config.json",
+        "bytes": 308
+      },
+      {
+        "name": "typed-decisions/encoder/config.json",
+        "bytes": 2084
+      },
+      {
+        "name": "typed-decisions/model.safetensors",
+        "bytes": 842609220
+      },
+      {
+        "name": "typed-decisions/rl_agent_config.json",
+        "bytes": 847
+      },
+      {
+        "name": "typed-decisions/tokenizer/tokenizer.json",
+        "bytes": 3583228
+      },
+      {
+        "name": "typed-decisions/tokenizer/tokenizer_config.json",
+        "bytes": 337
+      }
+    ]
+  },
+  "fastino/GLiNER2.5-Decide": {
+    "revision": "9d1bfb848cd16d93ee56ccbc59cd92bf0f284d90",
+    "license": "apache-2.0",
+    "files": [
+      {
+        "name": ".gitattributes",
+        "bytes": 1589
+      },
+      {
+        "name": "GLiNER-2.5-Decision-HF-Banner.png",
+        "bytes": 648274
+      },
+      {
+        "name": "README.md",
+        "bytes": 20089
+      },
+      {
+        "name": "SKILL.md",
+        "bytes": 6511
+      },
+      {
+        "name": "config.json",
+        "bytes": 1612
+      },
+      {
+        "name": "encoder_config/config.json",
+        "bytes": 920
+      },
+      {
+        "name": "model.safetensors",
+        "bytes": 1945828140
+      },
+      {
+        "name": "special_tokens_map.json",
+        "bytes": 2414
+      },
+      {
+        "name": "tokenizer.json",
+        "bytes": 8333952
+      },
+      {
+        "name": "tokenizer_config.json",
+        "bytes": 3356
+      }
+    ]
+  },
+  "Qwen/Qwen3.5-2B-Base": {
+    "revision": "b1485b2fa6dfa1287294f269f5fb618e03d52d7c",
+    "license": "apache-2.0",
+    "files": [
+      {
+        "name": ".gitattributes",
+        "bytes": 1570
+      },
+      {
+        "name": "LICENSE",
+        "bytes": 11343
+      },
+      {
+        "name": "README.md",
+        "bytes": 3721
+      },
+      {
+        "name": "config.json",
+        "bytes": 2908
+      },
+      {
+        "name": "merges.txt",
+        "bytes": 3353259
+      },
+      {
+        "name": "model.safetensors-00001-of-00001.safetensors",
+        "bytes": 4548221488
+      },
+      {
+        "name": "model.safetensors.index.json",
+        "bytes": 64460
+      },
+      {
+        "name": "preprocessor_config.json",
+        "bytes": 390
+      },
+      {
+        "name": "tokenizer.json",
+        "bytes": 12807196
+      },
+      {
+        "name": "tokenizer_config.json",
+        "bytes": 16712
+      },
+      {
+        "name": "video_preprocessor_config.json",
+        "bytes": 386
+      },
+      {
+        "name": "vocab.json",
+        "bytes": 6722759
+      }
+    ]
+  }
+}

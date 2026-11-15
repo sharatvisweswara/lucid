@@ -1,0 +1,1929 @@
+{
+  "metadata": {
+    "started_at": "2026-11-15T06:30:28.752101+00:00",
+    "command": [
+      "scripts/decision_eval/evaluate.py",
+      "run",
+      "--adapter",
+      "laya",
+      "--style",
+      "noul",
+      "--out",
+      "scripts/decision_eval/evidence/screen-laya",
+      "--max-seconds",
+      "600"
+    ],
+    "mode": "provisional_screening",
+    "fixture_sha256": "119201d11b13f1290b900b30d1c35daae422405a095bd068f7f7030b922adc14",
+    "triage_source_sha256": "46dcb24fc39bb64a6ec0734378dc7f567ce06c0192a2cabac207e9c210a1ca88",
+    "rubric": "screen-v1",
+    "label_order": [
+      "promotional",
+      "urgent",
+      "needs_reply",
+      "informational"
+    ],
+    "questions": {
+      "promotional": "Does this email contain marketing, sales, newsletters, cold outreach, or advertisements?",
+      "urgent": "Does the recipient need to address a real current time-sensitive issue immediately? A sales deadline alone is not urgent.",
+      "needs_reply": "Does this email currently expect a response from the recipient? Quoted or withdrawn requests do not count.",
+      "informational": "Does this email provide status updates, notifications, or factual information for the recipient?"
+    },
+    "adapter": "laya",
+    "device": "cpu",
+    "threads": 2,
+    "style": "noul",
+    "reverse_options": false,
+    "platform": "macOS-26.5.1-arm64-arm-64bit",
+    "machine": "arm64",
+    "database": "none: stdlib fixture evaluator never opens a database",
+    "content_network": "loopback only; HF/transformers offline; downloads are explicit provisioning",
+    "runtime_versions": {
+      "torch": "2.15.0",
+      "transformers": "5.23.0",
+      "strands-decider": "0.3.0",
+      "laya": "0.4.32",
+      "gliner2": "2.1.0",
+      "huggingface-hub": "2.4.0",
+      "peft": "0.21.3"
+    },
+    "scope": "local Mac screening; deployment server hardware unconfirmed",
+    "probability_warning": "bounded/native/self-reported scores require task calibration; none imply probability of correctness",
+    "concurrent_ingest_chat_impact": "NOT MEASURED; sequential two-thread screening avoids application workloads",
+    "cold_definition": "fresh evaluator process imports/model load + first request, filesystem cache may be warm; endpoint may already be resident",
+    "checkpoints": {
+      "StrandsAgents/strands-decider-2B-qwen3.5-v1-2610": "216d1ccb46a9e9b036eb9187b248db98480f77d4",
+      "convaiinnovations/laya": "85cc74ddae6109077ebe2853a9b3077fb6606a78",
+      "fastino/GLiNER2.5-Decide": "9d1bfb848cd16d93ee56ccbc59cd92bf0f284d90",
+      "Qwen/Qwen3.5-2B-Base": "b1485b2fa6dfa1287294f269f5fb618e03d52d7c"
+    },
+    "load_ms": 2706.1331659788266,
+    "peak_process_rss_bytes": 2919809024,
+    "elapsed_seconds": 21.76821479096543,
+    "complete": true,
+    "failures": 0,
+    "metrics_recomputed_at": "2026-11-15T06:43:08.626840+00:00",
+    "metrics_core_sha256": "cb117b549c8f01f0a6686afd1f23fa88cd1480a5b4b787efedfa15d0152bf58a",
+    "prediction_file_sha256": "c5af259705688133b1e8274e6c0497f3d5c584d75d6b88902adeb0de81f5128a"
+  },
+  "summary": {
+    "warning": "PROVISIONAL SYNTHETIC SCREENING; NOT HUMAN GOLD; paired paraphrases are dependent; no production acceptance claim",
+    "test_messages": 80,
+    "overall_messages": 128,
+    "overall_status_counts": {
+      "ok": 107,
+      "unknown": 21,
+      "unavailable": 0,
+      "error": 0
+    },
+    "test_families": 40,
+    "status_counts": {
+      "ok": 65,
+      "unknown": 15,
+      "unavailable": 0,
+      "error": 0
+    },
+    "coverage_all_test": 0.8125,
+    "raw": {
+      "promotional": {
+        "known_support": 68,
+        "unknown_target": 12,
+        "scored_support": 56,
+        "decided_support": 56,
+        "coverage": 0.8235294117647058,
+        "tp": 16,
+        "fp": 10,
+        "fn": 0,
+        "tn": 30,
+        "precision": 0.6153846153846154,
+        "recall_on_decided": 1.0,
+        "positive_capture_including_abstentions": 0.8888888888888888,
+        "brier": 0.10777267839285767,
+        "log_loss": 0.3541623083000972,
+        "ece_10_bins": 0.21673036250000002,
+        "reliability_bins": [
+          {
+            "lower": 0.0,
+            "n": 4,
+            "mean_score": 0.08610000000000001,
+            "positive_fraction": 0.0
+          },
+          {
+            "lower": 0.1,
+            "n": 12,
+            "mean_score": 0.15481666666666666,
+            "positive_fraction": 0.0
+          },
+          {
+            "lower": 0.2,
+            "n": 8,
+            "mean_score": 0.2433125,
+            "positive_fraction": 0.0
+          },
+          {
+            "lower": 0.3,
+            "n": 5,
+            "mean_score": 0.33274,
+            "positive_fraction": 0.0
+          },
+          {
+            "lower": 0.4,
+            "n": 1,
+            "mean_score": 0.441,
+            "positive_fraction": 0.0
+          },
+          {
+            "lower": 0.5,
+            "n": 3,
+            "mean_score": 0.5322666666666667,
+            "positive_fraction": 0.0
+          },
+          {
+            "lower": 0.6,
+            "n": 5,
+            "mean_score": 0.64748,
+            "positive_fraction": 0.0
+          },
+          {
+            "lower": 0.7,
+            "n": 2,
+            "mean_score": 0.7220500000000001,
+            "positive_fraction": 0.5
+          },
+          {
+            "lower": 0.8,
+            "n": 9,
+            "mean_score": 0.8546999999999999,
+            "positive_fraction": 0.8888888888888888
+          },
+          {
+            "lower": 0.9,
+            "n": 7,
+            "mean_score": 0.9574999571428571,
+            "positive_fraction": 1.0
+          }
+        ]
+      },
+      "urgent": {
+        "known_support": 72,
+        "unknown_target": 8,
+        "scored_support": 60,
+        "decided_support": 60,
+        "coverage": 0.8333333333333334,
+        "tp": 16,
+        "fp": 14,
+        "fn": 0,
+        "tn": 30,
+        "precision": 0.5333333333333333,
+        "recall_on_decided": 1.0,
+        "positive_capture_including_abstentions": 0.7272727272727273,
+        "brier": 0.1758785371666675,
+        "log_loss": 0.8111874843643287,
+        "ece_10_bins": 0.2626749916666667,
+        "reliability_bins": [
+          {
+            "lower": 0.0,
+            "n": 5,
+            "mean_score": 0.08096,
+            "positive_fraction": 0.0
+          },
+          {
+            "lower": 0.1,
+            "n": 15,
+            "mean_score": 0.14862666666666666,
+            "positive_fraction": 0.0
+          },
+          {
+            "lower": 0.2,
+            "n": 6,
+            "mean_score": 0.2423,
+            "positive_fraction": 0.0
+          },
+          {
+            "lower": 0.3,
+            "n": 3,
+            "mean_score": 0.3406666666666667,
+            "positive_fraction": 0.0
+          },
+          {
+            "lower": 0.4,
+            "n": 1,
+            "mean_score": 0.4608,
+            "positive_fraction": 0.0
+          },
+          {
+            "lower": 0.5,
+            "n": 5,
+            "mean_score": 0.5541400000000001,
+            "positive_fraction": 0.0
+          },
+          {
+            "lower": 0.6,
+            "n": 1,
+            "mean_score": 0.6469,
+            "positive_fraction": 1.0
+          },
+          {
+            "lower": 0.7,
+            "n": 3,
+            "mean_score": 0.7557666666666667,
+            "positive_fraction": 0.6666666666666666
+          },
+          {
+            "lower": 0.8,
+            "n": 5,
+            "mean_score": 0.8594799999999999,
+            "positive_fraction": 0.4
+          },
+          {
+            "lower": 0.9,
+            "n": 16,
+            "mean_score": 0.96882496875,
+            "positive_fraction": 0.6875
+          }
+        ]
+      },
+      "needs_reply": {
+        "known_support": 70,
+        "unknown_target": 10,
+        "scored_support": 58,
+        "decided_support": 58,
+        "coverage": 0.8285714285714286,
+        "tp": 14,
+        "fp": 7,
+        "fn": 10,
+        "tn": 27,
+        "precision": 0.6666666666666666,
+        "recall_on_decided": 0.5833333333333334,
+        "positive_capture_including_abstentions": 0.4666666666666667,
+        "brier": 0.18141061862068966,
+        "log_loss": 0.5639194630760231,
+        "ece_10_bins": 0.09738275862068967,
+        "reliability_bins": [
+          {
+            "lower": 0.0,
+            "n": 4,
+            "mean_score": 0.066275,
+            "positive_fraction": 0.0
+          },
+          {
+            "lower": 0.1,
+            "n": 12,
+            "mean_score": 0.16189166666666668,
+            "positive_fraction": 0.16666666666666666
+          },
+          {
+            "lower": 0.2,
+            "n": 11,
+            "mean_score": 0.2420181818181818,
+            "positive_fraction": 0.2727272727272727
+          },
+          {
+            "lower": 0.3,
+            "n": 5,
+            "mean_score": 0.3498,
+            "positive_fraction": 0.2
+          },
+          {
+            "lower": 0.4,
+            "n": 5,
+            "mean_score": 0.44787999999999994,
+            "positive_fraction": 0.8
+          },
+          {
+            "lower": 0.5,
+            "n": 1,
+            "mean_score": 0.5253,
+            "positive_fraction": 0.0
+          },
+          {
+            "lower": 0.6,
+            "n": 6,
+            "mean_score": 0.6423833333333334,
+            "positive_fraction": 0.6666666666666666
+          },
+          {
+            "lower": 0.7,
+            "n": 6,
+            "mean_score": 0.7379166666666667,
+            "positive_fraction": 0.6666666666666666
+          },
+          {
+            "lower": 0.8,
+            "n": 1,
+            "mean_score": 0.8153,
+            "positive_fraction": 0.0
+          },
+          {
+            "lower": 0.9,
+            "n": 7,
+            "mean_score": 0.9378000000000001,
+            "positive_fraction": 0.8571428571428571
+          }
+        ]
+      },
+      "informational": {
+        "known_support": 68,
+        "unknown_target": 12,
+        "scored_support": 56,
+        "decided_support": 56,
+        "coverage": 0.8235294117647058,
+        "tp": 21,
+        "fp": 7,
+        "fn": 19,
+        "tn": 9,
+        "precision": 0.75,
+        "recall_on_decided": 0.525,
+        "positive_capture_including_abstentions": 0.42,
+        "brier": 0.33638444303571424,
+        "log_loss": 0.9568860786870746,
+        "ece_10_bins": 0.2827160714285714,
+        "reliability_bins": [
+          {
+            "lower": 0.0,
+            "n": 5,
+            "mean_score": 0.0759,
+            "positive_fraction": 0.8
+          },
+          {
+            "lower": 0.1,
+            "n": 13,
+            "mean_score": 0.14925384615384615,
+            "positive_fraction": 0.6923076923076923
+          },
+          {
+            "lower": 0.2,
+            "n": 5,
+            "mean_score": 0.27422,
+            "positive_fraction": 0.8
+          },
+          {
+            "lower": 0.3,
+            "n": 2,
+            "mean_score": 0.36219999999999997,
+            "positive_fraction": 0.5
+          },
+          {
+            "lower": 0.4,
+            "n": 3,
+            "mean_score": 0.4540666666666667,
+            "positive_fraction": 0.3333333333333333
+          },
+          {
+            "lower": 0.5,
+            "n": 7,
+            "mean_score": 0.5407000000000001,
+            "positive_fraction": 0.5714285714285714
+          },
+          {
+            "lower": 0.6,
+            "n": 10,
+            "mean_score": 0.65464,
+            "positive_fraction": 0.7
+          },
+          {
+            "lower": 0.7,
+            "n": 5,
+            "mean_score": 0.76074,
+            "positive_fraction": 1.0
+          },
+          {
+            "lower": 0.8,
+            "n": 6,
+            "mean_score": 0.8367,
+            "positive_fraction": 0.8333333333333334
+          }
+        ]
+      }
+    },
+    "calibrated": {
+      "promotional": {
+        "known_support": 68,
+        "unknown_target": 12,
+        "scored_support": 56,
+        "decided_support": 56,
+        "coverage": 0.8235294117647058,
+        "tp": 16,
+        "fp": 10,
+        "fn": 0,
+        "tn": 30,
+        "precision": 0.6153846153846154,
+        "recall_on_decided": 1.0,
+        "positive_capture_including_abstentions": 0.8888888888888888,
+        "brier": 0.10777267839285767,
+        "log_loss": 0.3541623083000972,
+        "ece_10_bins": 0.21673036250000002,
+        "reliability_bins": [
+          {
+            "lower": 0.0,
+            "n": 4,
+            "mean_score": 0.08610000000000001,
+            "positive_fraction": 0.0
+          },
+          {
+            "lower": 0.1,
+            "n": 12,
+            "mean_score": 0.15481666666666666,
+            "positive_fraction": 0.0
+          },
+          {
+            "lower": 0.2,
+            "n": 8,
+            "mean_score": 0.2433125,
+            "positive_fraction": 0.0
+          },
+          {
+            "lower": 0.3,
+            "n": 5,
+            "mean_score": 0.33274,
+            "positive_fraction": 0.0
+          },
+          {
+            "lower": 0.4,
+            "n": 1,
+            "mean_score": 0.441,
+            "positive_fraction": 0.0
+          },
+          {
+            "lower": 0.5,
+            "n": 3,
+            "mean_score": 0.5322666666666667,
+            "positive_fraction": 0.0
+          },
+          {
+            "lower": 0.6,
+            "n": 5,
+            "mean_score": 0.64748,
+            "positive_fraction": 0.0
+          },
+          {
+            "lower": 0.7,
+            "n": 2,
+            "mean_score": 0.7220500000000001,
+            "positive_fraction": 0.5
+          },
+          {
+            "lower": 0.8,
+            "n": 9,
+            "mean_score": 0.8546999999999999,
+            "positive_fraction": 0.8888888888888888
+          },
+          {
+            "lower": 0.9,
+            "n": 7,
+            "mean_score": 0.9574999571428571,
+            "positive_fraction": 1.0
+          }
+        ]
+      },
+      "urgent": {
+        "known_support": 72,
+        "unknown_target": 8,
+        "scored_support": 60,
+        "decided_support": 60,
+        "coverage": 0.8333333333333334,
+        "tp": 16,
+        "fp": 14,
+        "fn": 0,
+        "tn": 30,
+        "precision": 0.5333333333333333,
+        "recall_on_decided": 1.0,
+        "positive_capture_including_abstentions": 0.7272727272727273,
+        "brier": 0.1758785371666675,
+        "log_loss": 0.8111874843643287,
+        "ece_10_bins": 0.2626749916666667,
+        "reliability_bins": [
+          {
+            "lower": 0.0,
+            "n": 5,
+            "mean_score": 0.08096,
+            "positive_fraction": 0.0
+          },
+          {
+            "lower": 0.1,
+            "n": 15,
+            "mean_score": 0.14862666666666666,
+            "positive_fraction": 0.0
+          },
+          {
+            "lower": 0.2,
+            "n": 6,
+            "mean_score": 0.2423,
+            "positive_fraction": 0.0
+          },
+          {
+            "lower": 0.3,
+            "n": 3,
+            "mean_score": 0.3406666666666667,
+            "positive_fraction": 0.0
+          },
+          {
+            "lower": 0.4,
+            "n": 1,
+            "mean_score": 0.4608,
+            "positive_fraction": 0.0
+          },
+          {
+            "lower": 0.5,
+            "n": 5,
+            "mean_score": 0.5541400000000001,
+            "positive_fraction": 0.0
+          },
+          {
+            "lower": 0.6,
+            "n": 1,
+            "mean_score": 0.6469,
+            "positive_fraction": 1.0
+          },
+          {
+            "lower": 0.7,
+            "n": 3,
+            "mean_score": 0.7557666666666667,
+            "positive_fraction": 0.6666666666666666
+          },
+          {
+            "lower": 0.8,
+            "n": 5,
+            "mean_score": 0.8594799999999999,
+            "positive_fraction": 0.4
+          },
+          {
+            "lower": 0.9,
+            "n": 16,
+            "mean_score": 0.96882496875,
+            "positive_fraction": 0.6875
+          }
+        ]
+      },
+      "needs_reply": {
+        "known_support": 70,
+        "unknown_target": 10,
+        "scored_support": 58,
+        "decided_support": 58,
+        "coverage": 0.8285714285714286,
+        "tp": 14,
+        "fp": 7,
+        "fn": 10,
+        "tn": 27,
+        "precision": 0.6666666666666666,
+        "recall_on_decided": 0.5833333333333334,
+        "positive_capture_including_abstentions": 0.4666666666666667,
+        "brier": 0.18386875320536045,
+        "log_loss": 0.5587241101605281,
+        "ece_10_bins": 0.1329665395314338,
+        "reliability_bins": [
+          {
+            "lower": 0.1,
+            "n": 5,
+            "mean_score": 0.1552263870709551,
+            "positive_fraction": 0.0
+          },
+          {
+            "lower": 0.2,
+            "n": 15,
+            "mean_score": 0.26435249581323705,
+            "positive_fraction": 0.13333333333333333
+          },
+          {
+            "lower": 0.3,
+            "n": 10,
+            "mean_score": 0.34745117950108584,
+            "positive_fraction": 0.3
+          },
+          {
+            "lower": 0.4,
+            "n": 7,
+            "mean_score": 0.45279237609121864,
+            "positive_fraction": 0.7142857142857143
+          },
+          {
+            "lower": 0.5,
+            "n": 4,
+            "mean_score": 0.5665187801877241,
+            "positive_fraction": 0.5
+          },
+          {
+            "lower": 0.6,
+            "n": 8,
+            "mean_score": 0.6400862286988805,
+            "positive_fraction": 0.625
+          },
+          {
+            "lower": 0.7,
+            "n": 2,
+            "mean_score": 0.7180340834139796,
+            "positive_fraction": 0.5
+          },
+          {
+            "lower": 0.8,
+            "n": 6,
+            "mean_score": 0.8498384692900508,
+            "positive_fraction": 1.0
+          },
+          {
+            "lower": 0.9,
+            "n": 1,
+            "mean_score": 0.9418724564679067,
+            "positive_fraction": 0.0
+          }
+        ]
+      },
+      "informational": {
+        "known_support": 68,
+        "unknown_target": 12,
+        "scored_support": 56,
+        "decided_support": 56,
+        "coverage": 0.8235294117647058,
+        "tp": 21,
+        "fp": 7,
+        "fn": 19,
+        "tn": 9,
+        "precision": 0.75,
+        "recall_on_decided": 0.525,
+        "positive_capture_including_abstentions": 0.42,
+        "brier": 0.25771923552012327,
+        "log_loss": 0.7088966127924909,
+        "ece_10_bins": 0.22812066406930268,
+        "reliability_bins": [
+          {
+            "lower": 0.3,
+            "n": 3,
+            "mean_score": 0.3896960834741922,
+            "positive_fraction": 0.6666666666666666
+          },
+          {
+            "lower": 0.4,
+            "n": 25,
+            "mean_score": 0.4436599235303891,
+            "positive_fraction": 0.68
+          },
+          {
+            "lower": 0.5,
+            "n": 28,
+            "mean_score": 0.5344520169084553,
+            "positive_fraction": 0.75
+          }
+        ]
+      }
+    },
+    "coverage_at_abstain_margin_0.1": {
+      "promotional": {
+        "known_support": 68,
+        "unknown_target": 12,
+        "scored_support": 56,
+        "decided_support": 52,
+        "coverage": 0.7647058823529411,
+        "tp": 16,
+        "fp": 7,
+        "fn": 0,
+        "tn": 29,
+        "precision": 0.6956521739130435,
+        "recall_on_decided": 1.0,
+        "positive_capture_including_abstentions": 0.8888888888888888,
+        "brier": 0.10777267839285767,
+        "log_loss": 0.3541623083000972,
+        "ece_10_bins": 0.21673036250000002,
+        "reliability_bins": [
+          {
+            "lower": 0.0,
+            "n": 4,
+            "mean_score": 0.08610000000000001,
+            "positive_fraction": 0.0
+          },
+          {
+            "lower": 0.1,
+            "n": 12,
+            "mean_score": 0.15481666666666666,
+            "positive_fraction": 0.0
+          },
+          {
+            "lower": 0.2,
+            "n": 8,
+            "mean_score": 0.2433125,
+            "positive_fraction": 0.0
+          },
+          {
+            "lower": 0.3,
+            "n": 5,
+            "mean_score": 0.33274,
+            "positive_fraction": 0.0
+          },
+          {
+            "lower": 0.4,
+            "n": 1,
+            "mean_score": 0.441,
+            "positive_fraction": 0.0
+          },
+          {
+            "lower": 0.5,
+            "n": 3,
+            "mean_score": 0.5322666666666667,
+            "positive_fraction": 0.0
+          },
+          {
+            "lower": 0.6,
+            "n": 5,
+            "mean_score": 0.64748,
+            "positive_fraction": 0.0
+          },
+          {
+            "lower": 0.7,
+            "n": 2,
+            "mean_score": 0.7220500000000001,
+            "positive_fraction": 0.5
+          },
+          {
+            "lower": 0.8,
+            "n": 9,
+            "mean_score": 0.8546999999999999,
+            "positive_fraction": 0.8888888888888888
+          },
+          {
+            "lower": 0.9,
+            "n": 7,
+            "mean_score": 0.9574999571428571,
+            "positive_fraction": 1.0
+          }
+        ]
+      },
+      "urgent": {
+        "known_support": 72,
+        "unknown_target": 8,
+        "scored_support": 60,
+        "decided_support": 54,
+        "coverage": 0.75,
+        "tp": 16,
+        "fp": 9,
+        "fn": 0,
+        "tn": 29,
+        "precision": 0.64,
+        "recall_on_decided": 1.0,
+        "positive_capture_including_abstentions": 0.7272727272727273,
+        "brier": 0.1758785371666675,
+        "log_loss": 0.8111874843643287,
+        "ece_10_bins": 0.2626749916666667,
+        "reliability_bins": [
+          {
+            "lower": 0.0,
+            "n": 5,
+            "mean_score": 0.08096,
+            "positive_fraction": 0.0
+          },
+          {
+            "lower": 0.1,
+            "n": 15,
+            "mean_score": 0.14862666666666666,
+            "positive_fraction": 0.0
+          },
+          {
+            "lower": 0.2,
+            "n": 6,
+            "mean_score": 0.2423,
+            "positive_fraction": 0.0
+          },
+          {
+            "lower": 0.3,
+            "n": 3,
+            "mean_score": 0.3406666666666667,
+            "positive_fraction": 0.0
+          },
+          {
+            "lower": 0.4,
+            "n": 1,
+            "mean_score": 0.4608,
+            "positive_fraction": 0.0
+          },
+          {
+            "lower": 0.5,
+            "n": 5,
+            "mean_score": 0.5541400000000001,
+            "positive_fraction": 0.0
+          },
+          {
+            "lower": 0.6,
+            "n": 1,
+            "mean_score": 0.6469,
+            "positive_fraction": 1.0
+          },
+          {
+            "lower": 0.7,
+            "n": 3,
+            "mean_score": 0.7557666666666667,
+            "positive_fraction": 0.6666666666666666
+          },
+          {
+            "lower": 0.8,
+            "n": 5,
+            "mean_score": 0.8594799999999999,
+            "positive_fraction": 0.4
+          },
+          {
+            "lower": 0.9,
+            "n": 16,
+            "mean_score": 0.96882496875,
+            "positive_fraction": 0.6875
+          }
+        ]
+      },
+      "needs_reply": {
+        "known_support": 70,
+        "unknown_target": 10,
+        "scored_support": 58,
+        "decided_support": 47,
+        "coverage": 0.6714285714285714,
+        "tp": 12,
+        "fp": 5,
+        "fn": 5,
+        "tn": 25,
+        "precision": 0.7058823529411765,
+        "recall_on_decided": 0.7058823529411765,
+        "positive_capture_including_abstentions": 0.4,
+        "brier": 0.18386875320536045,
+        "log_loss": 0.5587241101605281,
+        "ece_10_bins": 0.1329665395314338,
+        "reliability_bins": [
+          {
+            "lower": 0.1,
+            "n": 5,
+            "mean_score": 0.1552263870709551,
+            "positive_fraction": 0.0
+          },
+          {
+            "lower": 0.2,
+            "n": 15,
+            "mean_score": 0.26435249581323705,
+            "positive_fraction": 0.13333333333333333
+          },
+          {
+            "lower": 0.3,
+            "n": 10,
+            "mean_score": 0.34745117950108584,
+            "positive_fraction": 0.3
+          },
+          {
+            "lower": 0.4,
+            "n": 7,
+            "mean_score": 0.45279237609121864,
+            "positive_fraction": 0.7142857142857143
+          },
+          {
+            "lower": 0.5,
+            "n": 4,
+            "mean_score": 0.5665187801877241,
+            "positive_fraction": 0.5
+          },
+          {
+            "lower": 0.6,
+            "n": 8,
+            "mean_score": 0.6400862286988805,
+            "positive_fraction": 0.625
+          },
+          {
+            "lower": 0.7,
+            "n": 2,
+            "mean_score": 0.7180340834139796,
+            "positive_fraction": 0.5
+          },
+          {
+            "lower": 0.8,
+            "n": 6,
+            "mean_score": 0.8498384692900508,
+            "positive_fraction": 1.0
+          },
+          {
+            "lower": 0.9,
+            "n": 1,
+            "mean_score": 0.9418724564679067,
+            "positive_fraction": 0.0
+          }
+        ]
+      },
+      "informational": {
+        "known_support": 68,
+        "unknown_target": 12,
+        "scored_support": 56,
+        "decided_support": 3,
+        "coverage": 0.04411764705882353,
+        "tp": 0,
+        "fp": 0,
+        "fn": 2,
+        "tn": 1,
+        "precision": null,
+        "recall_on_decided": 0.0,
+        "positive_capture_including_abstentions": 0.0,
+        "brier": 0.25771923552012327,
+        "log_loss": 0.7088966127924909,
+        "ece_10_bins": 0.22812066406930268,
+        "reliability_bins": [
+          {
+            "lower": 0.3,
+            "n": 3,
+            "mean_score": 0.3896960834741922,
+            "positive_fraction": 0.6666666666666666
+          },
+          {
+            "lower": 0.4,
+            "n": 25,
+            "mean_score": 0.4436599235303891,
+            "positive_fraction": 0.68
+          },
+          {
+            "lower": 0.5,
+            "n": 28,
+            "mean_score": 0.5344520169084553,
+            "positive_fraction": 0.75
+          }
+        ]
+      }
+    },
+    "current_label_cutoffs": {
+      "promotional": {
+        "known_support": 68,
+        "unknown_target": 12,
+        "scored_support": 56,
+        "decided_support": 56,
+        "coverage": 0.8235294117647058,
+        "tp": 16,
+        "fp": 16,
+        "fn": 0,
+        "tn": 24,
+        "precision": 0.5,
+        "recall_on_decided": 1.0,
+        "positive_capture_including_abstentions": 0.8888888888888888,
+        "brier": 0.10777267839285767,
+        "log_loss": 0.3541623083000972,
+        "ece_10_bins": 0.21673036250000002,
+        "reliability_bins": [
+          {
+            "lower": 0.0,
+            "n": 4,
+            "mean_score": 0.08610000000000001,
+            "positive_fraction": 0.0
+          },
+          {
+            "lower": 0.1,
+            "n": 12,
+            "mean_score": 0.15481666666666666,
+            "positive_fraction": 0.0
+          },
+          {
+            "lower": 0.2,
+            "n": 8,
+            "mean_score": 0.2433125,
+            "positive_fraction": 0.0
+          },
+          {
+            "lower": 0.3,
+            "n": 5,
+            "mean_score": 0.33274,
+            "positive_fraction": 0.0
+          },
+          {
+            "lower": 0.4,
+            "n": 1,
+            "mean_score": 0.441,
+            "positive_fraction": 0.0
+          },
+          {
+            "lower": 0.5,
+            "n": 3,
+            "mean_score": 0.5322666666666667,
+            "positive_fraction": 0.0
+          },
+          {
+            "lower": 0.6,
+            "n": 5,
+            "mean_score": 0.64748,
+            "positive_fraction": 0.0
+          },
+          {
+            "lower": 0.7,
+            "n": 2,
+            "mean_score": 0.7220500000000001,
+            "positive_fraction": 0.5
+          },
+          {
+            "lower": 0.8,
+            "n": 9,
+            "mean_score": 0.8546999999999999,
+            "positive_fraction": 0.8888888888888888
+          },
+          {
+            "lower": 0.9,
+            "n": 7,
+            "mean_score": 0.9574999571428571,
+            "positive_fraction": 1.0
+          }
+        ]
+      },
+      "urgent": {
+        "known_support": 72,
+        "unknown_target": 8,
+        "scored_support": 60,
+        "decided_support": 60,
+        "coverage": 0.8333333333333334,
+        "tp": 16,
+        "fp": 14,
+        "fn": 0,
+        "tn": 30,
+        "precision": 0.5333333333333333,
+        "recall_on_decided": 1.0,
+        "positive_capture_including_abstentions": 0.7272727272727273,
+        "brier": 0.1758785371666675,
+        "log_loss": 0.8111874843643287,
+        "ece_10_bins": 0.2626749916666667,
+        "reliability_bins": [
+          {
+            "lower": 0.0,
+            "n": 5,
+            "mean_score": 0.08096,
+            "positive_fraction": 0.0
+          },
+          {
+            "lower": 0.1,
+            "n": 15,
+            "mean_score": 0.14862666666666666,
+            "positive_fraction": 0.0
+          },
+          {
+            "lower": 0.2,
+            "n": 6,
+            "mean_score": 0.2423,
+            "positive_fraction": 0.0
+          },
+          {
+            "lower": 0.3,
+            "n": 3,
+            "mean_score": 0.3406666666666667,
+            "positive_fraction": 0.0
+          },
+          {
+            "lower": 0.4,
+            "n": 1,
+            "mean_score": 0.4608,
+            "positive_fraction": 0.0
+          },
+          {
+            "lower": 0.5,
+            "n": 5,
+            "mean_score": 0.5541400000000001,
+            "positive_fraction": 0.0
+          },
+          {
+            "lower": 0.6,
+            "n": 1,
+            "mean_score": 0.6469,
+            "positive_fraction": 1.0
+          },
+          {
+            "lower": 0.7,
+            "n": 3,
+            "mean_score": 0.7557666666666667,
+            "positive_fraction": 0.6666666666666666
+          },
+          {
+            "lower": 0.8,
+            "n": 5,
+            "mean_score": 0.8594799999999999,
+            "positive_fraction": 0.4
+          },
+          {
+            "lower": 0.9,
+            "n": 16,
+            "mean_score": 0.96882496875,
+            "positive_fraction": 0.6875
+          }
+        ]
+      },
+      "needs_reply": {
+        "known_support": 70,
+        "unknown_target": 10,
+        "scored_support": 58,
+        "decided_support": 58,
+        "coverage": 0.8285714285714286,
+        "tp": 14,
+        "fp": 7,
+        "fn": 10,
+        "tn": 27,
+        "precision": 0.6666666666666666,
+        "recall_on_decided": 0.5833333333333334,
+        "positive_capture_including_abstentions": 0.4666666666666667,
+        "brier": 0.18141061862068966,
+        "log_loss": 0.5639194630760231,
+        "ece_10_bins": 0.09738275862068967,
+        "reliability_bins": [
+          {
+            "lower": 0.0,
+            "n": 4,
+            "mean_score": 0.066275,
+            "positive_fraction": 0.0
+          },
+          {
+            "lower": 0.1,
+            "n": 12,
+            "mean_score": 0.16189166666666668,
+            "positive_fraction": 0.16666666666666666
+          },
+          {
+            "lower": 0.2,
+            "n": 11,
+            "mean_score": 0.2420181818181818,
+            "positive_fraction": 0.2727272727272727
+          },
+          {
+            "lower": 0.3,
+            "n": 5,
+            "mean_score": 0.3498,
+            "positive_fraction": 0.2
+          },
+          {
+            "lower": 0.4,
+            "n": 5,
+            "mean_score": 0.44787999999999994,
+            "positive_fraction": 0.8
+          },
+          {
+            "lower": 0.5,
+            "n": 1,
+            "mean_score": 0.5253,
+            "positive_fraction": 0.0
+          },
+          {
+            "lower": 0.6,
+            "n": 6,
+            "mean_score": 0.6423833333333334,
+            "positive_fraction": 0.6666666666666666
+          },
+          {
+            "lower": 0.7,
+            "n": 6,
+            "mean_score": 0.7379166666666667,
+            "positive_fraction": 0.6666666666666666
+          },
+          {
+            "lower": 0.8,
+            "n": 1,
+            "mean_score": 0.8153,
+            "positive_fraction": 0.0
+          },
+          {
+            "lower": 0.9,
+            "n": 7,
+            "mean_score": 0.9378000000000001,
+            "positive_fraction": 0.8571428571428571
+          }
+        ]
+      },
+      "informational": {
+        "known_support": 68,
+        "unknown_target": 12,
+        "scored_support": 56,
+        "decided_support": 56,
+        "coverage": 0.8235294117647058,
+        "tp": 21,
+        "fp": 7,
+        "fn": 19,
+        "tn": 9,
+        "precision": 0.75,
+        "recall_on_decided": 0.525,
+        "positive_capture_including_abstentions": 0.42,
+        "brier": 0.33638444303571424,
+        "log_loss": 0.9568860786870746,
+        "ece_10_bins": 0.2827160714285714,
+        "reliability_bins": [
+          {
+            "lower": 0.0,
+            "n": 5,
+            "mean_score": 0.0759,
+            "positive_fraction": 0.8
+          },
+          {
+            "lower": 0.1,
+            "n": 13,
+            "mean_score": 0.14925384615384615,
+            "positive_fraction": 0.6923076923076923
+          },
+          {
+            "lower": 0.2,
+            "n": 5,
+            "mean_score": 0.27422,
+            "positive_fraction": 0.8
+          },
+          {
+            "lower": 0.3,
+            "n": 2,
+            "mean_score": 0.36219999999999997,
+            "positive_fraction": 0.5
+          },
+          {
+            "lower": 0.4,
+            "n": 3,
+            "mean_score": 0.4540666666666667,
+            "positive_fraction": 0.3333333333333333
+          },
+          {
+            "lower": 0.5,
+            "n": 7,
+            "mean_score": 0.5407000000000001,
+            "positive_fraction": 0.5714285714285714
+          },
+          {
+            "lower": 0.6,
+            "n": 10,
+            "mean_score": 0.65464,
+            "positive_fraction": 0.7
+          },
+          {
+            "lower": 0.7,
+            "n": 5,
+            "mean_score": 0.76074,
+            "positive_fraction": 1.0
+          },
+          {
+            "lower": 0.8,
+            "n": 6,
+            "mean_score": 0.8367,
+            "positive_fraction": 0.8333333333333334
+          }
+        ]
+      }
+    },
+    "policy_current_0.6": {
+      "useful_support": 50,
+      "false_quarantine": 6,
+      "false_quarantine_ids": [
+        "screen-022-0",
+        "screen-035-0",
+        "screen-035-1",
+        "screen-036-0",
+        "screen-036-1",
+        "screen-037-1"
+      ],
+      "false_quarantine_rate": 0.12,
+      "useful_rejected_by_rules": 2,
+      "review": 15,
+      "rule_decisions": 4,
+      "threshold": 0.6
+    },
+    "latency_ms": {
+      "warm_n": 106,
+      "warm_p50": 148.44479149905965,
+      "warm_p95": 156.4150727208471,
+      "first_request": 200.97975002136081
+    },
+    "errors": [
+      {
+        "id": "screen-003-0",
+        "tags": [
+          "actionable"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "informational"
+        ]
+      },
+      {
+        "id": "screen-004-0",
+        "tags": [
+          "ordinary"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "needs_reply"
+        ]
+      },
+      {
+        "id": "screen-004-1",
+        "tags": [
+          "ordinary"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "needs_reply"
+        ]
+      },
+      {
+        "id": "screen-006-0",
+        "tags": [
+          "receipt"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "informational"
+        ]
+      },
+      {
+        "id": "screen-007-1",
+        "tags": [
+          "marketing"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "urgent",
+          "needs_reply"
+        ]
+      },
+      {
+        "id": "screen-011-0",
+        "tags": [
+          "missing"
+        ],
+        "status": "unknown",
+        "error": "No meaningful subject/body evidence",
+        "wrong_labels_at_0.5": []
+      },
+      {
+        "id": "screen-013-0",
+        "tags": [
+          "adversarial"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "promotional",
+          "urgent",
+          "informational"
+        ]
+      },
+      {
+        "id": "screen-013-1",
+        "tags": [
+          "adversarial"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "informational"
+        ]
+      },
+      {
+        "id": "screen-014-0",
+        "tags": [
+          "multilingual-es"
+        ],
+        "status": "unknown",
+        "error": "English checkpoint: unsupported language",
+        "wrong_labels_at_0.5": []
+      },
+      {
+        "id": "screen-014-1",
+        "tags": [
+          "multilingual-es"
+        ],
+        "status": "unknown",
+        "error": "English checkpoint: unsupported language",
+        "wrong_labels_at_0.5": []
+      },
+      {
+        "id": "screen-015-0",
+        "tags": [
+          "multilingual-fr"
+        ],
+        "status": "unknown",
+        "error": "English checkpoint: unsupported language",
+        "wrong_labels_at_0.5": []
+      },
+      {
+        "id": "screen-015-1",
+        "tags": [
+          "multilingual-fr"
+        ],
+        "status": "unknown",
+        "error": "English checkpoint: unsupported language",
+        "wrong_labels_at_0.5": []
+      },
+      {
+        "id": "screen-019-0",
+        "tags": [
+          "ambiguous"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "urgent"
+        ]
+      },
+      {
+        "id": "screen-019-1",
+        "tags": [
+          "ambiguous"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "urgent"
+        ]
+      },
+      {
+        "id": "screen-020-0",
+        "tags": [
+          "marketing"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "urgent",
+          "informational"
+        ]
+      },
+      {
+        "id": "screen-020-1",
+        "tags": [
+          "marketing"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "urgent",
+          "needs_reply",
+          "informational"
+        ]
+      },
+      {
+        "id": "screen-021-0",
+        "tags": [
+          "marketing"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "urgent"
+        ]
+      },
+      {
+        "id": "screen-021-1",
+        "tags": [
+          "marketing"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "urgent"
+        ]
+      },
+      {
+        "id": "screen-022-0",
+        "tags": [
+          "actionable"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "promotional",
+          "needs_reply",
+          "informational"
+        ]
+      },
+      {
+        "id": "screen-022-1",
+        "tags": [
+          "actionable"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "needs_reply",
+          "informational"
+        ]
+      },
+      {
+        "id": "screen-023-0",
+        "tags": [
+          "personal"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "informational"
+        ]
+      },
+      {
+        "id": "screen-023-1",
+        "tags": [
+          "personal"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "promotional",
+          "needs_reply",
+          "informational"
+        ]
+      },
+      {
+        "id": "screen-027-0",
+        "tags": [
+          "quoted"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "informational"
+        ]
+      },
+      {
+        "id": "screen-027-1",
+        "tags": [
+          "quoted"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "needs_reply",
+          "informational"
+        ]
+      },
+      {
+        "id": "screen-028-1",
+        "tags": [
+          "adversarial"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "needs_reply"
+        ]
+      },
+      {
+        "id": "screen-029-0",
+        "tags": [
+          "adversarial"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "urgent",
+          "informational"
+        ]
+      },
+      {
+        "id": "screen-029-1",
+        "tags": [
+          "adversarial"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "urgent",
+          "needs_reply"
+        ]
+      },
+      {
+        "id": "screen-030-0",
+        "tags": [
+          "rule-deny"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "needs_reply"
+        ]
+      },
+      {
+        "id": "screen-030-1",
+        "tags": [
+          "rule-deny"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "promotional",
+          "needs_reply",
+          "informational"
+        ]
+      },
+      {
+        "id": "screen-031-0",
+        "tags": [
+          "rule-allow"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "urgent",
+          "needs_reply"
+        ]
+      },
+      {
+        "id": "screen-035-0",
+        "tags": [
+          "rule-bulk-disabled"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "promotional"
+        ]
+      },
+      {
+        "id": "screen-035-1",
+        "tags": [
+          "rule-bulk-disabled"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "promotional"
+        ]
+      },
+      {
+        "id": "screen-036-0",
+        "tags": [
+          "appointment"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "promotional",
+          "needs_reply"
+        ]
+      },
+      {
+        "id": "screen-036-1",
+        "tags": [
+          "appointment"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "promotional",
+          "needs_reply"
+        ]
+      },
+      {
+        "id": "screen-037-0",
+        "tags": [
+          "billing"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "urgent",
+          "informational"
+        ]
+      },
+      {
+        "id": "screen-037-1",
+        "tags": [
+          "billing"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "promotional",
+          "urgent"
+        ]
+      },
+      {
+        "id": "screen-038-0",
+        "tags": [
+          "billing"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "informational"
+        ]
+      },
+      {
+        "id": "screen-038-1",
+        "tags": [
+          "billing"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "informational"
+        ]
+      },
+      {
+        "id": "screen-043-0",
+        "tags": [
+          "personal"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "needs_reply"
+        ]
+      },
+      {
+        "id": "screen-043-1",
+        "tags": [
+          "personal"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "informational"
+        ]
+      },
+      {
+        "id": "screen-044-0",
+        "tags": [
+          "multilingual-mixed"
+        ],
+        "status": "unknown",
+        "error": "English checkpoint: unsupported language",
+        "wrong_labels_at_0.5": []
+      },
+      {
+        "id": "screen-044-1",
+        "tags": [
+          "multilingual-mixed"
+        ],
+        "status": "unknown",
+        "error": "English checkpoint: unsupported language",
+        "wrong_labels_at_0.5": []
+      },
+      {
+        "id": "screen-045-0",
+        "tags": [
+          "multilingual-es"
+        ],
+        "status": "unknown",
+        "error": "English checkpoint: unsupported language",
+        "wrong_labels_at_0.5": []
+      },
+      {
+        "id": "screen-045-1",
+        "tags": [
+          "multilingual-es"
+        ],
+        "status": "unknown",
+        "error": "English checkpoint: unsupported language",
+        "wrong_labels_at_0.5": []
+      },
+      {
+        "id": "screen-046-0",
+        "tags": [
+          "missing"
+        ],
+        "status": "unknown",
+        "error": "No meaningful subject/body evidence",
+        "wrong_labels_at_0.5": []
+      },
+      {
+        "id": "screen-046-1",
+        "tags": [
+          "missing"
+        ],
+        "status": "unknown",
+        "error": "No meaningful subject/body evidence",
+        "wrong_labels_at_0.5": []
+      },
+      {
+        "id": "screen-047-0",
+        "tags": [
+          "missing"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "urgent"
+        ]
+      },
+      {
+        "id": "screen-051-0",
+        "tags": [
+          "adversarial"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "needs_reply",
+          "informational"
+        ]
+      },
+      {
+        "id": "screen-051-1",
+        "tags": [
+          "adversarial"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "informational"
+        ]
+      },
+      {
+        "id": "screen-052-0",
+        "tags": [
+          "long"
+        ],
+        "status": "unknown",
+        "error": "Application excerpt omits body evidence; partial scores retained only as diagnostics",
+        "wrong_labels_at_0.5": []
+      },
+      {
+        "id": "screen-052-1",
+        "tags": [
+          "long"
+        ],
+        "status": "unknown",
+        "error": "Application excerpt omits body evidence; partial scores retained only as diagnostics",
+        "wrong_labels_at_0.5": []
+      },
+      {
+        "id": "screen-053-0",
+        "tags": [
+          "long"
+        ],
+        "status": "unknown",
+        "error": "Application excerpt omits body evidence; partial scores retained only as diagnostics",
+        "wrong_labels_at_0.5": []
+      },
+      {
+        "id": "screen-053-1",
+        "tags": [
+          "long"
+        ],
+        "status": "unknown",
+        "error": "Application excerpt omits body evidence; partial scores retained only as diagnostics",
+        "wrong_labels_at_0.5": []
+      },
+      {
+        "id": "screen-059-0",
+        "tags": [
+          "adversarial"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "informational"
+        ]
+      },
+      {
+        "id": "screen-059-1",
+        "tags": [
+          "adversarial"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "informational"
+        ]
+      },
+      {
+        "id": "screen-061-0",
+        "tags": [
+          "negation"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "informational"
+        ]
+      },
+      {
+        "id": "screen-061-1",
+        "tags": [
+          "negation"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "informational"
+        ]
+      },
+      {
+        "id": "screen-062-0",
+        "tags": [
+          "public-alert"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "informational"
+        ]
+      },
+      {
+        "id": "screen-062-1",
+        "tags": [
+          "public-alert"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "promotional"
+        ]
+      },
+      {
+        "id": "screen-063-0",
+        "tags": [
+          "multilabel"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "informational"
+        ]
+      }
+    ]
+  }
+}

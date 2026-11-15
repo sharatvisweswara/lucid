@@ -1,0 +1,37 @@
+keywords: 1/128 ok 0.1 ms
+keywords: 8/128 ok 0.0 ms
+keywords: 16/128 ok 0.0 ms
+keywords: 24/128 ok 0.0 ms
+keywords: 32/128 ok 0.0 ms
+keywords: 40/128 ok 0.0 ms
+keywords: 48/128 ok 0.0 ms
+keywords: 56/128 ok 0.0 ms
+keywords: 64/128 ok 0.0 ms
+keywords: 72/128 ok 0.0 ms
+keywords: 80/128 ok 0.0 ms
+keywords: 88/128 ok 0.0 ms
+keywords: 96/128 ok 0.0 ms
+keywords: 104/128 ok 0.0 ms
+keywords: 112/128 ok 0.0 ms
+keywords: 120/128 ok 0.0 ms
+keywords: 128/128 ok 0.0 ms
+Traceback (most recent call last):
+  File "/Users/sharat/orca/workspaces/hermione/hermione-s1-decision-evaluation/scripts/decision_eval/evaluate.py", line 350, in <module>
+    raise SystemExit(main())
+                     ^^^^^^
+  File "/Users/sharat/orca/workspaces/hermione/hermione-s1-decision-evaluation/scripts/decision_eval/evaluate.py", line 346, in main
+    return run(args)
+           ^^^^^^^^^
+  File "/Users/sharat/orca/workspaces/hermione/hermione-s1-decision-evaluation/scripts/decision_eval/evaluate.py", line 208, in run
+    calibration = fit_temperatures(outputs)
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/sharat/orca/workspaces/hermione/hermione-s1-decision-evaluation/scripts/decision_eval/core.py", line 193, in fit_temperatures
+    best = min(grid, key=loss)
+           ^^^^^^^^^^^^^^^^^^^
+  File "/Users/sharat/orca/workspaces/hermione/hermione-s1-decision-evaluation/scripts/decision_eval/core.py", line 188, in loss
+    return sum(
+           ^^^^
+  File "/Users/sharat/orca/workspaces/hermione/hermione-s1-decision-evaluation/scripts/decision_eval/core.py", line 189, in <genexpr>
+    -(math.log(temperature(p, t)) if y else math.log(1 - temperature(p, t)))
+                                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+ValueError: math domain error

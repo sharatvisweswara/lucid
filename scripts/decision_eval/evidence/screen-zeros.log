@@ -1,0 +1,18 @@
+zeros: 1/128 ok 0.0 ms
+zeros: 8/128 ok 0.0 ms
+zeros: 16/128 ok 0.0 ms
+zeros: 24/128 ok 0.0 ms
+zeros: 32/128 ok 0.0 ms
+zeros: 40/128 ok 0.0 ms
+zeros: 48/128 ok 0.0 ms
+zeros: 56/128 ok 0.0 ms
+zeros: 64/128 ok 0.0 ms
+zeros: 72/128 ok 0.0 ms
+zeros: 80/128 ok 0.0 ms
+zeros: 88/128 ok 0.0 ms
+zeros: 96/128 ok 0.0 ms
+zeros: 104/128 ok 0.0 ms
+zeros: 112/128 ok 0.0 ms
+zeros: 120/128 ok 0.0 ms
+zeros: 128/128 ok 0.0 ms
+{"out": "scripts/decision_eval/evidence/screen-zeros", "load_ms": 0.0074160052463412285, "peak_rss": 37601280, "statuses": {"ok": 77, "unknown": 3, "unavailable": 0, "error": 0}, "failures": 0}

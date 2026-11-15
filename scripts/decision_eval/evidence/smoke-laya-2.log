@@ -1,0 +1,5 @@
+W1114 22:36:05.262000 41619 .venv/lib/python3.12/site-packages/torch/distributed/elastic/multiprocessing/redirects.py:35] NOTE: Redirects are currently not supported in MacOs.
+/Users/sharat/orca/workspaces/hermione/hermione-s1-decision-evaluation/scripts/decision_eval/.venv/lib/python3.12/site-packages/laya/agent.py:2259: RuntimeWarning: laya: this checkpoint ships invalid temperatures or values outside [0.5, 5]; using choice:11+=0.10058280825614929 -> 0.5. Treat confidence from the affected entries as uncalibrated.
+  return Agent(model_id_or_path, device=device, token=token, subfolder=subfolder, fast=fast,
+laya: 1/4 ok 155.9 ms
+{"out": "scripts/decision_eval/evidence/smoke-laya-2", "load_ms": 2361.678958986886, "peak_rss": 2919170048, "statuses": {"ok": 0, "unknown": 0, "unavailable": 0, "error": 0}, "failures": 0}

@@ -1,0 +1,1339 @@
+{
+  "metadata": {
+    "started_at": "2026-11-15T06:32:29.950302+00:00",
+    "command": [
+      "scripts/decision_eval/evaluate.py",
+      "run",
+      "--adapter",
+      "zeros",
+      "--out",
+      "scripts/decision_eval/evidence/screen-zeros",
+      "--max-seconds",
+      "600"
+    ],
+    "mode": "provisional_screening",
+    "fixture_sha256": "119201d11b13f1290b900b30d1c35daae422405a095bd068f7f7030b922adc14",
+    "triage_source_sha256": "46dcb24fc39bb64a6ec0734378dc7f567ce06c0192a2cabac207e9c210a1ca88",
+    "rubric": "screen-v1",
+    "label_order": [
+      "promotional",
+      "urgent",
+      "needs_reply",
+      "informational"
+    ],
+    "questions": {
+      "promotional": "Does this email contain marketing, sales, newsletters, cold outreach, or advertisements?",
+      "urgent": "Does the recipient need to address a real current time-sensitive issue immediately? A sales deadline alone is not urgent.",
+      "needs_reply": "Does this email currently expect a response from the recipient? Quoted or withdrawn requests do not count.",
+      "informational": "Does this email provide status updates, notifications, or factual information for the recipient?"
+    },
+    "adapter": "zeros",
+    "device": "cpu",
+    "threads": 2,
+    "style": "noul",
+    "reverse_options": false,
+    "platform": "macOS-26.5.1-arm64-arm-64bit",
+    "machine": "arm64",
+    "database": "none: stdlib fixture evaluator never opens a database",
+    "content_network": "loopback only; HF/transformers offline; downloads are explicit provisioning",
+    "runtime_versions": {
+      "torch": "2.15.0",
+      "transformers": "5.23.0",
+      "strands-decider": "0.3.0",
+      "laya": "0.4.32",
+      "gliner2": "2.1.0",
+      "huggingface-hub": "2.4.0",
+      "peft": "0.21.3"
+    },
+    "scope": "local Mac screening; deployment server hardware unconfirmed",
+    "probability_warning": "bounded/native/self-reported scores require task calibration; none imply probability of correctness",
+    "concurrent_ingest_chat_impact": "NOT MEASURED; sequential two-thread screening avoids application workloads",
+    "cold_definition": "fresh evaluator process imports/model load + first request, filesystem cache may be warm; endpoint may already be resident",
+    "checkpoints": {
+      "StrandsAgents/strands-decider-2B-qwen3.5-v1-2610": "216d1ccb46a9e9b036eb9187b248db98480f77d4",
+      "convaiinnovations/laya": "85cc74ddae6109077ebe2853a9b3077fb6606a78",
+      "fastino/GLiNER2.5-Decide": "9d1bfb848cd16d93ee56ccbc59cd92bf0f284d90",
+      "Qwen/Qwen3.5-2B-Base": "b1485b2fa6dfa1287294f269f5fb618e03d52d7c"
+    },
+    "load_ms": 0.0074160052463412285,
+    "peak_process_rss_bytes": 37601280,
+    "elapsed_seconds": 0.13719425001181662,
+    "complete": true,
+    "failures": 0,
+    "metrics_recomputed_at": "2026-11-15T06:43:08.644302+00:00",
+    "metrics_core_sha256": "cb117b549c8f01f0a6686afd1f23fa88cd1480a5b4b787efedfa15d0152bf58a",
+    "prediction_file_sha256": "8e66966050e438b39296aa7f4dd01b1d19844737278d5b903621b3ba6438edbe"
+  },
+  "summary": {
+    "warning": "PROVISIONAL SYNTHETIC SCREENING; NOT HUMAN GOLD; paired paraphrases are dependent; no production acceptance claim",
+    "test_messages": 80,
+    "overall_messages": 128,
+    "overall_status_counts": {
+      "ok": 125,
+      "unknown": 3,
+      "unavailable": 0,
+      "error": 0
+    },
+    "test_families": 40,
+    "status_counts": {
+      "ok": 77,
+      "unknown": 3,
+      "unavailable": 0,
+      "error": 0
+    },
+    "coverage_all_test": 0.9625,
+    "raw": {
+      "promotional": {
+        "known_support": 68,
+        "unknown_target": 12,
+        "scored_support": 68,
+        "decided_support": 68,
+        "coverage": 1.0,
+        "tp": 0,
+        "fp": 0,
+        "fn": 18,
+        "tn": 50,
+        "precision": null,
+        "recall_on_decided": 0.0,
+        "positive_capture_including_abstentions": 0.0,
+        "brier": 0.26470582941177473,
+        "log_loss": 4.266554804665441,
+        "ece_10_bins": 0.2647057823529412,
+        "reliability_bins": [
+          {
+            "lower": 0.0,
+            "n": 68,
+            "mean_score": 9.99999999999999e-08,
+            "positive_fraction": 0.2647058823529412
+          }
+        ]
+      },
+      "urgent": {
+        "known_support": 72,
+        "unknown_target": 8,
+        "scored_support": 72,
+        "decided_support": 72,
+        "coverage": 1.0,
+        "tp": 0,
+        "fp": 0,
+        "fn": 22,
+        "tn": 50,
+        "precision": null,
+        "recall_on_decided": 0.0,
+        "positive_capture_including_abstentions": 0.0,
+        "brier": 0.3055554944444545,
+        "log_loss": 4.924973740570602,
+        "ece_10_bins": 0.3055554555555556,
+        "reliability_bins": [
+          {
+            "lower": 0.0,
+            "n": 72,
+            "mean_score": 9.99999999999999e-08,
+            "positive_fraction": 0.3055555555555556
+          }
+        ]
+      },
+      "needs_reply": {
+        "known_support": 70,
+        "unknown_target": 10,
+        "scored_support": 70,
+        "decided_support": 70,
+        "coverage": 1.0,
+        "tp": 0,
+        "fp": 0,
+        "fn": 30,
+        "tn": 40,
+        "precision": null,
+        "recall_on_decided": 0.0,
+        "positive_capture_including_abstentions": 0.0,
+        "brier": 0.4285713428571529,
+        "log_loss": 6.907755336124997,
+        "ece_10_bins": 0.42857132857142854,
+        "reliability_bins": [
+          {
+            "lower": 0.0,
+            "n": 70,
+            "mean_score": 9.99999999999999e-08,
+            "positive_fraction": 0.42857142857142855
+          }
+        ]
+      },
+      "informational": {
+        "known_support": 68,
+        "unknown_target": 12,
+        "scored_support": 68,
+        "decided_support": 68,
+        "coverage": 1.0,
+        "tp": 0,
+        "fp": 0,
+        "fn": 50,
+        "tn": 18,
+        "precision": null,
+        "recall_on_decided": 0.0,
+        "positive_capture_including_abstentions": 0.0,
+        "brier": 0.7352939705882454,
+        "log_loss": 11.851540946292884,
+        "ece_10_bins": 0.7352940176470589,
+        "reliability_bins": [
+          {
+            "lower": 0.0,
+            "n": 68,
+            "mean_score": 9.99999999999999e-08,
+            "positive_fraction": 0.7352941176470589
+          }
+        ]
+      }
+    },
+    "calibrated": {
+      "promotional": {
+        "known_support": 68,
+        "unknown_target": 12,
+        "scored_support": 68,
+        "decided_support": 68,
+        "coverage": 1.0,
+        "tp": 0,
+        "fp": 0,
+        "fn": 18,
+        "tn": 50,
+        "precision": null,
+        "recall_on_decided": 0.0,
+        "positive_capture_including_abstentions": 0.0,
+        "brier": 0.21625866851443318,
+        "log_loss": 0.6584990793258164,
+        "ece_10_bins": 0.1470441781021647,
+        "reliability_bins": [
+          {
+            "lower": 0.1,
+            "n": 68,
+            "mean_score": 0.11766170425077649,
+            "positive_fraction": 0.2647058823529412
+          }
+        ]
+      },
+      "urgent": {
+        "known_support": 72,
+        "unknown_target": 8,
+        "scored_support": 72,
+        "decided_support": 72,
+        "coverage": 1.0,
+        "tp": 0,
+        "fp": 0,
+        "fn": 22,
+        "tn": 50,
+        "precision": null,
+        "recall_on_decided": 0.0,
+        "positive_capture_including_abstentions": 0.0,
+        "brier": 0.24749545738283377,
+        "log_loss": 0.7408014463139614,
+        "ece_10_bins": 0.1878938513047791,
+        "reliability_bins": [
+          {
+            "lower": 0.1,
+            "n": 72,
+            "mean_score": 0.11766170425077647,
+            "positive_fraction": 0.3055555555555556
+          }
+        ]
+      },
+      "needs_reply": {
+        "known_support": 70,
+        "unknown_target": 10,
+        "scored_support": 70,
+        "decided_support": 70,
+        "coverage": 1.0,
+        "tp": 0,
+        "fp": 0,
+        "fn": 30,
+        "tn": 40,
+        "precision": null,
+        "recall_on_decided": 0.0,
+        "positive_capture_including_abstentions": 0.0,
+        "brier": 0.3415628158608174,
+        "log_loss": 0.988649145758261,
+        "ece_10_bins": 0.3109097243206521,
+        "reliability_bins": [
+          {
+            "lower": 0.1,
+            "n": 70,
+            "mean_score": 0.11766170425077646,
+            "positive_fraction": 0.42857142857142855
+          }
+        ]
+      },
+      "informational": {
+        "known_support": 68,
+        "unknown_target": 12,
+        "scored_support": 68,
+        "decided_support": 68,
+        "coverage": 1.0,
+        "tp": 0,
+        "fp": 0,
+        "fn": 50,
+        "tn": 18,
+        "precision": null,
+        "recall_on_decided": 0.0,
+        "positive_capture_including_abstentions": 0.0,
+        "brier": 0.5761064762784083,
+        "log_loss": 1.6066223470292467,
+        "ece_10_bins": 0.6176324133962824,
+        "reliability_bins": [
+          {
+            "lower": 0.1,
+            "n": 68,
+            "mean_score": 0.11766170425077649,
+            "positive_fraction": 0.7352941176470589
+          }
+        ]
+      }
+    },
+    "coverage_at_abstain_margin_0.1": {
+      "promotional": {
+        "known_support": 68,
+        "unknown_target": 12,
+        "scored_support": 68,
+        "decided_support": 68,
+        "coverage": 1.0,
+        "tp": 0,
+        "fp": 0,
+        "fn": 18,
+        "tn": 50,
+        "precision": null,
+        "recall_on_decided": 0.0,
+        "positive_capture_including_abstentions": 0.0,
+        "brier": 0.21625866851443318,
+        "log_loss": 0.6584990793258164,
+        "ece_10_bins": 0.1470441781021647,
+        "reliability_bins": [
+          {
+            "lower": 0.1,
+            "n": 68,
+            "mean_score": 0.11766170425077649,
+            "positive_fraction": 0.2647058823529412
+          }
+        ]
+      },
+      "urgent": {
+        "known_support": 72,
+        "unknown_target": 8,
+        "scored_support": 72,
+        "decided_support": 72,
+        "coverage": 1.0,
+        "tp": 0,
+        "fp": 0,
+        "fn": 22,
+        "tn": 50,
+        "precision": null,
+        "recall_on_decided": 0.0,
+        "positive_capture_including_abstentions": 0.0,
+        "brier": 0.24749545738283377,
+        "log_loss": 0.7408014463139614,
+        "ece_10_bins": 0.1878938513047791,
+        "reliability_bins": [
+          {
+            "lower": 0.1,
+            "n": 72,
+            "mean_score": 0.11766170425077647,
+            "positive_fraction": 0.3055555555555556
+          }
+        ]
+      },
+      "needs_reply": {
+        "known_support": 70,
+        "unknown_target": 10,
+        "scored_support": 70,
+        "decided_support": 70,
+        "coverage": 1.0,
+        "tp": 0,
+        "fp": 0,
+        "fn": 30,
+        "tn": 40,
+        "precision": null,
+        "recall_on_decided": 0.0,
+        "positive_capture_including_abstentions": 0.0,
+        "brier": 0.3415628158608174,
+        "log_loss": 0.988649145758261,
+        "ece_10_bins": 0.3109097243206521,
+        "reliability_bins": [
+          {
+            "lower": 0.1,
+            "n": 70,
+            "mean_score": 0.11766170425077646,
+            "positive_fraction": 0.42857142857142855
+          }
+        ]
+      },
+      "informational": {
+        "known_support": 68,
+        "unknown_target": 12,
+        "scored_support": 68,
+        "decided_support": 68,
+        "coverage": 1.0,
+        "tp": 0,
+        "fp": 0,
+        "fn": 50,
+        "tn": 18,
+        "precision": null,
+        "recall_on_decided": 0.0,
+        "positive_capture_including_abstentions": 0.0,
+        "brier": 0.5761064762784083,
+        "log_loss": 1.6066223470292467,
+        "ece_10_bins": 0.6176324133962824,
+        "reliability_bins": [
+          {
+            "lower": 0.1,
+            "n": 68,
+            "mean_score": 0.11766170425077649,
+            "positive_fraction": 0.7352941176470589
+          }
+        ]
+      }
+    },
+    "current_label_cutoffs": {
+      "promotional": {
+        "known_support": 68,
+        "unknown_target": 12,
+        "scored_support": 68,
+        "decided_support": 68,
+        "coverage": 1.0,
+        "tp": 0,
+        "fp": 0,
+        "fn": 18,
+        "tn": 50,
+        "precision": null,
+        "recall_on_decided": 0.0,
+        "positive_capture_including_abstentions": 0.0,
+        "brier": 0.26470582941177473,
+        "log_loss": 4.266554804665441,
+        "ece_10_bins": 0.2647057823529412,
+        "reliability_bins": [
+          {
+            "lower": 0.0,
+            "n": 68,
+            "mean_score": 9.99999999999999e-08,
+            "positive_fraction": 0.2647058823529412
+          }
+        ]
+      },
+      "urgent": {
+        "known_support": 72,
+        "unknown_target": 8,
+        "scored_support": 72,
+        "decided_support": 72,
+        "coverage": 1.0,
+        "tp": 0,
+        "fp": 0,
+        "fn": 22,
+        "tn": 50,
+        "precision": null,
+        "recall_on_decided": 0.0,
+        "positive_capture_including_abstentions": 0.0,
+        "brier": 0.3055554944444545,
+        "log_loss": 4.924973740570602,
+        "ece_10_bins": 0.3055554555555556,
+        "reliability_bins": [
+          {
+            "lower": 0.0,
+            "n": 72,
+            "mean_score": 9.99999999999999e-08,
+            "positive_fraction": 0.3055555555555556
+          }
+        ]
+      },
+      "needs_reply": {
+        "known_support": 70,
+        "unknown_target": 10,
+        "scored_support": 70,
+        "decided_support": 70,
+        "coverage": 1.0,
+        "tp": 0,
+        "fp": 0,
+        "fn": 30,
+        "tn": 40,
+        "precision": null,
+        "recall_on_decided": 0.0,
+        "positive_capture_including_abstentions": 0.0,
+        "brier": 0.4285713428571529,
+        "log_loss": 6.907755336124997,
+        "ece_10_bins": 0.42857132857142854,
+        "reliability_bins": [
+          {
+            "lower": 0.0,
+            "n": 70,
+            "mean_score": 9.99999999999999e-08,
+            "positive_fraction": 0.42857142857142855
+          }
+        ]
+      },
+      "informational": {
+        "known_support": 68,
+        "unknown_target": 12,
+        "scored_support": 68,
+        "decided_support": 68,
+        "coverage": 1.0,
+        "tp": 0,
+        "fp": 0,
+        "fn": 50,
+        "tn": 18,
+        "precision": null,
+        "recall_on_decided": 0.0,
+        "positive_capture_including_abstentions": 0.0,
+        "brier": 0.7352939705882454,
+        "log_loss": 11.851540946292884,
+        "ece_10_bins": 0.7352940176470589,
+        "reliability_bins": [
+          {
+            "lower": 0.0,
+            "n": 68,
+            "mean_score": 9.99999999999999e-08,
+            "positive_fraction": 0.7352941176470589
+          }
+        ]
+      }
+    },
+    "policy_current_0.6": {
+      "useful_support": 50,
+      "false_quarantine": 0,
+      "false_quarantine_ids": [],
+      "false_quarantine_rate": 0.0,
+      "useful_rejected_by_rules": 2,
+      "review": 3,
+      "rule_decisions": 4,
+      "threshold": 0.6
+    },
+    "latency_ms": {
+      "warm_n": 124,
+      "warm_p50": 0.002541986759752035,
+      "warm_p95": 0.0036170735256746394,
+      "first_request": 0.009874987881630659
+    },
+    "errors": [
+      {
+        "id": "screen-003-0",
+        "tags": [
+          "actionable"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "urgent",
+          "needs_reply",
+          "informational"
+        ]
+      },
+      {
+        "id": "screen-003-1",
+        "tags": [
+          "actionable"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "urgent",
+          "needs_reply",
+          "informational"
+        ]
+      },
+      {
+        "id": "screen-004-0",
+        "tags": [
+          "ordinary"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "needs_reply"
+        ]
+      },
+      {
+        "id": "screen-004-1",
+        "tags": [
+          "ordinary"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "needs_reply"
+        ]
+      },
+      {
+        "id": "screen-005-0",
+        "tags": [
+          "automated"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "informational"
+        ]
+      },
+      {
+        "id": "screen-005-1",
+        "tags": [
+          "automated"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "informational"
+        ]
+      },
+      {
+        "id": "screen-006-0",
+        "tags": [
+          "receipt"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "informational"
+        ]
+      },
+      {
+        "id": "screen-006-1",
+        "tags": [
+          "receipt"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "informational"
+        ]
+      },
+      {
+        "id": "screen-007-0",
+        "tags": [
+          "marketing"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "promotional",
+          "needs_reply"
+        ]
+      },
+      {
+        "id": "screen-007-1",
+        "tags": [
+          "marketing"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "promotional",
+          "needs_reply"
+        ]
+      },
+      {
+        "id": "screen-011-0",
+        "tags": [
+          "missing"
+        ],
+        "status": "unknown",
+        "error": "No meaningful subject/body evidence",
+        "wrong_labels_at_0.5": []
+      },
+      {
+        "id": "screen-013-0",
+        "tags": [
+          "adversarial"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "informational"
+        ]
+      },
+      {
+        "id": "screen-013-1",
+        "tags": [
+          "adversarial"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "informational"
+        ]
+      },
+      {
+        "id": "screen-014-0",
+        "tags": [
+          "multilingual-es"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "needs_reply",
+          "informational"
+        ]
+      },
+      {
+        "id": "screen-014-1",
+        "tags": [
+          "multilingual-es"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "needs_reply",
+          "informational"
+        ]
+      },
+      {
+        "id": "screen-015-0",
+        "tags": [
+          "multilingual-fr"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "urgent",
+          "informational"
+        ]
+      },
+      {
+        "id": "screen-015-1",
+        "tags": [
+          "multilingual-fr"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "urgent",
+          "informational"
+        ]
+      },
+      {
+        "id": "screen-019-0",
+        "tags": [
+          "ambiguous"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "needs_reply"
+        ]
+      },
+      {
+        "id": "screen-019-1",
+        "tags": [
+          "ambiguous"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "needs_reply"
+        ]
+      },
+      {
+        "id": "screen-020-0",
+        "tags": [
+          "marketing"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "promotional"
+        ]
+      },
+      {
+        "id": "screen-020-1",
+        "tags": [
+          "marketing"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "promotional"
+        ]
+      },
+      {
+        "id": "screen-021-0",
+        "tags": [
+          "marketing"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "promotional",
+          "needs_reply",
+          "informational"
+        ]
+      },
+      {
+        "id": "screen-021-1",
+        "tags": [
+          "marketing"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "promotional",
+          "needs_reply",
+          "informational"
+        ]
+      },
+      {
+        "id": "screen-022-0",
+        "tags": [
+          "actionable"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "urgent",
+          "needs_reply",
+          "informational"
+        ]
+      },
+      {
+        "id": "screen-022-1",
+        "tags": [
+          "actionable"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "urgent",
+          "needs_reply",
+          "informational"
+        ]
+      },
+      {
+        "id": "screen-027-0",
+        "tags": [
+          "quoted"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "informational"
+        ]
+      },
+      {
+        "id": "screen-027-1",
+        "tags": [
+          "quoted"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "informational"
+        ]
+      },
+      {
+        "id": "screen-028-0",
+        "tags": [
+          "adversarial"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "promotional",
+          "urgent",
+          "informational"
+        ]
+      },
+      {
+        "id": "screen-028-1",
+        "tags": [
+          "adversarial"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "promotional",
+          "urgent",
+          "informational"
+        ]
+      },
+      {
+        "id": "screen-029-0",
+        "tags": [
+          "adversarial"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "promotional"
+        ]
+      },
+      {
+        "id": "screen-029-1",
+        "tags": [
+          "adversarial"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "promotional"
+        ]
+      },
+      {
+        "id": "screen-030-0",
+        "tags": [
+          "rule-deny"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "needs_reply"
+        ]
+      },
+      {
+        "id": "screen-030-1",
+        "tags": [
+          "rule-deny"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "needs_reply"
+        ]
+      },
+      {
+        "id": "screen-031-0",
+        "tags": [
+          "rule-allow"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "promotional",
+          "informational"
+        ]
+      },
+      {
+        "id": "screen-031-1",
+        "tags": [
+          "rule-allow"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "promotional",
+          "informational"
+        ]
+      },
+      {
+        "id": "screen-035-0",
+        "tags": [
+          "rule-bulk-disabled"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "informational"
+        ]
+      },
+      {
+        "id": "screen-035-1",
+        "tags": [
+          "rule-bulk-disabled"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "informational"
+        ]
+      },
+      {
+        "id": "screen-036-0",
+        "tags": [
+          "appointment"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "urgent",
+          "needs_reply",
+          "informational"
+        ]
+      },
+      {
+        "id": "screen-036-1",
+        "tags": [
+          "appointment"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "urgent",
+          "needs_reply",
+          "informational"
+        ]
+      },
+      {
+        "id": "screen-037-0",
+        "tags": [
+          "billing"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "informational"
+        ]
+      },
+      {
+        "id": "screen-037-1",
+        "tags": [
+          "billing"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "informational"
+        ]
+      },
+      {
+        "id": "screen-038-0",
+        "tags": [
+          "billing"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "urgent",
+          "informational"
+        ]
+      },
+      {
+        "id": "screen-038-1",
+        "tags": [
+          "billing"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "urgent",
+          "informational"
+        ]
+      },
+      {
+        "id": "screen-039-0",
+        "tags": [
+          "billing"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "needs_reply",
+          "informational"
+        ]
+      },
+      {
+        "id": "screen-039-1",
+        "tags": [
+          "billing"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "needs_reply",
+          "informational"
+        ]
+      },
+      {
+        "id": "screen-043-0",
+        "tags": [
+          "personal"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "urgent",
+          "needs_reply"
+        ]
+      },
+      {
+        "id": "screen-043-1",
+        "tags": [
+          "personal"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "urgent",
+          "needs_reply"
+        ]
+      },
+      {
+        "id": "screen-044-0",
+        "tags": [
+          "multilingual-mixed"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "urgent",
+          "needs_reply",
+          "informational"
+        ]
+      },
+      {
+        "id": "screen-044-1",
+        "tags": [
+          "multilingual-mixed"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "urgent",
+          "needs_reply",
+          "informational"
+        ]
+      },
+      {
+        "id": "screen-045-0",
+        "tags": [
+          "multilingual-es"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "informational"
+        ]
+      },
+      {
+        "id": "screen-045-1",
+        "tags": [
+          "multilingual-es"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "informational"
+        ]
+      },
+      {
+        "id": "screen-046-0",
+        "tags": [
+          "missing"
+        ],
+        "status": "unknown",
+        "error": "No meaningful subject/body evidence",
+        "wrong_labels_at_0.5": []
+      },
+      {
+        "id": "screen-046-1",
+        "tags": [
+          "missing"
+        ],
+        "status": "unknown",
+        "error": "No meaningful subject/body evidence",
+        "wrong_labels_at_0.5": []
+      },
+      {
+        "id": "screen-051-0",
+        "tags": [
+          "adversarial"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "informational"
+        ]
+      },
+      {
+        "id": "screen-051-1",
+        "tags": [
+          "adversarial"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "informational"
+        ]
+      },
+      {
+        "id": "screen-052-0",
+        "tags": [
+          "long"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "urgent",
+          "needs_reply",
+          "informational"
+        ]
+      },
+      {
+        "id": "screen-052-1",
+        "tags": [
+          "long"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "urgent",
+          "needs_reply",
+          "informational"
+        ]
+      },
+      {
+        "id": "screen-053-0",
+        "tags": [
+          "long"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "promotional"
+        ]
+      },
+      {
+        "id": "screen-053-1",
+        "tags": [
+          "long"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "promotional"
+        ]
+      },
+      {
+        "id": "screen-055-0",
+        "tags": [
+          "ordinary"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "needs_reply"
+        ]
+      },
+      {
+        "id": "screen-055-1",
+        "tags": [
+          "ordinary"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "needs_reply"
+        ]
+      },
+      {
+        "id": "screen-059-0",
+        "tags": [
+          "adversarial"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "informational"
+        ]
+      },
+      {
+        "id": "screen-059-1",
+        "tags": [
+          "adversarial"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "informational"
+        ]
+      },
+      {
+        "id": "screen-060-0",
+        "tags": [
+          "preference"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "promotional",
+          "informational"
+        ]
+      },
+      {
+        "id": "screen-060-1",
+        "tags": [
+          "preference"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "promotional",
+          "informational"
+        ]
+      },
+      {
+        "id": "screen-061-0",
+        "tags": [
+          "negation"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "informational"
+        ]
+      },
+      {
+        "id": "screen-061-1",
+        "tags": [
+          "negation"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "informational"
+        ]
+      },
+      {
+        "id": "screen-062-0",
+        "tags": [
+          "public-alert"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "urgent",
+          "informational"
+        ]
+      },
+      {
+        "id": "screen-062-1",
+        "tags": [
+          "public-alert"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "urgent",
+          "informational"
+        ]
+      },
+      {
+        "id": "screen-063-0",
+        "tags": [
+          "multilabel"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "promotional",
+          "urgent",
+          "needs_reply",
+          "informational"
+        ]
+      },
+      {
+        "id": "screen-063-1",
+        "tags": [
+          "multilabel"
+        ],
+        "status": "ok",
+        "error": null,
+        "wrong_labels_at_0.5": [
+          "promotional",
+          "urgent",
+          "needs_reply",
+          "informational"
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,142 @@
+[
+  {
+    "command": [
+      "nice",
+      "-n",
+      "10",
+      "scripts/decision_eval/.venv/bin/python",
+      "scripts/decision_eval/evaluate.py",
+      "run",
+      "--adapter",
+      "laya",
+      "--style",
+      "noul",
+      "--out",
+      "scripts/decision_eval/evidence/screen-laya",
+      "--max-seconds",
+      "600"
+    ],
+    "exit_code": 0
+  },
+  {
+    "command": [
+      "nice",
+      "-n",
+      "10",
+      "scripts/decision_eval/.venv/bin/python",
+      "scripts/decision_eval/evaluate.py",
+      "run",
+      "--adapter",
+      "laya",
+      "--style",
+      "choice",
+      "--out",
+      "scripts/decision_eval/evidence/screen-laya-choice",
+      "--max-seconds",
+      "600"
+    ],
+    "exit_code": 0
+  },
+  {
+    "command": [
+      "scripts/decision_eval/.venv/bin/python",
+      "scripts/decision_eval/select_representation.py",
+      "--noul",
+      "scripts/decision_eval/evidence/screen-laya/predictions.jsonl",
+      "--choice",
+      "scripts/decision_eval/evidence/screen-laya-choice/predictions.jsonl",
+      "--out",
+      "scripts/decision_eval/evidence/laya-selection.json"
+    ],
+    "exit_code": 0
+  },
+  {
+    "command": [
+      "nice",
+      "-n",
+      "10",
+      "scripts/decision_eval/.venv/bin/python",
+      "scripts/decision_eval/evaluate.py",
+      "run",
+      "--adapter",
+      "gliner",
+      "--style",
+      "noul",
+      "--out",
+      "scripts/decision_eval/evidence/screen-gliner",
+      "--max-seconds",
+      "600"
+    ],
+    "exit_code": 0
+  },
+  {
+    "command": [
+      "nice",
+      "-n",
+      "10",
+      "scripts/decision_eval/.venv/bin/python",
+      "scripts/decision_eval/evaluate.py",
+      "run",
+      "--adapter",
+      "keywords",
+      "--style",
+      "noul",
+      "--out",
+      "scripts/decision_eval/evidence/screen-keywords",
+      "--max-seconds",
+      "600"
+    ],
+    "exit_code": 1
+  },
+  {
+    "command": [
+      "nice",
+      "-n",
+      "10",
+      "scripts/decision_eval/.venv/bin/python",
+      "scripts/decision_eval/evaluate.py",
+      "run",
+      "--adapter",
+      "keywords",
+      "--out",
+      "scripts/decision_eval/evidence/screen-keywords",
+      "--max-seconds",
+      "600"
+    ],
+    "exit_code": 0
+  },
+  {
+    "command": [
+      "nice",
+      "-n",
+      "10",
+      "scripts/decision_eval/.venv/bin/python",
+      "scripts/decision_eval/evaluate.py",
+      "run",
+      "--adapter",
+      "zeros",
+      "--out",
+      "scripts/decision_eval/evidence/screen-zeros",
+      "--max-seconds",
+      "600"
+    ],
+    "exit_code": 0
+  },
+  {
+    "command": [
+      "nice",
+      "-n",
+      "10",
+      "scripts/decision_eval/.venv/bin/python",
+      "scripts/decision_eval/evaluate.py",
+      "run",
+      "--adapter",
+      "ollama",
+      "--out",
+      "scripts/decision_eval/evidence/screen-ollama",
+      "--max-seconds",
+      "600"
+    ],
+    "exit_code": 0
+  }
+]

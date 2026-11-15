@@ -1,0 +1,37 @@
+{
+  "rubric": "screen-v1",
+  "fixture_sha256": "119201d11b13f1290b900b30d1c35daae422405a095bd068f7f7030b922adc14",
+  "fit_ids": [
+    "screen-000-0",
+    "screen-001-0",
+    "screen-002-0",
+    "screen-008-0",
+    "screen-009-0",
+    "screen-010-0",
+    "screen-024-0",
+    "screen-025-0"
+  ],
+  "temperatures": {
+    "promotional": {
+      "temperature": 1.0,
+      "n": 7,
+      "fitted": false
+    },
+    "urgent": {
+      "temperature": 1.0,
+      "n": 7,
+      "fitted": false
+    },
+    "needs_reply": {
+      "temperature": 1.0,
+      "n": 7,
+      "fitted": false
+    },
+    "informational": {
+      "temperature": 1.0,
+      "n": 7,
+      "fitted": false
+    }
+  },
+  "method": "fixed temperature grid minimizing binary log loss on calibration only; native temperatures applied first"
+}

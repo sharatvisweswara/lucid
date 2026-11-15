@@ -1,0 +1,5 @@
+W1114 22:25:56.409000 35994 .venv/lib/python3.12/site-packages/torch/distributed/elastic/multiprocessing/redirects.py:35] NOTE: Redirects are currently not supported in MacOs.
+[transformers] You are using a model of type `gliner2` to instantiate a model of type `extractor`. This may be expected if you are loading a checkpoint that shares a subset of the architecture (e.g., loading a `sam2_video` checkpoint into `Sam2Model`), but is otherwise not supported and can yield errors. Please verify that the checkpoint is compatible with the model you are instantiating.
+[transformers] You are using a model of type `gliner2` to instantiate a model of type ``. This may be expected if you are loading a checkpoint that shares a subset of the architecture (e.g., loading a `sam2_video` checkpoint into `Sam2Model`), but is otherwise not supported and can yield errors. Please verify that the checkpoint is compatible with the model you are instantiating.
+gliner: 1/4 ok 187.6 ms
+{"out": "scripts/decision_eval/evidence/smoke-gliner", "load_ms": 11670.223624969367, "peak_rss": 3944873984, "statuses": {"ok": 0, "unknown": 0, "unavailable": 0, "error": 0}, "failures": 0}
