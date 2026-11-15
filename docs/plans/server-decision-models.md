@@ -13,6 +13,63 @@ Priority: P1, next after the deployment baseline. Evaluation fixtures and task
 definition can be prepared earlier, but production enablement depends on a
 working deployment/configuration path and a green browser baseline.
 
+## Approved shadow ensemble (2026-11-15)
+
+The user approved a shadow experiment and support for multiple interchangeable
+deciders with majority voting. This reopens the backend interface and bounded
+shadow integration independently of production model selection. S1's no-go is
+still a gate on automatic admission/quarantine replacement, not on collecting
+shadow evidence. There are zero users and no legacy data to migrate.
+
+Implementation in progress:
+
+- Add a reusable four-independent-label decision contract and equal-weight
+  ensemble. A single decider passes through. Strict majority is over valid
+  yes/no votes per label; exact score 0.5 abstains. Even splits remain ties;
+  zero valid votes remain unknown. Record yes/no/abstain/failure counts and
+  configured/participating decider identities. Degraded participation must be
+  visible, including a lone survivor of a larger ensemble. Vote fractions are
+  agreement, never calibrated confidence. Reject duplicate decider identities.
+- Keep the existing classifier, sender/bulk precedence, scores, labels and
+  dispositions authoritative. Optional shadow evaluation runs only on the
+  existing classifier path. Persist a separate versioned JSON shadow report in
+  the triage ledger and expose it for inspection without replacing old scores.
+  Disabled mode performs no additional inference. No rule-short-circuit calls.
+- Support explicit local Ollama deciders and fixed-argv offline command
+  deciders, without cloud fallback, model pulls or new mandatory dependencies.
+  A standalone bridge reuses the pinned S1 runtimes for Laya, Strands and GLiNER.
+  Initially command inference uses an isolated process per invocation, one
+  model at a time: cold loading is included in latency and is an explicit
+  experimental cost, not a warm inference claim or supported release topology.
+- Bound excerpt size, output size, concurrency, per-decider and overall elapsed
+  time; terminate/reap command children on timeout/cancellation. Unsupported
+  language, incomplete evidence, malformed output and unavailable models must
+  produce explicit non-votes. Never persist source body, raw model output,
+  command arguments or secrets in the shadow report or exception messages.
+- Add opt-in operator configuration and a guide with one-decider and ensemble
+  examples, tie/failure semantics and how to inspect disagreement. No automatic
+  activation on this Mac or changes to existing operator configuration.
+
+Shared implementation seam: `hermione.decisions.service.evaluate_shadow` is an
+async keyword-only function accepting `subject`, `sender`, `body`, `deciders`
+(list of JSON configurations), `timeout_seconds`, `language` (default `und`),
+and `body_truncated` (default false), returning a JSON-serializable report.
+`validate_deciders(configs)` validates the configuration without inference and
+raises a sanitized ValueError. Decider configs use unique `id`, `kind` (`ollama`
+or `command`), explicit `model`/`revision` provenance, and either local
+`base_url` or a fixed `command` argv array. Command stdin is one JSON object
+containing `subject`, `sender`, `body`, `language` and `body_truncated`; stdout
+is one JSON object containing `status` (`ok`, `unknown`, `unavailable`, `error`),
+four `scores` on success, and `semantics`/`revision` provenance. No source/raw
+output is echoed. A protocol violation is a failed non-vote.
+
+Acceptance: deterministic tests cover single/odd/even/no-decider voting,
+per-label ties/abstentions, partial/all failure, duplicate identities, malformed
+or nonfinite scores, timeouts/cancellation, disabled mode, deterministic rule
+precedence, durable ledger serialization and unchanged admission semantics.
+Run a bounded real local model smoke independently of deterministic stubs and
+record its exact scope. Update roadmap and operator guide after verification.
+
 Reference: [local decision model research](../future/local-decision-models.md).
 Its model/runtime observations are dated 2026-11-14; verify current versions,
 licenses, and supported hardware during evaluation rather than pinning this
@@ -46,7 +103,7 @@ No silent cloud fallback or cloud submission of corpus content.
 adds a standalone pinned harness, raw evidence and 128 provisional synthetic
 messages in 64 disjoint scenario families (48 calibration, 80 test). All final
 model/baseline runs completed without inference errors; 21 harness tests passed.
-The result is **NO-GO for production selection or S2/S3 integration**. Weak label
+The result is **NO-GO for production selection or automatic S3 integration**. Weak label
 quality and non-transferring quarantine bounds do not establish a useful matched
 risk tradeoff. Keep the current classifier. Human-reviewed representative labels,
 a fresh untouched test set and concurrent ingest/chat resource measurements
@@ -82,7 +139,8 @@ for exact artifacts, metrics, limitations and remaining gates.
 
 ### S2 Add a backend decision interface
 
-Depends on S1 selecting a useful candidate.
+The approved shadow ensemble above can implement this interface before S1
+selects a useful candidate. Automatic production use still depends on S1.
 
 - Put inference adapters behind a service interface shared by ingest and
   workers. Specify typed input/questions and structured output with explicit

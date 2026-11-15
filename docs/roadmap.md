@@ -73,10 +73,14 @@ Execution order:
 3. **P1 — Server-side decision models (S1 screening complete, acceptance open).**
    `2a3b3ef` records real Strands, Laya, GLiNER and baseline runs on 128
    provisional synthetic messages. Production selection is **NO-GO**: quality
-   and matched-risk results do not justify integration. Human-reviewed data,
+   and matched-risk results do not justify automatic policy replacement. Human-reviewed data,
    matched-risk validation and concurrent workload measurements on the selected
    M4 server remain gates;
-   retain the current classifier and keep S2–S4 blocked. Owner:
+   retain the current classifier. The user approved an optional shadow experiment
+   on 2026-11-15: support one or multiple deciders with equal majority voting,
+   explicit ties/unknowns and isolated ledger evidence. Backend/shadow work is
+   now authorized; automatic policy replacement and release packaging remain
+   gated on measured results. Owner:
    `docs/plans/server-decision-models.md`.
 
 Existing feature closure remains bounded: snooze needs DST and reminder-loop
@@ -96,7 +100,7 @@ implementation, still needs product shaping, or should be retired.
 | Plan | Roadmap Area | Status |
 |---|---|---|
 | `docs/plans/server-deployment.md` | Milestone 6 / Deployment & Operations | Active. Full arm64/M4 local acceptance and loopback SSH passed. Awaiting personal package-read secret and Mac GHCR login; nothing published. Release/pull, versioned upgrade and real desktop/separate-host acceptance remain open. |
-| `docs/plans/server-decision-models.md` | Milestone 5 / Intelligence | S1 bounded screening recorded; production NO-GO. M4 server selected; human-reviewed data, matched-risk and contention acceptance remain open; S2–S4 blocked. |
+| `docs/plans/server-decision-models.md` | Milestone 5 / Intelligence | S1 screening recorded; production selection NO-GO. Optional shadow ensemble approved 2026-11-15; single/multiple deciders, majority voting and explicit ties/unknowns in progress. Automatic policy and release acceptance remain open. |
 | `docs/future/native-local-desktop-scope.md` | Deferred platform research | Deferred by product decision on 2026-11-14; no Swift/Rust/SQLite rewrite scheduled. |
 | `docs/future/local-decision-models.md` | Decision-model research | Candidate/runtime research supporting the server evaluation plan; embedded paths remain future options. |
 | `docs/plans/agentic-chat-agno.md` | Milestone 5 / Intelligence | Conversation, streaming, opt-in Ollama smoke tests, and durable background turns implemented. Background strategy is resolved in `docs/history/agentic-chat-background-jobs.md`; reconcile older plan prose before archival. |
@@ -284,6 +288,10 @@ stream, not an email client — an item is either done with (archived) or not. A
   backend interface, explicit uncertainty/failure behavior, measured policy,
   versioned model artifacts, and diagnostics; S2–S4 depend on useful S1 results
   and the deployment baseline.
+- [ ] **[P1] Observe a shadow decision ensemble.** Optional local deciders,
+  equal majority per independent label, single-decider pass-through, explicit
+  ties/abstentions/failures and separate inspectable ledger evidence. Preserve
+  current admission/quarantine behavior; approved 2026-11-15.
 - [ ] **[P2] Extend decisions to routing/relevance.** Separate datasets and
   acceptance gates after triage is proven; no automatic entity merges or
   confidence-only factual verification.
