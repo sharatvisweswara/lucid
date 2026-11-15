@@ -8,8 +8,11 @@ Python SDK, Postgres credentials or model runtime.
 
 The launcher and local transport checks are implemented. D3 bundle inclusion
 passed in `9021c94`, preserving launcher bytes, mode 0755 and payload checksums.
-Real SSH/separate-host use and Claude Desktop/Cursor certification remain
-acceptance work; this guide does not claim those checks have passed.
+Native authenticated loopback SSH on the selected M4 Mac passed against the
+full frozen arm64 build on 2026-11-15, including two sessions, strict host/key
+failures and bounded disconnect cleanup. See [the run evidence](../history/server-m4-ssh-2026-11-15.md).
+Separate-host use, real DB/parser/provider disconnect cleanup and Claude
+Desktop/Cursor UI certification remain acceptance work.
 See [the architecture and evidence](../architecture/remote-mcp.md) for the full
 contract, HTTP alternatives and remaining checks.
 
@@ -446,3 +449,32 @@ local attachment kill, then verifies/removes only its own container. It uses
 no DB/provider. It does not enable SSH, launch desktop apps, certify a separate
 host, or establish real parsing/provider behavior on disconnect. Exact current
 results and remaining release gates are in the architecture document.
+
+For native authenticated SSH lifecycle verification on macOS, using only an
+already-local image and standard-library Python 3.11+:
+
+```sh
+python3 scripts/mcp_remote_tests/probe_ssh.py --image YOUR_LOCAL_BACKEND_IMAGE
+```
+
+This opt-in probe starts `/usr/sbin/sshd` as the current unprivileged user on a
+dynamic **127.0.0.1-only** port. It generates temporary host/client keys,
+authorized_keys and strict known_hosts; it never changes Remote Login, system
+SSH settings, user SSH files, agents or desktop configuration. It fails rather
+than requiring privileged setup. Docker/Compose must already be available.
+
+The actual launcher is copied beside isolated bundle files and runs against a
+uniquely labeled, network-disabled container with no published ports. The first
+phase uses the image's unchanged MCP executable for all 18 complete discovery
+schemas, refusal/error envelopes, concurrent sessions and idle EOF. The second
+phase mounts the existing guarded service-double fixture over that disposable
+container's MCP console script for capture serialization, cancellation, active
+EOF and abrupt local/server SSH kills. Both phases retain the fixed launcher
+and real SSH/Compose/SDK chain. Cleanup is restricted to owned processes,
+temporary files and the exact labeled container.
+
+The API runs with lifespan disabled solely to check dependency-free liveness;
+this is not deployment readiness or DB cleanup acceptance. There are no DB or
+provider calls. Local SSH tests do not certify a second physical host, actual
+network loss, synchronous parsing or Claude/Cursor UI behavior. See the
+[M4 evidence and outstanding checks](../history/server-m4-ssh-2026-11-15.md).
