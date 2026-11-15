@@ -197,6 +197,15 @@ launcher bytes, mode 0755 and payload checksums. Actual SSH loss,
 authentication, two-client resources, real DB/parser cleanup and desktop-client
 acceptance remain open. No local backend or database credentials are required.
 
+Native loopback SSH acceptance subsequently passed in `ec79bb9` on the selected
+M4 Mac with the full frozen arm64 backend: strict key failures, two independent
+sessions, cancellation, EOF and client/server SSH-kill cleanup, retained API
+liveness and reconnect. All 11 transport regressions also pass. See
+[the evidence](../history/server-m4-ssh-2026-11-15.md). Temporary unprivileged
+sshd/keys were removed; production Remote Login and user SSH/app configuration
+were unchanged. A second physical host, actual desktop UIs and real
+DB/parser/provider disconnect cleanup still need acceptance.
+
 - Choose a thin HTTP-backed local stdio bridge or a server-hosted MCP transport
   only if SSH stdio fails a measured requirement or the operator access policy
   changes. Preserve the MCP tool contract and reuse backend services; do not

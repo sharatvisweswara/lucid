@@ -50,6 +50,9 @@ Execution order:
    Docker exec cleanup evidence; `9021c94` packages the verified executable
    unchanged beside the bundle configuration. Full arm64 release build, private
    personal GHCR publication/access and M4 Mac acceptance are now next.
+   Native loopback SSH/MCP acceptance passed in `ec79bb9`, including strict key
+   rejection, two sessions and disconnect cleanup; real desktop/separate-host
+   acceptance remains open.
    The D4 baseline (`d25e8be`, `7d8557a`) passed source-deleted restore, retrieval,
    credential and interrupted-work checks; the JSON-settings follow-up (`7c89b81`)
    brings utility coverage to 61 passing tests. Released-image
