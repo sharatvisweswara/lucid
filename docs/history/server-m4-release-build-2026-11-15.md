@@ -257,3 +257,32 @@ commands/results without secrets. `backend-build.log` is the genuine initial
 Cargo failure; `backend-build-wheel.log` is the actual repaired frozen install;
 `backend-final-build.log` is the clean committed labeled backend export;
 `web-corrected-build.log` is the final corrected-lock web build.
+
+
+## Follow-up: policy preflight before cold image builds
+
+A bounded workflow-only follow-up moves common release-request, syntax, offline
+policy and cold-install validation into an always-instantiated five-minute
+`validate` job. Its token is scoped to `contents:read` and `packages:read`; only
+a manual `publish=true` request executes the GitHub publication-policy helper.
+The helper still requires the exact personal repository/owner/actor, private
+repository/packages, reviewed SHA, opt-in and unused version. Access failure
+stops the dependency chain before any image build or registry push. The early
+JSON evidence is uploaded separately even on helper failure when available.
+
+`build` now requires successful `validate`; manual dry-build and tag events run
+that job successfully without any package API call, so there is no skipped-job
+dependency trap. The existing write-capable publishing job retains a full
+preflight directly before the backend publishing action and its separate web
+preflight; early validation never substitutes for the final collision/privacy
+rechecks. No workflow-level permission was expanded, no reviewer/environment
+gate was added, and no engine, image, application or dependency input changed.
+
+GitHub documents [job dependencies](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idneeds)
+and [job-level token permissions](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idpermissions).
+Validation: actionlint, all eight offline policy regressions, cold-install
+verification and diff whitespace checks passed. Images were not rebuilt for
+this workflow/docs-only change; prior source labels remain accurate. Actual
+GITHUB_TOKEN package-list access is still for the coordinator to discover with
+the reviewed remote run, and the user explicitly deferred local GHCR login
+until local checks finish. No remote action or credential change occurred here.
