@@ -55,6 +55,13 @@ Execution order:
    guards and early read-only preflight are integrated (`01a35b4`); actual GHCR
    publication/pull and released-version upgrade acceptance remain open. Local
    registry login is deferred until after these local checks by user preference.
+   Local checks are now complete. GitHub's job-token namespace metadata calls
+   failed closed in the publication preflights and read-only diagnostic; no
+   images were published. The optional personal `read:packages` credential path
+   is integrated (`417ec66`, 34 focused checks). Next human action: configure
+   `HERMIONE_PACKAGE_READ_TOKEN` in this personal repository and personal GHCR
+   login on the Mac, entering the token only in terminal prompts. Instructions:
+   `docs/guides/server-release.md`.
    Native loopback SSH/MCP acceptance passed in `ec79bb9`, including strict key
    rejection, two sessions and disconnect cleanup; real desktop/separate-host
    acceptance remains open.
@@ -88,7 +95,7 @@ implementation, still needs product shaping, or should be retired.
 
 | Plan | Roadmap Area | Status |
 |---|---|---|
-| `docs/plans/server-deployment.md` | Milestone 6 / Deployment & Operations | Active. D0–D2 verified; full arm64 builds and 14 local M4 inference/restart/restore checks passed; native loopback SSH passed. Personal private GHCR publication/pull, released-version upgrade and real desktop/separate-host acceptance remain open. |
+| `docs/plans/server-deployment.md` | Milestone 6 / Deployment & Operations | Active. Full arm64/M4 local acceptance and loopback SSH passed. Awaiting personal package-read secret and Mac GHCR login; nothing published. Release/pull, versioned upgrade and real desktop/separate-host acceptance remain open. |
 | `docs/plans/server-decision-models.md` | Milestone 5 / Intelligence | S1 bounded screening recorded; production NO-GO. M4 server selected; human-reviewed data, matched-risk and contention acceptance remain open; S2–S4 blocked. |
 | `docs/future/native-local-desktop-scope.md` | Deferred platform research | Deferred by product decision on 2026-11-14; no Swift/Rust/SQLite rewrite scheduled. |
 | `docs/future/local-decision-models.md` | Decision-model research | Candidate/runtime research supporting the server evaluation plan; embedded paths remain future options. |

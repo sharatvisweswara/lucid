@@ -154,6 +154,24 @@ citations, restart and exact-image source-deleted restore. See
 Actual private registry publication, attestations and pulled-digest installation
 remain open. User deferred local registry login until after local checks.
 
+Local checks are complete. Publication attempts
+[43702149209](https://github.com/sharatvisweswara/hermione/actions/runs/43702149209)
+and [43702888949](https://github.com/sharatvisweswara/hermione/actions/runs/43702888949)
+stopped at early metadata verification before image builds/pushes. The bounded
+read-only [diagnostic](https://github.com/sharatvisweswara/hermione/actions/runs/43703655330)
+confirmed HTTP 400 for all five namespace-list variants with the job token;
+the selected-package HTTP 404 does not establish absence. No image was published.
+
+`417ec66` supplies an optional personal `HERMIONE_PACKAGE_READ_TOKEN` only to
+fixed personal package metadata GETs. Repository identity and publishing retain
+the job token; no broader personal repo/write/delete scope is requested. All 34
+focused policy/probe checks pass. The secret is absent and neither Docker nor
+Podman has a GHCR login. The next human step is to enter a personal classic PAT
+with `read:packages` directly into the personal repository secret prompt and
+registry login, per [the release guide](../guides/server-release.md). Never send
+the token in chat or commit it. Then verify read-only metadata before a fresh
+reviewed-SHA publication and private pulled-digest acceptance.
+
 - Publish versioned backend/web images through a repeatable release process;
   select registry and package permissions during implementation. Installation
   should require the deployment bundle/configuration, not compilers, npm, uv,
