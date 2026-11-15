@@ -184,6 +184,13 @@ versions, commands, and results in release evidence. Update
 the supported contract as each slice ships. Mark milestone outcomes complete
 only after their acceptance criteria pass.
 
+Integration check after D0–D2, S1 screening and the D4 baseline (2026-11-14,
+`acb173f`): 586 backend tests passed with 2 opt-in Ollama skips against the
+dedicated `hermione_merge_test` database; all five unchanged `task e2e` browser
+workflows passed using exclusively reserved `hermione_e2e`. The 21 standalone
+evaluation checks also passed after integration. This does not establish D3
+released-image, authenticated remote-client or hardware acceptance.
+
 ## Non-goals and risks
 
 No native rewrite, SQLite port, Kubernetes, high availability, multiuser
