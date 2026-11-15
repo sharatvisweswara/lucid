@@ -1,0 +1,49 @@
+name: Diagnose personal package metadata access
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_revision:
+        description: Exact reviewed 40-character source SHA for this diagnostic
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hermione-personal-package-diagnostics
+  cancel-in-progress: false
+
+jobs:
+  diagnose:
+    if: github.repository == 'sharatvisweswara/hermione' && github.repository_owner == 'sharatvisweswara' && github.actor == 'sharatvisweswara'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Check bounded read-only probe offline
+        run: |
+          python3 -m py_compile deploy/probe-package-access.py deploy/test-package-access.py
+          python3 deploy/test-package-access.py
+          python3 deploy/test-publication-policy.py
+      - name: Compare fixed personal metadata requests without publication
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REVISION: ${{ inputs.source_revision }}
+        run: |
+          python3 deploy/probe-package-access.py --revision "$REVISION" \
+            --output artifacts/package-access-diagnostics.json
+      - name: Retain bounded sanitized diagnostic evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: hermione-personal-package-access-diagnostics
+          path: artifacts/package-access-diagnostics.json
+          if-no-files-found: warn
+          retention-days: 30
