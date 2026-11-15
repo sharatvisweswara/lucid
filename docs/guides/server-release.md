@@ -283,13 +283,42 @@ shellcheck deploy/hermione deploy/verify-bundle.sh deploy/verify-cold-install.sh
 
 Both amd64/arm64 **template** artifacts also passed `compose config --quiet` and
 payload checksum/D4 byte-preservation checks using synthetic manifest references;
-that does not test either published image. The optional
-`HERMIONE_BUNDLE_TEST_BACKUP_SCRIPT` fixture variable runs the unchanged D4 utility
-against this bundle's interpolation/configuration. Its initial integration run
-found that D4 rejects JSON-valued CORS constructor input; the coordinator owns
-that parser follow-up. Do not remove explicit CORS configuration to bypass the
-check. The final D4 script must be integrated and rechecked before a candidate is
-called backup-compatible. Native Linux amd64, the workflow run, package publication/pull permissions,
+that does not test either published image.
+
+The final narrow D4 bundle backup smoke passed with the unchanged script from
+`7c89b81e0edf75275f58deb5615218ef14407371`, explicit JSON `CORS_ORIGINS`, and
+`COMPOSE_ENV_FILES` selecting both artifact/operator files. It verified a private
+mode-0600 archive, all backup payload checksums, the exact operator file including
+JSON CORS, source API/worker resume, API bootstrap availability and retained
+worker credential decryptability. The disposable project was
+`hermione-bundle-1794726615-57701`; its containers, volumes and private fixture
+files were removed. It reused the same backend/web image IDs above and Postgres
+local image ID
+`sha256:ea96e1a928194d1e68177f53a4d05cf972ce6bbf2eeff6d7e94b447b95c6395c`.
+No image builds, pulls, real sources or paid calls were needed:
+
+```sh
+HERMIONE_BUNDLE_TEST_BACKEND=hermione-d3-bundle-smoke-api \
+HERMIONE_BUNDLE_TEST_WEB=hermione-d3-bundle-smoke-web \
+HERMIONE_BUNDLE_TEST_BACKUP_ONLY=1 \
+HERMIONE_BUNDLE_TEST_BACKUP_SCRIPT=/Users/sharat/Projects/hermione/scripts/backup_restore/backup_restore.py \
+  deploy/verify-bundle.sh
+```
+
+`HERMIONE_BUNDLE_TEST_BACKUP_ONLY=1` skips the already completed broad lifecycle checks after creating
+a fresh synthetic credential fixture. The unchanged current D4 script and guide
+also passed byte-preservation and every install payload checksum check, using
+synthetic registry manifest references solely to exercise packaging. The private
+operator file is excluded from install artifacts. Verified source file SHA-256:
+
+| Packaged file | SHA-256 |
+| --- | --- |
+| `backup_restore.py` | `9c1183badf50ad2b74e11188b37796397e1bb591151252abf78c5a6ac325969c` |
+| `backup-restore.md` | `3fe143d3ea3ee00fd931018e51ee29a5ece0bcf23391c1673189ae18ce5213d9` |
+
+This establishes local bundle backup compatibility for the tested image, not a
+new restore/upgrade or released-artifact acceptance claim. Native Linux amd64,
+the workflow run, package publication/pull permissions,
 a real separate-host SSH tunnel, real parser asset downloads/PDF conversion and
 note/URL/PDF ingestion with cited retrieval through released artifacts remain
 unverified. No supported hardware or released-product claim follows from this check.

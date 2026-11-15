@@ -28,6 +28,52 @@ cleanup() {
     rm -rf "$fixture"
 }
 trap cleanup EXIT HUP INT TERM
+check_backup() {
+    : "${HERMIONE_BUNDLE_TEST_BACKUP_SCRIPT:?Select the unchanged integrated D4 script}"
+    for service in api worker; do
+        [ -n "$(compose ps --status running -q "$service")" ]
+    done
+    COMPOSE_ENV_FILES="$PWD/release.env,$PWD/operator.env" \
+      python3 "$HERMIONE_BUNDLE_TEST_BACKUP_SCRIPT" backup --project "$project" \
+      --compose-file "$PWD/compose.yaml" --env "$PWD/operator.env" --database hermione \
+      --image "$HERMIONE_BUNDLE_TEST_BACKEND" --archive "$fixture/library-backup.tar"
+    # Validate the private archive without extracting or printing its secrets.
+    python3 - <<'PY_BACKUP'
+import hashlib, json, stat, tarfile
+from pathlib import Path
+archive = Path('library-backup.tar')
+assert stat.S_IMODE(archive.stat().st_mode) == 0o600
+with tarfile.open(archive) as source:
+    members = {m.name: source.extractfile(m).read() for m in source.getmembers()}
+manifest = json.loads(members['manifest.json'])
+for name, expected in manifest['checksums'].items():
+    assert hashlib.sha256(members[name]).hexdigest() == expected
+assert members['operator.env'] == Path('operator.env').read_bytes()
+line = next(v for v in members['operator.env'].decode().splitlines() if v.startswith('CORS_ORIGINS='))
+assert 'http://127.0.0.1:4173' in json.loads(line.split('=', 1)[1])
+assert members['database.dump']
+print('PASS: private backup payload checksums and explicit JSON CORS retained.')
+PY_BACKUP
+    # Backup must resume the original source services and retain decryptability.
+    for service in api worker; do
+        [ -n "$(compose ps --status running -q "$service")" ]
+    done
+    compose exec -T api /app/.venv/bin/python - <<'PY_RESUME'
+import time
+import httpx
+for _ in range(30):
+    try:
+        if httpx.get('http://127.0.0.1:8000/api/bootstrap', timeout=2).is_success:
+            break
+    except httpx.HTTPError:
+        pass
+    time.sleep(1)
+else:
+    raise SystemExit('API did not resume after backup')
+PY_RESUME
+    compose exec -T worker /app/.venv/bin/python - use < "$repo/scripts/docker/deployment_fixture.py"
+    printf 'PASS: %s (%s): unchanged D4 backup under COMPOSE_ENV_FILES, JSON CORS, source API/worker resume and credential decryptability.\n' "$project" "$platform"
+}
 cat > fixture.yaml <<ENV
 services:
   fixture:
@@ -68,6 +114,10 @@ compose up -d --no-build --pull never fixture
 ./hermione start
 compose exec -T api /app/.venv/bin/python - create < "$repo/scripts/docker/deployment_fixture.py"
 compose exec -T worker /app/.venv/bin/python - use < "$repo/scripts/docker/deployment_fixture.py"
+if [ "${HERMIONE_BUNDLE_TEST_BACKUP_ONLY:-0}" = 1 ]; then
+    check_backup
+    exit 0
+fi
 ./hermione check-models
 # Actual D2 report; fixture lists models without running paid/cloud inference.
 compose exec -T api /app/.venv/bin/python - <<'PY'
@@ -100,11 +150,7 @@ compose exec -T worker /app/.venv/bin/python - use < "$repo/scripts/docker/deplo
 compose exec -T worker sh -c 'test "$(cat "$DOCLING_CACHE_DIR-marker")" = fixture-parser-cache; test "$(cat "$HF_HOME-marker")" = fixture-model-cache'
 # Optional integration check of the coordinator-owned, unmodified D4 utility.
 if [ -n "${HERMIONE_BUNDLE_TEST_BACKUP_SCRIPT:-}" ]; then
-    COMPOSE_ENV_FILES="$PWD/release.env,$PWD/operator.env" \
-      python3 "$HERMIONE_BUNDLE_TEST_BACKUP_SCRIPT" backup --project "$project" \
-      --compose-file "$PWD/compose.yaml" --env "$PWD/operator.env" --database hermione \
-      --image "$HERMIONE_BUNDLE_TEST_BACKEND" --archive "$fixture/library-backup.tar"
-    [ -s "$fixture/library-backup.tar" ]
+    check_backup
 fi
 # Force real migration failure AFTER an earlier success; stop applications before it.
 cp compose.yaml successful.yaml
