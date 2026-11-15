@@ -38,7 +38,9 @@ Execution order:
    worker failure/restart checks. See `docs/guides/server-diagnostics.md`.
 2. **P1 — Release and recovery (D3–D5).** Prepare versioned deployment,
    private authenticated access, backup/restore, upgrades, and a supported MCP
-   connection path. D3 bundle preparation and the D5 transport audit are active.
+   connection path. D3 bundle preparation is integrated (`797cb9b`); final bundle
+   backup verification is active. The D5 transport audit (`82b8467`) selected SSH
+   stdio into the installed backend, and its bounded launcher work is active.
    The D4 baseline (`d25e8be`, `7d8557a`) passed source-deleted restore, retrieval,
    credential and interrupted-work checks plus 44 utility tests. Released-image
    upgrade and migration-failure recovery remain open. See
@@ -67,7 +69,7 @@ implementation, still needs product shaping, or should be retired.
 
 | Plan | Roadmap Area | Status |
 |---|---|---|
-| `docs/plans/server-deployment.md` | Milestone 6 / Deployment & Operations | Active. D0–D2 verified; D3 release preparation and D5 transport audit active. D4 independent backup/restore baseline verified; released-image upgrade/recovery acceptance open. |
+| `docs/plans/server-deployment.md` | Milestone 6 / Deployment & Operations | Active. D0–D2 verified; D3 bundle preparation integrated, final backup check active. D4 independent baseline verified with JSON-settings correction; D5 SSH stdio design selected and launcher preparation active. Release/hardware/remote-client acceptance open. |
 | `docs/plans/server-decision-models.md` | Milestone 5 / Intelligence | S1 bounded screening recorded; production NO-GO. Human-reviewed data, target hardware and contention acceptance remain open; S2–S4 blocked. |
 | `docs/future/native-local-desktop-scope.md` | Deferred platform research | Deferred by product decision on 2026-11-14; no Swift/Rust/SQLite rewrite scheduled. |
 | `docs/future/local-decision-models.md` | Decision-model research | Candidate/runtime research supporting the server evaluation plan; embedded paths remain future options. |

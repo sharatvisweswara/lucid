@@ -113,6 +113,18 @@ acceptance. The original contract follows for regression coverage.
 
 Priority: P1; depends on D0–D2 before release acceptance.
 
+**Preparation integrated** in `797cb9b`: digest-based source-free artifacts,
+manual/tag-only workflow with publication disabled by default, explicit ordered
+migrations, persistent data/key/cache policy, nginx static web runtime and
+loopback API/web over authenticated operator SSH. Local arm64 fixture checks
+passed actual D2 readiness, credential/restart persistence, SPA serving and
+forced migration failure ordering. Cold-install pulling works without an
+operator file. See [the release guide](../guides/server-release.md).
+Publication, registry visibility/access, target hardware, actual separate-host
+SSH and released-artifact note/URL/PDF inference/retrieval remain open. Local
+fixture success does not complete D3. Final D4 bundle backup integration is
+being checked after the JSON-valued Settings correction in `7c89b81`.
+
 - Publish versioned backend/web images through a repeatable release process;
   select registry and package permissions during implementation. Installation
   should require the deployment bundle/configuration, not compilers, npm, uv,
@@ -163,9 +175,17 @@ a failed pg_restore cleanup test does not satisfy those acceptance checks.
 
 Priority: P1; can be shaped during D2, ships after the access boundary in D3.
 
+**First path selected:** authenticated SSH stdio into the existing backend API
+container, retaining all 18 current tools. The audit in `82b8467` found this
+smaller than an API mount plus a separately packaged client relay for the current
+single-operator deployment. See [the architecture scope](../architecture/remote-mcp.md).
+Launcher preparation is active; actual SSH/container lifecycle and desktop-client
+acceptance remain open. No local backend or database credentials are required.
+
 - Choose a thin HTTP-backed local stdio bridge or a server-hosted MCP transport
-  after checking the supported AI clients. Preserve the MCP tool contract and
-  reuse backend services; do not give desktop clients database credentials.
+  only if SSH stdio fails a measured requirement or the operator access policy
+  changes. Preserve the MCP tool contract and reuse backend services; do not
+  give desktop clients database credentials.
 - Apply the same private access/credential policy as the HTTP API. Specify
   timeouts, reconnect behavior, and how slow ingest/answer work is observed.
 - Acceptance: an AI client on another machine can capture/search/retrieve
