@@ -1,0 +1,119 @@
+{
+  "total_bytes": 575283366,
+  "assets": [
+    {
+      "url": "https://huggingface.co/docling-project/docling-layout-heron/resolve/8f39ad3c0b4c58e9c2d2c84a38465abf757272d8/.gitattributes",
+      "path": "docling/models/docling-project--docling-layout-heron/.gitattributes",
+      "size": 1519,
+      "git_sha1": "a6344aac8c09253b3b630fb776ae94478aa0275b"
+    },
+    {
+      "url": "https://huggingface.co/docling-project/docling-layout-heron/resolve/8f39ad3c0b4c58e9c2d2c84a38465abf757272d8/README.md",
+      "path": "docling/models/docling-project--docling-layout-heron/README.md",
+      "size": 3219,
+      "git_sha1": "2c5b32c47fb9789ed49606988f58bc4741a731ab"
+    },
+    {
+      "url": "https://huggingface.co/docling-project/docling-layout-heron/resolve/8f39ad3c0b4c58e9c2d2c84a38465abf757272d8/config.json",
+      "path": "docling/models/docling-project--docling-layout-heron/config.json",
+      "size": 3268,
+      "git_sha1": "98434d37ace2399b824d685b0795ab7a68e53dd2"
+    },
+    {
+      "url": "https://huggingface.co/docling-project/docling-layout-heron/resolve/8f39ad3c0b4c58e9c2d2c84a38465abf757272d8/docling_heron_400.png",
+      "path": "docling/models/docling-project--docling-layout-heron/docling_heron_400.png",
+      "size": 96925,
+      "git_sha1": "d7a3a823e847c4b091ef0094bf9840129f167a62"
+    },
+    {
+      "url": "https://huggingface.co/docling-project/docling-layout-heron/resolve/8f39ad3c0b4c58e9c2d2c84a38465abf757272d8/model.safetensors",
+      "path": "docling/models/docling-project--docling-layout-heron/model.safetensors",
+      "size": 171658996,
+      "sha256": "00333a43451945aaf89db8ca9c0a17e75d1537c17db60fdb91aa95f4c7929e0c"
+    },
+    {
+      "url": "https://huggingface.co/docling-project/docling-layout-heron/resolve/8f39ad3c0b4c58e9c2d2c84a38465abf757272d8/preprocessor_config.json",
+      "path": "docling/models/docling-project--docling-layout-heron/preprocessor_config.json",
+      "size": 444,
+      "git_sha1": "fcdff16b42e5ebc51d28f59184490c6eff91a88b"
+    },
+    {
+      "url": "https://huggingface.co/docling-project/docling-models/resolve/fc0f2d45e2218ea24bce5045f58a389aed16dc23/.gitattributes",
+      "path": "docling/models/docling-project--docling-models/.gitattributes",
+      "size": 1905,
+      "git_sha1": "575b058b45230d48a06df9b1944f4bd40949db1d"
+    },
+    {
+      "url": "https://huggingface.co/docling-project/docling-models/resolve/fc0f2d45e2218ea24bce5045f58a389aed16dc23/.gitignore",
+      "path": "docling/models/docling-project--docling-models/.gitignore",
+      "size": 5180,
+      "git_sha1": "9430eb3c89847aa8f80af5c96df3c348fca6da63"
+    },
+    {
+      "url": "https://huggingface.co/docling-project/docling-models/resolve/fc0f2d45e2218ea24bce5045f58a389aed16dc23/README.md",
+      "path": "docling/models/docling-project--docling-models/README.md",
+      "size": 3413,
+      "git_sha1": "887b06ffad8cc669c554c6bebd703ba7bd11a417"
+    },
+    {
+      "url": "https://huggingface.co/docling-project/docling-models/resolve/fc0f2d45e2218ea24bce5045f58a389aed16dc23/config.json",
+      "path": "docling/models/docling-project--docling-models/config.json",
+      "size": 41,
+      "git_sha1": "4dc84c9101238bb955158144660155da99438490"
+    },
+    {
+      "url": "https://huggingface.co/docling-project/docling-models/resolve/fc0f2d45e2218ea24bce5045f58a389aed16dc23/model_artifacts/tableformer/accurate/tableformer_accurate.safetensors",
+      "path": "docling/models/docling-project--docling-models/model_artifacts/tableformer/accurate/tableformer_accurate.safetensors",
+      "size": 212758388,
+      "sha256": "2a7d6c924b3cd12fb99a09280ca9c33a89c5d60b93253617d2e088c1a40374d9"
+    },
+    {
+      "url": "https://huggingface.co/docling-project/docling-models/resolve/fc0f2d45e2218ea24bce5045f58a389aed16dc23/model_artifacts/tableformer/accurate/tm_config.json",
+      "path": "docling/models/docling-project--docling-models/model_artifacts/tableformer/accurate/tm_config.json",
+      "size": 7060,
+      "git_sha1": "5036aa114b9393f607440cb0f6cc54229b5b30e1"
+    },
+    {
+      "url": "https://huggingface.co/docling-project/docling-models/resolve/fc0f2d45e2218ea24bce5045f58a389aed16dc23/model_artifacts/tableformer/fast/tableformer_fast.safetensors",
+      "path": "docling/models/docling-project--docling-models/model_artifacts/tableformer/fast/tableformer_fast.safetensors",
+      "size": 145453276,
+      "sha256": "3119563aab5a7c96fda4d621119b63fd8806272b86c30936d15507616422f718"
+    },
+    {
+      "url": "https://huggingface.co/docling-project/docling-models/resolve/fc0f2d45e2218ea24bce5045f58a389aed16dc23/model_artifacts/tableformer/fast/tm_config.json",
+      "path": "docling/models/docling-project--docling-models/model_artifacts/tableformer/fast/tm_config.json",
+      "size": 7060,
+      "git_sha1": "d02c5889d288b8baefd42e9e4da094f0cea07bbe"
+    },
+    {
+      "url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.8.0/paddle/PP-OCRv4/rec/ch_PP-OCRv4_rec_mobile/ppocr_keys_v1.txt",
+      "path": "docling/models/RapidOcr/paddle/PP-OCRv4/rec/ch_PP-OCRv4_rec_mobile/ppocr_keys_v1.txt",
+      "size": 26249,
+      "sha256": "28b2362ad4ab2dc38769aa72feb535e3a9ddb3fd2a7585a05920e6393b1dc7f7"
+    },
+    {
+      "url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.8.0/resources/fonts/FZYTK.TTF",
+      "path": "docling/models/RapidOcr/resources/fonts/FZYTK.TTF",
+      "size": 3241748,
+      "sha256": "4065a23df6823c8e2b69a0e76d02f02a6470b8774a5e91086609701ad95cc33f"
+    },
+    {
+      "url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.8.0/torch/PP-OCRv4/cls/ch_ptocr_mobile_v2.0_cls_mobile.pth",
+      "path": "docling/models/RapidOcr/torch/PP-OCRv4/cls/ch_ptocr_mobile_v2.0_cls_mobile.pth",
+      "size": 588638,
+      "sha256": "bfe13860824b3365c0c7f7ccfcddc8ff11645c60051739ff18bc9913f60c98e1"
+    },
+    {
+      "url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.8.0/torch/PP-OCRv4/det/ch_PP-OCRv4_det_mobile.pth",
+      "path": "docling/models/RapidOcr/torch/PP-OCRv4/det/ch_PP-OCRv4_det_mobile.pth",
+      "size": 14506268,
+      "sha256": "89622c3f3e76b3ac7d10d9434c1f117a7471dba44723885cc04b49932a740d5b"
+    },
+    {
+      "url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.8.0/torch/PP-OCRv4/rec/ch_PP-OCRv4_rec_mobile.pth",
+      "path": "docling/models/RapidOcr/torch/PP-OCRv4/rec/ch_PP-OCRv4_rec_mobile.pth",
+      "size": 26919769,
+      "sha256": "cb4265bb4300a2487e93e82ccfa1924bf9cd1194c1a202ab17a96b4911c27e0b"
+    }
+  ]
+}

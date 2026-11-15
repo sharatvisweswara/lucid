@@ -1,0 +1,156 @@
+{
+  "kind": "local-full-build-acceptance",
+  "project": "hermione-m4-accept-1794736059-aa0bb4",
+  "database": "hermione_m4_release_test",
+  "checks": {
+    "source_free_private_topology_and_setup": true,
+    "separate_exact_image_api_worker_started_after_migration": {
+      "api": "a6cddc9e1095c4466ecf74726e9bfaaff50eefc9b244f4866f0e7e94e645ed6a",
+      "worker": "77c030673606769cde79274406db44d606e0571b22a211b75123d1a904159da0"
+    },
+    "ordered_migration_liveness_readiness_and_web": true,
+    "container_host_ollama_inventory_probe_only": [
+      {
+        "name": "llama3.2:3b",
+        "model": "llama3.2:3b",
+        "modified_at": "2026-08-09T19:38:32.494089857-07:00",
+        "size": 2019393189,
+        "digest": "a80c4f17acd55265feec403c7aef86be0c25983ab279d83f3bcd3abbcb5b8b72",
+        "details": {
+          "parent_model": "",
+          "format": "gguf",
+          "family": "llama",
+          "families": [
+            "llama"
+          ],
+          "parameter_size": "3.2B",
+          "quantization_level": "Q4_K_M",
+          "context_length": 131072,
+          "embedding_length": 3072
+        },
+        "capabilities": [
+          "completion",
+          "tools"
+        ]
+      },
+      {
+        "name": "nomic-embed-text:latest",
+        "model": "nomic-embed-text:latest",
+        "modified_at": "2026-06-05T22:42:50.353959299-07:00",
+        "size": 274302450,
+        "digest": "0a109f422b47e3a30ba2b10eca18548e944e8a23073ee3f3e947efcf3c45e59f",
+        "details": {
+          "parent_model": "",
+          "format": "gguf",
+          "family": "nomic-bert",
+          "families": [
+            "nomic-bert"
+          ],
+          "parameter_size": "137M",
+          "quantization_level": "F16",
+          "context_length": 2048,
+          "embedding_length": 768
+        },
+        "capabilities": [
+          "embedding"
+        ]
+      }
+    ],
+    "actual_note_inference": {
+      "id": "d884d118-d89d-4006-ac13-5ab306149b77",
+      "status": "ready"
+    },
+    "actual_local_url_inference": {
+      "id": "d7f25a04-a447-4da9-9977-0d81d9e0a678",
+      "status": "pending"
+    },
+    "actual_pdf_parser_and_inference": {
+      "id": "7276ad0d-40ae-407d-a771-c43f9d55d273",
+      "status": "pending"
+    },
+    "raw_normalized_canonical_chunks_vectors_summaries": [
+      {
+        "id": "7276ad0d-40ae-407d-a771-c43f9d55d273",
+        "content_type": "application/pdf",
+        "status": "ready",
+        "raw_bytes": 1002,
+        "raw_md5": "f9be3b7e71ebfc5d6813a861aaea87dd",
+        "normalized_chars": 357,
+        "normalized_md5": "98c6f8b21e934cd4984daf30ec3e8868",
+        "canonical": true,
+        "chunks": 1,
+        "vectors_768": 1,
+        "summary_chars": 173,
+        "marker": true,
+        "error_message": null
+      },
+      {
+        "id": "d7f25a04-a447-4da9-9977-0d81d9e0a678",
+        "content_type": "text/html",
+        "status": "ready",
+        "raw_bytes": 635,
+        "raw_md5": "6c8995b4898563169844b29effcdae9d",
+        "normalized_chars": 491,
+        "normalized_md5": "19dece75c2930a7f7f05a93fb615675f",
+        "canonical": false,
+        "chunks": 1,
+        "vectors_768": 1,
+        "summary_chars": 126,
+        "marker": true,
+        "error_message": null
+      },
+      {
+        "id": "d884d118-d89d-4006-ac13-5ab306149b77",
+        "content_type": "text/x-note",
+        "status": "ready",
+        "raw_bytes": null,
+        "raw_md5": "d41d8cd98f00b204e9800998ecf8427e",
+        "normalized_chars": 363,
+        "normalized_md5": "e4301828fd539cdc0f8ed9d862e13072",
+        "canonical": true,
+        "chunks": 1,
+        "vectors_768": 1,
+        "summary_chars": 149,
+        "marker": true,
+        "error_message": null
+      }
+    ]
+  },
+  "outcome": "failed",
+  "images": {
+    "backend": {
+      "id": "sha256:86f84046bab5e7d6bf4ada086665f4dd2da0277976e7bad03e32d486dda628df",
+      "repo_digests": [
+        "docker.io/library/hermione-m4-release-backend@sha256:9aaf93a6a44135462bd4044eda7ab1d42ae9d69793b45180bc70f2fe07bb3ecf"
+      ],
+      "platform": "linux/arm64"
+    },
+    "web": {
+      "id": "sha256:4da850d485e93548d5d2f8eca95f4a22c7ce63fc4f5bdb61d684f7a75c0ed09c",
+      "repo_digests": [
+        "docker.io/library/hermione-m4-release-web@sha256:fadcda67e9dae3fdf4bbca6ed92eb3213bfc80248770394136b2d755b9e0abe5"
+      ],
+      "platform": "linux/arm64"
+    },
+    "postgres": {
+      "id": "sha256:ea96e1a928194d1e68177f53a4d05cf972ce6bbf2eeff6d7e94b447b95c6395c",
+      "repo_digests": [
+        "docker.io/pgvector/pgvector@sha256:8863731f8ef4e6d1c38f279ece767fba693ae7bb3adac60492b7f390299d07f4",
+        "docker.io/pgvector/pgvector@sha256:b513c48566e4777cd3370451400000c78eda6a08131d68f4c31d4a76f27bd8fd"
+      ],
+      "platform": "linux/arm64"
+    }
+  },
+  "source_revision": "a73c0ae0d02fae72dfd40cbb4fbfb1e76b5f4dc8",
+  "web_source_revision": "c74d8f69448e2487e5168c915f515f81a7c930ef",
+  "bundle_payload_sha256": {
+    "compose.yaml": "1f41102a6a8235f5256cadf936218e740002d33257a7b163ae6b7c0d24f4cd38",
+    "hermione": "7892998a530d7365c141a9ef3f4c800b9a9dc3b4cc64091e9d55e4f9c245df01",
+    "provision.py": "1579748e460be1ed832f69388f2d941b6d2990f246f56fbfa742983e0325bfd8",
+    "operator.env.example": "8c7a479e0513daf4e755eeeeb37f1fddc83ab9190a2763328e368f6c5223651e",
+    "backup_restore.py": "9c1183badf50ad2b74e11188b37796397e1bb591151252abf78c5a6ac325969c"
+  },
+  "failed_stage": "sequential note URL PDF actual ingestion",
+  "error": "AssertionError: ",
+  "cleanup_succeeded": true
+}

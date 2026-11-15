@@ -1,0 +1,565 @@
+{
+  "kind": "local-full-build-acceptance",
+  "project": "hermione-m4-accept-1794736377-dd97f2",
+  "database": "hermione_m4_release_test",
+  "checks": {
+    "source_free_private_topology_and_setup": true,
+    "separate_exact_image_api_worker_started_after_migration": {
+      "api": "e402e4a2d22177763f33def552a0e837576251cbbfbd1e185ac1500d0a75d314",
+      "worker": "2da84cf25f119e6c0a0195fbe9b66de4005d836514601430f3790391eea435e3"
+    },
+    "ordered_migration_liveness_readiness_and_web": true,
+    "container_host_ollama_inventory_probe_only": [
+      {
+        "name": "llama3.2:3b",
+        "model": "llama3.2:3b",
+        "modified_at": "2026-08-09T19:38:32.494089857-07:00",
+        "size": 2019393189,
+        "digest": "a80c4f17acd55265feec403c7aef86be0c25983ab279d83f3bcd3abbcb5b8b72",
+        "details": {
+          "parent_model": "",
+          "format": "gguf",
+          "family": "llama",
+          "families": [
+            "llama"
+          ],
+          "parameter_size": "3.2B",
+          "quantization_level": "Q4_K_M",
+          "context_length": 131072,
+          "embedding_length": 3072
+        },
+        "capabilities": [
+          "completion",
+          "tools"
+        ]
+      },
+      {
+        "name": "nomic-embed-text:latest",
+        "model": "nomic-embed-text:latest",
+        "modified_at": "2026-06-05T22:42:50.353959299-07:00",
+        "size": 274302450,
+        "digest": "0a109f422b47e3a30ba2b10eca18548e944e8a23073ee3f3e947efcf3c45e59f",
+        "details": {
+          "parent_model": "",
+          "format": "gguf",
+          "family": "nomic-bert",
+          "families": [
+            "nomic-bert"
+          ],
+          "parameter_size": "137M",
+          "quantization_level": "F16",
+          "context_length": 2048,
+          "embedding_length": 768
+        },
+        "capabilities": [
+          "embedding"
+        ]
+      }
+    ],
+    "actual_note_inference": {
+      "id": "2ed23629-fe74-4ee5-9404-13e196fc4019",
+      "status": "ready"
+    },
+    "actual_local_url_inference": {
+      "id": "8cf1f180-f9bd-44f5-8650-d7959f4a2073",
+      "status": "pending"
+    },
+    "actual_pdf_parser_and_inference": {
+      "id": "bab6c9db-c62e-4a5b-aa30-99ea03468bf3",
+      "status": "pending"
+    },
+    "raw_normalized_canonical_chunks_vectors_summaries": [
+      {
+        "id": "2ed23629-fe74-4ee5-9404-13e196fc4019",
+        "content_type": "text/x-note",
+        "status": "ready",
+        "raw_bytes": null,
+        "raw_md5": "d41d8cd98f00b204e9800998ecf8427e",
+        "normalized_chars": 363,
+        "normalized_md5": "e4301828fd539cdc0f8ed9d862e13072",
+        "canonical": false,
+        "canonical_md5": "37a6259cc0c1dae299a7866489dff0bd",
+        "chunks": 1,
+        "chunk_ids": [
+          1
+        ],
+        "chunks_vectors_md5": "4f43468a3c973edd2752019c6893faa8",
+        "vectors_768": 1,
+        "summary_chars": 149,
+        "summary_md5": "1eef15fc766a94574f5554c589ebb6c0",
+        "marker": true,
+        "error_message": null
+      },
+      {
+        "id": "8cf1f180-f9bd-44f5-8650-d7959f4a2073",
+        "content_type": "text/html",
+        "status": "ready",
+        "raw_bytes": 635,
+        "raw_md5": "6c8995b4898563169844b29effcdae9d",
+        "normalized_chars": 491,
+        "normalized_md5": "19dece75c2930a7f7f05a93fb615675f",
+        "canonical": false,
+        "canonical_md5": null,
+        "chunks": 1,
+        "chunk_ids": [
+          2
+        ],
+        "chunks_vectors_md5": "ddd4451f8a843e1180ed48a8348c76a2",
+        "vectors_768": 1,
+        "summary_chars": 126,
+        "summary_md5": "e140f36433a9a5f2eedc033a4d20a152",
+        "marker": true,
+        "error_message": null
+      },
+      {
+        "id": "bab6c9db-c62e-4a5b-aa30-99ea03468bf3",
+        "content_type": "application/pdf",
+        "status": "ready",
+        "raw_bytes": 1002,
+        "raw_md5": "f9be3b7e71ebfc5d6813a861aaea87dd",
+        "normalized_chars": 357,
+        "normalized_md5": "98c6f8b21e934cd4984daf30ec3e8868",
+        "canonical": true,
+        "canonical_md5": "f9e35653bb25323455946b29ae800ff7",
+        "chunks": 1,
+        "chunk_ids": [
+          3
+        ],
+        "chunks_vectors_md5": "315a071620313bfe3c6a049b96fe533b",
+        "vectors_768": 1,
+        "summary_chars": 145,
+        "summary_md5": "3591e998cb738506ee8c23ecb0750540",
+        "marker": true,
+        "error_message": null
+      }
+    ],
+    "separate_worker_fixture_credential": {
+      "credential_sha256": "02ac2c5ed457baaabddd6ae317956ff7149d5f168abb0c601491f68382fac48c",
+      "stream_id": "021667a8-5a23-4e14-9a30-11dcc0cadc47"
+    },
+    "actual_cited_retrieval_and_answer": {
+      "retrieved_ids": [
+        "2ed23629-fe74-4ee5-9404-13e196fc4019",
+        "bab6c9db-c62e-4a5b-aa30-99ea03468bf3"
+      ],
+      "answer": "The copper kestrel emergency telescope key is stored in the violet cabinet (Source: [Copper Kestrel Observatory Safety Protocols for Equipment Maintenance], [M4 copper kestrel key record]). The cabinet code is 7319 (Source: [M4 copper kestrel key record]).",
+      "citations": [
+        {
+          "document_id": "bab6c9db-c62e-4a5b-aa30-99ea03468bf3",
+          "title": "Copper Kestrel Observatory Safety Protocols for Equipment Maintenance",
+          "summary": "Copper kestrel observatory has safety protocols in place, including regular inspections of the telescope and secure storage of the emergency key.",
+          "chunk_id": 3,
+          "section_path": null,
+          "page": 1,
+          "order": null,
+          "text": "Copper kestrel observatory safety bulletin The emergency telescope key is stored in the violet cabinet. The cabinet code is 7319. Inspect the telescope every Tuesday. This small text-native PDF is a synthetic acceptance fixture. The custodian checks the cabinet after each weekly inspection.\nThe register records telescope maintenance and emergency access."
+        },
+        {
+          "document_id": "2ed23629-fe74-4ee5-9404-13e196fc4019",
+          "title": "M4 copper kestrel key record",
+          "summary": "The copper kestrel observatory stores its emergency telescope key in the violet cabinet with code 7319, verified by a custodian upon each inspection.",
+          "chunk_id": 1,
+          "section_path": null,
+          "page": null,
+          "order": null,
+          "text": "M4 acceptance expedition log. The copper kestrel observatory stores its emergency telescope key in the violet cabinet. The cabinet code is 7319. This synthetic note is the authoritative key storage record. A custodian records each inspection in the observatory register and verifies the key before closing the violet cabinet. This record contains no private data."
+        },
+        {
+          "document_id": "8cf1f180-f9bd-44f5-8650-d7959f4a2073",
+          "title": "Copper kestrel field schedule",
+          "summary": "Copper kestrel observatory conducts weekly telescope inspections on Tuesdays at 09:30 to check lens, mount, and emergency key.",
+          "chunk_id": 2,
+          "section_path": null,
+          "page": null,
+          "order": null,
+          "text": "# Copper kestrel field schedule\n\nThe copper kestrel observatory conducts its weekly telescope inspection on Tuesday at 09:30. The inspection checks the lens, mount, and emergency key.\n\nThe violet cabinet holds the emergency telescope key. A custodian signs the inspection register after checking the cabinet and the telescope mount.\n\nThis field schedule is a synthetic acceptance fixture, served by a disposable local HTTP server. It contains no live source material or private library data."
+        }
+      ]
+    },
+    "restart_retained_library_ids_key_and_worker_credential": true,
+    "restart_actual_cited_retrieval_and_answer": {
+      "retrieved_ids": [
+        "2ed23629-fe74-4ee5-9404-13e196fc4019",
+        "bab6c9db-c62e-4a5b-aa30-99ea03468bf3"
+      ],
+      "answer": "The copper kestrel emergency telescope key is stored in the violet cabinet, with the cabinet code being 7319 (Copper Kestrel Observatory Safety Protocols for Equipment Maintenance and M4 copper kestrel key record).",
+      "citations": [
+        {
+          "document_id": "bab6c9db-c62e-4a5b-aa30-99ea03468bf3",
+          "title": "Copper Kestrel Observatory Safety Protocols for Equipment Maintenance",
+          "summary": "Copper kestrel observatory has safety protocols in place, including regular inspections of the telescope and secure storage of the emergency key.",
+          "chunk_id": 3,
+          "section_path": null,
+          "page": 1,
+          "order": null,
+          "text": "Copper kestrel observatory safety bulletin The emergency telescope key is stored in the violet cabinet. The cabinet code is 7319. Inspect the telescope every Tuesday. This small text-native PDF is a synthetic acceptance fixture. The custodian checks the cabinet after each weekly inspection.\nThe register records telescope maintenance and emergency access."
+        },
+        {
+          "document_id": "2ed23629-fe74-4ee5-9404-13e196fc4019",
+          "title": "M4 copper kestrel key record",
+          "summary": "The copper kestrel observatory stores its emergency telescope key in the violet cabinet with code 7319, verified by a custodian upon each inspection.",
+          "chunk_id": 1,
+          "section_path": null,
+          "page": null,
+          "order": null,
+          "text": "M4 acceptance expedition log. The copper kestrel observatory stores its emergency telescope key in the violet cabinet. The cabinet code is 7319. This synthetic note is the authoritative key storage record. A custodian records each inspection in the observatory register and verifies the key before closing the violet cabinet. This record contains no private data."
+        },
+        {
+          "document_id": "8cf1f180-f9bd-44f5-8650-d7959f4a2073",
+          "title": "Copper kestrel field schedule",
+          "summary": "Copper kestrel observatory conducts weekly telescope inspections on Tuesdays at 09:30 to check lens, mount, and emergency key.",
+          "chunk_id": 2,
+          "section_path": null,
+          "page": null,
+          "order": null,
+          "text": "# Copper kestrel field schedule\n\nThe copper kestrel observatory conducts its weekly telescope inspection on Tuesday at 09:30. The inspection checks the lens, mount, and emergency key.\n\nThe violet cabinet holds the emergency telescope key. A custodian signs the inspection register after checking the cabinet and the telescope mount.\n\nThis field schedule is a synthetic acceptance fixture, served by a disposable local HTTP server. It contains no live source material or private library data."
+        }
+      ]
+    },
+    "exact_image_source_deleted_restore_corpus_and_separate_worker_credential": true,
+    "restore_hybrid_retrieval_and_citations_replayed_actual_source_query_vector": {
+      "ids": [
+        "2ed23629-fe74-4ee5-9404-13e196fc4019",
+        "8cf1f180-f9bd-44f5-8650-d7959f4a2073",
+        "bab6c9db-c62e-4a5b-aa30-99ea03468bf3"
+      ],
+      "broad_ids": [
+        "2ed23629-fe74-4ee5-9404-13e196fc4019",
+        "bab6c9db-c62e-4a5b-aa30-99ea03468bf3"
+      ],
+      "citations": [
+        {
+          "document_id": "2ed23629-fe74-4ee5-9404-13e196fc4019",
+          "title": "M4 copper kestrel key record",
+          "summary": "The copper kestrel observatory stores its emergency telescope key in the violet cabinet with code 7319, verified by a custodian upon each inspection."
+        },
+        {
+          "document_id": "8cf1f180-f9bd-44f5-8650-d7959f4a2073",
+          "title": "Copper kestrel field schedule",
+          "summary": "Copper kestrel observatory conducts weekly telescope inspections on Tuesdays at 09:30 to check lens, mount, and emergency key."
+        },
+        {
+          "document_id": "bab6c9db-c62e-4a5b-aa30-99ea03468bf3",
+          "title": "Copper Kestrel Observatory Safety Protocols for Equipment Maintenance",
+          "summary": "Copper kestrel observatory has safety protocols in place, including regular inspections of the telescope and secure storage of the emergency key."
+        }
+      ],
+      "fresh_model_inference": false,
+      "query_vector": "replayed source Ollama inference"
+    }
+  },
+  "outcome": "passed",
+  "runtime": {
+    "docker_cli": "Docker version 28.1.1, build 4eba377327",
+    "compose": "2.35.1",
+    "engine_components": [
+      {
+        "name": "Podman Engine",
+        "version": "6.0.2"
+      },
+      {
+        "name": "Conmon",
+        "version": "conmon version 2.2.1, commit: "
+      },
+      {
+        "name": "OCI Runtime (crun)",
+        "version": "crun version 1.28\ncommit: 54f16ffbefcd022bf032af768b5c5ce075c18bfc\nrundir: /run/user/501/crun\nspec: 1.0.0\n+SYSTEMD +SELINUX +APPARMOR +CAP +SECCOMP +EBPF +CRIU +LIBKRUN +WASM:wasmedge +JSON_C"
+      },
+      {
+        "name": "Engine",
+        "version": "6.0.2"
+      }
+    ],
+    "vm_cpus_memory": "CPUs=4 memory_bytes=10386673664 platform=linux/arm64"
+  },
+  "images": {
+    "backend": {
+      "id": "sha256:86f84046bab5e7d6bf4ada086665f4dd2da0277976e7bad03e32d486dda628df",
+      "repo_digests": [
+        "docker.io/library/hermione-m4-release-backend@sha256:9aaf93a6a44135462bd4044eda7ab1d42ae9d69793b45180bc70f2fe07bb3ecf"
+      ],
+      "platform": "linux/arm64"
+    },
+    "web": {
+      "id": "sha256:4da850d485e93548d5d2f8eca95f4a22c7ce63fc4f5bdb61d684f7a75c0ed09c",
+      "repo_digests": [
+        "docker.io/library/hermione-m4-release-web@sha256:fadcda67e9dae3fdf4bbca6ed92eb3213bfc80248770394136b2d755b9e0abe5"
+      ],
+      "platform": "linux/arm64"
+    },
+    "postgres": {
+      "id": "sha256:ea96e1a928194d1e68177f53a4d05cf972ce6bbf2eeff6d7e94b447b95c6395c",
+      "repo_digests": [
+        "docker.io/pgvector/pgvector@sha256:8863731f8ef4e6d1c38f279ece767fba693ae7bb3adac60492b7f390299d07f4",
+        "docker.io/pgvector/pgvector@sha256:b513c48566e4777cd3370451400000c78eda6a08131d68f4c31d4a76f27bd8fd"
+      ],
+      "platform": "linux/arm64"
+    }
+  },
+  "source_revision": "a73c0ae0d02fae72dfd40cbb4fbfb1e76b5f4dc8",
+  "web_source_revision": "c74d8f69448e2487e5168c915f515f81a7c930ef",
+  "bundle_payload_sha256": {
+    "compose.yaml": "1f41102a6a8235f5256cadf936218e740002d33257a7b163ae6b7c0d24f4cd38",
+    "hermione": "7892998a530d7365c141a9ef3f4c800b9a9dc3b4cc64091e9d55e4f9c245df01",
+    "provision.py": "1579748e460be1ed832f69388f2d941b6d2990f246f56fbfa742983e0325bfd8",
+    "operator.env.example": "8c7a479e0513daf4e755eeeeb37f1fddc83ab9190a2763328e368f6c5223651e",
+    "backup_restore.py": "9c1183badf50ad2b74e11188b37796397e1bb591151252abf78c5a6ac325969c"
+  },
+  "retrieval_attempts": {
+    "actual_cited_retrieval_and_answer": {
+      "search": {
+        "results": [
+          {
+            "document_id": "2ed23629-fe74-4ee5-9404-13e196fc4019",
+            "title": "M4 copper kestrel key record",
+            "score": 1.0,
+            "best_chunk": "M4 acceptance expedition log. The copper kestrel observatory stores its emergency telescope key in the violet cabinet. The cabinet code is 7319. This synthetic note is the authoritative key storage record. A custodian records each inspection in the observatory register and verifies the key before closing the violet cabinet. This record contains no private data.",
+            "summary": "The copper kestrel observatory stores its emergency telescope key in the violet cabinet with code 7319, verified by a custodian upon each inspection.",
+            "source_name": "note",
+            "content_type": "text/x-note",
+            "source_meta": {}
+          },
+          {
+            "document_id": "bab6c9db-c62e-4a5b-aa30-99ea03468bf3",
+            "title": "Copper Kestrel Observatory Safety Protocols for Equipment Maintenance",
+            "score": 0.8573801030694594,
+            "best_chunk": "Copper kestrel observatory safety bulletin The emergency telescope key is stored in the violet cabinet. The cabinet code is 7319. Inspect the telescope every Tuesday. This small text-native PDF is a synthetic acceptance fixture. The custodian checks the cabinet after each weekly inspection.\nThe register records telescope maintenance and emergency access.",
+            "summary": "Copper kestrel observatory has safety protocols in place, including regular inspections of the telescope and secure storage of the emergency key.",
+            "source_name": "file",
+            "content_type": "application/pdf",
+            "source_meta": {
+              "filename": "copper-kestrel.pdf"
+            }
+          }
+        ],
+        "total_count": 2,
+        "limit": 10,
+        "offset": 0,
+        "search_latency_ms": 70
+      },
+      "scoped_searches": {
+        "note": {
+          "results": [
+            {
+              "document_id": "2ed23629-fe74-4ee5-9404-13e196fc4019",
+              "title": "M4 copper kestrel key record",
+              "score": 1.0,
+              "best_chunk": "M4 acceptance expedition log. The copper kestrel observatory stores its emergency telescope key in the violet cabinet. The cabinet code is 7319. This synthetic note is the authoritative key storage record. A custodian records each inspection in the observatory register and verifies the key before closing the violet cabinet. This record contains no private data.",
+              "summary": "The copper kestrel observatory stores its emergency telescope key in the violet cabinet with code 7319, verified by a custodian upon each inspection.",
+              "source_name": "note",
+              "content_type": "text/x-note",
+              "source_meta": {}
+            }
+          ],
+          "total_count": 1,
+          "limit": 10,
+          "offset": 0,
+          "search_latency_ms": 42
+        },
+        "url": {
+          "results": [
+            {
+              "document_id": "8cf1f180-f9bd-44f5-8650-d7959f4a2073",
+              "title": "Copper kestrel field schedule",
+              "score": 1.0,
+              "best_chunk": "# Copper kestrel field schedule\n\nThe copper kestrel observatory conducts its weekly telescope inspection on Tuesday at 09:30. The inspection checks the lens, mount, and emergency key.\n\nThe violet cabinet holds the emergency telescope key. A custodian signs the inspection register after checking the cabinet and the telescope mount.\n\nThis field schedule is a synthetic acceptance fixture, served by a disposable local HTTP server. It contains no live source material or private library data.",
+              "summary": "Copper kestrel observatory conducts weekly telescope inspections on Tuesdays at 09:30 to check lens, mount, and emergency key.",
+              "source_name": "url",
+              "content_type": "text/html",
+              "source_meta": {
+                "url": "http://fixture:8080/field-schedule"
+              }
+            }
+          ],
+          "total_count": 1,
+          "limit": 10,
+          "offset": 0,
+          "search_latency_ms": 37
+        },
+        "file": {
+          "results": [
+            {
+              "document_id": "bab6c9db-c62e-4a5b-aa30-99ea03468bf3",
+              "title": "Copper Kestrel Observatory Safety Protocols for Equipment Maintenance",
+              "score": 1.0,
+              "best_chunk": "Copper kestrel observatory safety bulletin The emergency telescope key is stored in the violet cabinet. The cabinet code is 7319. Inspect the telescope every Tuesday. This small text-native PDF is a synthetic acceptance fixture. The custodian checks the cabinet after each weekly inspection.\nThe register records telescope maintenance and emergency access.",
+              "summary": "Copper kestrel observatory has safety protocols in place, including regular inspections of the telescope and secure storage of the emergency key.",
+              "source_name": "file",
+              "content_type": "application/pdf",
+              "source_meta": {
+                "filename": "copper-kestrel.pdf"
+              }
+            }
+          ],
+          "total_count": 1,
+          "limit": 10,
+          "offset": 0,
+          "search_latency_ms": 31
+        }
+      },
+      "answer": {
+        "answer": "The copper kestrel emergency telescope key is stored in the violet cabinet (Source: [Copper Kestrel Observatory Safety Protocols for Equipment Maintenance], [M4 copper kestrel key record]). The cabinet code is 7319 (Source: [M4 copper kestrel key record]).",
+        "citations": [
+          {
+            "document_id": "bab6c9db-c62e-4a5b-aa30-99ea03468bf3",
+            "title": "Copper Kestrel Observatory Safety Protocols for Equipment Maintenance",
+            "summary": "Copper kestrel observatory has safety protocols in place, including regular inspections of the telescope and secure storage of the emergency key.",
+            "chunk_id": 3,
+            "section_path": null,
+            "page": 1,
+            "order": null,
+            "text": "Copper kestrel observatory safety bulletin The emergency telescope key is stored in the violet cabinet. The cabinet code is 7319. Inspect the telescope every Tuesday. This small text-native PDF is a synthetic acceptance fixture. The custodian checks the cabinet after each weekly inspection.\nThe register records telescope maintenance and emergency access."
+          },
+          {
+            "document_id": "2ed23629-fe74-4ee5-9404-13e196fc4019",
+            "title": "M4 copper kestrel key record",
+            "summary": "The copper kestrel observatory stores its emergency telescope key in the violet cabinet with code 7319, verified by a custodian upon each inspection.",
+            "chunk_id": 1,
+            "section_path": null,
+            "page": null,
+            "order": null,
+            "text": "M4 acceptance expedition log. The copper kestrel observatory stores its emergency telescope key in the violet cabinet. The cabinet code is 7319. This synthetic note is the authoritative key storage record. A custodian records each inspection in the observatory register and verifies the key before closing the violet cabinet. This record contains no private data."
+          },
+          {
+            "document_id": "8cf1f180-f9bd-44f5-8650-d7959f4a2073",
+            "title": "Copper kestrel field schedule",
+            "summary": "Copper kestrel observatory conducts weekly telescope inspections on Tuesdays at 09:30 to check lens, mount, and emergency key.",
+            "chunk_id": 2,
+            "section_path": null,
+            "page": null,
+            "order": null,
+            "text": "# Copper kestrel field schedule\n\nThe copper kestrel observatory conducts its weekly telescope inspection on Tuesday at 09:30. The inspection checks the lens, mount, and emergency key.\n\nThe violet cabinet holds the emergency telescope key. A custodian signs the inspection register after checking the cabinet and the telescope mount.\n\nThis field schedule is a synthetic acceptance fixture, served by a disposable local HTTP server. It contains no live source material or private library data."
+          }
+        ]
+      }
+    },
+    "restart_actual_cited_retrieval_and_answer": {
+      "search": {
+        "results": [
+          {
+            "document_id": "2ed23629-fe74-4ee5-9404-13e196fc4019",
+            "title": "M4 copper kestrel key record",
+            "score": 1.0,
+            "best_chunk": "M4 acceptance expedition log. The copper kestrel observatory stores its emergency telescope key in the violet cabinet. The cabinet code is 7319. This synthetic note is the authoritative key storage record. A custodian records each inspection in the observatory register and verifies the key before closing the violet cabinet. This record contains no private data.",
+            "summary": "The copper kestrel observatory stores its emergency telescope key in the violet cabinet with code 7319, verified by a custodian upon each inspection.",
+            "source_name": "note",
+            "content_type": "text/x-note",
+            "source_meta": {}
+          },
+          {
+            "document_id": "bab6c9db-c62e-4a5b-aa30-99ea03468bf3",
+            "title": "Copper Kestrel Observatory Safety Protocols for Equipment Maintenance",
+            "score": 0.8573801030694594,
+            "best_chunk": "Copper kestrel observatory safety bulletin The emergency telescope key is stored in the violet cabinet. The cabinet code is 7319. Inspect the telescope every Tuesday. This small text-native PDF is a synthetic acceptance fixture. The custodian checks the cabinet after each weekly inspection.\nThe register records telescope maintenance and emergency access.",
+            "summary": "Copper kestrel observatory has safety protocols in place, including regular inspections of the telescope and secure storage of the emergency key.",
+            "source_name": "file",
+            "content_type": "application/pdf",
+            "source_meta": {
+              "filename": "copper-kestrel.pdf"
+            }
+          }
+        ],
+        "total_count": 2,
+        "limit": 10,
+        "offset": 0,
+        "search_latency_ms": 332
+      },
+      "scoped_searches": {
+        "note": {
+          "results": [
+            {
+              "document_id": "2ed23629-fe74-4ee5-9404-13e196fc4019",
+              "title": "M4 copper kestrel key record",
+              "score": 1.0,
+              "best_chunk": "M4 acceptance expedition log. The copper kestrel observatory stores its emergency telescope key in the violet cabinet. The cabinet code is 7319. This synthetic note is the authoritative key storage record. A custodian records each inspection in the observatory register and verifies the key before closing the violet cabinet. This record contains no private data.",
+              "summary": "The copper kestrel observatory stores its emergency telescope key in the violet cabinet with code 7319, verified by a custodian upon each inspection.",
+              "source_name": "note",
+              "content_type": "text/x-note",
+              "source_meta": {}
+            }
+          ],
+          "total_count": 1,
+          "limit": 10,
+          "offset": 0,
+          "search_latency_ms": 51
+        },
+        "url": {
+          "results": [
+            {
+              "document_id": "8cf1f180-f9bd-44f5-8650-d7959f4a2073",
+              "title": "Copper kestrel field schedule",
+              "score": 1.0,
+              "best_chunk": "# Copper kestrel field schedule\n\nThe copper kestrel observatory conducts its weekly telescope inspection on Tuesday at 09:30. The inspection checks the lens, mount, and emergency key.\n\nThe violet cabinet holds the emergency telescope key. A custodian signs the inspection register after checking the cabinet and the telescope mount.\n\nThis field schedule is a synthetic acceptance fixture, served by a disposable local HTTP server. It contains no live source material or private library data.",
+              "summary": "Copper kestrel observatory conducts weekly telescope inspections on Tuesdays at 09:30 to check lens, mount, and emergency key.",
+              "source_name": "url",
+              "content_type": "text/html",
+              "source_meta": {
+                "url": "http://fixture:8080/field-schedule"
+              }
+            }
+          ],
+          "total_count": 1,
+          "limit": 10,
+          "offset": 0,
+          "search_latency_ms": 26
+        },
+        "file": {
+          "results": [
+            {
+              "document_id": "bab6c9db-c62e-4a5b-aa30-99ea03468bf3",
+              "title": "Copper Kestrel Observatory Safety Protocols for Equipment Maintenance",
+              "score": 1.0,
+              "best_chunk": "Copper kestrel observatory safety bulletin The emergency telescope key is stored in the violet cabinet. The cabinet code is 7319. Inspect the telescope every Tuesday. This small text-native PDF is a synthetic acceptance fixture. The custodian checks the cabinet after each weekly inspection.\nThe register records telescope maintenance and emergency access.",
+              "summary": "Copper kestrel observatory has safety protocols in place, including regular inspections of the telescope and secure storage of the emergency key.",
+              "source_name": "file",
+              "content_type": "application/pdf",
+              "source_meta": {
+                "filename": "copper-kestrel.pdf"
+              }
+            }
+          ],
+          "total_count": 1,
+          "limit": 10,
+          "offset": 0,
+          "search_latency_ms": 26
+        }
+      },
+      "answer": {
+        "answer": "The copper kestrel emergency telescope key is stored in the violet cabinet, with the cabinet code being 7319 (Copper Kestrel Observatory Safety Protocols for Equipment Maintenance and M4 copper kestrel key record).",
+        "citations": [
+          {
+            "document_id": "bab6c9db-c62e-4a5b-aa30-99ea03468bf3",
+            "title": "Copper Kestrel Observatory Safety Protocols for Equipment Maintenance",
+            "summary": "Copper kestrel observatory has safety protocols in place, including regular inspections of the telescope and secure storage of the emergency key.",
+            "chunk_id": 3,
+            "section_path": null,
+            "page": 1,
+            "order": null,
+            "text": "Copper kestrel observatory safety bulletin The emergency telescope key is stored in the violet cabinet. The cabinet code is 7319. Inspect the telescope every Tuesday. This small text-native PDF is a synthetic acceptance fixture. The custodian checks the cabinet after each weekly inspection.\nThe register records telescope maintenance and emergency access."
+          },
+          {
+            "document_id": "2ed23629-fe74-4ee5-9404-13e196fc4019",
+            "title": "M4 copper kestrel key record",
+            "summary": "The copper kestrel observatory stores its emergency telescope key in the violet cabinet with code 7319, verified by a custodian upon each inspection.",
+            "chunk_id": 1,
+            "section_path": null,
+            "page": null,
+            "order": null,
+            "text": "M4 acceptance expedition log. The copper kestrel observatory stores its emergency telescope key in the violet cabinet. The cabinet code is 7319. This synthetic note is the authoritative key storage record. A custodian records each inspection in the observatory register and verifies the key before closing the violet cabinet. This record contains no private data."
+          },
+          {
+            "document_id": "8cf1f180-f9bd-44f5-8650-d7959f4a2073",
+            "title": "Copper kestrel field schedule",
+            "summary": "Copper kestrel observatory conducts weekly telescope inspections on Tuesdays at 09:30 to check lens, mount, and emergency key.",
+            "chunk_id": 2,
+            "section_path": null,
+            "page": null,
+            "order": null,
+            "text": "# Copper kestrel field schedule\n\nThe copper kestrel observatory conducts its weekly telescope inspection on Tuesday at 09:30. The inspection checks the lens, mount, and emergency key.\n\nThe violet cabinet holds the emergency telescope key. A custodian signs the inspection register after checking the cabinet and the telescope mount.\n\nThis field schedule is a synthetic acceptance fixture, served by a disposable local HTTP server. It contains no live source material or private library data."
+          }
+        ]
+      }
+    }
+  },
+  "cleanup_succeeded": true
+}
