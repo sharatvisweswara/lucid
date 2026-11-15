@@ -1,8 +1,9 @@
 # Preparing and installing a private server bundle
 
 This is the D3 **preparation** contract. No Hermione images or release tags were
-published by this work. Hardware, registry/package visibility, account permissions,
-and released-artifact acceptance still need an operator decision. The bundle is
+published by this work. The selected first server is the current Apple M4 Mac running linux/arm64
+containers; publication is private GHCR under personal sharatvisweswara only.
+Remote package permissions and released-artifact acceptance still need verification. The bundle is
 for one trusted operator on one trusted server, using an existing private model
 endpoint. It contains no Ollama, accelerator stack, application login, or public
 reverse proxy. The bundle includes the fixed MCP stdio launcher; its remote
@@ -30,53 +31,74 @@ CPU-only Linux torch index. GPU compatibility and throughput are not established
 
 ## Before enabling publication
 
-The proposed registry is GHCR for this GitHub repository, with packages named
-`ghcr.io/OWNER/REPOSITORY-backend` and `...-web` (lowercase). This recommendation
-is not permission to publish. Choose private packages with authorized pull
-accounts or explicitly approve public package visibility; repository visibility
-alone is not the access policy. Package visibility is never changed by the
-workflow. Private server pulls require an account granted package read access;
-GitHub documents a classic token with `read:packages` for registry authentication.
-Keep it in the server's Docker credential store, not `operator.env` or browser
-assets. See [GitHub's package permissions](https://docs.github.com/en/packages/learn-github-packages/about-permissions-for-github-packages).
+The selected packages are **ghcr.io/sharatvisweswara/hermione-backend** and
+**ghcr.io/sharatvisweswara/hermione-web**, associated with the private personal
+repository **sharatvisweswara/hermione**. Never use a work organization or public
+package. Repository privacy alone does not establish package privacy. GitHub
+[documents that newly published container packages default to private](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry#pushing-container-images).
+The workflow never changes visibility.
 
 The workflow `.github/workflows/server-images.yml`:
 
-- Runs on `workflow_dispatch` or `v*` tag pushes. A push/merge to `main` does not
-  trigger it. Tags build only; this work creates/pushes no tag.
-- Builds without publication by default, using the frozen uv/npm locks and pinned
-  upstream action commits, Python/Node/nginx image indexes, uv 0.13.8, Buildx
-  v0.39.0 and pinned BuildKit/SBOM scanner images. Native runners select amd64 or arm64.
-  A tag build checks amd64; select arm64 explicitly in a manual run. Neither a
-  successful build nor this target selector advertises runtime support.
-- Runs a separate publishing job only when a maintainer manually selects
-  `publish=true`. That job additionally requires `HERMIONE_PUBLICATION_ENABLED=true`
-  and the `release-publication` GitHub environment. **Leave the variable absent**
-  until the user has approved registry, visibility, account access and version.
-- Requires administrators to configure that environment's reviewers and allowed
-  branches before enabling it. GitHub may create an unprotected environment from
-  a workflow reference, and protection features depend on the repository plan;
-  the YAML environment name alone is not an approval guarantee. If this repository
-  cannot enforce reviewers, keep publication disabled until the coordinator
-  agrees a concrete manual publication procedure. See
-  [GitHub environment configuration](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments).
-- Pushes architecture-suffixed version tags and emits provenance/SBOM attestations,
-  then packages digest references into an Actions install artifact with an outer
-  SHA-256 checksum. It does not create a GitHub Release or change a running server.
-  Actions artifacts expire after 30 days; retain approved artifacts in the chosen
-  private distribution location before then. An upload failure after a successful
-  image push leaves images published; inspect that run before retrying.
+- Runs only on manual dispatch or `v*` tag pushes; tags build without publication
+  and merging to main does not publish. Both paths build linux/arm64 on a native
+  arm64 runner. amd64 is not an advertised release target.
+- Uses frozen uv/npm locks, pinned Python/Node/nginx image indexes, uv 0.13.8,
+  Buildx v0.39.0, action commits and BuildKit/SBOM scanner images. The backend
+  installs the hash-locked cryptography wheel: forcing its source build with
+  Bookworm Cargo fails on Cargo.lock version 4. No dependency lock changed.
+- Publishes only after the personal owner explicitly dispatches `publish=true`,
+  selects a reviewed ref, supplies its exact 40-character `source_revision` and
+  version, and sets repository variable `HERMIONE_PUBLICATION_ENABLED=true`.
+  The helper compares the supplied revision with the workflow SHA and verifies
+  the repository API reports a private repository owned by a personal User.
+- Hardcodes the two personal package names. Before publication it requires a
+  successful fully paginated package listing, rejects non-private or wrong-owner
+  existing packages, and rejects any existing candidate version tag, including
+  architecture suffixes. Metadata access errors fail closed. It rechecks web
+  immediately before its push and serializes workflow publication jobs.
+- Verifies each published package remains private and its version tag resolves
+  to the emitted manifest digest before producing an install bundle. The always-run
+  artifact upload retains privacy evidence even if a later step fails. A failure
+  after any push can leave a partial candidate; inspect it and choose a fresh
+  version rather than retrying over an existing tag. GHCR has no transaction
+  spanning both packages; do not race out-of-band publishers or visibility edits.
+- Emits provenance/SBOM attestations and packages immutable digest references
+  with an outer SHA-256 checksum. It does not create a GitHub Release or change
+  a running server. Actions artifacts expire after 30 days; retain approved
+  artifacts privately before then.
 
-Run each chosen architecture separately and retain its runtime acceptance record.
-Do not overwrite a published version's tags; choose a new prerelease version for
-another candidate. Installation uses image digests even if registry tags move.
+The coordinator performs the remote opt-in and dispatch after reviewing the local
+commit/evidence; this is an operational step under the already selected policy,
+not another registry decision. Current read-only settings show no Actions variables
+or environments. Required remote setup is the repository variable above, Actions
+permission to grant the job `contents:read` and `packages:write`, and package Actions
+access for this repository if a package already exists. Publication uses the job's
+`GITHUB_TOKEN`; API metadata failures must be resolved through access configuration,
+never by bypassing policy checks. No extra personal token is embedded in the workflow.
+
+The previous `release-publication` environment requirement is replaced by this
+explicit owner/ref/version opt-in. GitHub [documents](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)
+that required reviewers are unavailable on private repositories on Free, Pro and
+Team; Free also lacks private-repository environments. An environment name alone
+would not prove review. No environment or reviewer configuration is required by
+this workflow, and none was created here.
+
+Initial candidate: `v0.1.0-rc.1`, subject to the mandatory collision preflight.
+Do not overwrite any published candidate tag. Installation uses manifest digests,
+which differ from local Docker image IDs. Private server pulls require an account
+with package read access and a classic PAT with `read:packages`, held in Docker's
+credential store. The current CLI OAuth login has `repo`/`workflow`, not package
+scopes; it does not establish private package pull access. See
+[GitHub registry authentication](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry#authenticating-to-the-container-registry)
+and [package REST permissions](https://docs.github.com/en/rest/packages/packages).
 
 For a local review artifact, after the coordinator integrates D4:
 
 ```sh
 python3 deploy/package.py --version v0.1.0-rc.1 --platform linux/arm64 \
-  --backend ghcr.io/OWNER/REPOSITORY-backend@sha256:ACTUAL_64_HEX_DIGEST \
-  --web ghcr.io/OWNER/REPOSITORY-web@sha256:ACTUAL_64_HEX_DIGEST \
+  --backend ghcr.io/sharatvisweswara/hermione-backend@sha256:ACTUAL_64_HEX_DIGEST \
+  --web ghcr.io/sharatvisweswara/hermione-web@sha256:ACTUAL_64_HEX_DIGEST \
   --output /private/review/install.tar.gz
 ```
 
@@ -268,7 +290,9 @@ No actual model inference, live source integration or paid call occurs.
 documented first `pull` works with only `release.env`, validates all image/platform
 selections before requesting any pull, and never needs operator secrets.
 
-The tested target for this preparation is **linux/arm64 under Docker Desktop**.
+The earlier preparation evidence below predates the full frozen M4 build; see
+[the M4 build record](../history/server-m4-release-build-2026-11-15.md) for current
+image identities and verification. The earlier tested target was **linux/arm64 under Docker Desktop**.
 The backend smoke image reuses D1's CPU-compatible dependency image with current
 D2 source/migrations/scripts copied in; this is not a full build of the pinned
 release Dockerfile. The nginx web image is built from `web/Dockerfile`. Record

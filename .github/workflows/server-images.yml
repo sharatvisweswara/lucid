@@ -7,13 +7,18 @@ on:
         description: Version to prepare (vMAJOR.MINOR.PATCH, optional prerelease)
         type: string
         required: true
+        default: v0.1.0-rc.1
+      source_revision:
+        description: Exact reviewed 40-character commit SHA (required for publication)
+        type: string
+        required: false
       platform:
         description: Build target (support requires separate runtime acceptance)
         type: choice
-        options: [linux/amd64, linux/arm64]
-        default: linux/amd64
+        options: [linux/arm64]
+        default: linux/arm64
       publish:
-        description: Request GHCR publication after protected environment approval
+        description: Publish reviewed source to personal private GHCR (owner only)
         type: boolean
         default: false
   push:
@@ -23,12 +28,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: server-images-${{ github.ref }}-${{ inputs.platform || 'linux-amd64' }}
+  group: server-images-${{ github.ref }}-${{ inputs.platform || 'linux-arm64' }}
   cancel-in-progress: false
 
 jobs:
   build:
-    runs-on: ${{ inputs.platform == 'linux/arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -43,7 +48,8 @@ jobs:
           if not re.fullmatch(r'v\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?', os.environ['VERSION']):
               raise SystemExit('Expected vMAJOR.MINOR.PATCH with optional prerelease')
           PY
-          python3 -m py_compile deploy/package.py deploy/provision.py
+          python3 -m py_compile deploy/package.py deploy/provision.py deploy/verify-publication.py
+          python3 deploy/test-publication-policy.py
           sh -n deploy/hermione deploy/verify-bundle.sh deploy/verify-cold-install.sh
           deploy/verify-cold-install.sh
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
@@ -54,27 +60,29 @@ jobs:
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:
           context: .
-          platforms: ${{ inputs.platform || 'linux/amd64' }}
+          platforms: ${{ inputs.platform || 'linux/arm64' }}
           push: false
-          cache-from: type=gha,scope=server-backend-${{ inputs.platform || 'linux/amd64' }}
-          cache-to: type=gha,mode=max,scope=server-backend-${{ inputs.platform || 'linux/amd64' }}
+          cache-from: type=gha,scope=server-backend-${{ inputs.platform || 'linux/arm64' }}
+          cache-to: type=gha,mode=max,scope=server-backend-${{ inputs.platform || 'linux/arm64' }}
       - name: Build web without publication
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:
           context: .
           file: web/Dockerfile
-          platforms: ${{ inputs.platform || 'linux/amd64' }}
+          platforms: ${{ inputs.platform || 'linux/arm64' }}
           push: false
-          cache-from: type=gha,scope=server-web-${{ inputs.platform || 'linux/amd64' }}
-          cache-to: type=gha,mode=max,scope=server-web-${{ inputs.platform || 'linux/amd64' }}
+          cache-from: type=gha,scope=server-web-${{ inputs.platform || 'linux/arm64' }}
+          cache-to: type=gha,mode=max,scope=server-web-${{ inputs.platform || 'linux/arm64' }}
 
   publish:
     # A tag builds only. A main push never triggers this workflow.
     if: github.event_name == 'workflow_dispatch' && inputs.publish
     needs: build
-    environment: release-publication
-    runs-on: ${{ inputs.platform == 'linux/arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
+    concurrency:
+      group: hermione-personal-private-publication
+      cancel-in-progress: false
     permissions:
       contents: read
       packages: write
@@ -82,17 +90,15 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - name: Require explicit repository publication opt-in
+      - name: Verify personal private destination and unused candidate version
         env:
-          ALLOWED: ${{ vars.HERMIONE_PUBLICATION_ENABLED }}
-        run: test "$ALLOWED" = true
-      - name: Select GHCR package names
-        id: names
-        env:
-          REPOSITORY: ${{ github.repository }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HERMIONE_PUBLICATION_ENABLED: ${{ vars.HERMIONE_PUBLICATION_ENABLED }}
+          VERSION: ${{ inputs.version }}
+          REVISION: ${{ inputs.source_revision }}
         run: |
-          repository=$(printf '%s' "$REPOSITORY" | tr '[:upper:]' '[:lower:]')
-          printf 'backend=ghcr.io/%s-backend\nweb=ghcr.io/%s-web\n' "$repository" "$repository" >> "$GITHUB_OUTPUT"
+          python3 deploy/verify-publication.py --phase pre --version "$VERSION" \
+            --revision "$REVISION" --evidence artifacts/privacy-preflight.json
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
         with:
           version: v0.39.0
@@ -107,45 +113,83 @@ jobs:
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:
           context: .
-          platforms: ${{ inputs.platform }}
+          platforms: linux/arm64
           push: true
-          tags: ${{ steps.names.outputs.backend }}:${{ inputs.version }}-${{ inputs.platform == 'linux/arm64' && 'arm64' || 'amd64' }}
+          build-args: |
+            HERMIONE_REVISION=${{ github.sha }}
+            HERMIONE_VERSION=${{ inputs.version }}
+          tags: ghcr.io/sharatvisweswara/hermione-backend:${{ inputs.version }}-arm64
           labels: |
-            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.source=https://github.com/sharatvisweswara/hermione
             org.opencontainers.image.revision=${{ github.sha }}
             org.opencontainers.image.version=${{ inputs.version }}
           provenance: mode=max
           sbom: generator=docker/buildkit-syft-scanner@sha256:873a7458c3c8ac8e32c7b796c10e1600b07b963d2aa000a72a2d97aaaa2d6315
           cache-from: type=gha,scope=server-backend-${{ inputs.platform }}
+      - name: Verify published hermione-backend privacy and digest
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HERMIONE_PUBLICATION_ENABLED: ${{ vars.HERMIONE_PUBLICATION_ENABLED }}
+          VERSION: ${{ inputs.version }}
+          REVISION: ${{ inputs.source_revision }}
+          DIGEST: ${{ steps.backend.outputs.digest }}
+        run: |
+          python3 deploy/verify-publication.py --phase post --version "$VERSION" \
+            --revision "$REVISION" --package hermione-backend --digest "$DIGEST" \
+            --evidence artifacts/privacy-backend.json
+      - name: Recheck web destination immediately before its push
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HERMIONE_PUBLICATION_ENABLED: ${{ vars.HERMIONE_PUBLICATION_ENABLED }}
+          VERSION: ${{ inputs.version }}
+          REVISION: ${{ inputs.source_revision }}
+        run: |
+          python3 deploy/verify-publication.py --phase pre --version "$VERSION" \
+            --revision "$REVISION" --package hermione-web --evidence artifacts/privacy-web-preflight.json
       - name: Publish selected web platform
         id: web
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:
           context: .
           file: web/Dockerfile
-          platforms: ${{ inputs.platform }}
+          platforms: linux/arm64
           push: true
-          tags: ${{ steps.names.outputs.web }}:${{ inputs.version }}-${{ inputs.platform == 'linux/arm64' && 'arm64' || 'amd64' }}
+          build-args: |
+            HERMIONE_REVISION=${{ github.sha }}
+            HERMIONE_VERSION=${{ inputs.version }}
+          tags: ghcr.io/sharatvisweswara/hermione-web:${{ inputs.version }}-arm64
           labels: |
-            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.source=https://github.com/sharatvisweswara/hermione
             org.opencontainers.image.revision=${{ github.sha }}
             org.opencontainers.image.version=${{ inputs.version }}
           provenance: mode=max
           sbom: generator=docker/buildkit-syft-scanner@sha256:873a7458c3c8ac8e32c7b796c10e1600b07b963d2aa000a72a2d97aaaa2d6315
           cache-from: type=gha,scope=server-web-${{ inputs.platform }}
+      - name: Verify published hermione-web privacy and digest
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HERMIONE_PUBLICATION_ENABLED: ${{ vars.HERMIONE_PUBLICATION_ENABLED }}
+          VERSION: ${{ inputs.version }}
+          REVISION: ${{ inputs.source_revision }}
+          DIGEST: ${{ steps.web.outputs.digest }}
+        run: |
+          python3 deploy/verify-publication.py --phase post --version "$VERSION" \
+            --revision "$REVISION" --package hermione-web --digest "$DIGEST" \
+            --evidence artifacts/privacy-web.json
       - name: Assemble immutable install artifact
         env:
           VERSION: ${{ inputs.version }}
           PLATFORM: ${{ inputs.platform }}
-          BACKEND: ${{ steps.names.outputs.backend }}@${{ steps.backend.outputs.digest }}
-          WEB: ${{ steps.names.outputs.web }}@${{ steps.web.outputs.digest }}
+          BACKEND: ghcr.io/sharatvisweswara/hermione-backend@${{ steps.backend.outputs.digest }}
+          WEB: ghcr.io/sharatvisweswara/hermione-web@${{ steps.web.outputs.digest }}
         run: |
           python3 deploy/package.py --version "$VERSION" --platform "$PLATFORM" \
             --backend "$BACKEND" --web "$WEB" --output artifacts/install.tar.gz
           sha256sum artifacts/install.tar.gz > artifacts/install.tar.gz.sha256
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
         with:
-          name: hermione-${{ inputs.version }}-${{ inputs.platform == 'linux/arm64' && 'arm64' || 'amd64' }}-install
+          name: hermione-${{ inputs.version }}-arm64-install
           path: artifacts/
           if-no-files-found: error
           retention-days: 30
