@@ -199,3 +199,13 @@ worker-stop (`ctx_ce90ae800c1f`, confirmed `stopped`/`closed_agent_terminal`),
 manually reconciled Task `task_03509f62589e` as completed, and released the
 worker resource. No accepted worker_done provenance is claimed for that
 follow-up, and the identity guard was not bypassed.
+
+After explicit user approval, the coordinator installed the staged native app
+and selected the verified backend/web image IDs above. The standard ordered
+migration/start path exited zero. API readiness, live worker, bootstrap, source
+listing with `sync_status`, browser HTTP, exact running API/worker/web images,
+native app relaunch and local signature checks passed. The private operator
+file's checksum was unchanged; existing database/parser-cache volumes were
+retained. No provider connection was created or manually polled during this
+upgrade. Local installation receipts are retained with the private walkthrough
+configuration, and the previous app/image selection remains available for rollback.

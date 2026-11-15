@@ -102,8 +102,9 @@ provider/indexing doubles. The reviewed follow-up fixes retained failure history
 after successful sync recovery. Live-provider
 acceptance remains open; retain `docs/plans/source-connection-startup.md` until
 those checks pass. See `docs/guides/source-setup.md`. Updated native desktop and
-Linux/arm64 backend/web builds are verified and staged for the walkthrough;
-applying them requires a brief app/backend restart.
+Linux/arm64 backend/web builds were installed for the walkthrough after user
+approval; app relaunch, exact running images, readiness and source-status API
+checks passed, preserving the private configuration and existing data volumes.
 
 The merged-work audit and current test outcomes are recorded in
 `docs/history/roadmap-reconciliation-2026-11-14.md`. The browser failure recorded there was subsequently repaired in `b829fd2`.

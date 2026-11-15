@@ -81,6 +81,8 @@ are recorded in `docs/history/source-connection-verification-2026-11-15.md`.
 
 Coordinator review and the retained-history correction passed the final combined
 suite: 752 backend tests with 2 opt-in skips. Native desktop and full frozen
-Linux/arm64 backend/web builds are verified and staged; the current walkthrough
-instance was left intact pending its restart. These local builds do not replace
-the live-provider acceptance above.
+Linux/arm64 backend/web builds were verified and then installed after explicit
+restart approval. The native app relaunched and the API, worker and browser
+runtime passed readiness, source-status and exact-image checks. Private operator
+configuration and existing data/cache volumes were preserved. These local
+checks do not replace the live-provider acceptance above.
