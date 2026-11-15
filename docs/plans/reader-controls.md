@@ -2,11 +2,16 @@
 
 ## Status
 
-Proposed. This plan covers the roadmap item **Reader font/width/density
-controls**. It is intentionally frontend-only: no backend, schema, API, or
-roadmap change is required.
+**Implemented in `1f5b2f9` (2026-08-20); final acceptance review remains.**
+Reader font size, width, and spacing controls, versioned preferences, Settings,
+and responsive reader integration exist. Focused tests and browser assertions
+cover the implemented path. Finish the manual visual/accessibility and remaining
+acceptance matrix before marking the plan complete and moving it to history.
 
-Task reference: `9a71002e`. Baseline inspected: `0f83b92`.
+### Original planning baseline
+
+This frontend scope adds personal reading geometry to the existing themes.
+Task reference: `9a71002e`; original baseline: `0f83b92`.
 
 ## Goal
 

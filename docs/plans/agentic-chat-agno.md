@@ -53,13 +53,15 @@ This plan is mostly implemented.
   extraction on the existing shared settings path.
 - Added an opt-in end-to-end smoke test against a real local Ollama instance.
 
-### Recommended Follow-Up
+### Follow-up status (2026-11-14)
 
-- The request-owned streaming endpoint and UI are implemented, including tool,
-  reasoning, and partial assistant progress.
-- Move long-running and multi-step agentic turns to durable Procrastinate jobs
-  before expanding the agent graph. The decision and implementation contract
-  are in `docs/history/agentic-chat-background-jobs.md`.
+Request streaming and opt-in Ollama smoke coverage are implemented. The durable
+background-job follow-up also shipped in `0c2344b`; its real
+Postgres/Procrastinate/Ollama validation and disconnect/replay behavior are
+recorded in `docs/history/agentic-chat-background-jobs.md`. The old
+request-owned execution description below is retained as planning history,
+not the current turn lifecycle. Reconcile the remaining historical prose before
+archiving this original plan.
 
 ## Goal
 

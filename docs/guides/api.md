@@ -57,12 +57,17 @@ All paths are prefixed with `/api`.
 | `POST /answer` | `query.service.answer` | Body `{question, limit?, source_type?}` → `{answer, citations[]}`. |
 | `GET /entities?query&type&limit` | `graph.service.get_entities` | Entity list. |
 | `GET /entities/{id}` | `graph.service.get_entity_detail` | `{entity, documents[], connected_entities[]}` — connected = co-occurring entities. |
-| `GET /streams` | `streams.service.get_streams` | Stream list with status fields. Split mode currently returns RSS streams only. |
-| `POST /streams` | `streams.service.create_stream` | Body `{kind, url, title?, config?, poll_interval_seconds?}`. Split mode currently supports `kind="rss"` only. |
+| `GET /streams` | `streams.service.get_streams` | All configured streams with status fields; stored credentials are not returned. |
+| `POST /streams` | `streams.service.create_stream` | Body `{kind, url, title?, config?, poll_interval_seconds?}`. Generic creation supports `kind="rss"` only; other sources use dedicated setup endpoints. |
+| `POST /streams/email` | Stream/secret services | Email setup with encrypted password and capture configuration. |
+| `POST /streams/github` | Stream/secret services | GitHub setup with encrypted token. |
+| `POST /streams/jira` | Stream/secret services | Jira setup with encrypted token. |
+| `POST /streams/slack/oauth/start` | Slack OAuth adapter | Begins configured Slack authorization; requires backend client configuration. |
+| `GET /streams/slack/oauth/callback` | Slack OAuth/stream services | Exchanges the code and creates a disabled stream pending channel selection. |
 | `PATCH /streams/{id}` | `streams.service.update_stream` | Body `{enabled?, poll_interval_seconds?}`. |
 | `DELETE /streams/{id}` | `streams.service.delete_stream` | Unsubscribe; documents retained but unlinked. |
-| `POST /streams/{id}/poll` | `poll_rss_stream` | Force a poll now. |
-| `POST /streams/{id}/reset-cursor` | `streams.service.reset_stream_cursor` | Clear RSS ETag/Last-Modified cursor. |
+| `POST /streams/{id}/poll` | Stream polling services | Force a supported stream poll now. |
+| `POST /streams/{id}/reset-cursor` | `streams.service.reset_stream_cursor` | Clear the stream cursor. |
 | `POST /ingest/url` | `ingest.service.ingest_url` | Body `{url}`. |
 | `POST /ingest/note` | `ingest.service.ingest_note` | Body `{text, title?}`. |
 | `POST /ingest/file` | `ingest.service.ingest_file` | Multipart upload (`file` field). |

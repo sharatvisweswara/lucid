@@ -1,7 +1,7 @@
 # Roadmap
 
-Last PM review: 2026-08-16
-Recent history audit: last 100 commits through `edecec1`
+Last PM review: 2026-11-14
+Repository audit: `42dcfb8` plus the synthesized-report planning branch `46df3c4`
 
 ## Product Management Operating Model
 
@@ -14,45 +14,33 @@ The maintenance process is documented in `docs/guides/roadmap-management.md`.
 
 ### Current Focus
 
-Active product focus: **Milestone 5: Usability & Quality of Life**.
+Active product focus: **Milestone 5: workflow verification and closure**.
 
-The core corpus, relationship layer, API, and web UI are already usable. The
-last 100 commits shifted the project from "build the main surfaces" to "make the
-daily workflow reliable, complete selective email capture, and sequence the
-remaining stream/platform work."
+Core ingestion, retrieval, entities, API, and independent web/Tauri/CLI clients
+are implemented. The audit now includes the 24 commits after the previous PM
+review: durable chat jobs, onboarding recovery, reader controls, snooze, Slack
+summary streams, and GitHub/Jira setup. The remaining synthesized-report
+planning branch is incorporated; the report itself remains deferred.
 
-Current execution candidates:
+Current closure candidates:
 
-- **Library quality:** SHA-28 entity merge/alias is shipped and verified on
-  `origin/main` through `edecec1`; migration normalization, service/API
-  contracts, CLI/MCP, Entity Detail UI, and real-stack E2E coverage are complete.
-  The completed plan is now in `docs/history/entity-merge-alias.md`.
-- **Personal Streams:** SHA-33 selective email capture is shipped and verified;
-  richer source metadata and broader cross-source relationships remain current
-  stream gaps. Calendar ingestion is deliberately deferred pending a future
-  private-provider authentication decision; see `docs/plans/calendar-integration.md`.
-- **Intelligence ergonomics:** the synthesized report view is deferred until
-  Hermione has a sufficiently varied corpus for meaningful validation and a
-  stronger-than-local model is available for report quality. Revisit after the
-  Personal Streams work and record the model/corpus prerequisites before
-  implementation.
+- **Connection regression:** the 2026-11-14 real-stack browser run stalls on
+  saved-origin reload at “Checking backend…”, blocking downstream workflow
+  verification. Focused runtime tests pass but do not cover this failure.
+- **Snooze:** the service/API/worker/UI path exists, but explicit handling of
+  ambiguous/nonexistent local times and a real-stack reminder loop remain open.
+- **Reader and onboarding:** implementations and automated coverage exist;
+  finish the plans' accessibility, narrow-window, and runtime acceptance checks.
+- **Slack:** OAuth, bounded summary streams, channel selection, and focused
+  tests exist. Real-workspace verification and the original triage/capacity
+  release gate are not established by merging the code.
+- **Deployment configuration:** shared encrypted secrets and dedicated connector
+  setup exist; the stock Compose environment still needs repeatable key/OAuth
+  provisioning and operational validation.
 
-Strategic next platform focus: **Milestone 3: Personal Streams**.
-
-RSS and IMAP email ingestion are implemented. Recent history also shows the
-mutable-item ledger, content-hash gating, encrypted connector secrets,
-GitHub/Jira polling adapters, GitHub/Jira cross-source reference extraction, and
-SHA-33 selective email capture implemented with tests. The reference extractor
-shipped in `7526d4a` and creates idempotent `references` links for resolved
-Jira-key and GitHub-reference matches. Calendar ingestion, broader
-source-specific metadata preservation, and Slack remain open. Relevant docs:
-
-- `docs/plans/dev-streams.md`
-- `docs/history/dev-streams-implementation.md`
-- `docs/plans/stream-triage.md`
-- `docs/history/selective-email-capture.md`
-- `specs/personal-streams/STATUS.md`
-- `specs/email-readable-body/STATUS.md`
+Calendar, synthesized reports, graph visualization, and broader source work
+remain deferred. No feature is considered verified solely because its branch
+has merged. See the plan index for implementation versus release status.
 
 ### Execution Plan Index
 
@@ -61,7 +49,12 @@ implementation, still needs product shaping, or should be retired.
 
 | Plan | Roadmap Area | Status |
 |---|---|---|
-| `docs/plans/agentic-chat-agno.md` | Milestone 5 / Intelligence | Durable agentic chat and streaming UI shipped; chat-specific model overrides now fall back cleanly to shared LLM settings. Remaining follow-ups are local Ollama smoke coverage and background-job strategy. |
+| `docs/plans/agentic-chat-agno.md` | Milestone 5 / Intelligence | Conversation, streaming, opt-in Ollama smoke tests, and durable background turns implemented. Background strategy is resolved in `docs/history/agentic-chat-background-jobs.md`; reconcile older plan prose before archival. |
+| `docs/history/agentic-chat-background-jobs.md` | Milestone 5 / Intelligence | Implemented and previously verified against Postgres/Procrastinate/Ollama; reload-safe turn state, replay, cancellation, and retry. |
+| `docs/plans/onboarding-completion.md` | Milestone 5 / Connection UX | Runtime implemented with focused tests; current browser verification stalls on saved-origin startup/reload. Repair and rerun the real-stack suite before acceptance/archival. |
+| `docs/plans/reader-controls.md` | Milestone 5 / Reader | Preferences, Settings controls, reader integration, and browser coverage implemented; final acceptance review remains. |
+| `docs/plans/snooze-remind-later.md` | Milestone 5 / Inbox | Snooze/cancel/release implemented with optimistic concurrency and worker recovery; DST behavior and reminder-loop browser coverage remain open. |
+| `docs/plans/slack-integration.md` | Milestone 3 / Personal Streams | Summary connector and setup implemented with focused tests; real-workspace and release-gate validation remain open. |
 | `docs/plans/intelligence-page.md` | Milestone 5 / Intelligence | History rail, richer cards, scoped queries, resume/re-run, and copy-with-citations shipped. Synthesized report is deferred pending corpus and model prerequisites. |
 | `docs/history/inbox-bulk-actions.md` | Milestone 5 / Inbox & triage | Shipped and verified: `x` marking, Shift-click visible-range selection, atomic bulk archive/restore, batch undo, and deterministic inbox triage e2e coverage. |
 | `docs/history/e2e-integration-test.md` | Milestone 5 / Quality | Inbox bulk triage, failed-document recovery, quarantine review, RSS ingestion, and citation jump are covered end to end. |
@@ -141,13 +134,17 @@ Expand the corpus beyond documents into ongoing activity.
   richer rules such as labels, folders, colors, keywords, Boolean combinations,
   and provider-specific APIs remain deferred. See
   `docs/history/selective-email-capture.md`.
-- Aspirational: Slack ingestion, gated on triage being proven on lower-noise sources
+- [ ] Slack summary streams: OAuth, selected-channel activation, bounded
+  summaries, and focused API/adapter/UI tests are implemented (`0f40b72`,
+  `d010e55`). Real-workspace, privacy/rate-limit, and lower-noise triage/capacity
+  release checks remain; see `docs/plans/slack-integration.md` and
+  `docs/guides/slack-verification.md`.
 
 ## Milestone 4: Exploration UX
 
 Purpose-built interface for navigating and discovering knowledge.
 
-- [x] UI approach decided: local web app served by the backend (native deferred)
+- [x] UI approach decided: independent React web client and Tauri shell over the HTTP API; native UI deferred
 - [x] FastAPI HTTP API (`src/hermione/api/`) wrapping the service functions
 - [x] React web app: inbox-first three-pane shell, item detail, Ask, Library, entity pages
 - [x] Search and filter UI beyond what MCP clients provide
@@ -175,8 +172,10 @@ Shipped quality baseline:
   AI responses, a disposable `hermione_e2e` database, saved screenshots in
   `.e2e-artifacts/`, and seeded quarantine coverage.
 
-All current P0 workflow and trust-loop items are shipped and verified. The
-remaining e2e backlog is P1/P2 regression coverage.
+The earlier P0 workflow baseline has recorded verification. The current
+real-stack run is blocked by saved-origin startup/reload, so those historical
+passes are not a green release baseline for this checkout. Later merged
+features also have the acceptance gaps below.
 
 Product note: read/unread status is deliberately excluded. This is an information
 stream, not an email client — an item is either done with (archived) or not. Any
@@ -190,7 +189,10 @@ stream, not an email client — an item is either done with (archived) or not. A
   action and server semantics are defined; see
   `docs/history/inbox-bulk-actions.md`.
 - [x] **[P0] Undo toast for archive/reject.** Archive/reject undo shipped via `UndoToast`; keep e2e coverage as a separate backlog item.
-- **[P2] Snooze / remind-later.** Disposition exists (`pending`/`admitted`/`rejected`) but nothing defers. Let an item drop out of the inbox until a chosen time, then resurface at top. Pairs with the `needs-reply` triage label; intentionally deferred behind entity quality and Personal Streams work.
+- [ ] **[P2] Snooze / remind-later acceptance.** Snooze, cancellation, the
+  Snoozed view, optimistic concurrency, and due release are implemented
+  (`88c4378`). Complete explicit DST ambiguity/gap handling and the real-stack
+  reminder loop before closing `docs/plans/snooze-remind-later.md`.
 - [x] **[P1] Saved filter combos.** Inbox and Archive filter combinations can
   be named, persisted locally, restored from the left rail, renamed, and
   deleted; invalid stored data and unavailable streams degrade safely.
@@ -202,7 +204,10 @@ stream, not an email client — an item is either done with (archived) or not. A
 
 - [x] **[P0] Citation jump.** Ask/chat citations now open the document and highlight the cited chunk.
 - [x] **[P1] In-document find.** Reader-local find now searches normalized content with match navigation and active-match highlighting; citation jump remains supported.
-- **[P2] Reader font/width/density controls.** Extend the existing theme system in Settings with reading-pane width and font-size toggles for long `normalized_content`.
+- [ ] **[P2] Reader controls acceptance.** Font size, text width, and spacing
+  preferences are implemented (`1f5b2f9`) with persistence, focused tests, and
+  browser coverage. Finish the acceptance matrix in `docs/plans/reader-controls.md`
+  before archival; do not rebuild the controls.
 
 ### Intelligence (ask / search / chat)
 
@@ -216,12 +221,16 @@ stream, not an email client — an item is either done with (archived) or not. A
   failure feedback.
 - [x] **[P1] Copy answer with citations as markdown.** Ask answers can be copied as Markdown with a linked source list; empty answers omit the action and clipboard failures are actionable.
 - [x] **[P1] Richer search result cards.** Score badges, latency, metadata, and pagination shipped from `docs/plans/intelligence-page.md`.
-- **[P2] Synthesized report view.** Long-form structured synthesis remains from `docs/plans/intelligence-page.md`.
+- **[P2] Synthesized report view — deferred.** The merged Phase 3 design in
+  `docs/plans/intelligence-page.md` is planning only. Reopen after corpus variety
+  and generation quality support meaningful validation.
 
 ### Library & entities
 
 - [x] **[P0] Failed-document reprocess.** Failed documents can be reprocessed from Library/Settings/detail surfaces.
-- **[P1] Entity merge / alias.** Extraction produces duplicates ("OpenAI" vs "Open AI"). A merge action that re-points `EntityDocument` mentions, or even a manual "these are the same," gets valuable as the corpus grows.
+- [x] **[P1] Entity merge / alias.** Canonical redirects, alternate spellings,
+  provenance, service/API/CLI/MCP contracts, Entity Detail management, and
+  integration coverage shipped; see `docs/history/entity-merge-alias.md`.
 - [x] **[P1] Column sort + density toggle on Library.** Library sorting by
   `created_at`, `updated_at`, or source now uses stable server-side pagination,
   URL-backed direction controls, and a locally persisted compact row mode.
@@ -231,7 +240,17 @@ stream, not an email client — an item is either done with (archived) or not. A
 - [x] **[P0] Command palette with verbs.** `CommandPalette` now runs archive for an eligible selected inbox item, reprocess for a failed selected document, ask about the selected content, and opens the Theme settings tab. Ineligible contextual actions are absent and archive is disabled while pending.
 - [x] **[P1] Live keyboard-shortcut overlay.** `KeyboardHelp` and shared shortcut registry now exist.
 - [x] **[P1] Processing visibility.** Settings exposes the processing queue and retry path; a top-bar count remains optional polish.
-- [x] **[P2] First-run onboarding.** Backend onboarding exists for connecting the web UI to an API endpoint.
+- [x] **[P2] Backend connection runtime.** First-run connection, saved-origin
+  revalidation, compatibility/error states, retry, and safe endpoint replacement
+  are implemented (`8b79339`) with focused tests.
+- [ ] **[P0] Saved-backend startup/reload recovery.** The current real-stack
+  run stalls at “Checking backend…” despite a responsive bootstrap endpoint.
+  Repair the connection lifecycle and rerun the existing browser workflows;
+  then finish the manual matrix in `docs/plans/onboarding-completion.md`.
+- [x] **[P1] Durable chat turns.** Procrastinate-owned execution, persisted
+  events, reload replay, cancellation, and retry shipped (`0c2344b`); previous
+  real Ollama verification is recorded in
+  `docs/history/agentic-chat-background-jobs.md`.
 
 ### E2E coverage backlog
 
@@ -264,3 +283,10 @@ features stabilize.
 - [x] **[P2] Theme/settings persistence.** Deterministic browser coverage now
   verifies a non-default theme, backend endpoint, and persisted stream setting
   survive reload, with mutated backend state restored after the test.
+
+- [ ] **[P1] Snooze reminder loop.** Add browser coverage of schedule → hidden
+  from Focus → due release → resurfacing, plus stale cancellation and timezone
+  boundaries.
+- [ ] **[P1] Slack deployment verification.** Complete the real-workspace
+  OAuth/channel/snapshot flow and bounded privacy/rate-limit checks; focused
+  mocks alone do not establish the release gate.

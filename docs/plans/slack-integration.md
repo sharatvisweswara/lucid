@@ -2,21 +2,23 @@
 
 ## Status
 
-**Aspirational; do not implement yet.** Slack is explicitly gated on proving
-stream triage on lower-noise sources. This plan shapes a bounded option for
-reconsideration; it does not put Slack into the active roadmap, alter its
-priority, or authorize a connector implementation.
+**Implemented in `0f40b72` (2026-08-20), with release verification pending.**
+OAuth setup, selected-channel activation, bounded summary snapshots, and focused
+adapter/API/UI tests are present; channel validation was tightened in `d010e55`.
+The original lower-noise triage/capacity gate has no recorded real-use evidence,
+and a real test-workspace run remains necessary. Use
+`docs/guides/slack-verification.md` for setup verification and the acceptance
+criteria below for connector behavior. Merging the code does not satisfy the
+release gate. The original design and prerequisites below remain the basis of
+that review.
 
-The gate matters because Slack is both valuable and unusually easy to over-ingest:
-an unfiltered channel archive would consume the serialized enrichment worker,
-bury the Inbox, and create a corpus that is harder to trust or search. The
-existing stream stack has useful prerequisites already—scheduled polling,
-encrypted connector secrets, the mutable-item ledger, hash-gated replace-in-place
-ingestion, and quarantine review—but it does not yet make Slack low risk.
+### Original planning baseline
 
-This plan extends `docs/architecture/personal-streams.md`,
-`docs/plans/stream-triage.md`, and `docs/plans/dev-streams.md`. It deliberately
-does not revise them while Slack remains deferred.
+Slack remains subject to the lower-noise triage and capacity release gate.
+Bounded channel/thread summaries preserve the existing enrichment pipeline and
+avoid treating Hermione as a full Slack archive. The implementation review
+uses `docs/architecture/personal-streams.md`, `docs/plans/stream-triage.md`, and
+`docs/plans/dev-streams.md` as related design context.
 
 ## User outcome
 
@@ -33,9 +35,9 @@ Slack is a knowledge signal, not a replacement Slack client: Hermione never
 posts, reacts, marks messages read, changes channel membership, sends DMs, or
 attempts to mirror a workspace.
 
-## Eligibility gate and prerequisites
+## Release gate and prerequisites
 
-Do not begin the implementation sequence until a product owner records that all
+Do not treat the connector as release-verified until a product owner records that all
 of the following are true. The evidence should come from ordinary lower-noise
 streams, principally selective IMAP and any subsequently approved low-volume
 mutable stream—not from a synthetic Slack corpus.

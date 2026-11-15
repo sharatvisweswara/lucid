@@ -24,43 +24,38 @@ embedded Postgres helpers, and the desktop sidecar were removed once
 `split-backend` could carry the core flows. The names are kept here only to
 describe the capability differences across the migration.
 
-There is no runtime mode flag. The connector limits below are unconditional in
-the current backend, not toggled by a setting. (An early `deployment_mode` label
-was added and then removed as dead weight, since `split-backend` is the only
-shape the code supports.)
+There is no runtime mode flag. The split backend is the only supported
+runtime. The original credentialed-connector limitation was subsequently
+removed by the shared encrypted-secret store and dedicated setup endpoints.
 
-## Capability matrix
+## Current capability matrix
 
-| Capability | `local-legacy` | `split-backend` |
-|---|---|---|
-| Documents / query / graph / triage | Supported | Supported |
-| Web client onboarding to a backend endpoint | N/A | Supported |
-| Desktop without a sidecar | N/A | Supported |
-| CLI over HTTP for user-facing commands | N/A | Supported |
-| RSS stream setup and polling | Supported | Supported |
-| Email stream setup | Supported | Unsupported over HTTP |
-| GitHub stream setup | Supported | Unsupported over HTTP |
-| Jira stream setup | Supported | Unsupported over HTTP |
-| Credential-backed stream polling | Supported | Unsupported unless a shared backend secret store is added |
-| Backend as a separate Docker service | N/A | Supported |
+| Capability | Current split backend |
+|---|---|
+| Documents / query / graph / triage | Implemented |
+| Web/Tauri onboarding to a backend origin | Implemented, including startup validation and recovery |
+| CLI over HTTP | Implemented for user-facing commands |
+| RSS setup and polling | Implemented |
+| Email / GitHub / Jira setup | Dedicated HTTP endpoints; requires shared encryption-key configuration |
+| Credential-backed polling | Shared database ciphertext; API and worker require the same key |
+| Slack summary streams | Implemented; OAuth configuration and real-workspace release checks remain |
+| Durable chat execution | Procrastinate jobs with replay, cancellation, and retry |
+| MCP | Existing stdio server calls services directly; needs backend/database configuration |
 
-`Unsupported over HTTP` means the API rejects the request with a clear
-`unsupported_stream_kind` error rather than partially working. RSS is the only
-stream kind the HTTP surface accepts.
+The generic stream-creation endpoint remains RSS-only by design. Other sources
+use dedicated credential-aware routes, so generic-route restrictions do not
+mean those sources are unsupported.
 
-## Why credentialed connectors are limited
+## Shared secrets and deployment
 
-Email, GitHub, and Jira ingestion resolve secrets through the backend's local OS
-keyring. That does not map cleanly to separate `api` and `worker` containers,
-which would each need access to the same secrets. Until a shared backend secret
-store exists, those connectors stay backend-admin-only:
+Connector secrets now live encrypted in Postgres. Both API and worker resolve
+them through `hermione.secrets` using `HERMIONE_ENCRYPTION_KEY`; backend OS
+keyring lookup remains a legacy fallback, not the required deployment model.
 
-- Their setup is available through admin-local CLI commands run inside the
-  backend environment, not through the public HTTP client surface.
-- In split Docker deployments their HTTP endpoints reject setup outright.
-
-A shared secret store is deferred to a later feature. Clear rejection now is
-better than hidden partial support.
+The stock Compose file does not yet provision or pass the encryption key and
+Slack OAuth settings. Configure those values privately for the appropriate
+services; do not put them in frontend configuration or treat a host `.env` as
+automatic container injection. See [backend deployment](backend-deployment.md).
 
 ## What clients must do differently
 

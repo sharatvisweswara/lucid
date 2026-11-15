@@ -22,15 +22,18 @@ For the broader rationale, see the
 | `web` | Production web bundle served on host port `4173`. It remains a separate browser client and defaults to `http://127.0.0.1:8000` for first-run onboarding. |
 
 `api`, `worker`, and `migrate` all build from the single root `Dockerfile`. The
-`web` service builds from `web/Dockerfile`. The runtime images are stateless;
-Postgres owns all persistence.
+`web` service builds from `web/Dockerfile`. The corpus, connector ciphertext, and queue state persist in Postgres.
+The encryption key must persist separately and be shared by API and worker;
+model/parser cache persistence is not yet defined by the stock Compose file.
 
 ## Prerequisites
 
 - [Docker](https://www.docker.com/) with Compose v2 (`docker compose`).
 - [Ollama](https://ollama.com/) running on the host for embeddings and LLM calls.
-  The containers reach it at `http://host.docker.internal:11434` via the
-  `host.docker.internal:host-gateway` mapping in the compose file.
+  The Compose defaults use `http://host.docker.internal:11434`. Docker Desktop
+  supplies that host name; other Docker hosts need an explicit reachable model
+  endpoint or host-gateway configuration. The stock file has no `extra_hosts`
+  mapping.
 
 Pull the default models on the host before first ingest:
 
@@ -95,7 +98,7 @@ keeps the `hermione-postgres` volume.
 Destroying data is a separate, explicit action:
 
 ```sh
-task db:reset          # removes the Postgres volume, then recreates it
+task db:reset          # removes the Postgres volume; does not recreate it
 ```
 
 Only `db:reset` deletes the volume. Nothing else should.
@@ -135,12 +138,29 @@ supported by config alone.
 To run the API on a non-default interface or port outside Compose, set
 `HERMIONE_API_HOST` / `HERMIONE_API_PORT` and run `hermione-api` directly.
 
-## Feature limits in the split backend
+## Connector support and configuration limits
 
-The Dockerized backend serves a JSON API only and ships only the features that
-work cleanly across the client/backend boundary. Credential-backed connectors
-(email, GitHub, Jira) are not remote-client features here: their HTTP endpoints
-reject setup with a clear error, because `api` and `worker` do not yet share a
-backend secret store. RSS is the only supported stream kind. See the
-[split-backend migration note](split-backend-migration.md) for the full
-capability matrix.
+The API supports dedicated setup endpoints for email, GitHub, Jira, and Slack,
+plus generic RSS setup. `GET /api/bootstrap` advertises those five stream kinds.
+Generic `POST /api/streams` remains RSS-only; credentialed connectors use their
+own endpoints and store ciphertext in the shared `encrypted_secrets` table.
+Clients receive stream metadata, not stored plaintext credentials.
+
+API and worker must receive the same valid `HERMIONE_ENCRYPTION_KEY` to create
+and use encrypted connector credentials. The stock Compose environment does
+not yet pass that setting or the Slack OAuth settings. Configure them for both
+services through a private deployment override; adding a repeatable secret
+provisioning flow remains deployment work. A host `.env` file is not injected
+into containers merely by existing beside `docker-compose.yml`.
+
+Slack additionally needs `SLACK_OAUTH_CLIENT_ID`, `SLACK_OAUTH_CLIENT_SECRET`,
+and `SLACK_OAUTH_REDIRECT_URI`. See [Slack verification](slack-verification.md)
+for setup and the remaining real-workspace checks.
+
+## Operational limits
+
+`/api/bootstrap` is a compatibility handshake, not database/worker/model
+readiness. The current API has no application authentication layer, and the
+Compose port mappings do not establish a private remote-access boundary.
+An authenticated access path, dependency diagnostics, worker health, release
+images, and repeatable backup/restore are still deployment work.

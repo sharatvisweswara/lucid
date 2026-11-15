@@ -2,7 +2,20 @@
 
 ## Status and outcome
 
-**Status: partially implemented; completion work remains.**
+**Implemented in `8b79339` (2026-08-20); final acceptance review remains.**
+Saved-origin revalidation, explicit connection/error states, validation,
+persistence safety, and retry exist with focused runtime and component tests.
+The 2026-11-14 real-stack browser run stalls at “Checking backend…” when a
+saved endpoint is revalidated after navigation/reload, while `/api/bootstrap`
+remains responsive. Focused runtime tests pass, so this lifecycle failure is a
+release blocker beyond their current coverage. Repair it and rerun the browser
+suite, then finish the manual accessibility, desktop, narrow-window, and
+endpoint-switch matrix. Preserve the implemented runtime and fix the defect
+rather than rebuilding from the original planning baseline.
+
+### Original planning baseline
+
+The following section describes the baseline before `8b79339`.
 
 Hermione already has the essential split-runtime shape: the web and Tauri
 clients are pure HTTP clients, the backend is independent, and the selected

@@ -2,9 +2,19 @@
 
 ## Status
 
-Proposed implementation plan for the roadmap's deferred P2 “Snooze / remind-later”
-item. This plan intentionally does not change `docs/roadmap.md`; it makes the
-product decision and implementation contract ready for approval.
+**Implemented in `88c4378` (2026-08-20), with acceptance gaps.**
+The API/service/worker/UI support scheduling, the Snoozed view, cancellation,
+optimistic concurrency, and idempotent due release. Focused service, API, and mock
+client tests exist. The UI currently uses `new Date(datetimeLocalValue)`;
+explicit DST gap/ambiguity handling required below is still open, as is a
+real-stack browser reminder-loop test. Keep this plan open until those gaps and
+the acceptance matrix are resolved.
+
+### Original planning baseline
+
+The contract below distinguishes temporary attention scheduling from processing
+status, admission decisions, and archive state. Its outstanding acceptance
+requirements remain open even though the core scheduling path is implemented.
 
 ## User outcome
 
