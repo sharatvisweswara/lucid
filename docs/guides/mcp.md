@@ -6,9 +6,10 @@ connection path launches that server inside the installed backend container
 through SSH. The client needs SSH and its desktop app; it needs no Hermione,
 Python SDK, Postgres credentials or model runtime.
 
-The launcher and local transport checks are implemented. D3 release-bundle
-packaging, real SSH/separate-host use and Claude Desktop/Cursor certification
-remain acceptance work; this guide does not claim those checks have passed.
+The launcher and local transport checks are implemented. D3 bundle inclusion
+passed in `9021c94`, preserving launcher bytes, mode 0755 and payload checksums.
+Real SSH/separate-host use and Claude Desktop/Cursor certification remain
+acceptance work; this guide does not claim those checks have passed.
 See [the architecture and evidence](../architecture/remote-mcp.md) for the full
 contract, HTTP alternatives and remaining checks.
 
@@ -17,8 +18,8 @@ contract, HTTP alternatives and remaining checks.
 The server must already be installed, configured and running through D3's
 operator deployment path. The release artifact must install `mcp-stdio.sh`
 **beside** `release.env`, `operator.env` and `compose.yaml`, for example at
-`/opt/hermione/mcp-stdio.sh`. Bundle packaging is coordinated separately from
-this launcher change. Keep the launcher/config directory writable only by the
+`/opt/hermione/mcp-stdio.sh`. The D3 packager includes it in that layout.
+Keep the launcher/config directory writable only by the
 operator; make the launcher executable. Do not install it under a separate
 `bin` directory or run a symlink from elsewhere: it locates its adjacent files
 from its invocation path.

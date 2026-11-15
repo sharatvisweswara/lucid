@@ -122,8 +122,10 @@ forced migration failure ordering. Cold-install pulling works without an
 operator file. See [the release guide](../guides/server-release.md).
 Publication, registry visibility/access, target hardware, actual separate-host
 SSH and released-artifact note/URL/PDF inference/retrieval remain open. Local
-fixture success does not complete D3. Final D4 bundle backup integration is
-being checked after the JSON-valued Settings correction in `7c89b81`.
+fixture success does not complete D3. Final D4 bundle backup integration passed
+in `af0ceaa` after the JSON-valued Settings correction in `7c89b81`: explicit
+CORS JSON, private payload checksums, source service resume and worker credential
+decryption all passed. No actual image publication or workflow run occurred.
 
 - Publish versioned backend/web images through a repeatable release process;
   select registry and package permissions during implementation. Installation
@@ -154,7 +156,8 @@ configuration and original encryption key. Restore generates an isolated fresh
 topology, validates compatible image IDs and leaves API/worker off after
 interrupted-work reconciliation. A source-deleted arm64 roundtrip verified corpus,
 hybrid retrieval/citations, separate-worker credential access and pending jobs;
-44 utility tests pass. See [the guide](../guides/backup-restore.md) and
+61 utility tests pass after the inert complex-Settings parsing correction in
+`7c89b81`. See [the guide](../guides/backup-restore.md) and
 [evidence](../history/server-backup-restore-2026-11-14.md). D4 remains open for
 released-version upgrade, actual migration-failure recovery and serving cutover;
 a failed pg_restore cleanup test does not satisfy those acceptance checks.
@@ -179,7 +182,11 @@ Priority: P1; can be shaped during D2, ships after the access boundary in D3.
 container, retaining all 18 current tools. The audit in `82b8467` found this
 smaller than an API mount plus a separately packaged client relay for the current
 single-operator deployment. See [the architecture scope](../architecture/remote-mcp.md).
-Launcher preparation is active; actual SSH/container lifecycle and desktop-client
+Launcher preparation is integrated in `c4a46f7`; 11 isolated checks and a real
+local Docker exec probe passed discovery, confirmations, cancellation, EOF and
+abrupt-attachment cleanup. Bundle inclusion passed in `9021c94`, preserving exact
+launcher bytes, mode 0755 and payload checksums. Actual SSH loss,
+authentication, two-client resources, real DB/parser cleanup and desktop-client
 acceptance remain open. No local backend or database credentials are required.
 
 - Choose a thin HTTP-backed local stdio bridge or a server-hosted MCP transport
@@ -210,6 +217,11 @@ dedicated `hermione_merge_test` database; all five unchanged `task e2e` browser
 workflows passed using exclusively reserved `hermione_e2e`. The 21 standalone
 evaluation checks also passed after integration. This does not establish D3
 released-image, authenticated remote-client or hardware acceptance.
+
+Subsequent integration checks passed all 61 backup utility tests and all 11
+standalone MCP launcher/protocol tests. The local bundle backup smoke and Docker
+exec teardown probes are recorded in the release and MCP guides; they do not
+substitute for a separate-host SSH or released-image acceptance run.
 
 ## Non-goals and risks
 

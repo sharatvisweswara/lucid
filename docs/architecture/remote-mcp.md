@@ -410,9 +410,9 @@ Only these bounded files are involved:
 
 No application, API, CLI, dependency, config, root Compose or deployment bundle
 file changed. No demonstrated lifecycle defect required a server change.
-D3's owner/coordinator must still package `mcp-stdio.sh` executable beside the
-three bundle files and arrange release evidence; packaging is deliberately not
-implemented in this slice. Real SSH/separate-host and desktop certification
+D3 subsequently packaged `mcp-stdio.sh` executable beside the three bundle files
+in `9021c94`, verifying identical bytes, mode 0755 and payload checksums.
+Packaging was separate from this launcher slice. Real SSH/separate-host and desktop certification
 remain gates below. The HTTP alternatives are future scope, not bundled into
 this first path.
 
@@ -579,5 +579,5 @@ cleanup, real SSH network loss/host shutdown, two simultaneous desktop resource
 use, GUI key-agent behavior, released bundle installation or separate-host
 Claude/Cursor operation. No system SSH daemon was enabled, dependencies
 installed, paid calls made, ports opened or artifacts published. The first-path
-preparation is complete; D5's release outcome remains open until packaging and
-those real-client checks pass.
+preparation and subsequent bundle inclusion are complete; D5's release outcome
+remains open until those real-client checks pass.
