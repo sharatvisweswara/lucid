@@ -163,5 +163,69 @@ class PackageDiagnostics(unittest.TestCase):
             self.assertEqual(probe.request(probe.LIST, probe.OLD_API, TOKEN), (None, None))
 
 
+
+class SplitDiagnosticCredentials(unittest.TestCase):
+    READ = 'offline-personal-read-credential'
+
+    def test_low_level_read_credential_only_for_fixed_package_pairs(self):
+        for path, version in [(probe.REPO_PATH, probe.OLD_API),
+                              *((p, v) for _, p, v in probe.PROBES)]:
+            response = io.BytesIO(b'[]')
+            response.status = 200
+            opener = Mock()
+            opener.open.return_value = response
+            with patch.object(probe.urllib.request, 'build_opener', return_value=opener):
+                probe.request(path, version, TOKEN, self.READ)
+            expected = TOKEN if path == probe.REPO_PATH else self.READ
+            self.assertEqual(opener.open.call_args.args[0].get_header('Authorization'),
+                             'Bearer ' + expected)
+        with patch.object(probe.urllib.request, 'build_opener') as network:
+            with self.assertRaises(ValueError):
+                probe.request('orgs/work/packages', probe.OLD_API, TOKEN, self.READ)
+            network.assert_not_called()
+
+    def test_run_guards_with_job_then_compares_with_read_secret(self):
+        with (patch.dict(os.environ, ENV, clear=True),
+              patch.object(probe, 'request', side_effect=[(200, REPO)] + [(400, {})] * 6)
+              as network):
+            report, status = probe.run(SHA, TOKEN, self.READ)
+        self.assertEqual(status, 1)
+        self.assertEqual(network.call_args_list[0].args, (probe.REPO_PATH, probe.OLD_API, TOKEN))
+        self.assertTrue(all(c.args[2:] == (TOKEN, self.READ)
+                            for c in network.call_args_list[1:]))
+        self.assertEqual(report['package_credential'], 'personal-read-secret')
+        for secret in (TOKEN, self.READ):
+            self.assertNotIn(secret, json.dumps(report))
+
+    def test_missing_optional_is_job_token_but_read_cannot_replace_missing_job(self):
+        for optional in (None, ''):
+            opener = Mock()
+            response = io.BytesIO(b'[]')
+            response.status = 200
+            opener.open.return_value = response
+            with patch.object(probe.urllib.request, 'build_opener', return_value=opener):
+                probe.request(probe.LIST, probe.OLD_API, TOKEN, optional)
+            self.assertEqual(opener.open.call_args.args[0].get_header('Authorization'),
+                             'Bearer ' + TOKEN)
+        with (patch.dict(os.environ, ENV, clear=True), patch.object(probe, 'request') as network):
+            self.assertEqual(probe.run(SHA, None, self.READ)[1], 1)
+            network.assert_not_called()
+        with self.assertRaises(ValueError):
+            probe.request(probe.LIST, probe.OLD_API, None, self.READ)
+
+    def test_guard_and_package_messages_redact_both_credentials(self):
+        message = {'message': TOKEN + ' ' + self.READ + ' Bearer sample', 'secret': 'unlogged'}
+        safe = probe.message_only(message, TOKEN, self.READ)
+        for secret in (TOKEN, self.READ, 'sample', 'unlogged'):
+            self.assertNotIn(secret, safe)
+        with (patch.dict(os.environ, ENV, clear=True),
+              patch.object(probe, 'request', return_value=(403, message))):
+            report, status = probe.run(SHA, TOKEN, self.READ)
+        self.assertEqual(status, 1)
+        self.assertIn('[REDACTED]', report['guard_github_message'])
+        for secret in (TOKEN, self.READ):
+            self.assertNotIn(secret, json.dumps(report))
+
+
 if __name__ == '__main__':
     unittest.main()

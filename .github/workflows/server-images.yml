@@ -63,6 +63,7 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && inputs.publish
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HERMIONE_PACKAGE_READ_TOKEN: ${{ secrets.HERMIONE_PACKAGE_READ_TOKEN }}
           HERMIONE_PUBLICATION_ENABLED: ${{ vars.HERMIONE_PUBLICATION_ENABLED }}
           VERSION: ${{ inputs.version }}
           REVISION: ${{ inputs.source_revision }}
@@ -136,6 +137,7 @@ jobs:
       - name: Recheck personal private destination and unused candidate version
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HERMIONE_PACKAGE_READ_TOKEN: ${{ secrets.HERMIONE_PACKAGE_READ_TOKEN }}
           HERMIONE_PUBLICATION_ENABLED: ${{ vars.HERMIONE_PUBLICATION_ENABLED }}
           VERSION: ${{ inputs.version }}
           REVISION: ${{ inputs.source_revision }}
@@ -163,6 +165,7 @@ jobs:
       - name: Verify published hermione-backend privacy and digest
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HERMIONE_PACKAGE_READ_TOKEN: ${{ secrets.HERMIONE_PACKAGE_READ_TOKEN }}
           HERMIONE_PUBLICATION_ENABLED: ${{ vars.HERMIONE_PUBLICATION_ENABLED }}
           VERSION: ${{ inputs.version }}
           REVISION: ${{ inputs.source_revision }}
@@ -174,6 +177,7 @@ jobs:
       - name: Recheck web destination immediately before its push
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HERMIONE_PACKAGE_READ_TOKEN: ${{ secrets.HERMIONE_PACKAGE_READ_TOKEN }}
           HERMIONE_PUBLICATION_ENABLED: ${{ vars.HERMIONE_PUBLICATION_ENABLED }}
           VERSION: ${{ inputs.version }}
           REVISION: ${{ inputs.source_revision }}
@@ -202,6 +206,7 @@ jobs:
       - name: Verify published hermione-web privacy and digest
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HERMIONE_PACKAGE_READ_TOKEN: ${{ secrets.HERMIONE_PACKAGE_READ_TOKEN }}
           HERMIONE_PUBLICATION_ENABLED: ${{ vars.HERMIONE_PUBLICATION_ENABLED }}
           VERSION: ${{ inputs.version }}
           REVISION: ${{ inputs.source_revision }}

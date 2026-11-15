@@ -17,7 +17,7 @@ class PolicyError(Exception):
     pass
 
 
-def safe_github_error_message(exc, path, token):
+def safe_github_error_message(exc, path, token, *other_tokens):
     # Only diagnose the exact failed owner-scoped listing, never arbitrary URLs.
     if path != "users/sharatvisweswara/packages?package_type=container&per_page=100&page=1":
         return None
@@ -31,8 +31,9 @@ def safe_github_error_message(exc, path, token):
     except Exception:
         # Best-effort diagnostics must never replace the original policy failure.
         return None
-    if token:
-        message = message.replace(token, "[REDACTED]")
+    secrets = {value for value in (token, *other_tokens) if value}
+    for secret in sorted(secrets, key=len, reverse=True):
+        message = message.replace(secret, "[REDACTED]")
     message = re.sub(r"(?:github_pat_|gh[pousr]_)[A-Za-z0-9_]+", "[REDACTED]", message)
     message = re.sub(r"(?i)\b(?:bearer|basic)\s+\S+", "[REDACTED]", message)
     # One printable ASCII line prevents log control/annotation injection.
@@ -40,21 +41,42 @@ def safe_github_error_message(exc, path, token):
     return message[:512] or None
 
 
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def is_package_metadata_path(path):
+    # Only the exact personal read endpoints and bounded pagination already used.
+    page = r'(?:[1-9][0-9]?|100)'
+    listing = re.escape(f'users/{OWNER}/packages')
+    package = re.escape(f'users/{OWNER}/packages/container/')
+    package += r'(?:hermione-backend|hermione-web)'
+    return any(re.fullmatch(pattern, path) is not None for pattern in (
+        listing + rf'\?package_type=container&per_page=100&page={page}',
+        package,
+        package + rf'/versions\?per_page=100&page={page}',
+    ))
+
+
 def api(path):
-    token = os.environ.get('GH_TOKEN')
-    if not token:
+    job_token = os.environ.get('GH_TOKEN')
+    read_token = os.environ.get('HERMIONE_PACKAGE_READ_TOKEN')
+    if not job_token:
         raise PolicyError('GH_TOKEN is required; no anonymous fallback')
-    request = urllib.request.Request('https://api.github.com/' + path, headers={
+    token = read_token if read_token and is_package_metadata_path(path) else job_token
+    request = urllib.request.Request('https://api.github.com/' + path, method='GET', headers={
         'Authorization': 'Bearer ' + token,
         'Accept': 'application/vnd.github+json',
         'X-GitHub-Api-Version': '2022-11-28',
     })
+    opener = urllib.request.build_opener(NoRedirect())
     try:
-        with urllib.request.urlopen(request, timeout=30) as response:
+        with opener.open(request, timeout=30) as response:
             return json.load(response)
     except urllib.error.HTTPError as exc:
         # Only the bounded standard message is retained; no headers/raw body.
-        reason = safe_github_error_message(exc, path, token)
+        reason = safe_github_error_message(exc, path, token, job_token, read_token)
         detail = f'; GitHub message: {reason}' if reason else ''
         raise PolicyError(
             f'GitHub metadata request failed: HTTP {exc.code} ({path}){detail}'

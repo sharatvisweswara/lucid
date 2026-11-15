@@ -8,7 +8,7 @@ import os
 import unittest
 import urllib.error
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 spec = importlib.util.spec_from_file_location(
     'publication', Path(__file__).with_name('verify-publication.py')
@@ -223,8 +223,8 @@ class PublicationDiagnostics(unittest.TestCase):
                 self.subTest(status=status),
                 patch.dict(os.environ, {"GH_TOKEN": DIAGNOSTIC_TOKEN}, clear=True),
                 patch.object(
-                    policy.urllib.request,
-                    "urlopen",
+                    policy.urllib.request.OpenerDirector,
+                    "open",
                     side_effect=self.error(b'{"message":"Invalid argument"}', status=status),
                 ) as network,
                 self.assertRaises(policy.PolicyError) as caught,
@@ -233,6 +233,109 @@ class PublicationDiagnostics(unittest.TestCase):
             self.assertEqual(network.call_count, 1)
             self.assertIn(f"HTTP {status}", str(caught.exception))
             self.assertIn("GitHub message: Invalid argument", str(caught.exception))
+
+
+
+class SplitPublicationCredentials(unittest.TestCase):
+    JOB = 'offline-job-credential'
+    READ = 'offline-personal-read-credential'
+
+    def setUp(self):
+        context = patch.dict(os.environ, {'GH_TOKEN': self.JOB,
+                            'HERMIONE_PACKAGE_READ_TOKEN': self.READ}, clear=True)
+        context.start()
+        self.addCleanup(context.stop)
+
+    def observed_request(self, path):
+        with patch.object(policy.urllib.request.OpenerDirector, 'open',
+                          return_value=io.BytesIO(b'{}')) as network:
+            policy.api(path)
+        self.assertEqual(network.call_count, 1)
+        request = network.call_args.args[0]
+        self.assertEqual(request.get_method(), 'GET')
+        self.assertTrue(request.full_url.startswith('https://api.github.com/'))
+        return request
+
+    def test_personal_metadata_and_versions_use_only_read_credential(self):
+        paths = [DIAGNOSTIC_PATH, DIAGNOSTIC_PATH.rsplit('=', 1)[0] + '=100']
+        for package in policy.PACKAGES:
+            base = f'users/{policy.OWNER}/packages/container/{package}'
+            paths += [base, base + '/versions?per_page=100&page=1',
+                      base + '/versions?per_page=100&page=100']
+        for path in paths:
+            with self.subTest(path=path):
+                self.assertTrue(policy.is_package_metadata_path(path))
+                self.assertEqual(self.observed_request(path).get_header('Authorization'),
+                                 'Bearer ' + self.READ)
+
+    def test_read_credential_excluded_from_repo_other_owner_host_and_write_paths(self):
+        for path in [f'repos/{policy.REPOSITORY}', 'users/other/packages?package_type=container',
+                     'https://elsewhere.invalid/packages', 'orgs/work/packages',
+                     'user/packages?package_type=container',
+                     'users/sharatvisweswara/packages/container/unrelated',
+                     'users/sharatvisweswara/packages/container/hermione-backend/versions/1',
+                     DIAGNOSTIC_PATH + '&unexpected=1',
+                     DIAGNOSTIC_PATH.rsplit('=', 1)[0] + '=101']:
+            with self.subTest(path=path):
+                self.assertFalse(policy.is_package_metadata_path(path))
+                self.assertEqual(self.observed_request(path).get_header('Authorization'),
+                                 'Bearer ' + self.JOB)
+
+    def test_missing_optional_credential_keeps_job_token_and_fails_closed(self):
+        for optional in (None, ''):
+            env = {'GH_TOKEN': self.JOB}
+            if optional is not None:
+                env['HERMIONE_PACKAGE_READ_TOKEN'] = optional
+            error = urllib.error.HTTPError('https://api.github.com/' + DIAGNOSTIC_PATH,
+                                          403, 'Denied', {}, io.BytesIO(b'{}'))
+            self.addCleanup(error.close)
+            with (patch.dict(os.environ, env, clear=True),
+                  patch.object(policy.urllib.request.OpenerDirector, 'open',
+                               side_effect=error) as network,
+                  self.assertRaises(policy.PolicyError)):
+                policy.api(DIAGNOSTIC_PATH)
+            self.assertEqual(network.call_count, 1)
+            self.assertEqual(network.call_args.args[0].get_header('Authorization'),
+                             'Bearer ' + self.JOB)
+
+    def test_read_credential_does_not_replace_missing_job_identity(self):
+        with (patch.dict(os.environ, {'HERMIONE_PACKAGE_READ_TOKEN': self.READ}, clear=True),
+              patch.object(policy.urllib.request.OpenerDirector, 'open') as network,
+              self.assertRaises(policy.PolicyError)):
+            policy.api(DIAGNOSTIC_PATH)
+        network.assert_not_called()
+
+    def test_read_error_redacts_both_credentials_and_does_not_retry_job_token(self):
+        body = json.dumps({'message': self.JOB + ' ' + self.READ + ' Bearer sample'}).encode()
+        error = urllib.error.HTTPError('https://api.github.com/' + DIAGNOSTIC_PATH,
+                                      400, 'Denied', {}, io.BytesIO(body))
+        self.addCleanup(error.close)
+        with (patch.object(policy.urllib.request.OpenerDirector, 'open',
+                           side_effect=error) as network,
+              self.assertRaises(policy.PolicyError) as caught):
+            policy.api(DIAGNOSTIC_PATH)
+        self.assertEqual(network.call_count, 1)
+        self.assertEqual(network.call_args.args[0].get_header('Authorization'),
+                         'Bearer ' + self.READ)
+        for secret in (self.JOB, self.READ, 'sample'):
+            self.assertNotIn(secret, str(caught.exception))
+        self.assertIn('HTTP 400', str(caught.exception))
+        self.assertIn('[REDACTED]', str(caught.exception))
+
+    def test_redirect_cannot_forward_read_credential(self):
+        error = urllib.error.HTTPError('https://api.github.com/' + DIAGNOSTIC_PATH,
+                                      302, 'Redirect', {}, io.BytesIO(b'{}'))
+        self.addCleanup(error.close)
+        opener = Mock()
+        opener.open.side_effect = error
+        with (patch.object(policy.urllib.request, 'build_opener', return_value=opener) as build,
+              self.assertRaises(policy.PolicyError)):
+            policy.api(DIAGNOSTIC_PATH)
+        handler = build.call_args.args[0]
+        self.assertIsInstance(handler, policy.NoRedirect)
+        self.assertIsNone(handler.redirect_request(None, None, 302, '', {},
+                                                  'https://elsewhere.invalid'))
+        self.assertEqual(opener.open.call_count, 1)
 
 
 if __name__ == '__main__':

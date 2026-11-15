@@ -53,7 +53,7 @@ The workflow `.github/workflows/server-images.yml`:
 - Uses frozen uv/npm locks, pinned Python/Node/nginx image indexes, uv 0.13.8,
   Buildx v0.39.0, action commits and BuildKit/SBOM scanner images. The backend
   installs the hash-locked cryptography wheel: forcing its source build with
-  Bookworm Cargo fails on Cargo.lock version 4. No dependency lock changed.
+  Bookworm Cargo fails on Cargo.lock version 4. The Python lock is unchanged.
 - Runs a five-minute `validate` job before any image builds. Common request,
   syntax, offline policy and cold-install checks run for manual dry builds and
   tags too. Only a manual `publish=true` request contacts GitHub for the early
@@ -86,12 +86,18 @@ The workflow `.github/workflows/server-images.yml`:
 
 The coordinator performs the remote opt-in and dispatch after reviewing the local
 commit/evidence; this is an operational step under the already selected policy,
-not another registry decision. Current read-only settings show no Actions variables
-or environments. Required remote setup is the repository variable above, Actions
-permission to grant the job `contents:read` and `packages:write`, and package Actions
+not another registry decision. The coordinator enabled the publication variable
+for the recorded runs; that opt-in does not itself grant package metadata access.
+Repository settings must allow `contents:read` and `packages:write` for publishing,
+and package Actions
 access for this repository if a package already exists. Publication uses the job's
-`GITHUB_TOKEN`; API metadata failures must be resolved through access configuration,
-never by bypassing policy checks. No extra personal token is embedded in the workflow.
+`GITHUB_TOKEN` for private repository identity, registry login and publication.
+Optional `HERMIONE_PACKAGE_READ_TOKEN` is passed only to the Python metadata steps
+and selected only for fixed personal package list/direct/versions GET endpoints.
+It is never passed to build/login actions, repository checks, another owner/host,
+or writes. If absent, metadata uses the job token and still fails closed on
+access errors. Both known credentials are redacted and redirects are disabled;
+there is no alternate-credential retry or bypass of policy checks.
 
 The previous `release-publication` environment requirement is replaced by this
 explicit owner/ref/version opt-in. GitHub [documents](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)
@@ -127,29 +133,57 @@ It packages existing images; it neither builds nor publishes them.
 ## Bounded package metadata diagnosis
 
 Two publication attempts stopped before builds on HTTP 400 from the personal
-package-list endpoint; the diagnostic attempt captured only `Invalid argument.`.
-That message does not distinguish request shape, API version or job-token access.
+package-list endpoint. One read-only diagnostic run then observed HTTP 400
+`Invalid argument.` for all five namespace-list variants (defaults, page30,
+page100, newest documented API version and authenticated-user list), while the
+direct selected backend request returned 404 `Package not found.`. These are
+observations from run 43703655330, not a categorical claim about GitHub tokens;
+none established package absence or successful metadata access. See the exact
+[M4 evidence matrix](../history/server-m4-release-build-2026-11-15.md).
+
 The separate `.github/workflows/package-access-diagnostics.yml` is manual-only,
 read-only and guarded to the personal owner/private repository and exact reviewed
-source SHA. It has no image build, login or publication path and does not replace
-any production preflight. The coordinator can dispatch one reviewed comparison
-of the six fixed requests recorded in the
-[M4 evidence](../history/server-m4-release-build-2026-11-15.md). Output contains
-only statuses, bounded redacted standard messages and selected Hermione package
-privacy/count metadata. Single-page results never prove package absence or a
-complete inventory; a direct 404 is still a failure.
+source SHA. It has no image build, login or publication path. It can now use the
+optional `HERMIONE_PACKAGE_READ_TOKEN` for its same six fixed package probes,
+while GH_TOKEN remains the job token for the private-repository guard. The report
+labels the credential mode without its value. Output remains bounded/redacted;
+single-page results never prove complete inventory or package absence. All
+production owner/private/version/source and pre/post-publication checks remain
+required, and a diagnostic 404 is still a failure.
 
-If all valid job-token requests fail, personal `read:packages` metadata access
-becomes a real credential requirement before publication can proceed. One option
-is a personal classic PAT with only `read:packages`, supplied through a separately
-authorized repository secret in **sharatvisweswara/hermione**; a future reviewed
-change could use it only for metadata while retaining GITHUB_TOKEN for publishing.
-Another option is to retain the validated local images and defer publication
-until that access is available. Neither option bypasses live owner/private/version
-checks. No PAT/secret input or fallback is wired into this diagnostic workflow.
-Do not paste secrets into chat, extract/reuse Docker registry credentials, or
-change scopes automatically. Mac Docker GHCR login for later private pulls remains
-separate and explicitly deferred until local checks finish.
+### Human credential setup after local review
+
+The local checks are complete; successful personal metadata access and private
+pull authentication are still pending. Create a **personal classic PAT with
+only `read:packages`** for `sharatvisweswara`. Do not grant `repo`, `write:packages`
+or `delete:packages`; private repository identity and registry writes continue
+using the existing repository/job credentials. GitHub documents the
+[classic package-read scope and registry authentication](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry#authenticating-to-the-container-registry).
+
+When the coordinator requests this human setup, enter the token directly into
+the interactive prompts for these commands, never into chat or a command-line
+argument containing the token:
+
+```sh
+gh secret set HERMIONE_PACKAGE_READ_TOKEN --repo sharatvisweswara/hermione
+docker login ghcr.io -u sharatvisweswara
+```
+
+The [GitHub CLI secret command](https://cli.github.com/manual/gh_secret_set)
+sets only the named personal repository secret; the CLI's existing authorization
+is separate from the read-only PAT value being stored. At Docker's password
+prompt, enter a classic package-read PAT rather than the account password;
+[Docker documents this interactive login](https://docs.docker.com/reference/cli/docker/login/).
+Use normal credential storage. Do not extract or reuse existing Docker auth,
+print Docker config/credential-helper output, log token values, or increase token
+scopes to work around a failure. No secret or Docker login has been configured
+by this code change. If setup is deferred, retain the validated local images and
+leave publication blocked; there is no automatic credential acquisition.
+
+After human setup, the coordinator can review/dispatch the read-only diagnostic
+at an exact reviewed SHA to verify split routing without publishing. A successful
+metadata credential still does not establish collision-free/private publication,
+private pulls or desktop/upgrade acceptance; those checks remain separate.
 
 ## Install without a development toolchain
 
