@@ -96,11 +96,14 @@ synthesized reports, graph visualization, and the native rewrite remain deferred
 Walkthrough repair requested 2026-11-15: **P0 source connection setup** now
 validates supported source connections before persistence and atomically queues
 the first native background poll, with correction/retry and visible sync status.
-199 isolated backend tests, 201 frontend tests, TypeScript/lint, and standalone
-Orca browser verification passed with provider/indexing doubles. Live-provider
+Final combined verification passed 752 backend tests (2 opt-in skips), 201
+frontend tests, TypeScript/lint, and standalone Orca browser checks with
+provider/indexing doubles. The reviewed follow-up fixes retained failure history
+after successful sync recovery. Live-provider
 acceptance remains open; retain `docs/plans/source-connection-startup.md` until
-those checks pass. See `docs/guides/source-setup.md`; the installed walkthrough
-app/backend have not been rebuilt by this implementation.
+those checks pass. See `docs/guides/source-setup.md`. Updated native desktop and
+Linux/arm64 backend/web builds are verified and staged for the walkthrough;
+applying them requires a brief app/backend restart.
 
 The merged-work audit and current test outcomes are recorded in
 `docs/history/roadmap-reconciliation-2026-11-14.md`. The browser failure recorded there was subsequently repaired in `b829fd2`.

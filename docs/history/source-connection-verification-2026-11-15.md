@@ -157,3 +157,45 @@ queued/running work (including a later queued follow-up), new failure after old
 success with success retained/deleted, execution order differing from job-ID
 order, and successful cleanup after a stale source-listing snapshot. No full
 suite, browser rerun, provider call, rebuild or push was performed for this fix.
+
+## Coordinator review and build verification
+
+The coordinator reviewed `e4e9be3` and requested the retained-history correction
+in `4e33d0a`, then independently verified the assembled source. Final command:
+
+```sh
+env -u DATABASE_URL TEST_DATABASE_URL=postgresql+psycopg://hermione:hermione@127.0.0.1:19432/hermione_source_combined_test uv run pytest -q
+uv run ruff check src tests scripts
+git diff --check
+```
+
+Result: **752 passed, 2 opt-in skips in 34.71 seconds**; Ruff and whitespace
+checks passed. The earlier full run before the review correction passed 741
+tests. The worker's 201 frontend tests and browser verification above remain
+applicable; the review correction changed no frontend files.
+
+Current native macOS Tauri production build passed and was staged with its
+Hermione icon and verified local signature. Full frozen Linux/arm64 backend and
+nginx web builds passed using the existing bounded M4 builder and source revision
+`4e33d0a1fda7706c1c0ca9a8ad1f5d772e6c02f2`:
+
+- Local backend image `hermione-walkthrough-backend:4e33d0a`:
+  `sha256:572967e288ecfcdf7313a78148b703041403ab2ac33585ea94e61081aa6a01e3`.
+- Local web image `hermione-walkthrough-web:4e33d0a`:
+  `sha256:07a343c5026edf61aa8f18771f8f5e2e390aff6dd51a5a1ce1ea04acd61e0081`.
+
+The backend passed network-disabled operator configuration checks and exact
+source-hash/import checks for setup, queue, source router and polling worker.
+The web image passed HTML and SPA-route HTTP checks on a unique dynamic loopback
+port, and its temporary container was removed. The builder was stopped after
+completion, retaining its cache. These are local images, not GHCR publication
+or live-provider acceptance. Installed walkthrough processes were left intact
+while preparing the update.
+
+Orca rejected the follow-up worker's completion bookkeeping with
+`worker_identity_changed`. This was not a code/test failure. After independently
+checking the commit and full suite, the coordinator used the exact guarded
+worker-stop (`ctx_ce90ae800c1f`, confirmed `stopped`/`closed_agent_terminal`),
+manually reconciled Task `task_03509f62589e` as completed, and released the
+worker resource. No accepted worker_done provenance is claimed for that
+follow-up, and the identity guard was not bypassed.
