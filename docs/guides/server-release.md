@@ -1,0 +1,308 @@
+# Preparing and installing a private server bundle
+
+This is the D3 **preparation** contract. No Hermione images or release tags were
+published by this work. Hardware, registry/package visibility, account permissions,
+and released-artifact acceptance still need an operator decision. The bundle is
+for one trusted operator on one trusted server, using an existing private model
+endpoint. It contains no Ollama, accelerator stack, application login, or public
+reverse proxy. MCP's direct database transport is outside this deployment path.
+
+## What is prepared
+
+The source definitions live in `deploy/`; the isolated install artifact contains:
+
+| File | Purpose |
+| --- | --- |
+| `compose.yaml`, `hermione`, `provision.py` | Separate Postgres, migration, API, worker and static web services; operator lifecycle commands. No source checkout/build contexts. |
+| `release.env` | Version/source revision, selected architecture, immutable backend/web/Postgres image references, stable project name, loopback host ports. Contains no keys. |
+| `operator.env.example` | Small private configuration template; setup creates `operator.env` beside it. |
+| `configuration-inventory.env.example` | Full backend inventory copied from the source version's `.env.example`. Add optional settings to `operator.env` as needed. |
+| `backup_restore.py`, `backup-restore.md` | Unmodified D4 backup/isolated restore baseline; requires host Python 3.11+ without pip packages. |
+| `server-release.md`, `SHA256SUMS` | This guide and payload integrity checks. |
+
+Backend and web images are separate. The web runtime is nginx serving compiled
+assets and SPA routes on container port 4173; it contains no npm, Python backend,
+operator env, or connector credentials. The Python dependency lock retains the
+CPU-only Linux torch index. GPU compatibility and throughput are not established.
+
+## Before enabling publication
+
+The proposed registry is GHCR for this GitHub repository, with packages named
+`ghcr.io/OWNER/REPOSITORY-backend` and `...-web` (lowercase). This recommendation
+is not permission to publish. Choose private packages with authorized pull
+accounts or explicitly approve public package visibility; repository visibility
+alone is not the access policy. Package visibility is never changed by the
+workflow. Private server pulls require an account granted package read access;
+GitHub documents a classic token with `read:packages` for registry authentication.
+Keep it in the server's Docker credential store, not `operator.env` or browser
+assets. See [GitHub's package permissions](https://docs.github.com/en/packages/learn-github-packages/about-permissions-for-github-packages).
+
+The workflow `.github/workflows/server-images.yml`:
+
+- Runs on `workflow_dispatch` or `v*` tag pushes. A push/merge to `main` does not
+  trigger it. Tags build only; this work creates/pushes no tag.
+- Builds without publication by default, using the frozen uv/npm locks and pinned
+  upstream action commits, Python/Node/nginx image indexes, uv 0.13.8, Buildx
+  v0.39.0 and pinned BuildKit/SBOM scanner images. Native runners select amd64 or arm64.
+  A tag build checks amd64; select arm64 explicitly in a manual run. Neither a
+  successful build nor this target selector advertises runtime support.
+- Runs a separate publishing job only when a maintainer manually selects
+  `publish=true`. That job additionally requires `HERMIONE_PUBLICATION_ENABLED=true`
+  and the `release-publication` GitHub environment. **Leave the variable absent**
+  until the user has approved registry, visibility, account access and version.
+- Requires administrators to configure that environment's reviewers and allowed
+  branches before enabling it. GitHub may create an unprotected environment from
+  a workflow reference, and protection features depend on the repository plan;
+  the YAML environment name alone is not an approval guarantee. If this repository
+  cannot enforce reviewers, keep publication disabled until the coordinator
+  agrees a concrete manual publication procedure. See
+  [GitHub environment configuration](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments).
+- Pushes architecture-suffixed version tags and emits provenance/SBOM attestations,
+  then packages digest references into an Actions install artifact with an outer
+  SHA-256 checksum. It does not create a GitHub Release or change a running server.
+  Actions artifacts expire after 30 days; retain approved artifacts in the chosen
+  private distribution location before then. An upload failure after a successful
+  image push leaves images published; inspect that run before retrying.
+
+Run each chosen architecture separately and retain its runtime acceptance record.
+Do not overwrite a published version's tags; choose a new prerelease version for
+another candidate. Installation uses image digests even if registry tags move.
+
+For a local review artifact, after the coordinator integrates D4:
+
+```sh
+python3 deploy/package.py --version v0.1.0-rc.1 --platform linux/arm64 \
+  --backend ghcr.io/OWNER/REPOSITORY-backend@sha256:ACTUAL_64_HEX_DIGEST \
+  --web ghcr.io/OWNER/REPOSITORY-web@sha256:ACTUAL_64_HEX_DIGEST \
+  --output /private/review/install.tar.gz
+```
+
+Use real lowercase repository names and exact image digests. The packager refuses
+mutable image tags, invalid versions, an existing output, or missing D4 artifacts.
+It packages existing images; it neither builds nor publishes them.
+
+## Install without a development toolchain
+
+The operator host needs Docker Engine/Desktop, Compose v2.24.4+, POSIX shell,
+standard Unix utilities and SSH. Python, npm, uv and compilers are unnecessary
+for installation; host Python 3.11+ is needed only for the standalone backup
+utility. Choose a Linux image architecture matching the server. On Linux use a
+current Docker release with the localhost-published-port isolation fix (28+),
+and keep the server firewall private as defense in depth; Docker documents the
+older-engine localhost publishing caveat in
+[port publishing](https://docs.docker.com/engine/network/port-publishing/).
+
+Obtain the approved artifact and verify its outer checksum through the trusted
+distribution path. Extract into a private persistent directory, such as
+`/srv/hermione/releases/v0.1.0-rc.1-linux-arm64`, owned by the operator:
+
+```sh
+umask 077
+# From the extracted artifact directory:
+sha256sum -c SHA256SUMS
+# Authenticate Docker to GHCR first if the selected packages are private.
+./hermione pull
+./hermione setup
+# Edit operator.env: select reachable private endpoints and installed model names.
+./hermione config
+./hermione check-models
+# Explicit download; contacts parser model repositories and may be substantial:
+./hermione download-parser-models
+./hermione start
+./hermione diagnose
+```
+
+`pull` downloads only the three prebuilt images in `release.env`. `setup` requires
+that backend image already be local and runs without a network. It writes a
+random 64-hex-character Postgres password and provisions the D1 Fernet key once,
+as the invoking host UID/GID, with `operator.env` mode 0600. Repeating setup
+preserves both secrets. Never regenerate the password or key for an existing
+library; restoring a lost key is required to decrypt connector credentials.
+Optional provider/OAuth secrets belong only in `operator.env`.
+
+Use literal settings, not shell snippets or `${...}` interpolation, in the
+operator file. Never source either dotenv file into a shell. Never print resolved
+Compose configuration, Docker inspection environment or the private operator
+file into tickets/logs. `./hermione config` only validates silently.
+
+The model profile is an **existing operator-managed OpenAI-compatible endpoint**,
+not a bundled accelerator choice. Configure `EMBEDDING_BASE_URL`, model/dimensions
+and selected `LLM_*` provider independently. Preinstall and record inference model
+IDs/digests on that model server; its model weights and persistence are owned by
+that server. There is no automatic cloud fallback. `host.docker.internal` is
+mapped to Docker's host gateway; a model host listening only on its own loopback
+will generally not be reachable from Linux containers. Use a private reachable
+interface with firewall restrictions or another private endpoint; do not expose
+an unauthenticated model listener to the Internet. `check-models` tests listings,
+not inference quality/throughput. It contacts only the explicitly selected endpoints.
+
+## Migration ordering and failure behavior
+
+Use `./hermione start` for every first install and upgrade. It stops API, worker
+and web, starts/waits for Postgres, runs the explicit one-shot migration command,
+and starts application services **only if migration exits zero**. Migrations run
+Alembic first and then Procrastinate's queue schema. `./hermione migrate` performs
+only the stop/database/migration steps. Compose also declares migration-success
+dependencies; startup never hides migrations inside API/worker entrypoints.
+
+A migration failure returns nonzero and leaves API, worker and web stopped,
+while preserving Postgres, volumes and configuration. Inspect `./hermione logs`
+and the migration output privately. A failed migration may have already committed
+schema changes: there is no automatic schema/image rollback. Resolve the error
+and rerun the matching candidate, or follow the verified backup restore process
+into an isolated target. Never use `docker compose down --volumes` on an install.
+Do not bypass the wrapper with `up --no-deps` in normal operation.
+
+`./hermione stop` preserves all data. `./hermione start` reruns idempotent migrations;
+container/host restarts use the already selected images and do not pull or rotate
+keys. `./hermione status`, `logs [service]`, and `diagnose` show container status,
+bounded Docker logs and D2 readiness respectively. Docker log rotation is 3 x
+10 MB per service. API container health uses `/api/health/live`; missing models
+or a stopped worker make `/api/health/ready` fail without blocking library routes.
+Bootstrap is a separate compatibility handshake.
+
+## Connect a separate Mac/client through authenticated SSH
+
+Keep the server ports at their defaults in `release.env`. The only published
+listeners are **127.0.0.1:8000 (API)** and **127.0.0.1:4173 (web)**. Postgres,
+worker and migration publish no host ports; no model service is installed here.
+The private boundary assumes trusted local OS users, trusted containers/Docker
+administrators, and a trusted operator client. The API has no application login.
+
+Use an existing SSH account with key authentication, verify its host key through
+a trusted channel, and restrict server/firewall access to the operator. From the
+separate Mac:
+
+```sh
+ssh -N -T -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 \
+  -L 127.0.0.1:8000:127.0.0.1:8000 \
+  -L 127.0.0.1:4173:127.0.0.1:4173 operator@your-private-server
+```
+
+Open `http://127.0.0.1:4173` on the Mac and choose
+`http://127.0.0.1:8000` as the backend origin. The browser sends requests through
+SSH to the remote server, so the image's initial loopback suggestion works without
+rebuilding web assets for each hostname. Existing independent desktop/HTTP CLI
+clients can select that same loopback API origin. This does not retrofit the
+current direct-database MCP server into a remote HTTP client.
+
+If local ports conflict, use different client-side forwarding ports (for example
+18000 and 14173), open web at `http://127.0.0.1:14173`, and enter backend origin
+`http://127.0.0.1:18000`. The template permits loopback browser origins and the
+desktop origins. For a deliberately restricted browser policy, set exact
+`CORS_ORIGINS` and narrow `CORS_ORIGIN_REGEX` to your chosen local origin. A saved
+client origin is local to that client; edit it in onboarding/settings if changed.
+CORS is a browser policy, not authentication.
+
+TLS terminates nowhere in this profile: HTTP travels only on trusted loopback
+links and the remote leg is encrypted/authenticated by SSH. Forwarding carries
+ordinary HTTP and SSE directly, with no reverse-proxy buffering or short proxy
+idle timeout. Keep the tunnel alive during long chat/ingest streams. Closing it
+makes the remote endpoint unavailable; reconnect the tunnel and retry the client.
+Do not bind ports to `0.0.0.0` to work around a failed tunnel. A public HTTPS origin,
+reverse proxy, OAuth callback/Slack Events ingress or always-on unattended remote
+access requires a separate reviewed access/TLS decision; the bundle does not
+make those externally accessible.
+
+## Persistence, backup and candidate changes
+
+| State | Policy |
+| --- | --- |
+| `${HERMIONE_PROJECT}_database` Docker volume | Required durable Postgres data, corpus bytes, vectors, queue, connector ciphertext and schema. Keep stable project name across release directories. |
+| Private `operator.env` | Required durable encryption key, DB password, model/provider/OAuth settings; back up privately with database. Never package a live file into install artifacts. |
+| `${HERMIONE_PROJECT}_parser-cache` Docker volume | Rebuildable parser/model assets; shared by migration/API/worker. `DOCLING_CACHE_DIR`, `HF_HOME`, `TORCH_HOME` and `XDG_CACHE_HOME` point under `/var/cache/hermione`. |
+| External inference model server | Separately persisted weights/configuration and model IDs/digests; not a Compose-managed cache or backup payload. |
+| `release.env` / original artifact | Retain selected image digests, source revision, architecture, project/port choices and checksums with private deployment records. Keep matching image IDs available for D4 restore. |
+
+Parser downloads are explicit via `download-parser-models`; normal application
+PDF conversion can also download missing default assets lazily if not warmed.
+Cache capacity needs monitoring and the required repositories must be reachable
+for downloads. This bundle does not claim offline PDF acceptance or pin every
+upstream model revision. Record the warmed model snapshots for a candidate;
+clear/rebuild only the parser-cache volume while services are stopped, never the
+database volume. Keep optional cache backups separate from required library/key
+backups. Restart preserves caches; a cache marker check does not establish that
+all actual PDF assets have been downloaded.
+
+The artifact includes the D4 script unchanged. From the install directory use:
+
+```sh
+COMPOSE_ENV_FILES="$PWD/release.env,$PWD/operator.env" \
+python3 backup_restore.py backup --project hermione --compose-file "$PWD/compose.yaml" \
+  --env "$PWD/operator.env" --database hermione --image YOUR_EXACT_INSTALLED_BACKEND_IMAGE \
+  --archive /private/backups/library-candidate.tar
+```
+
+Adjust the explicit project if changed. `COMPOSE_ENV_FILES` supplies the same
+interpolation inputs to the unmodified utility's Compose calls; see
+[Compose's environment-file setting](https://docs.docker.com/compose/how-tos/environment-variables/envvars/).
+Read `backup-restore.md` before use. The baseline restores only exact matching app
+and Postgres image IDs into an explicitly fresh isolated target, leaving API and
+worker stopped for review. It is not a general versioned-upgrade acceptance claim.
+
+Before changing a real install, take and verify a private backup, retain old
+artifacts/images, and stop services. Extract the new artifact into a fresh private
+release directory; copy the original `operator.env` privately and preserve project
+name, ports, and architecture in the new `release.env`. Pull the selected images,
+then use `start` for ordered migrations. Never run both release directories for
+the same project simultaneously. An incompatible schema needs isolated restoration
+of the pre-upgrade backup; a blind Alembic downgrade is not a general rollback.
+
+## Local evidence and remaining release acceptance
+
+`deploy/verify-bundle.sh` is a developer fixture check, not an operator prerequisite.
+It requires local prebuilt images, Docker, host Python and curl, creates a unique
+project with dynamically assigned loopback HTTP ports, uses local model listings
+and synthetic disabled connector credentials, and removes only its own resources.
+It exercises setup preservation, resolved Compose privacy/no-build rules, real
+D2 liveness/readiness, nginx SPA serving, separate-worker decryption, restart of
+DB/key/cache state, forced migration exit 73 after a previous success, and recovery.
+No actual model inference, live source integration or paid call occurs.
+`deploy/verify-cold-install.sh` separately stubs Docker and verifies that the
+documented first `pull` works with only `release.env`, validates all image/platform
+selections before requesting any pull, and never needs operator secrets.
+
+The tested target for this preparation is **linux/arm64 under Docker Desktop**.
+The backend smoke image reuses D1's CPU-compatible dependency image with current
+D2 source/migrations/scripts copied in; this is not a full build of the pinned
+release Dockerfile. The nginx web image is built from `web/Dockerfile`. Record
+exact local image IDs and completed commands in the coordinator's acceptance
+record. The completed preparation check used backend
+`sha256:d5fb1db289ad5edc20f6ee1d525fa298c87197dff20d39d1d8b923ff87a1be85`
+and web
+`sha256:3f72b4aa7c8a378f0efca5e11d93f1a7931efa96872cca6adc2cf79d6afbbab7`;
+these are local image IDs, not published registry manifest digests:
+
+```sh
+HERMIONE_BUNDLE_TEST_BACKEND=hermione-d3-bundle-smoke-api \
+HERMIONE_BUNDLE_TEST_WEB=hermione-d3-bundle-smoke-web deploy/verify-bundle.sh
+deploy/verify-cold-install.sh
+actionlint .github/workflows/server-images.yml
+shellcheck deploy/hermione deploy/verify-bundle.sh deploy/verify-cold-install.sh
+```
+
+Both amd64/arm64 **template** artifacts also passed `compose config --quiet` and
+payload checksum/D4 byte-preservation checks using synthetic manifest references;
+that does not test either published image. The optional
+`HERMIONE_BUNDLE_TEST_BACKUP_SCRIPT` fixture variable runs the unchanged D4 utility
+against this bundle's interpolation/configuration. Its initial integration run
+found that D4 rejects JSON-valued CORS constructor input; the coordinator owns
+that parser follow-up. Do not remove explicit CORS configuration to bypass the
+check. The final D4 script must be integrated and rechecked before a candidate is
+called backup-compatible. Native Linux amd64, the workflow run, package publication/pull permissions,
+a real separate-host SSH tunnel, real parser asset downloads/PDF conversion and
+note/URL/PDF ingestion with cited retrieval through released artifacts remain
+unverified. No supported hardware or released-product claim follows from this check.
+
+Primary pin references: [Docker build action](https://github.com/docker/build-push-action),
+[Buildx releases](https://github.com/docker/buildx/releases),
+[BuildKit releases](https://github.com/moby/buildkit/releases),
+[uv Docker guidance](https://docs.astral.sh/uv/guides/integration/docker/),
+[official Python images](https://github.com/docker-library/python),
+[Node images](https://github.com/nodejs/docker-node),
+[nginx images](https://github.com/nginx/docker-nginx), and
+[pgvector images](https://github.com/pgvector/pgvector#docker).
+Action commit pins were resolved from their upstream GitHub tag refs; image
+index digests were resolved from the upstream registries with `imagetools inspect`.
+Review dependency/base-image updates explicitly rather than replacing pins with
+mutable installer scripts.

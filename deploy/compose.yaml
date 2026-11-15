@@ -1,0 +1,90 @@
+# Install artifact: no build contexts, source mounts, or public service ports.
+name: ${HERMIONE_PROJECT:-hermione}
+x-backend: &backend
+  image: ${HERMIONE_BACKEND_IMAGE:?Select a prebuilt backend image}
+  platform: ${HERMIONE_PLATFORM:?Select linux/amd64 or linux/arm64}
+  env_file: operator.env
+  environment: &environment
+    DATABASE_URL: postgresql+psycopg://hermione:${HERMIONE_DB_PASSWORD:?Run setup first}@postgres:5432/hermione
+    HERMIONE_API_HOST: 0.0.0.0
+    XDG_CACHE_HOME: /var/cache/hermione
+    HF_HOME: /var/cache/hermione/huggingface
+    TORCH_HOME: /var/cache/hermione/torch
+    DOCLING_CACHE_DIR: /var/cache/hermione/docling
+  volumes:
+    - parser-cache:/var/cache/hermione
+  extra_hosts:
+    - host.docker.internal:host-gateway
+  logging: &logging
+    driver: json-file
+    options:
+      max-size: 10m
+      max-file: "3"
+
+services:
+  postgres:
+    image: ${HERMIONE_POSTGRES_IMAGE:?Select the bundled Postgres image}
+    platform: ${HERMIONE_PLATFORM}
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: hermione
+      POSTGRES_DB: hermione
+      POSTGRES_PASSWORD: ${HERMIONE_DB_PASSWORD:?Run setup first}
+    volumes:
+      - database:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U hermione -d hermione]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    logging: *logging
+
+  migrate:
+    <<: *backend
+    command: [sh, /app/scripts/docker/migrate.sh]
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    <<: *backend
+    command: [sh, /app/scripts/docker/start-api.sh]
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    ports:
+      - "127.0.0.1:${HERMIONE_API_PORT:-8000}:8000"
+    # Dependency-free liveness keeps a recoverable library online when models fail.
+    healthcheck:
+      test: [CMD, /app/.venv/bin/python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health/live', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+      start_period: 15s
+
+  worker:
+    <<: *backend
+    command: [sh, /app/scripts/docker/start-worker.sh]
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    stop_grace_period: 60s
+
+  web:
+    image: ${HERMIONE_WEB_IMAGE:?Select a prebuilt web image}
+    platform: ${HERMIONE_PLATFORM}
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${HERMIONE_WEB_PORT:-4173}:4173"
+    logging: *logging
+
+volumes:
+  database:
+  parser-cache:
