@@ -42,9 +42,12 @@ jobs:
       - name: Validate release request and bundle scripts
         env:
           VERSION: ${{ inputs.version || github.ref_name }}
+          PLATFORM: ${{ inputs.platform || 'linux/arm64' }}
         run: |
           python3 - <<'PY'
           import os, re
+          if os.environ['PLATFORM'] != 'linux/arm64':
+              raise SystemExit('Only linux/arm64 is selected for release')
           if not re.fullmatch(r'v\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?', os.environ['VERSION']):
               raise SystemExit('Expected vMAJOR.MINOR.PATCH with optional prerelease')
           PY
@@ -179,7 +182,7 @@ jobs:
       - name: Assemble immutable install artifact
         env:
           VERSION: ${{ inputs.version }}
-          PLATFORM: ${{ inputs.platform }}
+          PLATFORM: linux/arm64
           BACKEND: ghcr.io/sharatvisweswara/hermione-backend@${{ steps.backend.outputs.digest }}
           WEB: ghcr.io/sharatvisweswara/hermione-web@${{ steps.web.outputs.digest }}
         run: |

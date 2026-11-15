@@ -29,6 +29,13 @@ assets and SPA routes on container port 4173; it contains no npm, Python backend
 operator env, or connector credentials. The Python dependency lock retains the
 CPU-only Linux torch index. GPU compatibility and throughput are not established.
 
+The M4 frozen web build exposed npm advisories. Compatible locked updates remove
+all high/critical findings from the omit-dev audit, while one low build-tool
+finding and dev/test advisories remain; the final nginx runtime has no Node/npm
+or test runner. This is not a zero-audit or security-clean claim. See the
+[M4 evidence and dependency triage](../history/server-m4-release-build-2026-11-15.md)
+for exact findings, emitted-bundle checks, and the deferred Vitest major migration.
+
 ## Before enabling publication
 
 The selected packages are **ghcr.io/sharatvisweswara/hermione-backend** and

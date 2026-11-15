@@ -12,6 +12,11 @@ platform=$(docker image inspect "$HERMIONE_BUNDLE_TEST_BACKEND" --format '{{.Os}
 postgres_image=pgvector/pgvector@sha256:b513c48566e4777cd3370451400000c78eda6a08131d68f4c31d4a76f27bd8fd
 docker image inspect "$postgres_image" >/dev/null
 cp "$repo"/deploy/compose.yaml "$repo"/deploy/hermione "$repo"/deploy/provision.py "$repo"/deploy/operator.env.example "$fixture/"
+# All fixture databases are explicitly test-named, even in disposable volumes.
+sed -e 's@postgres:5432/hermione@postgres:5432/hermione_bundle_test@g' \
+    -e 's@POSTGRES_DB: hermione$@POSTGRES_DB: hermione_bundle_test@' \
+    -e 's@-d hermione]@-d hermione_bundle_test]@' \
+    "$repo/deploy/compose.yaml" > "$fixture/compose.yaml"
 cat > "$fixture/release.env" <<ENV
 HERMIONE_PROJECT=$project
 HERMIONE_PLATFORM=$platform
@@ -35,7 +40,7 @@ check_backup() {
     done
     COMPOSE_ENV_FILES="$PWD/release.env,$PWD/operator.env" \
       python3 "$HERMIONE_BUNDLE_TEST_BACKUP_SCRIPT" backup --project "$project" \
-      --compose-file "$PWD/compose.yaml" --env "$PWD/operator.env" --database hermione \
+      --compose-file "$PWD/compose.yaml" --env "$PWD/operator.env" --database hermione_bundle_test \
       --image "$HERMIONE_BUNDLE_TEST_BACKEND" --archive "$fixture/library-backup.tar"
     # Validate the private archive without extracting or printing its secrets.
     python3 - <<'PY_BACKUP'

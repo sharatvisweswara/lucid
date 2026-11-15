@@ -90,7 +90,7 @@ class PublicationPolicy(unittest.TestCase):
             self.verify('post', DIGEST)
 
     def test_access_failure_is_never_new_package(self):
-        with patch.object(policy, 'api', side_effect=policy.PolicyError('HTTP 403')):
+        with patch.object(policy, 'api', side_effect=[REPO, policy.PolicyError('HTTP 403')]):
             with self.assertRaises(policy.PolicyError):
                 policy.verify('v0.1.0-rc.1', REVISION, 'pre', policy.PACKAGES, None)
 
