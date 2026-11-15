@@ -54,6 +54,13 @@ The workflow `.github/workflows/server-images.yml`:
   Buildx v0.39.0, action commits and BuildKit/SBOM scanner images. The backend
   installs the hash-locked cryptography wheel: forcing its source build with
   Bookworm Cargo fails on Cargo.lock version 4. No dependency lock changed.
+- Runs a five-minute `validate` job before any image builds. Common request,
+  syntax, offline policy and cold-install checks run for manual dry builds and
+  tags too. Only a manual `publish=true` request contacts GitHub for the early
+  owner/private/source/version/package preflight; its job token has only
+  `contents:read` and `packages:read`. Any preflight/access failure prevents the
+  dependent build and publication jobs. Early policy evidence is retained as a
+  separate Actions artifact, including on failure when the helper wrote it.
 - Publishes only after the personal owner explicitly dispatches `publish=true`,
   selects a reviewed ref, supplies its exact 40-character `source_revision` and
   version, and sets repository variable `HERMIONE_PUBLICATION_ENABLED=true`.
@@ -62,8 +69,10 @@ The workflow `.github/workflows/server-images.yml`:
 - Hardcodes the two personal package names. Before publication it requires a
   successful fully paginated package listing, rejects non-private or wrong-owner
   existing packages, and rejects any existing candidate version tag, including
-  architecture suffixes. Metadata access errors fail closed. It rechecks web
-  immediately before its push and serializes workflow publication jobs.
+  architecture suffixes. Metadata access errors fail closed. It repeats the
+  preflight immediately before the backend publish action, then rechecks web
+  before its publish action, and serializes workflow publication jobs. The early
+  read-only check does not replace these race/collision checks.
 - Verifies each published package remains private and its version tag resolves
   to the emitted manifest digest before producing an install bundle. The always-run
   artifact upload retains privacy evidence even if a later step fails. A failure
