@@ -335,3 +335,95 @@ def test_offline_helper_binds_payload_and_ignores_unknown_env(optimize):
     )
     assert negative.returncode == 42
     assert negative.stdout == negative.stderr == b""
+
+
+def test_backup_rejects_nonprimary_env_group_before_docker(tmp_path, monkeypatch):
+    env = tmp_path / "operator.env"
+    br.write_private(env, b"private")
+    monkeypatch.setattr(br.os, "getgid", lambda: env.stat().st_gid + 1)
+    monkeypatch.setattr(br, "image_id", lambda _: pytest.fail("Must reject before Docker"))
+    monkeypatch.setattr(br, "Compose", lambda *_: pytest.fail("Must reject before Compose"))
+    with pytest.raises(br.BackupError, match="primary GID.*chgrp"):
+        br.backup(argparse.Namespace(env=env))
+    assert env.read_bytes() == b"private"
+    assert not list(tmp_path.glob(".hermione-backup-*"))
+
+
+def test_restore_streams_dump_without_unbounded_reads(tmp_path, monkeypatch):
+    target = tmp_path / "fresh"
+    original_open = Path.open
+    reads = []
+    restored_digest = hashlib.sha256()
+    expected_digest = hashlib.sha256()
+    block = b"synthetic-dump-block" * 4096
+    manifest = {
+        "checksums": {},
+        "proof": "proof",
+        "app_image_id": "image",
+        "postgres_image_id": "image",
+        "schema": "fixture-schema",
+    }
+
+    class BoundedReader:
+        def __init__(self, stream, path):
+            self.stream = stream
+            self.path = path
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return self.stream.__exit__(*args)
+
+        def read(self, size=-1):
+            assert 0 < size <= 1024 * 1024, "Database dump read must be bounded"
+            result = self.stream.read(size)
+            reads.append((self.path, size, len(result)))
+            return result
+
+    def guarded_open(path, mode="r", *args, **kwargs):
+        stream = original_open(path, mode, *args, **kwargs)
+        if path.name == "database.dump" and mode == "rb":
+            return BoundedReader(stream, path)
+        return stream
+
+    def unpack(_archive, directory):
+        for name in br.MEMBERS - {"database.dump"}:
+            br.write_private(directory / name, b"private")
+        with original_open(directory / "database.dump", "xb") as stream:
+            for _ in range(48):
+                stream.write(block)
+                expected_digest.update(block)
+        return manifest
+
+    def fake_compose(self, *args, **kwargs):
+        if "pg_restore" in args:
+            # Exercise the actual restored file stream supplied to the command.
+            for chunk in iter(lambda: kwargs["data"].read(64 * 1024), b""):
+                restored_digest.update(chunk)
+        if "psql" in args and b"SELECT version_num" in kwargs.get("data", b""):
+            return b"fixture-schema"
+        return b""
+
+    monkeypatch.setattr(Path, "open", guarded_open)
+    monkeypatch.setattr(br, "unpack", unpack)
+    monkeypatch.setattr(br, "image_id", lambda _: "image")
+    monkeypatch.setattr(br, "crypto", lambda *a, **k: {})
+    monkeypatch.setattr(br, "require_fresh_project", lambda _: None)
+    monkeypatch.setattr(br.Compose, "call", fake_compose)
+    br.restore(
+        argparse.Namespace(
+            target=target,
+            archive=tmp_path / "fixture.tar",
+            project="fresh-test",
+            database="target_test",
+            image="image",
+            postgres_image="pg",
+            isolated_fresh_target=True,
+        )
+    )
+    assert restored_digest.digest() == expected_digest.digest()
+    staging_reads = [length for path, _size, length in reads if path.parent != target and length]
+    assert len(staging_reads) > 1
+    assert sum(staging_reads) == len(block) * 48
+    assert all(path.stat().st_mode & 0o777 == 0o600 for path in target.iterdir())

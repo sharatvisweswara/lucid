@@ -110,6 +110,13 @@ def write_private(path, data):
         stream.write(data)
 
 
+def copy_private(source, target):
+    """Copy payloads with bounded memory into an exclusively created private file."""
+    with source.open("rb") as input_stream, target.open("xb") as output_stream:
+        os.chmod(target, 0o600)
+        shutil.copyfileobj(input_stream, output_stream, length=1024 * 1024)
+
+
 def image_id(image):
     return run(["docker", "image", "inspect", image, "--format", "{{.Id}}"]).decode().strip()
 
@@ -235,6 +242,11 @@ def unpack(archive, directory):
 def backup(args):
     env = Path(args.env).resolve()
     info = private_file(env)
+    if info.st_gid != os.getgid():
+        raise BackupError(
+            "Operator env group must match your primary GID; change its group with chgrp, "
+            "or run with the file's group as your primary GID before backup"
+        )
     archive = Path(args.archive).absolute()
     if archive.exists() or archive.is_symlink():
         raise BackupError("Backup output already exists")
@@ -409,7 +421,7 @@ def restore(args):
         allocated = False
         try:
             for name in MEMBERS:
-                write_private(target / name, (work / name).read_bytes())
+                copy_private(work / name, target / name)
             write_private(
                 target / "compose.json",
                 json.dumps(

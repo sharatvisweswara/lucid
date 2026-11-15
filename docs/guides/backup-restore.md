@@ -12,6 +12,10 @@ image. No Python dependencies are installed on the host and no image is built
 or pulled by these utilities. Both source `api` and `worker` containers must
 have been created, with the selected backend image. Run as the owner of the
 operator env file, using its original UID and primary GID.
+Backup rejects an operator file whose group differs from the invoking primary
+GID before contacting Docker or stopping services. Change that file's group
+with `chgrp`, or invoke backup with its group as your primary GID, then use the
+same UID/GID for restore.
 
 ## Contents and privacy
 
@@ -139,6 +143,9 @@ container. Only Postgres is started. `pg_restore` runs with
 `--single-transaction --exit-on-error`, then schema and connector decryption
 are checked and interrupted work is reconciled transactionally. No Alembic
 migration or schema downgrade is run.
+Validated payload files are copied into the private target with a bounded
+1 MiB buffer; the database dump is also streamed to `pg_restore` rather than
+loaded into host memory.
 
 On failure after allocation, the utility removes only its new project's
 containers/network/volume and new private directory. If that cleanup itself

@@ -151,3 +151,27 @@ IDs and does not run migrations. A rollback restores a compatible pre-upgrade
 backup/key/config/image into a fresh target; it does not blindly downgrade
 schema or undo external source effects. Promotion, real model inference,
 client access after cutover, and real source reconnection were not exercised.
+
+## Source-review follow-up — bounded copying and group preflight
+
+Restore now copies every validated archive member into its fresh private target
+with an explicit 1 MiB streaming buffer and exclusive mode-0600 file creation.
+The regression drives the restore path with a multi-megabyte dump, wraps dump
+readers to reject unbounded or oversized reads, and checks the digest received
+by the simulated `pg_restore` command. It also checks that multiple bounded
+staging reads occurred and restored files remain private. This catches the
+previous `read_bytes()` transfer rather than only testing a copy helper.
+
+Backup now rejects an operator env file whose group differs from the invoking
+primary GID before inspecting images, contacting Compose, or stopping services.
+The error explains changing the file group with `chgrp` or running with that
+group as the primary GID. A regression verifies the early rejection and that
+the private source file is unchanged.
+
+Follow-up validation: focused pytest **44 passed in 1.18s**, Ruff lint
+**all checks passed**, Ruff format **4 files already formatted**, and
+`git diff --check` passed. The earlier Docker roundtrip was not repeated:
+these changes affect host-side payload copying and preflight only; the
+focused regression exercises the changed restore transfer and keeps image,
+Postgres, queue, and reconciliation behavior unchanged. D3 release/upgrade
+acceptance remains open.
