@@ -1,10 +1,14 @@
 # Private remote MCP (D5 scope)
 
-Status: bounded first-path preparation implemented; release/SSH/desktop acceptance remains open.
+Status: first-path preparation and native loopback SSH transport verified;
+separate-host, real-work disconnect and desktop acceptance remain open.
 Audited 2026-11-14 against `3c2b37f`, the installed/locked `mcp==1.27.1`,
 [the deployment plan](../plans/server-deployment.md), and
 [the roadmap](../roadmap.md). D0–D2 are integrated. D5 release acceptance follows
 D3's loopback API/web and authenticated SSH access path.
+The selected M4 Mac passed bounded authenticated native SSH transport checks
+against the full frozen arm64 build on 2026-11-15; see
+[the exact image, fixture and limits](../history/server-m4-ssh-2026-11-15.md).
 
 ## Decision
 
@@ -286,8 +290,11 @@ acceptance measures this bounded cost and DB connection use for two clients.
 - Closing stdin makes the SDK's stdio server return; native subprocess tests
   passed idle EOF and EOF while an awaited service double ran. The actual local
   launcher/Compose exec probe also passed both cases with no MCP PID remaining.
+  Native loopback SSH now also passes idle/active EOF and both local-client
+  and owned server-SSH process kills on the selected M4 Mac, with no MCP PID
+  remaining. Active calls use a guarded service double, not real processing.
   OS process exit releases sockets, but real DB pool use was not exercised.
-  Verify the real SSH path and connection release during actual work before
+  Verify separate-host SSH and connection release during actual work before
   claiming full release acceptance; do not add an unused queue lifecycle.
 - Forward MCP `notifications/cancelled` unchanged via stdio. The SDK can cancel
   awaited work by request ID; a probe verified a slow service double stops and
@@ -405,6 +412,12 @@ Only these bounded files are involved:
   checks actual launcher/Compose exec discovery/refusal/EOF plus active EOF and
   abrupt local attachment loss, checks for remaining MCP PIDs, then removes
   only its own verified container. No build, pull, DB, provider or public port.
+- `scripts/mcp_remote_tests/probe_ssh.py`: opt-in macOS unprivileged loopback
+  SSH fixture with temporary keys/strict trust, actual copied launcher,
+  complete discovery parity and two-session isolation. Against an already-local
+  image, guarded service doubles establish cancellation, active EOF and local/
+  server SSH kill cleanup while dependency-free API liveness survives. No
+  system/user SSH changes, inference, DB, downloads or exposed listener.
 - `docs/guides/mcp.md` and this document: operator SSH examples, all 18 tools,
   fixed command/config/path/retry contract and actual evidence/limits.
 
@@ -412,8 +425,9 @@ No application, API, CLI, dependency, config, root Compose or deployment bundle
 file changed. No demonstrated lifecycle defect required a server change.
 D3 subsequently packaged `mcp-stdio.sh` executable beside the three bundle files
 in `9021c94`, verifying identical bytes, mode 0755 and payload checksums.
-Packaging was separate from this launcher slice. Real SSH/separate-host and desktop certification
-remain gates below. The HTTP alternatives are future scope, not bundled into
+Packaging was separate from this launcher slice. Native loopback SSH has since
+passed on the selected M4 Mac; separate-host and desktop certification remain
+gates below. The HTTP alternatives are future scope, not bundled into
 this first path.
 
 ## Test acceptance for implementation
@@ -581,3 +595,31 @@ Claude/Cursor operation. No system SSH daemon was enabled, dependencies
 installed, paid calls made, ports opened or artifacts published. The first-path
 preparation and subsequent bundle inclusion are complete; D5's release outcome
 remains open until those real-client checks pass.
+
+## Native M4 loopback SSH verification (2026-11-15)
+
+The [native SSH probe](../../scripts/mcp_remote_tests/probe_ssh.py) passed using
+the full frozen linux/arm64 backend built from `a73c0ae0d02fae72dfd40cbb4fbfb1e76b5f4dc8`,
+image `sha256:86f84046bab5e7d6bf4ada086665f4dd2da0277976e7bad03e32d486dda628df`.
+The unchanged image entrypoint retained all 18 full discovery schemas, empty
+resource/template/prompt lists, all three curation refusal envelopes, SDK
+validation errors and idle EOF. Two actual SSH sessions created two independent
+MCP processes; closing one left the other able to ping and the isolated API
+live. Per-process idle RSS was about 69,350 KiB in this fixture, without real
+service/model imports or database pools; this is not an ingestion memory budget.
+
+The guarded-double phase also passed capture serialization, original-ID
+cancellation, active EOF, local SSH SIGKILL, owned server SSH child SIGKILL and
+fresh reconnection, with no remaining MCP process within the probe's bounded
+poll. All 12 launcher calls retained exact pinned Compose arguments and no PTY.
+Unknown/changed host keys and absent client keys each failed noninteractively
+with exit 255 and empty stdout. No launcher or SDK defect was demonstrated.
+
+The native macOS SSH daemon ran unprivileged on a dynamic 127.0.0.1 port with
+task-private generated host/client keys and strict known_hosts. The API fixture
+had no network or published ports and ran with lifespan disabled: its liveness
+does not establish deployment readiness. No real DB/provider/parser work,
+second physical host, packet-loss simulation or Claude/Cursor UI was exercised.
+Cleanup verified and removed only owned resources. Exact reproduction, host/
+client versions and remaining human/system checks are recorded in the
+[run evidence](../history/server-m4-ssh-2026-11-15.md); D5 remains open.
