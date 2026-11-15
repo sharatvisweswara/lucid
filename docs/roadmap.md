@@ -93,6 +93,11 @@ real-workspace verification and its original triage/capacity release gate.
 Complete these workflows before expanding source coverage. Calendar,
 synthesized reports, graph visualization, and the native rewrite remain deferred.
 
+Walkthrough repair requested 2026-11-15: **P0 source connection setup** must
+validate connection/authentication and queue the first background sync immediately,
+with actionable errors and visible progress. Implementation dispatched under
+`docs/plans/source-connection-startup.md`; existing supported sources only.
+
 The merged-work audit and current test outcomes are recorded in
 `docs/history/roadmap-reconciliation-2026-11-14.md`. The browser failure recorded there was subsequently repaired in `b829fd2`.
 
