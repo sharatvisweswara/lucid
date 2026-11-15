@@ -1,6 +1,6 @@
 # Roadmap
 
-Last PM review: 2026-11-14
+Last PM review: 2026-11-15
 Repository audit: `42dcfb8` plus the synthesized-report planning branch `46df3c4`
 Status reconciliation commit: `7a93637`
 
@@ -23,6 +23,12 @@ server installation and operation path. The native/embedded monolith is deferred
 Docker Compose remains the deployment baseline. There are zero users and no
 legacy data to migrate, so new setup conventions need no compatibility bridge.
 
+Deployment decision (2026-11-15): the current Apple M4 Mac is the first server
+target (`linux/arm64` containers). Distribute private GHCR images only under
+personal `SharatVisweswara` (`sharatvisweswara`); all app-related GitHub work
+stays in that personal namespace, never the work organization. These choices
+unblock the full release build and Mac acceptance work.
+
 Completed prerequisites: **D0 saved-backend startup/reload** (`b829fd2`) and
 **D1 repeatable configuration/secrets** (`fa5f714`, merged in `4540983`). D1
 passed fresh API/worker container checks and 209 focused regressions. After
@@ -42,8 +48,8 @@ Execution order:
    actual bundle backup/service-resume verification (`af0ceaa`). D5's SSH stdio
    launcher is integrated (`c4a46f7`), with 11 protocol/launcher checks and local
    Docker exec cleanup evidence; `9021c94` packages the verified executable
-   unchanged beside the bundle configuration. Target server and registry
-   visibility/access decisions are needed before release acceptance/publication.
+   unchanged beside the bundle configuration. Full arm64 release build, private
+   personal GHCR publication/access and M4 Mac acceptance are now next.
    The D4 baseline (`d25e8be`, `7d8557a`) passed source-deleted restore, retrieval,
    credential and interrupted-work checks; the JSON-settings follow-up (`7c89b81`)
    brings utility coverage to 61 passing tests. Released-image
@@ -73,7 +79,7 @@ implementation, still needs product shaping, or should be retired.
 
 | Plan | Roadmap Area | Status |
 |---|---|---|
-| `docs/plans/server-deployment.md` | Milestone 6 / Deployment & Operations | Active. D0–D2 verified; D3 bundle/backup integration and D4 baseline verified locally; D5 launcher packaged and protocol/cleanup preparation verified. Awaiting target server and registry policy decisions; release/remote-client acceptance open. |
+| `docs/plans/server-deployment.md` | Milestone 6 / Deployment & Operations | Active. D0–D2 verified; D3/D4/D5 preparation integrated. Current M4 Mac and private personal GHCR selected; full arm64 build/publication and release acceptance are next. |
 | `docs/plans/server-decision-models.md` | Milestone 5 / Intelligence | S1 bounded screening recorded; production NO-GO. Human-reviewed data, target hardware and contention acceptance remain open; S2–S4 blocked. |
 | `docs/future/native-local-desktop-scope.md` | Deferred platform research | Deferred by product decision on 2026-11-14; no Swift/Rust/SQLite rewrite scheduled. |
 | `docs/future/local-decision-models.md` | Decision-model research | Candidate/runtime research supporting the server evaluation plan; embedded paths remain future options. |

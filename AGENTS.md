@@ -101,3 +101,12 @@ When dispatching supervised workers from this repo, read
 `docs/guides/orca-orchestration.md` before using Orca. It records the working
 command sequence, required escalation behavior, and pitfalls from the successful
 roadmap-worker dispatch on 2026-07-30.
+
+## GitHub Ownership
+
+All Hermione GitHub repositories, issues, pull requests, Actions, releases and
+GHCR packages belong under the user's personal `SharatVisweswara` namespace
+(canonical GitHub login `sharatvisweswara`). Never use the user's work
+organization for this app. Use explicit repository/owner arguments, verify the
+owner before remote writes, and ask the user if the intended destination is
+unclear. The selected image distribution policy is private GHCR packages.

@@ -10,9 +10,17 @@ deferred by product decision on 2026-11-14.
 
 The first supported shape is one operator-controlled server with persistent
 storage and a configured model endpoint. A separate Mac client is supported;
-the client never owns server startup. Keep a CPU-compatible baseline and verify
-Linux amd64/arm64 images before advertising either architecture. GPU-specific
-images and managed hosting are separate work.
+the client never owns server startup. On 2026-11-15 the user selected the current
+Apple M4 Mac as the first server target, using `linux/arm64` containers. Keep a
+CPU-compatible image and host-managed local model endpoint. Do not advertise
+amd64 or accelerator-specific images without their own acceptance checks.
+
+Use private GHCR packages in personal `SharatVisweswara` (canonical login
+`sharatvisweswara`), with repository `sharatvisweswara/hermione`. Every GitHub
+resource for this app stays in the personal namespace; never use the work
+organization. Verify owner and package privacy before publication, and ask if
+the destination is unclear. The initial release candidate is `v0.1.0-rc.1`,
+unless that version already exists; never overwrite an existing published tag.
 
 There are zero existing users and no data to migrate. Correct configuration
 conventions directly; do not build a legacy data migrator or dual runtime.
