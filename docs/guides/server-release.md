@@ -5,7 +5,9 @@ published by this work. Hardware, registry/package visibility, account permissio
 and released-artifact acceptance still need an operator decision. The bundle is
 for one trusted operator on one trusted server, using an existing private model
 endpoint. It contains no Ollama, accelerator stack, application login, or public
-reverse proxy. MCP's direct database transport is outside this deployment path.
+reverse proxy. The bundle includes the fixed MCP stdio launcher; its remote
+transport/client contract is documented in the
+[MCP guide](https://github.com/sharatvisweswara/hermione/blob/c4a46f7bf90165d80412e66851b52771eea7cfd5/docs/guides/mcp.md).
 
 ## What is prepared
 
@@ -14,6 +16,7 @@ The source definitions live in `deploy/`; the isolated install artifact contains
 | File | Purpose |
 | --- | --- |
 | `compose.yaml`, `hermione`, `provision.py` | Separate Postgres, migration, API, worker and static web services; operator lifecycle commands. No source checkout/build contexts. |
+| `mcp-stdio.sh` | Unmodified executable D5 launcher beside the configuration/Compose files; starts an MCP process in the already running API container. |
 | `release.env` | Version/source revision, selected architecture, immutable backend/web/Postgres image references, stable project name, loopback host ports. Contains no keys. |
 | `operator.env.example` | Small private configuration template; setup creates `operator.env` beside it. |
 | `configuration-inventory.env.example` | Full backend inventory copied from the source version's `.env.example`. Add optional settings to `operator.env` as needed. |
@@ -78,7 +81,9 @@ python3 deploy/package.py --version v0.1.0-rc.1 --platform linux/arm64 \
 ```
 
 Use real lowercase repository names and exact image digests. The packager refuses
-mutable image tags, invalid versions, an existing output, or missing D4 artifacts.
+mutable image tags, invalid versions, an existing output, missing D4/D5 artifacts,
+or a non-executable MCP launcher. `--mcp-launcher` can select a verified launcher
+from another integrated source tree; by default it uses `scripts/mcp-stdio.sh`.
 It packages existing images; it neither builds nor publishes them.
 
 ## Install without a development toolchain
@@ -183,8 +188,9 @@ Open `http://127.0.0.1:4173` on the Mac and choose
 `http://127.0.0.1:8000` as the backend origin. The browser sends requests through
 SSH to the remote server, so the image's initial loopback suggestion works without
 rebuilding web assets for each hostname. Existing independent desktop/HTTP CLI
-clients can select that same loopback API origin. This does not retrofit the
-current direct-database MCP server into a remote HTTP client.
+clients can select that same loopback API origin. For MCP, use the
+[MCP guide](https://github.com/sharatvisweswara/hermione/blob/c4a46f7bf90165d80412e66851b52771eea7cfd5/docs/guides/mcp.md)
+and the fixed `mcp-stdio.sh` launcher. It does not expose a remote HTTP MCP endpoint.
 
 If local ports conflict, use different client-side forwarding ports (for example
 18000 and 14173), open web at `http://127.0.0.1:14173`, and enter backend origin
@@ -316,10 +322,22 @@ operator file is excluded from install artifacts. Verified source file SHA-256:
 | `backup_restore.py` | `9c1183badf50ad2b74e11188b37796397e1bb591151252abf78c5a6ac325969c` |
 | `backup-restore.md` | `3fe143d3ea3ee00fd931018e51ee29a5ece0bcf23391c1673189ae18ce5213d9` |
 
+The bundle packager also verified the settled D5 launcher from
+`c4a46f7bf90165d80412e66851b52771eea7cfd5`. Source, tar member and extracted
+`mcp-stdio.sh` match byte-for-byte and retain mode **0755**, beside `release.env`,
+`compose.yaml` and the operator template. Its SHA-256 is
+`aaf19b64e89bc4fd25667e78313b57c51cc496176a6ee53f8f0bc950e38045d6` and is
+included in `SHA256SUMS`; every package payload checksum passed. The D4 script
+and guide still match unchanged, and a missing or non-executable launcher is
+rejected before any output archive is created. These packaging checks used
+synthetic image manifest references and removed their temporary review artifact;
+they establish no released artifact digest or new MCP runtime acceptance.
+
 This establishes local bundle backup compatibility for the tested image, not a
 new restore/upgrade or released-artifact acceptance claim. Native Linux amd64,
 the workflow run, package publication/pull permissions,
-a real separate-host SSH tunnel, real parser asset downloads/PDF conversion and
+a real separate-host SSH tunnel, real desktop/AI-client sessions,
+real parser asset downloads/PDF conversion and
 note/URL/PDF ingestion with cited retrieval through released artifacts remain
 unverified. No supported hardware or released-product claim follows from this check.
 

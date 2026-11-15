@@ -27,16 +27,19 @@ def main():
         "--backup-script", type=Path, default=ROOT / "scripts/backup_restore/backup_restore.py"
     )
     p.add_argument("--backup-guide", type=Path, default=ROOT / "docs/guides/backup-restore.md")
+    p.add_argument("--mcp-launcher", type=Path, default=ROOT / "scripts/mcp-stdio.sh")
     args = p.parse_args()
     if not re.fullmatch(r"v\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?", args.version):
         p.error("version must be vMAJOR.MINOR.PATCH with an optional prerelease suffix")
     for image in (args.backend, args.web):
         if not re.fullmatch(r"[a-z0-9][a-z0-9./_-]*@sha256:[a-f0-9]{64}", image):
             p.error("images must use immutable repository@sha256 references")
-    # Fail before producing an incomplete artifact if D4 was not integrated.
-    for path in (args.backup_script, args.backup_guide):
+    # Fail before producing an incomplete artifact if D4/D5 were not integrated.
+    for path in (args.backup_script, args.backup_guide, args.mcp_launcher):
         if not path.is_file():
-            p.error(f"Required integrated backup artifact missing: {path}")
+            p.error(f"Required integrated artifact missing: {path}")
+    if not args.mcp_launcher.stat().st_mode & 0o111:
+        p.error("MCP launcher must have executable permission")
     if args.output.exists():
         p.error("output already exists; select a fresh artifact path")
     with tempfile.TemporaryDirectory() as tmp:
@@ -49,6 +52,7 @@ def main():
         shutil.copy2(ROOT / "docs/guides/server-release.md", folder / "server-release.md")
         shutil.copy2(args.backup_script, folder / "backup_restore.py")
         shutil.copy2(args.backup_guide, folder / "backup-restore.md")
+        shutil.copy2(args.mcp_launcher, folder / "mcp-stdio.sh")
         revision = subprocess.check_output(
             ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True
         ).strip()
