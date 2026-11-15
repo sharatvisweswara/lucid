@@ -17,4 +17,10 @@ RUN npm run build
 FROM nginx:stable-alpine@sha256:901e593c95dc85f5a729f5765516321366ef4ac401821431d408897e95287d0a
 COPY deploy/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /app/web/dist /usr/share/nginx/html
+ARG HERMIONE_REVISION=unknown
+ARG HERMIONE_VERSION=dev
+LABEL org.opencontainers.image.source="https://github.com/sharatvisweswara/hermione" \
+      org.opencontainers.image.revision="${HERMIONE_REVISION}" \
+      org.opencontainers.image.version="${HERMIONE_VERSION}"
+
 EXPOSE 4173

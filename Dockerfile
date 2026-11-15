@@ -2,13 +2,10 @@ FROM python:3.13-slim-bookworm@sha256:a5a7017efc5969e00ae2b91c8eb0631049a569652a
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    UV_LINK_MODE=copy \
-    UV_NO_BINARY_PACKAGE=cryptography
+    UV_LINK_MODE=copy
 
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends build-essential cargo libffi-dev libssl-dev pkg-config \
-    && rm -rf /var/lib/apt/lists/*
-
+# Use the hash-locked manylinux wheels, including cryptography. Bookworm cargo
+# cannot build the locked cryptography source (Cargo.lock v4).
 RUN pip install --no-cache-dir uv==0.13.8
 
 WORKDIR /app
@@ -37,5 +34,11 @@ RUN apt-get update \
 WORKDIR /app
 
 COPY --from=builder /app /app
+
+ARG HERMIONE_REVISION=unknown
+ARG HERMIONE_VERSION=dev
+LABEL org.opencontainers.image.source="https://github.com/sharatvisweswara/hermione" \
+      org.opencontainers.image.revision="${HERMIONE_REVISION}" \
+      org.opencontainers.image.version="${HERMIONE_VERSION}"
 
 EXPOSE 8000

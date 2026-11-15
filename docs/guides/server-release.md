@@ -1,8 +1,9 @@
 # Preparing and installing a private server bundle
 
 This is the D3 **preparation** contract. No Hermione images or release tags were
-published by this work. Hardware, registry/package visibility, account permissions,
-and released-artifact acceptance still need an operator decision. The bundle is
+published by this work. The selected first server is the current Apple M4 Mac running linux/arm64
+containers; publication is private GHCR under personal sharatvisweswara only.
+Remote package permissions and released-artifact acceptance still need verification. The bundle is
 for one trusted operator on one trusted server, using an existing private model
 endpoint. It contains no Ollama, accelerator stack, application login, or public
 reverse proxy. The bundle includes the fixed MCP stdio launcher; its remote
@@ -28,55 +29,83 @@ assets and SPA routes on container port 4173; it contains no npm, Python backend
 operator env, or connector credentials. The Python dependency lock retains the
 CPU-only Linux torch index. GPU compatibility and throughput are not established.
 
+The M4 frozen web build exposed npm advisories. Compatible locked updates remove
+all high/critical findings from the omit-dev audit, while one low build-tool
+finding and dev/test advisories remain; the final nginx runtime has no Node/npm
+or test runner. This is not a zero-audit or security-clean claim. See the
+[M4 evidence and dependency triage](../history/server-m4-release-build-2026-11-15.md)
+for exact findings, emitted-bundle checks, and the deferred Vitest major migration.
+
 ## Before enabling publication
 
-The proposed registry is GHCR for this GitHub repository, with packages named
-`ghcr.io/OWNER/REPOSITORY-backend` and `...-web` (lowercase). This recommendation
-is not permission to publish. Choose private packages with authorized pull
-accounts or explicitly approve public package visibility; repository visibility
-alone is not the access policy. Package visibility is never changed by the
-workflow. Private server pulls require an account granted package read access;
-GitHub documents a classic token with `read:packages` for registry authentication.
-Keep it in the server's Docker credential store, not `operator.env` or browser
-assets. See [GitHub's package permissions](https://docs.github.com/en/packages/learn-github-packages/about-permissions-for-github-packages).
+The selected packages are **ghcr.io/sharatvisweswara/hermione-backend** and
+**ghcr.io/sharatvisweswara/hermione-web**, associated with the private personal
+repository **sharatvisweswara/hermione**. Never use a work organization or public
+package. Repository privacy alone does not establish package privacy. GitHub
+[documents that newly published container packages default to private](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry#pushing-container-images).
+The workflow never changes visibility.
 
 The workflow `.github/workflows/server-images.yml`:
 
-- Runs on `workflow_dispatch` or `v*` tag pushes. A push/merge to `main` does not
-  trigger it. Tags build only; this work creates/pushes no tag.
-- Builds without publication by default, using the frozen uv/npm locks and pinned
-  upstream action commits, Python/Node/nginx image indexes, uv 0.13.8, Buildx
-  v0.39.0 and pinned BuildKit/SBOM scanner images. Native runners select amd64 or arm64.
-  A tag build checks amd64; select arm64 explicitly in a manual run. Neither a
-  successful build nor this target selector advertises runtime support.
-- Runs a separate publishing job only when a maintainer manually selects
-  `publish=true`. That job additionally requires `HERMIONE_PUBLICATION_ENABLED=true`
-  and the `release-publication` GitHub environment. **Leave the variable absent**
-  until the user has approved registry, visibility, account access and version.
-- Requires administrators to configure that environment's reviewers and allowed
-  branches before enabling it. GitHub may create an unprotected environment from
-  a workflow reference, and protection features depend on the repository plan;
-  the YAML environment name alone is not an approval guarantee. If this repository
-  cannot enforce reviewers, keep publication disabled until the coordinator
-  agrees a concrete manual publication procedure. See
-  [GitHub environment configuration](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments).
-- Pushes architecture-suffixed version tags and emits provenance/SBOM attestations,
-  then packages digest references into an Actions install artifact with an outer
-  SHA-256 checksum. It does not create a GitHub Release or change a running server.
-  Actions artifacts expire after 30 days; retain approved artifacts in the chosen
-  private distribution location before then. An upload failure after a successful
-  image push leaves images published; inspect that run before retrying.
+- Runs only on manual dispatch or `v*` tag pushes; tags build without publication
+  and merging to main does not publish. Both paths build linux/arm64 on a native
+  arm64 runner. amd64 is not an advertised release target.
+- Uses frozen uv/npm locks, pinned Python/Node/nginx image indexes, uv 0.13.8,
+  Buildx v0.39.0, action commits and BuildKit/SBOM scanner images. The backend
+  installs the hash-locked cryptography wheel: forcing its source build with
+  Bookworm Cargo fails on Cargo.lock version 4. No dependency lock changed.
+- Publishes only after the personal owner explicitly dispatches `publish=true`,
+  selects a reviewed ref, supplies its exact 40-character `source_revision` and
+  version, and sets repository variable `HERMIONE_PUBLICATION_ENABLED=true`.
+  The helper compares the supplied revision with the workflow SHA and verifies
+  the repository API reports a private repository owned by a personal User.
+- Hardcodes the two personal package names. Before publication it requires a
+  successful fully paginated package listing, rejects non-private or wrong-owner
+  existing packages, and rejects any existing candidate version tag, including
+  architecture suffixes. Metadata access errors fail closed. It rechecks web
+  immediately before its push and serializes workflow publication jobs.
+- Verifies each published package remains private and its version tag resolves
+  to the emitted manifest digest before producing an install bundle. The always-run
+  artifact upload retains privacy evidence even if a later step fails. A failure
+  after any push can leave a partial candidate; inspect it and choose a fresh
+  version rather than retrying over an existing tag. GHCR has no transaction
+  spanning both packages; do not race out-of-band publishers or visibility edits.
+- Emits provenance/SBOM attestations and packages immutable digest references
+  with an outer SHA-256 checksum. It does not create a GitHub Release or change
+  a running server. Actions artifacts expire after 30 days; retain approved
+  artifacts privately before then.
 
-Run each chosen architecture separately and retain its runtime acceptance record.
-Do not overwrite a published version's tags; choose a new prerelease version for
-another candidate. Installation uses image digests even if registry tags move.
+The coordinator performs the remote opt-in and dispatch after reviewing the local
+commit/evidence; this is an operational step under the already selected policy,
+not another registry decision. Current read-only settings show no Actions variables
+or environments. Required remote setup is the repository variable above, Actions
+permission to grant the job `contents:read` and `packages:write`, and package Actions
+access for this repository if a package already exists. Publication uses the job's
+`GITHUB_TOKEN`; API metadata failures must be resolved through access configuration,
+never by bypassing policy checks. No extra personal token is embedded in the workflow.
+
+The previous `release-publication` environment requirement is replaced by this
+explicit owner/ref/version opt-in. GitHub [documents](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)
+that required reviewers are unavailable on private repositories on Free, Pro and
+Team; Free also lacks private-repository environments. An environment name alone
+would not prove review. No environment or reviewer configuration is required by
+this workflow, and none was created here.
+
+Initial candidate: `v0.1.0-rc.1`, subject to the mandatory collision preflight.
+Do not overwrite any published candidate tag. Installation uses manifest digests,
+which differ from local Docker image IDs. Private server pulls require an account
+with package read access and a classic PAT with `read:packages`, held in Docker's
+credential store. The current CLI OAuth login has `repo`/`workflow`, not package
+scopes; it does not establish private package pull access. See
+[GitHub registry authentication](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry#authenticating-to-the-container-registry)
+and [package REST permissions](https://docs.github.com/en/rest/packages/packages).
 
 For a local review artifact, after the coordinator integrates D4:
 
 ```sh
 python3 deploy/package.py --version v0.1.0-rc.1 --platform linux/arm64 \
-  --backend ghcr.io/OWNER/REPOSITORY-backend@sha256:ACTUAL_64_HEX_DIGEST \
-  --web ghcr.io/OWNER/REPOSITORY-web@sha256:ACTUAL_64_HEX_DIGEST \
+  --backend ghcr.io/sharatvisweswara/hermione-backend@sha256:ACTUAL_64_HEX_DIGEST \
+  --web ghcr.io/sharatvisweswara/hermione-web@sha256:ACTUAL_64_HEX_DIGEST \
   --output /private/review/install.tar.gz
 ```
 
@@ -88,12 +117,18 @@ It packages existing images; it neither builds nor publishes them.
 
 ## Install without a development toolchain
 
-The operator host needs Docker Engine/Desktop, Compose v2.24.4+, POSIX shell,
-standard Unix utilities and SSH. Python, npm, uv and compilers are unnecessary
-for installation; host Python 3.11+ is needed only for the standalone backup
-utility. Choose a Linux image architecture matching the server. On Linux use a
-current Docker release with the localhost-published-port isolation fix (28+),
-and keep the server firewall private as defense in depth; Docker documents the
+The operator host needs a Docker-compatible container API, Docker CLI,
+Compose v2.24.4+, POSIX shell, standard Unix utilities and SSH. The actual
+2026-11-15 M4 profile is macOS 26.5.1 arm64, Docker CLI 28.1.1 and Compose 2.35.1
+using context `default`, connected to **Podman Engine 6.0.2** on Fedora 44 arm64
+(kernel 7.1.3-200.fc44.aarch64), with four vCPUs and about 9.7 GiB RAM. BuildKit
+built the Dockerfiles; Podman's Docker-compatible API ran the containers. This
+bounded configured profile passed local bundle checks; this record does not
+establish Docker Desktop runtime acceptance. No engine/context switch is needed. Python, npm, uv and compilers are
+unnecessary for installation; host Python 3.11+ is needed only for the standalone backup
+utility. Choose a Linux image architecture matching the server. With Docker Engine, use
+28+ for its localhost-published-port isolation fix; the observed Podman profile
+was checked directly for private bindings. Keep the server firewall private; Docker documents the
 older-engine localhost publishing caveat in
 [port publishing](https://docs.docker.com/engine/network/port-publishing/).
 
@@ -222,9 +257,49 @@ make those externally accessible.
 
 Parser downloads are explicit via `download-parser-models`; normal application
 PDF conversion can also download missing default assets lazily if not warmed.
-Cache capacity needs monitoring and the required repositories must be reachable
-for downloads. This bundle does not claim offline PDF acceptance or pin every
-upstream model revision. Record the warmed model snapshots for a candidate;
+The `download-parser-models` command warms layout/tableformer/rapidocr, but it
+**does not alone warm PDF structure-aware chunking**. Docling's default
+HybridChunker also requires tokenizer/config files from
+`sentence-transformers/all-MiniLM-L6-v2` in `HF_HOME`. The M4 acceptance probe used
+revision `1110a243fdf4706b3f48f1d95db1a4f5529b4d41`: `config.json`,
+`sentence_bert_config.json`, `special_tokens_map.json`, `tokenizer.json`,
+`tokenizer_config.json`, and `vocab.txt` (698,882 bytes total, no model weights).
+It also selected `DOCLING_ARTIFACTS_PATH=/var/cache/hermione/docling/models` for the
+downloaded layout/table/OCR assets. Put that setting in the private operator file
+when using this warmed profile; the API and worker must use the same cache.
+
+Hugging Face [documents revision-pinned and file-filtered downloads](https://huggingface.co/docs/huggingface_hub/guides/download).
+A bounded explicit tokenizer-cache provisioning command, using the selected
+backend and its existing cache volume after `setup`, is:
+
+```sh
+docker compose --env-file release.env --env-file operator.env -f compose.yaml \
+  run --rm -T --no-deps --pull never migrate \
+  timeout 180 /app/.venv/bin/python - <<'PY_TOKENIZER'
+from pathlib import Path
+from huggingface_hub import snapshot_download
+revision = "1110a243fdf4706b3f48f1d95db1a4f5529b4d41"
+files = ["config.json", "sentence_bert_config.json", "special_tokens_map.json",
+         "tokenizer.json", "tokenizer_config.json", "vocab.txt"]
+snapshot = Path(snapshot_download("sentence-transformers/all-MiniLM-L6-v2",
+                                revision=revision, allow_patterns=files, max_workers=2))
+assert sum((snapshot / name).stat().st_size for name in files) == 698882
+# HybridChunker's default resolves main; select this exact cached revision offline.
+reference = snapshot.parent.parent / "refs" / "main"
+reference.parent.mkdir(parents=True, exist_ok=True)
+reference.write_text(revision)
+print("Tokenizer cache prepared; no inference weights downloaded")
+PY_TOKENIZER
+```
+
+This explicit command is a provisioning recipe, not a new executed download in
+the build evidence; the acceptance harness independently verifies pinned file
+blob IDs and offline normalize/chunk behavior. Runtime online resolution can
+refresh the default tokenizer's `main` reference; retain the verified snapshot
+and record cache revisions. Do not infer complete offline support from cache
+markers or the parser-download command alone. Cache capacity needs monitoring and
+the required repositories must be reachable for downloads. This bundle does not
+claim general offline PDF acceptance or pin every upstream model revision. Record the warmed model snapshots for a candidate;
 clear/rebuild only the parser-cache volume while services are stopped, never the
 database volume. Keep optional cache backups separate from required library/key
 backups. Restart preserves caches; a cache marker check does not establish that
@@ -268,7 +343,12 @@ No actual model inference, live source integration or paid call occurs.
 documented first `pull` works with only `release.env`, validates all image/platform
 selections before requesting any pull, and never needs operator secrets.
 
-The tested target for this preparation is **linux/arm64 under Docker Desktop**.
+The earlier preparation evidence below predates the full frozen M4 build; see
+[the M4 build record](../history/server-m4-release-build-2026-11-15.md) for current
+image identities and verification. Earlier evidence identified **linux/arm64**
+but called the engine Docker Desktop without establishing its identity. Current
+inspection identifies the Podman profile above; retain that correction when
+interpreting the old local image evidence.
 The backend smoke image reuses D1's CPU-compatible dependency image with current
 D2 source/migrations/scripts copied in; this is not a full build of the pinned
 release Dockerfile. The nginx web image is built from `web/Dockerfile`. Record
