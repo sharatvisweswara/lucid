@@ -427,3 +427,145 @@ def test_restore_streams_dump_without_unbounded_reads(tmp_path, monkeypatch):
     assert len(staging_reads) > 1
     assert sum(staging_reads) == len(block) * 48
     assert all(path.stat().st_mode & 0o777 == 0o600 for path in target.iterdir())
+
+
+def run_offline_helper(payload):
+    import subprocess
+    import sys
+
+    return subprocess.run(
+        [sys.executable, "-c", br.CRYPTO],
+        input=json.dumps(payload).encode(),
+        capture_output=True,
+        env={"PYTHONPATH": str(MODULE.parents[2] / "src"), "HERMIONE_ENV_FILE": os.devnull},
+    )
+
+
+@pytest.fixture
+def cors_payload():
+    from cryptography.fernet import Fernet
+
+    values = {
+        "HERMIONE_ENCRYPTION_KEY": Fernet.generate_key().decode(),
+        "CORS_ORIGINS": '["http://127.0.0.1:4173", "tauri://localhost"]',
+        "EMBEDDING_API_KEY": "synthetic-private-key-with$literal[brackets]",
+        "IMAP_TLS": "true",
+        "PYTHONSTARTUP": "/arbitrary-hook-must-not-run",
+        "UNRELATED_SECRET": "synthetic-unrelated-private-value",
+    }
+    return {
+        "env": "\n".join(f"{name}={value}" for name, value in values.items()),
+        "runtime_envs": [values.copy(), values.copy()],
+        "checksums": {"fixture": "cors-json"},
+    }
+
+
+@pytest.mark.parametrize("quote", ["", "'"])
+def test_offline_helper_complex_settings_match_native_env_and_remain_reusable(cors_payload, quote):
+    import subprocess
+    import sys
+
+    origins = ["http://127.0.0.1:4173", "tauri://localhost"]
+    raw_json = json.dumps(origins)
+    cors_payload["env"] = cors_payload["env"].replace(
+        "CORS_ORIGINS=" + raw_json, "CORS_ORIGINS=" + quote + raw_json + quote
+    )
+    # Equivalent JSON formatting in real Config.Env must compare by validated value.
+    cors_payload["runtime_envs"][1]["CORS_ORIGINS"] = json.dumps(origins, separators=(",", ":"))
+    result = run_offline_helper(cors_payload)
+    assert result.returncode == 0
+    assert result.stderr == b""
+    validated = json.loads(result.stdout)
+    restored = validated["environment"]
+    assert json.loads(restored["CORS_ORIGINS"]) == origins
+    assert restored["EMBEDDING_API_KEY"] == cors_payload["runtime_envs"][0]["EMBEDDING_API_KEY"]
+    assert "PYTHONSTARTUP" not in restored and "UNRELATED_SECRET" not in restored
+    assert b"synthetic-unrelated-private-value" not in result.stdout
+
+    # Load the emitted values through the application's actual env Settings source.
+    native = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "from hermione.config import settings; print(settings.model_dump_json())",
+        ],
+        capture_output=True,
+        env={
+            **restored,
+            "PYTHONPATH": str(MODULE.parents[2] / "src"),
+            "HERMIONE_ENV_FILE": os.devnull,
+        },
+    )
+    assert native.returncode == 0
+    actual = json.loads(native.stdout)
+    source_values = {
+        key: value
+        for key, value in cors_payload["runtime_envs"][0].items()
+        if key not in {"PYTHONSTARTUP", "UNRELATED_SECRET"}
+    }
+    native_source = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "from hermione.config import settings; print(settings.model_dump_json())",
+        ],
+        capture_output=True,
+        env={
+            **source_values,
+            "PYTHONPATH": str(MODULE.parents[2] / "src"),
+            "HERMIONE_ENV_FILE": os.devnull,
+        },
+    )
+    assert native_source.returncode == 0
+    assert actual == json.loads(native_source.stdout)
+    assert actual["cors_origins"] == origins
+    assert actual["imap_tls"] is True
+    assert actual["embedding_api_key"] == restored["EMBEDDING_API_KEY"]
+
+    # A later backup/restore must accept its own emitted environment and original proof.
+    second_payload = {
+        "env": "\n".join(f"{k}={v}" for k, v in restored.items()),
+        "runtime_envs": [restored],
+        "checksums": cors_payload["checksums"],
+        "proof": validated["proof"],
+    }
+    again = run_offline_helper(second_payload)
+    assert again.returncode == 0
+    assert again.stderr == b""
+    assert json.loads(again.stdout)["environment"] == restored
+
+
+@pytest.mark.parametrize("where", ["operator", "runtime"])
+@pytest.mark.parametrize(
+    "invalid",
+    [
+        '["synthetic-private-invalid-origin"',
+        '{"origin":"synthetic-private-invalid-origin"}',
+        '"synthetic-private-invalid-origin"',
+        "null",
+        "[123]",
+        "[{}]",
+        "",
+    ],
+)
+def test_offline_helper_rejects_invalid_complex_settings_without_secret_output(
+    cors_payload, where, invalid
+):
+    if where == "operator":
+        lines = cors_payload["env"].splitlines()
+        cors_payload["env"] = "\n".join(
+            "CORS_ORIGINS=" + invalid if line.startswith("CORS_ORIGINS=") else line
+            for line in lines
+        )
+    else:
+        cors_payload["runtime_envs"][1]["CORS_ORIGINS"] = invalid
+    result = run_offline_helper(cors_payload)
+    assert result.returncode == 42
+    assert result.stdout == result.stderr == b""
+
+
+def test_offline_helper_rejects_different_valid_runtime_cors(cors_payload):
+    cors_payload["runtime_envs"][1]["CORS_ORIGINS"] = '["https://different.invalid"]'
+    result = run_offline_helper(cors_payload)
+    assert result.returncode == 42
+    assert result.stdout == result.stderr == b""

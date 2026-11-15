@@ -64,6 +64,14 @@ checks that every stored connector ciphertext decrypts with its key. Put any
 other Settings overrides into the operator file and recreate the source
 containers before backup. Env interpolation (`${...}`) is rejected; persist
 literal settings rather than references to a host's shell environment.
+Known complex Settings values are decoded as JSON before application type
+validation, for both the operator file and inspected container environment.
+For example, `CORS_ORIGINS='["http://127.0.0.1:4173"]'` is a JSON array of
+strings; malformed JSON or a different shape fails without falling back to
+defaults. Scalar settings such as API keys remain literal strings, and unknown
+environment hooks are excluded. The generated restore environment retains JSON
+for complex values so subsequent app startup and backup/restore use the same
+validated settings.
 
 ```sh
 export HERMIONE_ENV_FILE=/absolute/private/hermione.env

@@ -175,3 +175,55 @@ these changes affect host-side payload copying and preflight only; the
 focused regression exercises the changed restore transfer and keeps image,
 Postgres, queue, and reconciliation behavior unchanged. D3 release/upgrade
 acceptance remains open.
+
+## D3 CORS JSON follow-up — inert complex Settings parsing
+
+D3's explicit operator-file `CORS_ORIGINS` exposed a helper regression: passing
+a JSON string directly as a `Settings` constructor argument does not apply the
+native environment source's JSON decoding. The same problem affected actual
+Docker `Config.Env` strings. Before the fix, both valid quoted and unquoted
+CORS-array regressions failed with helper exit 42 (**2 failed, 59 deselected**).
+
+The helper now uses one shared parser for operator and runtime inputs. It
+filters to known Settings fields, uses Pydantic Settings' complex-value JSON
+decoder only for complex fields, then applies the real application Settings
+validation. Scalar secrets remain literal. Malformed JSON, objects/scalars/null,
+invalid list elements, and empty complex strings fail with no stdout/stderr;
+there is no fallback to defaults. Valid but different runtime CORS also fails
+the effective-settings comparison. Unknown hooks and unrelated secret keys do
+not enter the generated environment or helper result.
+
+Final focused validation:
+
+```text
+/Users/sharat/Projects/hermione/.venv/bin/python -m pytest tests/backup_restore -q
+.............................................................            [100%]
+61 passed in 4.89s
+
+/Users/sharat/Projects/hermione/.venv/bin/ruff check scripts/backup_restore tests/backup_restore
+All checks passed!
+```
+
+The valid-input tests compare the complete native app Settings loaded from the
+source env against the complete Settings loaded from the emitted restore env,
+including explicit JSON CORS, a boolean, and a synthetic scalar API key with
+literal dollar/bracket characters. Quoted/unquoted operator JSON and equivalent
+runtime JSON whitespace compare correctly. Feeding the emitted environment
+back through the helper with its original proof succeeds with identical values,
+establishing repeated backup/restore usability. Fourteen malformed/shape cases
+cover both operator and runtime input paths with empty diagnostic output.
+
+A bounded network-disabled Docker helper smoke also passed against the existing
+`hermione-d3-bundle-smoke-api:latest` image, ID
+`sha256:d5fb1db289ad5edc20f6ee1d525fa298c87197dff20d39d1d8b923ff87a1be85`.
+It exercised valid source/runtime CORS JSON, full native Settings equality,
+repeated restore-environment parsing with the original binding, eight invalid
+operator/runtime cases, scalar-secret preservation, and unknown-hook/secret
+exclusion. The host injected only the updated helper program and synthetic
+private stdin; no image was rebuilt or pulled, no ports/project/database were
+created, and no sources/providers were contacted. All temporary synthetic
+configuration was removed and no secret values were printed.
+
+The full database roundtrip was not repeated for this parsing-only change.
+The D3 worker retains ownership of its explicit CORS JSON and final bundle
+backup smoke. D3 release/upgrade acceptance remains open.
