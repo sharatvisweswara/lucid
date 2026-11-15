@@ -1,0 +1,151 @@
+name: Prepare server images and install bundle
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to prepare (vMAJOR.MINOR.PATCH, optional prerelease)
+        type: string
+        required: true
+      platform:
+        description: Build target (support requires separate runtime acceptance)
+        type: choice
+        options: [linux/amd64, linux/arm64]
+        default: linux/amd64
+      publish:
+        description: Request GHCR publication after protected environment approval
+        type: boolean
+        default: false
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: server-images-${{ github.ref }}-${{ inputs.platform || 'linux-amd64' }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ${{ inputs.platform == 'linux/arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Validate release request and bundle scripts
+        env:
+          VERSION: ${{ inputs.version || github.ref_name }}
+        run: |
+          python3 - <<'PY'
+          import os, re
+          if not re.fullmatch(r'v\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?', os.environ['VERSION']):
+              raise SystemExit('Expected vMAJOR.MINOR.PATCH with optional prerelease')
+          PY
+          python3 -m py_compile deploy/package.py deploy/provision.py
+          sh -n deploy/hermione deploy/verify-bundle.sh deploy/verify-cold-install.sh
+          deploy/verify-cold-install.sh
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+        with:
+          version: v0.39.0
+          driver-opts: image=moby/buildkit@sha256:c5f8862f52499773af85bc07695b2379ef08e8002352b0df2c4864c91d78dabe
+      - name: Build backend without publication
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: .
+          platforms: ${{ inputs.platform || 'linux/amd64' }}
+          push: false
+          cache-from: type=gha,scope=server-backend-${{ inputs.platform || 'linux/amd64' }}
+          cache-to: type=gha,mode=max,scope=server-backend-${{ inputs.platform || 'linux/amd64' }}
+      - name: Build web without publication
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: .
+          file: web/Dockerfile
+          platforms: ${{ inputs.platform || 'linux/amd64' }}
+          push: false
+          cache-from: type=gha,scope=server-web-${{ inputs.platform || 'linux/amd64' }}
+          cache-to: type=gha,mode=max,scope=server-web-${{ inputs.platform || 'linux/amd64' }}
+
+  publish:
+    # A tag builds only. A main push never triggers this workflow.
+    if: github.event_name == 'workflow_dispatch' && inputs.publish
+    needs: build
+    environment: release-publication
+    runs-on: ${{ inputs.platform == 'linux/arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Require explicit repository publication opt-in
+        env:
+          ALLOWED: ${{ vars.HERMIONE_PUBLICATION_ENABLED }}
+        run: test "$ALLOWED" = true
+      - name: Select GHCR package names
+        id: names
+        env:
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          repository=$(printf '%s' "$REPOSITORY" | tr '[:upper:]' '[:lower:]')
+          printf 'backend=ghcr.io/%s-backend\nweb=ghcr.io/%s-web\n' "$repository" "$repository" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+        with:
+          version: v0.39.0
+          driver-opts: image=moby/buildkit@sha256:c5f8862f52499773af85bc07695b2379ef08e8002352b0df2c4864c91d78dabe
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publish selected backend platform
+        id: backend
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: .
+          platforms: ${{ inputs.platform }}
+          push: true
+          tags: ${{ steps.names.outputs.backend }}:${{ inputs.version }}-${{ inputs.platform == 'linux/arm64' && 'arm64' || 'amd64' }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ inputs.version }}
+          provenance: mode=max
+          sbom: generator=docker/buildkit-syft-scanner@sha256:873a7458c3c8ac8e32c7b796c10e1600b07b963d2aa000a72a2d97aaaa2d6315
+          cache-from: type=gha,scope=server-backend-${{ inputs.platform }}
+      - name: Publish selected web platform
+        id: web
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: .
+          file: web/Dockerfile
+          platforms: ${{ inputs.platform }}
+          push: true
+          tags: ${{ steps.names.outputs.web }}:${{ inputs.version }}-${{ inputs.platform == 'linux/arm64' && 'arm64' || 'amd64' }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ inputs.version }}
+          provenance: mode=max
+          sbom: generator=docker/buildkit-syft-scanner@sha256:873a7458c3c8ac8e32c7b796c10e1600b07b963d2aa000a72a2d97aaaa2d6315
+          cache-from: type=gha,scope=server-web-${{ inputs.platform }}
+      - name: Assemble immutable install artifact
+        env:
+          VERSION: ${{ inputs.version }}
+          PLATFORM: ${{ inputs.platform }}
+          BACKEND: ${{ steps.names.outputs.backend }}@${{ steps.backend.outputs.digest }}
+          WEB: ${{ steps.names.outputs.web }}@${{ steps.web.outputs.digest }}
+        run: |
+          python3 deploy/package.py --version "$VERSION" --platform "$PLATFORM" \
+            --backend "$BACKEND" --web "$WEB" --output artifacts/install.tar.gz
+          sha256sum artifacts/install.tar.gz > artifacts/install.tar.gz.sha256
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: hermione-${{ inputs.version }}-${{ inputs.platform == 'linux/arm64' && 'arm64' || 'amd64' }}-install
+          path: artifacts/
+          if-no-files-found: error
+          retention-days: 30
