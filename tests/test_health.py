@@ -130,6 +130,46 @@ async def test_stopped_stale_and_restarted_worker(health_db, monkeypatch):
     assert report["components"]["worker"]["live_workers"] == 1
 
 
+@pytest.mark.parametrize("has_decider", [False, True])
+async def test_shadow_configuration_does_not_probe_or_gate_readiness(monkeypatch, has_decider):
+    async def database(_settings):
+        return {
+            name: health.component("ok", "fixture", "Available.")
+            for name in ("database", "schema", "queue", "worker")
+        }
+
+    async def models(_settings):
+        return {
+            name: health.component("ok", "fixture", "Available.")
+            for name in ("embedding", "generation", "chat")
+        }
+
+    monkeypatch.setattr(health, "database_components", database)
+    monkeypatch.setattr(health, "model_components", models)
+    deciders = [
+        {
+            "id": "local",
+            "kind": "ollama",
+            "model": "fixture-not-installed",
+            "revision": "fixture-revision",
+            "base_url": "http://127.0.0.1:1",
+        }
+    ]
+    config = configured(decision_shadow_enabled=True, decision_shadow_deciders=deciders)
+    if not has_decider:
+        # Startup validation rejects empty enabled config. Defend against later
+        # in-process mutation without misreporting a tested/ready model.
+        config.decision_shadow_deciders = []
+    report = await health.HealthReporter(config).report()
+    assert report["ready"]
+    shadow = report["components"]["decision_model"]
+    assert shadow["code"] == ("shadow_configured" if has_decider else "shadow_no_deciders")
+    assert shadow["configured_deciders"] == int(has_decider)
+    assert shadow["inference_probed"] is False
+    assert shadow["affects_admission"] is False
+    assert "fixture-not-installed" not in json.dumps(shadow)
+
+
 async def test_lag_ignores_future_jobs_and_reports_orphans(health_db):
     await health_db.execute("INSERT INTO procrastinate_workers DEFAULT VALUES")
     # Scheduling in the future must not be reported as queue delay.

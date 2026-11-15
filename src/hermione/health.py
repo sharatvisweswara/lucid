@@ -301,11 +301,25 @@ class HealthReporter:
             model_components(self.settings),
         )
         components = {**database, **models}
-        components["decision_model"] = component(
-            "disabled",
-            "not_configured",
-            "No optional decision model is configured in this runtime.",
-        )
+        if self.settings.decision_shadow_enabled:
+            count = len(self.settings.decision_shadow_deciders)
+            components["decision_model"] = component(
+                "warning",
+                "shadow_configured" if count else "shadow_no_deciders",
+                "Shadow evaluation is configured; inspect ledger reports for inference outcomes."
+                if count
+                else "Shadow evaluation is enabled without any deciders.",
+                mode="shadow",
+                configured_deciders=count,
+                inference_probed=False,
+                affects_admission=False,
+            )
+        else:
+            components["decision_model"] = component(
+                "disabled",
+                "not_configured",
+                "Optional shadow decision evaluation is disabled.",
+            )
         required = ("database", "schema", "queue", "worker", "embedding", "generation", "chat")
         ready = all(components[name]["status"] in {"ok", "warning"} for name in required)
         report = {

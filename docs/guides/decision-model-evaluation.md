@@ -1,9 +1,13 @@
 # Decision-model evaluation
 
-S1 screening evidence, recorded 2026-11-14. **No-go for production model selection
-or S2/S3 integration.** The harness runs real local models, but the labels are
-provisional synthetic assumptions, and deployment server hardware and concurrent
-capture/chat performance have not been established. Keep the current classifier.
+S1 screening evidence, recorded 2026-11-14. **No-go for automatic production
+model selection.** The harness runs real local models, but the labels are
+provisional synthetic assumptions and concurrent capture/chat performance has
+not been established. The current M4 Mac was selected as the server on
+2026-11-15. Keep the current admission classifier authoritative. The user
+approved an optional shadow ensemble on 2026-11-15 to gather evidence with one
+or multiple deciders, majority voting and explicit ties/unknowns. This approval
+does not turn the original synthetic screening into production quality evidence.
 The active scope and acceptance criteria remain in
 [the server decision plan](../plans/server-decision-models.md).
 
