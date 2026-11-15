@@ -35,11 +35,25 @@ try:
         raise ValueError('missing key or interpolation')
     f = Fernet(key.encode('ascii'))
     from hermione.config import Settings
-    normalized = {k.lower(): v for k, v in values.items()}
-    expected = Settings(_env_file=None, **normalized).model_dump()
+    from pydantic_settings.sources import InitSettingsSource
+    decoder = InitSettingsSource(Settings, {})
+
+    def parse_settings(raw):
+        normalized = {}
+        for key, value in raw.items():
+            name = key.lower()
+            field = Settings.model_fields.get(name)
+            if field is None:
+                continue
+            if isinstance(value, str) and decoder.field_is_complex(field):
+                value = decoder.decode_complex_value(name, field, value)
+            normalized[name] = value
+        return Settings(_env_file=None, **normalized).model_dump()
+
+    expected = parse_settings(values)
     for runtime in data.get('runtime_envs', []):
-        actual = Settings(_env_file=None, **{k.lower(): v for k, v in runtime.items()})
-        if any(actual.model_dump()[k] != v for k, v in expected.items()
+        actual = parse_settings(runtime)
+        if any(actual[k] != v for k, v in expected.items()
                if k != 'database_url'):
             raise ValueError('runtime config mismatch')
     for token in data.get('ciphertexts', []):
