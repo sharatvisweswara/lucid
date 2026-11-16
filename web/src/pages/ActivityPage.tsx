@@ -123,7 +123,7 @@ export function ActivityPage() {
             ) : head.data ? (
               <div className="flex items-center gap-3 rounded-xl border border-outline-variant bg-surface-container-low p-5">
                 <Icon name={stale ? "cloud_off" : "done_all"} className="text-2xl text-outline" />
-                <div><p className="font-label text-body-sm font-semibold text-on-surface">{stale ? "Current work cannot be confirmed" : "No syncs or imports in progress"}</p><p className="mt-1 font-body text-body-sm text-on-surface-variant">{head.data.worker_status === "offline" ? "The worker is offline. Queued work will wait until it reconnects." : "Scheduled sources will appear here when their next check starts."}</p></div>
+                <div><p className="font-label text-body-sm font-semibold text-on-surface">{stale || head.data.worker_status === "unknown" ? "Current work cannot be confirmed" : "No syncs or imports in progress"}</p><p className="mt-1 font-body text-body-sm text-on-surface-variant">{head.data.worker_status === "offline" ? "The worker is offline. Queued work will wait until it reconnects." : head.data.worker_status === "unknown" ? "Worker status is unavailable. Use Refresh to check again." : "Scheduled sources will appear here when their next check starts."}</p></div>
               </div>
             ) : null}
             {active.length === 50 ? <p className="font-label text-caption text-outline">Showing the 50 most recent active operations.</p> : null}

@@ -138,6 +138,14 @@ describe("Activity transparency", () => {
     expect(container.textContent).not.toContain("Running");
   });
 
+  it("never presents unknown worker state as confirmed idle", async () => {
+    vi.spyOn(mockDataClient, "getActivity").mockResolvedValue(result({ worker_status: "unknown" }));
+    await render();
+    expect(container.textContent).toContain("Current work cannot be confirmed");
+    expect(container.textContent).toContain("Worker status is unavailable");
+    expect(container.textContent).not.toContain("No syncs or imports in progress");
+  });
+
   it("has a truthful empty first-run history", async () => {
     vi.spyOn(mockDataClient, "getActivity").mockResolvedValue(result({ items: [], history_started_at: null }));
     await render();

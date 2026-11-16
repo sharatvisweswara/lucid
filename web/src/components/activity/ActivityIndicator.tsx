@@ -9,7 +9,8 @@ export function ActivityIndicator() {
   const activeCount = data?.active.filter((event) => event.status === "running" || event.status === "queued").length ?? 0;
   const unavailable = isError || (!isPending && !data);
   const offline = data?.worker_status === "offline";
-  const label = unavailable ? "Activity unavailable" : isPending ? "Checking activity" : offline ? "Worker offline" : activeCount > 0 ? `${activeCount}${activeCount === 50 ? "+" : ""} active` : "Activity";
+  const unknown = data?.worker_status === "unknown";
+  const label = unavailable ? "Activity unavailable" : isPending ? "Checking activity" : offline ? "Worker offline" : unknown ? "Worker status unknown" : activeCount > 0 ? `${activeCount}${activeCount === 50 ? "+" : ""} active` : "Activity";
 
   return (
     <Link
@@ -18,10 +19,10 @@ export function ActivityIndicator() {
       title={unavailable ? "Activity could not refresh. Open to retry." : "See source syncs, processing stages and outcomes"}
       className={cn(
         "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2 font-label text-caption hover:bg-surface-container-high",
-        unavailable || offline ? "text-status-failed" : activeCount > 0 ? "text-secondary" : "text-on-surface-variant",
+        unavailable || offline || unknown ? "text-status-failed" : activeCount > 0 ? "text-secondary" : "text-on-surface-variant",
       )}
     >
-      <Icon name={unavailable || offline ? "warning" : activeCount > 0 ? "progress_activity" : "monitoring"} className={cn("text-base", activeCount > 0 && !unavailable && !offline && "animate-spin motion-reduce:animate-none")} />
+      <Icon name={unavailable || offline || unknown ? "warning" : activeCount > 0 ? "progress_activity" : "monitoring"} className={cn("text-base", activeCount > 0 && !unavailable && !offline && !unknown && "animate-spin motion-reduce:animate-none")} />
       <span className="hidden lg:inline">{label}</span>
     </Link>
   );
