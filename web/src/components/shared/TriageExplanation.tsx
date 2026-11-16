@@ -1,3 +1,4 @@
+import * as Popover from "@radix-ui/react-popover";
 import { Icon } from "@/components/ui/icon";
 import type { TriageLabel } from "@/data/types";
 import { cn } from "@/lib/utils";
@@ -33,53 +34,60 @@ export function TriageExplanation({
     : "Why this item was triaged";
 
   return (
-    <details
-      className="relative shrink-0"
-      onClick={(event) => event.stopPropagation()}
-      onKeyDown={(event) => {
-        if (event.key === "Enter" || event.key === " ") event.stopPropagation();
-      }}
-    >
-      <summary
-        aria-label={triggerLabel}
-        className={cn(
-          "flex h-6 w-6 cursor-pointer list-none items-center justify-center rounded-full",
-          "text-outline transition-colors hover:bg-surface-container-high hover:text-primary",
-          "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
-          "[&::-webkit-details-marker]:hidden",
-        )}
-        title={triggerLabel}
-      >
-        <Icon name="help_outline" className="text-base" />
-        <span className="sr-only">{triggerLabel}</span>
-      </summary>
-      <div
-        role="dialog"
-        aria-label="Triage explanation"
-        className="absolute right-0 top-8 z-20 w-64 rounded-lg border border-outline-variant bg-surface p-3 text-left shadow-raised"
-      >
-        <p className="font-label text-caption font-bold text-on-surface">Triage explanation</p>
-        {labels.length > 0 && (
-          <p className="mt-2 font-label text-caption text-on-surface-variant">
-            Labels: {labelText}
-          </p>
-        )}
-        {classifierScore !== undefined && (
-          <p className="mt-1 font-label text-caption text-on-surface-variant">
-            Classifier score: <span className="font-mono text-on-surface">{formatScore(classifierScore)}</span>
-          </p>
-        )}
-        {decidedByRule && (
-          <p className="mt-1 font-label text-caption text-on-surface-variant">
-            Matched rule: <code className="break-all text-on-surface">{decidedByRule}</code>
-          </p>
-        )}
-        {!hasRecordedRationale && (
-          <p className="mt-2 font-label text-caption text-on-surface-variant">
-            Classifier rationale unavailable — no score or matched rule was recorded.
-          </p>
-        )}
-      </div>
-    </details>
+    <Popover.Root>
+      <Popover.Trigger asChild>
+        <button
+          type="button"
+          onClick={(event) => event.stopPropagation()}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" || event.key === " ") event.stopPropagation();
+          }}
+          aria-label={triggerLabel}
+          className={cn(
+            "flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-full",
+            "text-outline transition-colors hover:bg-surface-container-high hover:text-primary",
+            "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
+          )}
+          title={triggerLabel}
+        >
+          <Icon name="help_outline" className="text-base" />
+          <span className="sr-only">{triggerLabel}</span>
+        </button>
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Content
+          side="right"
+          align="start"
+          sideOffset={8}
+          collisionPadding={12}
+          onClick={(event) => event.stopPropagation()}
+          onKeyDown={(event) => event.stopPropagation()}
+          aria-label="Triage explanation"
+          className="z-50 w-64 max-w-[calc(100vw-24px)] max-h-[var(--radix-popover-content-available-height)] overflow-y-auto rounded-lg border border-outline-variant bg-surface p-3 text-left shadow-raised"
+        >
+          <p className="font-label text-caption font-bold text-on-surface">Triage explanation</p>
+          {labels.length > 0 && (
+            <p className="mt-2 font-label text-caption text-on-surface-variant">
+              Labels: {labelText}
+            </p>
+          )}
+          {classifierScore !== undefined && (
+            <p className="mt-1 font-label text-caption text-on-surface-variant">
+              Classifier score: <span className="font-mono text-on-surface">{formatScore(classifierScore)}</span>
+            </p>
+          )}
+          {decidedByRule && (
+            <p className="mt-1 font-label text-caption text-on-surface-variant">
+              Matched rule: <code className="break-all text-on-surface">{decidedByRule}</code>
+            </p>
+          )}
+          {!hasRecordedRationale && (
+            <p className="mt-2 font-label text-caption text-on-surface-variant">
+              Classifier rationale unavailable — no score or matched rule was recorded.
+            </p>
+          )}
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
   );
 }
