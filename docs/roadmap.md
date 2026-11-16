@@ -1,6 +1,6 @@
 # Roadmap
 
-Last PM review: 2026-11-15
+Last PM review: 2026-11-16
 Repository audit: `42dcfb8` plus the synthesized-report planning branch `46df3c4`
 Status reconciliation commit: `7a93637`
 
@@ -15,10 +15,9 @@ The maintenance process is documented in `docs/guides/roadmap-management.md`.
 
 ### Current Focus
 
-Active product focus: **Milestone 6: Deployment & Operations**, with immediate
-walkthrough priority on activity visibility: understand every source check, sync,
-document processing stage and outcome without reading logs.
-See [Activity stream](plans/activity-stream.md).
+Active product focus: **Milestone 6: Deployment & Operations**, with the activity-visibility walkthrough repair installed and verified on
+2026-11-16: source checks, syncs, document stages and outcomes are visible without
+reading logs. See [Activity stream](history/activity-stream-2026-11-16.md).
 
 Product decision (2026-11-14): keep the Python/Postgres client-server
 architecture and independent web/Tauri/CLI clients. Prioritize an easier private
@@ -119,7 +118,7 @@ implementation, still needs product shaping, or should be retired.
 
 | Plan | Roadmap Area | Status |
 |---|---|---|
-| `docs/plans/activity-stream.md` | Milestone 6 / Operations UX | Implemented and verified; native and arm64 backend/web builds staged. Awaiting approved walkthrough restart. |
+| `docs/history/activity-stream-2026-11-16.md` | Milestone 6 / Operations UX | Installed after approved restart. Durable Activity history/current work, filters and global status verified; private configuration/data preserved. |
 | `docs/plans/source-connection-startup.md` | Milestone 5 / Source setup | Implemented and deterministically verified, including standalone Orca browser/native-worker coverage; live-provider acceptance remains open. |
 | `docs/plans/server-deployment.md` | Milestone 6 / Deployment & Operations | Active. Full arm64/M4 local acceptance and loopback SSH passed. Awaiting personal package-read secret and Mac GHCR login; nothing published. Release/pull, versioned upgrade and real desktop/separate-host acceptance remain open. |
 | `docs/plans/server-decision-models.md` | Milestone 5 / Intelligence | Optional shadow ensemble implemented and verified: single/multiple deciders, majority voting, explicit ties/unknowns and ledger evidence. S1 production selection NO-GO; personal observations, reviewed data, contention and optional runtime release acceptance remain open. |
@@ -333,13 +332,15 @@ stream, not an email client — an item is either done with (archived) or not. A
 
 ### Cross-cutting
 
-- [ ] **[P0] Transparent backend activity.** Persistent Activity page with live
+- [x] **[P0] Transparent backend activity.** Persistent Activity page with live
   source polling/sync and document stage/outcome records, honest current work,
   failure/empty-check visibility and application-wide entry point are implemented
   and verified. All 214 frontend tests, final 21 Activity tests, prior full
   backend baseline and seven exact-image container checks pass. Native/arm64
-  builds are staged; installation awaits approved restart.
-  See `docs/plans/activity-stream.md`.
+  builds were installed after approved restart on 2026-11-16; actual
+  readiness/Activity API, worker, rendered production page and image identity
+  checks passed, preserving configuration and data.
+  See `docs/history/activity-stream-2026-11-16.md`.
 
 - [ ] **[P0] Source connection setup acceptance.** Validation, atomic encrypted
   persistence plus initial durable poll, shared scheduler deduplication, and
@@ -350,7 +351,7 @@ stream, not an email client — an item is either done with (archived) or not. A
   Slack's existing release gate remains separate.
 - [x] **[P0] Command palette with verbs.** `CommandPalette` now runs archive for an eligible selected inbox item, reprocess for a failed selected document, ask about the selected content, and opens the Theme settings tab. Ineligible contextual actions are absent and archive is disabled while pending.
 - [x] **[P1] Live keyboard-shortcut overlay.** `KeyboardHelp` and shared shortcut registry now exist.
-- [x] **[P1] Processing visibility.** Settings exposes the processing queue and retry path; a top-bar count remains optional polish.
+- [x] **[P1] Processing visibility.** Settings exposes the processing queue and retry path; Activity now adds a durable stage/outcome timeline and global current-work/interruption indicator.
 - [x] **[P2] Backend connection runtime.** First-run connection, saved-origin
   revalidation, compatibility/error states, retry, and safe endpoint replacement
   are implemented (`8b79339`) with focused tests.
