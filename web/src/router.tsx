@@ -7,6 +7,7 @@ import { GraphPage } from "@/pages/GraphPage";
 import { InboxPage } from "@/pages/InboxPage";
 import { LibraryPage } from "@/pages/LibraryPage";
 import { QuarantinePage } from "@/pages/QuarantinePage";
+import { ActivityPage } from "@/pages/ActivityPage";
 import { SettingsPage } from "@/pages/SettingsPage";
 
 const rootRoute = createRootRoute({
@@ -70,6 +71,12 @@ const settingsRoute = createRoute({
   component: SettingsPage,
 });
 
+const activityRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/activity",
+  component: ActivityPage,
+});
+
 const quarantineRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/quarantine",
@@ -86,6 +93,7 @@ const routeTree = rootRoute.addChildren([
   entityDetailRoute,
   graphRoute,
   settingsRoute,
+  activityRoute,
   quarantineRoute,
 ]);
 

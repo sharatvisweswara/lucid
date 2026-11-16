@@ -18,6 +18,7 @@ const NAV_ITEMS = [
   { label: "Intelligence", to: "/intelligence", icon: "auto_awesome" },
   { label: "Library", to: "/library", icon: "local_library" },
   { label: "Graph", to: "/graph", icon: "hub" },
+  { label: "Activity", to: "/activity", icon: "monitoring" },
   { label: "Settings", to: "/settings", icon: "settings" },
 ] as const;
 

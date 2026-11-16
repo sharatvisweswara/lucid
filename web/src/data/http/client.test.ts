@@ -289,3 +289,19 @@ describe("HTTP durable chat failures", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("HTTP activity contract", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  it("passes bounded feed filters and opaque cursor as query parameters with cancellation", async () => {
+    const payload = { items: [], active: [], next_cursor: null, worker_status: "online", observed_at: "2026-11-15T00:00:00Z", history_started_at: null };
+    const request = vi.fn().mockResolvedValue(new Response(JSON.stringify(payload), { status: 200 }));
+    vi.stubGlobal("fetch", request);
+    const controller = new AbortController();
+    expect(await createHttpDataClient("http://localhost:8000").getActivity({ category: "sync", status: "failed", before: "id+opaque/=", limit: 25, run_id: "job:123" }, controller.signal)).toEqual(payload);
+    const [url, options] = request.mock.calls[0]!;
+    const parsed = new URL(url);
+    expect(parsed.pathname).toBe("/api/activity");
+    expect(Object.fromEntries(parsed.searchParams)).toEqual({ category: "sync", status: "failed", before: "id+opaque/=", limit: "25", run_id: "job:123" });
+    expect(options.signal).toBe(controller.signal);
+  });
+});

@@ -27,6 +27,7 @@ const BASE_NAV = [
   { to: "/intelligence", label: "Intelligence", icon: "auto_awesome" },
   { to: "/library", label: "Library", icon: "local_library" },
   { to: "/graph", label: "Graph", icon: "hub" },
+  { to: "/activity", label: "Activity", icon: "monitoring" },
   { to: "/settings", label: "Settings", icon: "settings" },
 ] as const;
 

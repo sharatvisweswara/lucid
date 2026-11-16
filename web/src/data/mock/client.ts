@@ -1485,6 +1485,11 @@ const baseMockDataClient: DataClient = {
     }
   },
 
+  async getActivity() {
+    await mockDelay();
+    return { items: [], next_cursor: null, active: [], observed_at: new Date().toISOString(), history_started_at: null, worker_status: "online" };
+  },
+
   async getProcessingQueue() {
     await mockDelay();
     return Object.values(store.documents).filter(

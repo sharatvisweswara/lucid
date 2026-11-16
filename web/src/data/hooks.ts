@@ -7,6 +7,7 @@ import {
 } from "@tanstack/react-query";
 import { dataClient } from "./index";
 import type {
+  ActivityFilters,
   ChatConversation,
   ChatStreamEvent,
   ChatMessage,
@@ -710,5 +711,18 @@ export function useDeleteStream() {
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: queryKeys.streams });
     },
+  });
+}
+
+
+// A shared unfiltered query powers both the global indicator and the Now overview.
+// History pages refresh only at the live head; stable cursors keep older reading in place.
+export function useActivity(filters: ActivityFilters = {}, enabled = true) {
+  return useQuery({
+    queryKey: ["activity", filters],
+    queryFn: ({ signal }) => dataClient.getActivity(filters, signal),
+    enabled,
+    refetchInterval: filters.before ? false : 3_000,
+    retry: 1,
   });
 }

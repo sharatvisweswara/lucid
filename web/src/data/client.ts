@@ -1,4 +1,6 @@
 import type {
+  ActivityFilters,
+  ActivityResponse,
   Bootstrap,
   Capabilities,
   ChatConversation,
@@ -32,6 +34,7 @@ import type {
 } from "./types";
 
 export interface DataClient {
+  getActivity(filters?: ActivityFilters, signal?: AbortSignal): Promise<ActivityResponse>;
   bootstrap(signal?: AbortSignal): Promise<Bootstrap>;
   capabilities(): Promise<Capabilities>;
   inbox(

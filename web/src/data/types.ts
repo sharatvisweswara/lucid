@@ -468,3 +468,41 @@ export interface DataClientError {
   code: string;
   message: string;
 }
+
+
+export type ActivityCategory = "sync" | "processing";
+export type ActivityStatus = "queued" | "running" | "succeeded" | "failed" | "skipped" | "interrupted";
+
+export interface ActivityEvent {
+  id: string;
+  run_id: string;
+  category: ActivityCategory;
+  status: ActivityStatus;
+  stage: string;
+  title: string;
+  message: string;
+  occurred_at: string;
+  duration_ms: number | null;
+  stream_id: string | null;
+  document_id: string | null;
+  source_name: string | null;
+  document_title: string | null;
+  counts: Record<string, number>;
+}
+
+export interface ActivityFilters {
+  run_id?: string;
+  category?: ActivityCategory;
+  status?: ActivityStatus;
+  before?: string;
+  limit?: number;
+}
+
+export interface ActivityResponse {
+  items: ActivityEvent[];
+  next_cursor: string | null;
+  active: ActivityEvent[];
+  observed_at: string;
+  history_started_at: string | null;
+  worker_status: "online" | "offline" | "unknown";
+}

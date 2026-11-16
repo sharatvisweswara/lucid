@@ -1,5 +1,7 @@
 import type { DataClient } from "../client";
 import type {
+  ActivityFilters,
+  ActivityResponse,
   Bootstrap,
   Capabilities,
   ChatConversation,
@@ -705,6 +707,10 @@ export function createHttpDataClient(backendOrigin: string): DataClient {
 
   async unrejectQuarantined(ledgerId: number): Promise<void> {
     await apiFetch<unknown>(baseUrl, `/quarantine/${ledgerId}/unreject`, { method: "POST" });
+  },
+
+  getActivity(filters: ActivityFilters = {}, signal?: AbortSignal): Promise<ActivityResponse> {
+    return apiFetch<ActivityResponse>(baseUrl, `/activity${qs({ ...filters })}`, { signal });
   },
 
   getProcessingQueue(): Promise<Document[]> {

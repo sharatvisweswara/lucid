@@ -1,4 +1,5 @@
 import { Link, useRouterState, useSearch } from "@tanstack/react-router";
+import { ActivityIndicator } from "@/components/activity/ActivityIndicator";
 import { Icon } from "@/components/ui/icon";
 import { useInbox, useStreams } from "@/data/hooks";
 import { useTheme } from "@/hooks/useTheme";
@@ -39,7 +40,7 @@ export function TopBar({ title, onOpenCommandCenter }: TopBarProps) {
       : "";
 
   return (
-    <header className="sticky top-0 z-50 flex h-14 shrink-0 items-center justify-between border-b border-outline-variant bg-surface px-gutter">
+    <header className="sticky top-0 z-50 flex h-14 shrink-0 items-center justify-between border-b border-outline-variant bg-surface px-3 sm:px-gutter">
       <div className="flex min-w-0 items-center gap-8">
         <div className="min-w-0">
           {!inboxMode && (
@@ -74,23 +75,25 @@ export function TopBar({ title, onOpenCommandCenter }: TopBarProps) {
           </nav>
         )}
       </div>
-      <div className="flex items-center gap-3">
+      <div className="flex shrink-0 items-center gap-1 sm:gap-3">
+        <ActivityIndicator />
         <button
           type="button"
           onClick={onOpenCommandCenter}
-          className="inline-flex h-8 items-center gap-2 rounded-lg bg-primary px-4 font-label text-label-md font-semibold text-primary-foreground transition hover:brightness-110"
+          aria-label="New Entry"
+          className="inline-flex h-8 items-center gap-2 rounded-lg bg-primary px-2 sm:px-4 font-label text-label-md font-semibold text-primary-foreground transition hover:brightness-110"
         >
           <Icon name="add" className="text-base" />
-          New Entry
+          <span className="hidden sm:inline">New Entry</span>
         </button>
         {inboxMode ? (
-          <span className="inline-flex h-8 items-center rounded-full border border-outline-variant px-3 font-label text-micro font-bold text-outline">
+          <span className="hidden h-8 items-center rounded-full border border-outline-variant px-3 font-label text-micro sm:inline-flex font-bold text-outline">
             {inbox?.items.length ?? 0} items
           </span>
         ) : (
           <Link
             to="/"
-            className="inline-flex h-8 items-center rounded-full border border-outline-variant px-3 font-label text-body-sm text-on-surface-variant hover:border-secondary hover:text-on-surface"
+            className="hidden h-8 items-center rounded-full border border-outline-variant px-3 font-label text-body-sm sm:inline-flex text-on-surface-variant hover:border-secondary hover:text-on-surface"
           >
             Inbox
           </Link>
