@@ -15,7 +15,10 @@ The maintenance process is documented in `docs/guides/roadmap-management.md`.
 
 ### Current Focus
 
-Active product focus: **Milestone 6: Deployment & Operations**.
+Active product focus: **Milestone 6: Deployment & Operations**, with immediate
+walkthrough priority on activity visibility: understand every source check, sync,
+document processing stage and outcome without reading logs.
+See [Activity stream](plans/activity-stream.md).
 
 Product decision (2026-11-14): keep the Python/Postgres client-server
 architecture and independent web/Tauri/CLI clients. Prioritize an easier private
@@ -116,6 +119,7 @@ implementation, still needs product shaping, or should be retired.
 
 | Plan | Roadmap Area | Status |
 |---|---|---|
+| `docs/plans/activity-stream.md` | Milestone 6 / Operations UX | In progress: durable live sync/processing activity, outcome history and application-wide status. |
 | `docs/plans/source-connection-startup.md` | Milestone 5 / Source setup | Implemented and deterministically verified, including standalone Orca browser/native-worker coverage; live-provider acceptance remains open. |
 | `docs/plans/server-deployment.md` | Milestone 6 / Deployment & Operations | Active. Full arm64/M4 local acceptance and loopback SSH passed. Awaiting personal package-read secret and Mac GHCR login; nothing published. Release/pull, versioned upgrade and real desktop/separate-host acceptance remain open. |
 | `docs/plans/server-decision-models.md` | Milestone 5 / Intelligence | Optional shadow ensemble implemented and verified: single/multiple deciders, majority voting, explicit ties/unknowns and ledger evidence. S1 production selection NO-GO; personal observations, reviewed data, contention and optional runtime release acceptance remain open. |
@@ -328,6 +332,11 @@ stream, not an email client — an item is either done with (archived) or not. A
   URL-backed direction controls, and a locally persisted compact row mode.
 
 ### Cross-cutting
+
+- [ ] **[P0] Transparent backend activity.** Persistent Activity page with live
+  source polling/sync and document stage/outcome records, honest current work,
+  failure/empty-check visibility and application-wide entry point. In progress;
+  see `docs/plans/activity-stream.md`.
 
 - [ ] **[P0] Source connection setup acceptance.** Validation, atomic encrypted
   persistence plus initial durable poll, shared scheduler deduplication, and
