@@ -692,3 +692,61 @@ class ChatTurnEvent(Base):
         UniqueConstraint("turn_id", "sequence", name="uq_chat_turn_events_turn_sequence"),
         Index("ix_chat_turn_events_turn_sequence", "turn_id", "sequence"),
     )
+
+
+class ActivityEvent(Base):
+    """Append-only operational journal; identifiers deliberately have no foreign keys.
+
+    Events can precede a document/source commit and survive deletion of that object.
+    Never put provider responses, errors, configuration, or task arguments here.
+    """
+
+    __tablename__ = "activity_events"
+    __table_args__ = (
+        Index("ix_activity_category_id", "category", "id"),
+        Index("ix_activity_status_id", "status", "id"),
+        Index("ix_activity_run_id", "run_id", "id"),
+        Index("ix_activity_parent_id", "parent_run_id", "id"),
+        Index("ix_activity_job_id", "job_id", "id"),
+        Index("ix_activity_occurred_at", "occurred_at"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    run_id: Mapped[str] = mapped_column(String(100), nullable=False)
+    parent_run_id: Mapped[str | None] = mapped_column(String(100))
+    job_id: Mapped[int | None] = mapped_column(BigInteger)
+    category: Mapped[str] = mapped_column(String(16), nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False)
+    stage: Mapped[str] = mapped_column(String(32), nullable=False)
+    title: Mapped[str] = mapped_column(String(120), nullable=False)
+    message: Mapped[str] = mapped_column(String(240), nullable=False)
+    occurred_at: Mapped[datetime] = mapped_column(_ts, server_default=func.clock_timestamp())
+    duration_ms: Mapped[int | None] = mapped_column(BigInteger)
+    stream_id: Mapped[str | None] = mapped_column(String(36))
+    document_id: Mapped[str | None] = mapped_column(String(36))
+    source_name: Mapped[str | None] = mapped_column(String(160))
+    document_title: Mapped[str | None] = mapped_column(String(160))
+    counts: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+
+
+class ActivityRun(Base):
+    """Latest-event projection and expiring liveness proof for inline work.
+
+    This is not a queue: Procrastinate alone schedules and executes jobs.
+    """
+
+    __tablename__ = "activity_runs"
+    __table_args__ = (
+        Index("ix_activity_runs_open", "terminal", "updated_at", "latest_event_id"),
+        Index("ix_activity_runs_job", "job_id", "terminal"),
+        Index("ix_activity_runs_latest_event", "latest_event_id", unique=True),
+    )
+    run_id: Mapped[str] = mapped_column(String(100), primary_key=True)
+    latest_event_id: Mapped[int] = mapped_column(
+        ForeignKey("activity_events.id", ondelete="CASCADE"), nullable=False
+    )
+    job_id: Mapped[int | None] = mapped_column(BigInteger)
+    terminal: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(_ts, nullable=False)
+    lease_owner: Mapped[str | None] = mapped_column(String(36))
+    lease_until: Mapped[datetime | None] = mapped_column(_ts)

@@ -1,7 +1,10 @@
 """One durable poll path for setup and the periodic scheduler."""
 
+import uuid
+
 from sqlalchemy import text
 
+from hermione.activity.recording import record
 from hermione.db import async_session
 from hermione.models.knowledge import Stream, StreamKind
 
@@ -42,6 +45,15 @@ async def enqueue_stream_poll(stream: Stream, *, session=None) -> None:
     from hermione.workers.streams import _is_duplicate_queueing_lock, poll_stream
 
     if not can_sync(stream):
+        await record(
+            run_id=str(uuid.uuid4()),
+            category="sync",
+            status="skipped",
+            stage="result",
+            stream_id=stream.id,
+            source_name=stream.title,
+            message_key="unavailable",
+        )
         return
     try:
         if session is None:
@@ -57,9 +69,26 @@ async def enqueue_stream_poll(stream: Stream, *, session=None) -> None:
                 ).defer_async(stream_id=str(stream.id))
     except Exception as exc:
         if not _is_duplicate_queueing_lock(exc):
+            await record(
+                run_id=str(uuid.uuid4()),
+                category="sync",
+                status="failed",
+                stage="result",
+                stream_id=stream.id,
+                source_name=stream.title,
+            )
             raise SyncQueueError(
                 "Could not queue the first sync. Check backend queue availability and retry setup."
             ) from None
+        await record(
+            run_id=str(uuid.uuid4()),
+            category="sync",
+            status="skipped",
+            stage="result",
+            stream_id=stream.id,
+            source_name=stream.title,
+            message_key="duplicate",
+        )
 
 
 async def sync_statuses(streams: list[Stream]) -> dict:

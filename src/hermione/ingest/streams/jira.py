@@ -6,6 +6,7 @@ from datetime import datetime
 import httpx
 from sqlalchemy import select
 
+from hermione.activity.recording import observe, outcome, sync
 from hermione.db import async_session
 from hermione.ingest.acquire import AcquiredContent
 from hermione.ingest.service import compute_content_hash, update_document_source_meta
@@ -206,12 +207,14 @@ async def fetch_issues(
     return all_issues
 
 
+@sync
 async def poll_jira_stream(stream: Stream) -> None:
     """Poll a Jira stream: discover issues, classify changes, ingest or update."""
     from hermione.streams.service import stream_poll_lock
 
     async with stream_poll_lock(stream.id) as acquired:
         if not acquired:
+            outcome(skipped=True, message_key="duplicate")
             log.info("jira stream %s: poll already in progress, skipping", stream.id)
             return
         await _poll_jira_stream(stream)
@@ -241,6 +244,7 @@ async def _poll_jira_stream(stream: Stream) -> None:
     try:
         issues = await fetch_issues(site_url, email, token, jql, cursor=since)
 
+        observe("discovered", len(issues))
         for issue in issues:
             external_id = issue_external_id(issue)
             fields = issue.get("fields", {})
@@ -275,6 +279,7 @@ async def _poll_jira_stream(stream: Stream) -> None:
                     document_id=doc_id,
                 )
             elif ledger_row.source_version == new_version:
+                observe("unchanged")
                 log.debug(
                     "jira stream %s: %s unchanged (version %s)",
                     stream.id,

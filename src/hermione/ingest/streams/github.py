@@ -6,6 +6,7 @@ from datetime import UTC, datetime, timedelta
 import httpx
 from sqlalchemy import select
 
+from hermione.activity.recording import observe, outcome, sync
 from hermione.db import async_session
 from hermione.ingest.acquire import AcquiredContent
 from hermione.ingest.service import compute_content_hash, update_document_source_meta
@@ -144,11 +145,7 @@ async def fetch_prs(
     next_url: str | None = None
 
     lookback_start = datetime.now(UTC) - timedelta(days=_DEFAULT_LOOKBACK_DAYS)
-    cursor_dt = (
-        datetime.fromisoformat(cursor.replace("Z", "+00:00"))
-        if cursor
-        else None
-    )
+    cursor_dt = datetime.fromisoformat(cursor.replace("Z", "+00:00")) if cursor else None
     effective_since = max(cursor_dt, lookback_start) if cursor_dt else lookback_start
     direction = "desc"
 
@@ -190,12 +187,14 @@ async def fetch_prs(
     return all_prs
 
 
+@sync
 async def poll_github_stream(stream: Stream) -> None:
     """Poll a GitHub stream: discover PRs, classify changes, ingest or update."""
     from hermione.streams.service import stream_poll_lock
 
     async with stream_poll_lock(stream.id) as acquired:
         if not acquired:
+            outcome(skipped=True, message_key="duplicate")
             log.info("github stream %s: poll already in progress, skipping", stream.id)
             return
         await _poll_github_stream(stream)
@@ -222,6 +221,7 @@ async def _poll_github_stream(stream: Stream) -> None:
             repo_cursor = cursor.get(repo)
             prs = await fetch_prs(repo, token, cursor=repo_cursor)
 
+            observe("discovered", len(prs))
             for pr in prs:
                 external_id = pr_external_id(repo, pr["number"])
                 new_hash = compute_pr_content_hash(pr)
@@ -257,6 +257,7 @@ async def _poll_github_stream(stream: Stream) -> None:
                         document_id=doc_id,
                     )
                 elif ledger_row.source_version == new_version:
+                    observe("unchanged")
                     # Unchanged — skip
                     log.debug(
                         "github stream %s: %s unchanged (version %s)",

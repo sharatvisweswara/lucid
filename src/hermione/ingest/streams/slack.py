@@ -23,6 +23,7 @@ from urllib.parse import urlencode
 import httpx
 from sqlalchemy import delete, select
 
+from hermione.activity.recording import observe, outcome, sync
 from hermione.config import settings
 from hermione.db import async_session
 from hermione.ingest.acquire import AcquiredContent
@@ -598,6 +599,7 @@ async def _reject_pending(
         if source_version:
             current.source_version = source_version
         await session.commit()
+        observe("rejected")
 
 
 def _candidate_from_history(
@@ -685,6 +687,7 @@ async def _discover_candidates(stream: Stream, token: str, team_id: str) -> dict
 async def _process_pending(stream: Stream, token: str, user_id: str) -> None:
     config = stream.config or {}
     for row in await _claim_pending(stream.id):
+        observe("discovered")
         ref = row.message_ref or {}
         channel_id = _clean_text(ref.get("channel_id"))
         root_ts = _clean_text(ref.get("root_ts"))
@@ -719,6 +722,7 @@ async def _process_pending(stream: Stream, token: str, user_id: str) -> None:
             continue
         summary = await _summarize(messages)
         if summary is None:
+            observe("item_errors")
             await _reject_pending(
                 stream, row, reason="slack_summary_unavailable", source_version=version
             )
@@ -743,6 +747,7 @@ async def _process_pending(stream: Stream, token: str, user_id: str) -> None:
         disposition, rule = _summary_disposition(summary)
         summary_ref = {**ref, "title": title, "summary": summary.text, "labels": summary.labels}
         if disposition == TriageDisposition.quarantined:
+            observe("quarantined")
             await write_ledger_entry(
                 stream_id=stream.id,
                 external_id=row.external_id,
@@ -795,12 +800,14 @@ async def _process_pending(stream: Stream, token: str, user_id: str) -> None:
         )
 
 
+@sync
 async def poll_slack_stream(stream: Stream) -> None:
     """Take one bounded, summary-only Slack snapshot for a configured stream."""
     from hermione.streams.service import stream_poll_lock
 
     async with stream_poll_lock(stream.id) as acquired:
         if not acquired:
+            outcome(skipped=True, message_key="duplicate")
             return
         await _poll_slack_stream(stream)
 
@@ -811,6 +818,7 @@ async def _poll_slack_stream(stream: Stream) -> None:
     if not_before:
         try:
             if datetime.fromisoformat(not_before) > datetime.now(UTC):
+                outcome(skipped=True, message_key="rate_limited")
                 return
         except ValueError:
             pass
@@ -838,6 +846,7 @@ async def _poll_slack_stream(stream: Stream) -> None:
         if exc.code in {"invalid_auth", "token_revoked", "missing_scope", "account_inactive"}:
             await disable_stream_immediately(stream.id, f"Slack authorization failed: {exc.code}")
         elif exc.code == "rate_limited":
+            outcome(skipped=True, message_key="rate_limited")
             retry_after = exc.retry_after or 60
             updated = dict(stream.cursor or {})
             updated["not_before"] = (

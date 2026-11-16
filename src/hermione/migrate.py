@@ -28,14 +28,18 @@ def _apply_queue_schema() -> None:
     raw = settings.database_url.replace("postgresql+psycopg://", "postgresql://")
     with psycopg.connect(raw) as conn:
         existing = conn.execute("select to_regclass('procrastinate_jobs')").fetchone()[0]
-    if existing is not None:
-        return
 
     async def _apply() -> None:
         async with app.open_async():
             await app.schema_manager.apply_schema_async()
 
-    asyncio.run(_apply())
+    if existing is None:
+        asyncio.run(_apply())
+
+    from hermione.activity.native import NATIVE_SQL
+
+    with psycopg.connect(raw) as conn:
+        conn.execute(NATIVE_SQL)
 
 
 def main() -> None:

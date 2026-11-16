@@ -9,6 +9,7 @@ from urllib.parse import urlparse
 
 from openai import AsyncOpenAI
 
+from hermione.activity.recording import mark_stage_failed, mark_stage_skipped
 from hermione.config import settings
 
 log = logging.getLogger(__name__)
@@ -148,6 +149,7 @@ def _llm_context(**extra: object) -> dict[str, object]:
 
 
 def _log_llm_warning(event: str, raw: str, **context: object) -> None:
+    mark_stage_failed()
     log.warning(
         "llm %s: %s",
         event,
@@ -697,6 +699,7 @@ async def summarize(text: str, title: str = "", *, force: bool = False) -> Summa
     Long documents get both ``summary`` and a multi-paragraph ``abstract``.
     """
     if len(text) < _SHORT_SKIP and not force:
+        mark_stage_skipped()
         return SummaryResult(summary=None, abstract=None)
 
     client = _get_client()

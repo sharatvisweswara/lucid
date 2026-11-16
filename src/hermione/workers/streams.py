@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 
 from sqlalchemy import select
 
+from hermione.activity.recording import lifecycle, observe, outcome, processing, worker_task
 from hermione.db import async_session
 from hermione.models.knowledge import Stream, StreamKind
 from hermione.streams.queue import SyncQueueError, can_sync, enqueue_stream_poll
@@ -81,8 +82,15 @@ async def scheduler_tick(timestamp: int) -> None:
         except SyncQueueError:
             log.error("failed to enqueue poll job for stream %s", stream.id)
 
+    try:
+        from hermione.activity.service import prune_activity
 
-@app.task(name="poll_stream", queue="poll")
+        await prune_activity()
+    except Exception:
+        pass
+
+
+@worker_task(app, name="poll_stream", queue="poll")
 async def poll_stream(stream_id: str) -> None:
     """Poll a single stream by dispatching to the appropriate kind handler."""
     sid = uuid.UUID(stream_id)
@@ -91,10 +99,14 @@ async def poll_stream(stream_id: str) -> None:
         stream = await session.get(Stream, sid)
 
     if stream is None:
+        async with lifecycle("sync", stream_id=sid):
+            outcome(skipped=True, message_key="unavailable")
         log.warning("poll_stream: stream %s not found, skipping", stream_id)
         return
 
     if not can_sync(stream):
+        async with lifecycle("sync", stream_id=sid, source_name=stream.title):
+            outcome(skipped=True, message_key="unavailable")
         return
 
     try:
@@ -128,7 +140,8 @@ async def poll_stream(stream_id: str) -> None:
         raise RuntimeError(message) from None
 
 
-@app.task(name="ingest_email_message", queue="ingest")
+@worker_task(app, name="ingest_email_message", queue="ingest")
+@processing
 async def ingest_email_message(
     stream_id: str,
     mailbox: str,
@@ -164,10 +177,12 @@ async def ingest_email_message(
         stream = await session.get(Stream, sid)
 
     if stream is None:
+        outcome(skipped=True, message_key="unavailable")
         log.warning("ingest_email_message: stream %s not found, skipping", stream_id)
         return
 
     if not stream.enabled:
+        outcome(skipped=True, message_key="unavailable")
         log.info("ingest_email_message: stream %s is disabled, skipping", stream_id)
         return
 
@@ -192,6 +207,7 @@ async def ingest_email_message(
         await conn.select(mailbox)
         fetch_resp = await conn.uid("FETCH", str(uid), "(RFC822)")
         if fetch_resp.result != "OK" or len(fetch_resp.lines) < 2:
+            outcome(failed=True)
             log.error(
                 "ingest_email_message: UID FETCH failed for uid=%d stream=%s result=%r",
                 uid,
@@ -202,6 +218,7 @@ async def ingest_email_message(
 
         raw_rfc822 = fetch_resp.lines[1]
         if not isinstance(raw_rfc822, (bytes, bytearray)):
+            outcome(failed=True)
             log.error(
                 "ingest_email_message: unexpected RFC822 type %s for uid=%d", type(raw_rfc822), uid
             )
@@ -223,6 +240,8 @@ async def ingest_email_message(
         )
 
     except Exception:
+        outcome(failed=True)
+        observe("item_errors")
         log.exception("ingest_email_message: ingest failed for uid=%d stream=%s", uid, stream_id)
     finally:
         with contextlib.suppress(Exception):

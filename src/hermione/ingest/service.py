@@ -11,6 +11,7 @@ from pathlib import Path
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from hermione.activity.recording import current, observe, outcome, processing, stage
 from hermione.config import settings
 from hermione.db import async_session
 from hermione.embed import embed_texts
@@ -71,6 +72,7 @@ async def update_document_source_meta(
             )
         )
         await session.commit()
+    observe("metadata_updated")
     log.info("document %s: metadata-only update", document_id)
 
 
@@ -102,24 +104,36 @@ async def _run_pipeline(
     commit; the caller owns the transaction.
     """
     doc_id = doc.id
+    run = current.get()
+    if run:
+        run.document_id = str(doc_id)
+        run.document_title = doc.title
+        run.source_name = run.source_name or source_name or None
+        if "acquire" not in run.completed_stages:
+            run.completed_stages.add("acquire")
+            await run.emit("succeeded", "acquire")
 
     try:
-        is_email = _should_clean_email(acquired, source_name)
-        if is_email and acquired.content_type in (
-            "text/html",
-            "application/xhtml+xml",
-        ):
-            normalized = normalize_email_html(acquired.raw_bytes)
-        else:
-            normalized = normalize(acquired.raw_bytes, acquired.content_type, note_text=note_text)
-        if not normalized.markdown.strip():
-            raise ValueError("normalization produced empty content")
+        async with stage("normalize"):
+            is_email = _should_clean_email(acquired, source_name)
+            if is_email and acquired.content_type in (
+                "text/html",
+                "application/xhtml+xml",
+            ):
+                normalized = normalize_email_html(acquired.raw_bytes)
+            else:
+                normalized = normalize(
+                    acquired.raw_bytes, acquired.content_type, note_text=note_text
+                )
+            if not normalized.markdown.strip():
+                raise ValueError("normalization produced empty content")
         if is_email:
             normalized.markdown = clean_email_markdown_noise(normalized.markdown)
             try:
-                cleaned = await clean_email_markdown(normalized.markdown, title=acquired.title)
-                if cleaned.strip():
-                    normalized.markdown = clean_email_markdown_noise(cleaned)
+                async with stage("email_cleanup"):
+                    cleaned = await clean_email_markdown(normalized.markdown, title=acquired.title)
+                    if cleaned.strip():
+                        normalized.markdown = clean_email_markdown_noise(cleaned)
             except Exception:
                 log.warning(
                     "document %s: email cleanup failed; using raw markdown",
@@ -130,16 +144,20 @@ async def _run_pipeline(
         doc.normalized_content = normalized.markdown
         doc.canonical_json = normalized.canonical_json
 
-        if normalized.canonical_json is not None:
-            chunks = chunk_document(normalized.canonical_json)
-        else:
-            chunks = chunk_text(
-                normalized.markdown, size=settings.chunk_size, overlap=settings.chunk_overlap
-            )
-        log.info("document %s: %d chunks", doc_id, len(chunks))
+        async with stage("chunk"):
+            if normalized.canonical_json is not None:
+                chunks = chunk_document(normalized.canonical_json)
+            else:
+                chunks = chunk_text(
+                    normalized.markdown, size=settings.chunk_size, overlap=settings.chunk_overlap
+                )
+            log.info("document %s: %d chunks", doc_id, len(chunks))
 
+        observe("chunks", len(chunks))
         texts = [c.text for c in chunks]
-        embeddings = await embed_texts(texts)
+        async with stage("embed"):
+            embeddings = await embed_texts(texts)
+        observe("embeddings", len(embeddings))
 
         for i, (chunk, emb) in enumerate(zip(chunks, embeddings, strict=True)):
             session.add(
@@ -155,25 +173,29 @@ async def _run_pipeline(
                 )
             )
 
-        result = await summarize(normalized.markdown, title=acquired.title, force=is_email)
-        if result.summary or result.abstract:
-            session.add(
-                Summary(document_id=doc_id, abstract=result.abstract, summary=result.summary)
-            )
+        async with stage("summarize"):
+            result = await summarize(normalized.markdown, title=acquired.title, force=is_email)
+            if result.summary or result.abstract:
+                session.add(
+                    Summary(document_id=doc_id, abstract=result.abstract, summary=result.summary)
+                )
 
         # An RSS entry title is the feed's explicit label for this article.
         # Keep it over a fetched publisher-shell title (for example, Medium)
         # while still allowing page title extraction for entries without one.
-        rss_entry_title = str(acquired.meta.get("rss_entry_title") or "").strip()
-        if acquired.content_type != "text/x-note" and not rss_entry_title:
-            if normalized.extracted_title:
-                doc.title = normalized.extracted_title
-            else:
-                derive_input = result.abstract or result.summary or ""
-                if derive_input:
-                    doc.title = await derive_title(derive_input, hint=acquired.title)
-            log.debug("document %s title: %r", doc_id, doc.title)
+        async with stage("title"):
+            rss_entry_title = str(acquired.meta.get("rss_entry_title") or "").strip()
+            if acquired.content_type != "text/x-note" and not rss_entry_title:
+                if normalized.extracted_title:
+                    doc.title = normalized.extracted_title
+                else:
+                    derive_input = result.abstract or result.summary or ""
+                    if derive_input:
+                        doc.title = await derive_title(derive_input, hint=acquired.title)
+                log.debug("document %s title: %r", doc_id, doc.title)
 
+        if run:
+            run.document_title = doc.title
         doc.status = DocumentStatus.ready
         log.info("document %s processed successfully", doc_id)
 
@@ -191,19 +213,23 @@ async def _run_pipeline(
         try:
             from hermione.graph.service import upsert_entities
 
-            entities = await extract_entities(doc.normalized_content or "", title=doc.title)
-            if entities:
-                await upsert_entities(session, doc_id, entities)
+            async with stage("entities"):
+                entities = await extract_entities(doc.normalized_content or "", title=doc.title)
+                if entities:
+                    await upsert_entities(session, doc_id, entities)
+            observe("entities", len(entities))
         except Exception:
             log.exception("entity extraction failed for document %s (non-fatal)", doc_id)
         try:
             from hermione.graph.service import reconcile_processed_document_links
 
-            links_created = await reconcile_processed_document_links(
-                session,
-                doc_id,
-                pre_entity_document_ids,
-            )
+            async with stage("relationships"):
+                links_created = await reconcile_processed_document_links(
+                    session,
+                    doc_id,
+                    pre_entity_document_ids,
+                )
+            observe("relationships", links_created)
             log.info(
                 "document %s: %d entities, %d new links",
                 doc_id,
@@ -215,11 +241,13 @@ async def _run_pipeline(
         try:
             from hermione.graph.service import extract_cross_source_links
 
-            references_created = await extract_cross_source_links(
-                session,
-                doc_id,
-                doc.normalized_content or "",
-            )
+            async with stage("references"):
+                references_created = await extract_cross_source_links(
+                    session,
+                    doc_id,
+                    doc.normalized_content or "",
+                )
+            observe("references", references_created)
             if references_created:
                 log.info(
                     "document %s: %d cross-source reference links",
@@ -261,6 +289,7 @@ async def _clear_document_derivatives(
     return pre_entity_document_ids
 
 
+@processing
 async def ingest_and_process(
     acquired: AcquiredContent,
     source_name: str,
@@ -290,10 +319,12 @@ async def ingest_and_process(
 
         final_status = doc.status
         await session.commit()
+        outcome(failed=final_status == DocumentStatus.failed)
 
     return doc_id, final_status
 
 
+@processing
 async def reprocess_document_from_stream(
     document_id: uuid.UUID,
     acquired: AcquiredContent,
@@ -310,6 +341,7 @@ async def reprocess_document_from_stream(
     async with async_session() as session:
         doc = await session.get(Document, document_id)
         if doc is None:
+            outcome(skipped=True, message_key="document_missing")
             return None
 
         pre_entity_document_ids = await _clear_document_derivatives(session, document_id)
@@ -339,10 +371,12 @@ async def reprocess_document_from_stream(
 
         final_status = doc.status
         await session.commit()
+        outcome(failed=final_status == DocumentStatus.failed)
 
     return document_id, final_status
 
 
+@processing
 async def reprocess_document(
     document_id: uuid.UUID,
 ) -> tuple[uuid.UUID, DocumentStatus] | None:
@@ -355,6 +389,7 @@ async def reprocess_document(
     async with async_session() as session:
         doc = await session.get(Document, document_id)
         if doc is None:
+            outcome(skipped=True, message_key="document_missing")
             return None
 
         pre_entity_document_ids = await _clear_document_derivatives(session, document_id)
@@ -382,6 +417,7 @@ async def reprocess_document(
 
         final_status = doc.status
         await session.commit()
+        outcome(failed=final_status == DocumentStatus.failed)
 
     return document_id, final_status
 
@@ -405,6 +441,7 @@ class IngestResult:
         return self.status == DocumentStatus.failed
 
 
+@processing
 async def ingest_eml_file(path: str) -> IngestResult:
     """Ingest a local RFC822/EML email file using the email processing pipeline."""
     from hermione.ingest.streams.imap import acquire_email_message
@@ -503,23 +540,29 @@ async def _link_email_attachment(
             await session.commit()
 
 
+@processing
 async def ingest_url(url: str) -> IngestResult:
     """Ingest a URL into the knowledge base."""
-    acquired = await acquire_url(url)
+    async with stage("acquire"):
+        acquired = await acquire_url(url)
     doc_id, status = await ingest_and_process(acquired, source_name="url")
     return IngestResult(doc_id, status)
 
 
+@processing
 async def ingest_file(path: str) -> IngestResult:
     """Ingest a local file into the knowledge base."""
-    acquired = acquire_file(path)
+    async with stage("acquire"):
+        acquired = acquire_file(path)
     doc_id, status = await ingest_and_process(acquired, source_name="file")
     return IngestResult(doc_id, status)
 
 
+@processing
 async def ingest_note(text: str, title: str | None = None) -> IngestResult:
     """Ingest a short note into the knowledge base."""
-    acquired = acquire_note(text, title=title)
+    async with stage("acquire"):
+        acquired = acquire_note(text, title=title)
     doc_id, status = await ingest_and_process(acquired, source_name="note", note_text=text)
     return IngestResult(doc_id, status)
 
@@ -673,6 +716,7 @@ async def mark_failed_document_pending(
         return ReprocessEligibility.not_failed
 
 
+@processing
 async def process_url_document(document_id: uuid.UUID) -> None:
     """Fetch the URL stored in a pending document and run the full pipeline.
 
@@ -683,31 +727,37 @@ async def process_url_document(document_id: uuid.UUID) -> None:
         doc = await session.get(Document, document_id)
         if doc is None:
             log.warning("process_url_document: document %s not found", document_id)
+            outcome(skipped=True, message_key="document_missing")
             return
         url = (doc.source_meta or {}).get("url")
         if not url:
             doc.status = DocumentStatus.failed
             doc.error_message = "missing url in source_meta"
             await session.commit()
+            outcome(failed=True)
             return
         doc.status = DocumentStatus.processing
         doc.error_message = None
         await session.commit()
 
-    acquired = await acquire_url(url)
+    async with stage("acquire"):
+        acquired = await acquire_url(url)
 
     async with async_session() as session:
         doc = await session.get(Document, document_id)
         if doc is None:
+            outcome(skipped=True, message_key="document_missing")
             return
         doc.raw_content = acquired.raw_bytes or None
         doc.content_type = acquired.content_type
         doc.title = acquired.title
         doc.url = _url_from_meta(acquired.meta)
-        await _run_pipeline(session, doc, acquired, None)
+        await _run_pipeline(session, doc, acquired, None, source_name="url")
         await session.commit()
+        outcome(failed=doc.status == DocumentStatus.failed)
 
 
+@processing
 async def process_file_document(document_id: uuid.UUID) -> None:
     """Run the pipeline on a pending document using its stored raw_content."""
     attachment_payload: tuple[bytes, dict] | None = None
@@ -715,6 +765,7 @@ async def process_file_document(document_id: uuid.UUID) -> None:
         doc = await session.get(Document, document_id)
         if doc is None:
             log.warning("process_file_document: document %s not found", document_id)
+            outcome(skipped=True, message_key="document_missing")
             return
         raw_bytes = doc.raw_content or b""
         pending_meta = doc.source_meta or {}
@@ -740,6 +791,7 @@ async def process_file_document(document_id: uuid.UUID) -> None:
         doc.error_message = None
         await _run_pipeline(session, doc, acquired, None, source_name=source_name)
         await session.commit()
+        outcome(failed=doc.status == DocumentStatus.failed)
 
     if attachment_payload is not None:
         raw_rfc822, parent_meta = attachment_payload

@@ -10,6 +10,11 @@ from hermione.config import settings
 from hermione.models.knowledge import Base
 
 _DEFAULT_TEST_DATABASE_URL = "postgresql+psycopg://hermione:hermione@127.0.0.1:19432/hermione_test"
+# Configure before test-module imports create shared DB engines/queue apps.
+# TEST_DATABASE_URL is the sole test target; DATABASE_URL must not be required.
+if os.environ.get("TEST_DATABASE_URL"):
+    settings.database_url = os.environ["TEST_DATABASE_URL"]
+
 _SAFE_DATABASE_NAME = re.compile(r"^[A-Za-z0-9_]+$")
 
 
@@ -84,6 +89,12 @@ async def _setup_test_db():
     )
     async with queue.open_async():
         await queue.schema_manager.apply_schema_async()
+
+    from hermione.activity.native import NATIVE_SQL
+
+    async with test_engine.begin() as conn:
+        await conn.execute(text(NATIVE_SQL))
+    await test_engine.dispose()
 
     import hermione.db as db_mod
 

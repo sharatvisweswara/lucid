@@ -9,6 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from hermione.api.errors import register_error_handlers
 from hermione.api.routers import (
+    activity,
     capabilities,
     documents,
     entities,
@@ -61,6 +62,7 @@ def create_app() -> FastAPI:
     register_error_handlers(app)
 
     for module in (
+        activity,
         capabilities,
         health,
         inbox,

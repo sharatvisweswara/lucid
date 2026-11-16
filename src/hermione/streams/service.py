@@ -1,5 +1,6 @@
 """Stream service — CRUD and ingest helpers for RSS/email streams."""
 
+import asyncio
 import contextlib
 import logging
 import re
@@ -11,6 +12,7 @@ from datetime import UTC, datetime
 from sqlalchemy import case, func, select, text, update
 from sqlalchemy.exc import IntegrityError
 
+from hermione.activity.recording import observe, outcome, sync
 from hermione.config import settings
 from hermione.db import async_session, engine
 from hermione.ingest.acquire import AcquiredContent
@@ -19,6 +21,7 @@ from hermione.ingest.streams.email_capture import EmailCaptureConfig, EmailCaptu
 from hermione.ingest.streams.imap import decode_mail_header
 from hermione.models.knowledge import (
     Document,
+    DocumentStatus,
     EncryptedSecret,
     Stream,
     StreamKind,
@@ -37,6 +40,7 @@ class EmailCaptureResult:
 
     indexed: bool
     body_fetched: bool
+    ready: bool | None = None
 
 
 @dataclass(frozen=True)
@@ -167,6 +171,7 @@ async def ingest_stream_item(
             result = await reprocess_document_from_stream(existing_id, acquired)
             if result is not None:
                 return result[0]
+        observe("unchanged")
         return existing_id
 
     doc_id, _status = await ingest_and_process(acquired, source_name)
@@ -510,6 +515,7 @@ async def record_stream_failure(
     At or above threshold, the stream is disabled.
     Only call for transport-level errors, not per-entry content failures.
     """
+    outcome(failed=True)
     sanitized = _sanitize_error(error)
 
     async with async_session() as session:
@@ -536,6 +542,7 @@ async def record_stream_success(stream_id: uuid.UUID) -> None:
     """Reset failure counter and update last_success_at on a successful poll."""
     from datetime import datetime
 
+    outcome()
     async with async_session() as session:
         await session.execute(
             update(Stream)
@@ -556,6 +563,7 @@ async def disable_stream_immediately(stream_id: uuid.UUID, reason: str) -> None:
     Use for auth failures — the account could be locked out if we keep retrying,
     and the failure count is misleading when the issue is a bad credential.
     """
+    outcome(failed=True, message_key="unavailable")
     sanitized = _sanitize_error(reason)
 
     async with async_session() as session:
@@ -573,6 +581,7 @@ async def disable_stream_immediately(stream_id: uuid.UUID, reason: str) -> None:
     )
 
 
+@sync
 async def poll_email_stream(stream: Stream) -> None:
     """Poll an email stream: find new UIDs, triage each message, ingest admitted ones.
 
@@ -584,11 +593,13 @@ async def poll_email_stream(stream: Stream) -> None:
     """
     async with stream_poll_lock(stream.id) as acquired:
         if not acquired:
+            outcome(skipped=True, message_key="duplicate")
             log.info("email stream %s: poll already in progress, skipping", stream.id)
             return
         async with async_session() as session:
             enabled = await session.scalar(select(Stream.enabled).where(Stream.id == stream.id))
         if not enabled:
+            outcome(skipped=True, message_key="unavailable")
             log.info("email stream %s: disabled before poll, skipping", stream.id)
             return
         await _poll_email_stream(stream)
@@ -665,19 +676,23 @@ async def _poll_all_email_stream(stream: Stream) -> None:
                 await record_stream_failure(stream.id, str(exc), threshold=5)
                 continue
 
+            observe("discovered", len(uids))
             for uid in uids:
                 try:
                     await conn.select(mailbox)
                     fetch_resp = await conn.uid("FETCH", str(uid), "(RFC822)")
                     if fetch_resp.result != "OK" or len(fetch_resp.lines) < 2:
+                        observe("item_errors")
                         log.warning("email stream %s: UID FETCH failed for uid=%d", stream.id, uid)
                     else:
+                        observe("body_fetches")
                         raw_rfc822 = bytes(fetch_resp.lines[1])
                         msg = _email.message_from_bytes(raw_rfc822)
                         external_id = external_id_for_message(msg, uid, new_uidvalidity)
 
                         # Ledger dedup: skip if seen in any prior poll
                         if await ledger_entry_exists(stream.id, external_id):
+                            observe("unchanged")
                             log.debug(
                                 "email stream %s: uid=%d already in ledger, skipping",
                                 stream.id,
@@ -714,6 +729,7 @@ async def _poll_all_email_stream(stream: Stream) -> None:
                                     policy_version=POLICY_VERSION,
                                 )
                 except Exception:
+                    observe("item_errors")
                     log.exception(
                         "email stream %s: fetch/triage/ingest failed for uid=%d", stream.id, uid
                     )
@@ -784,9 +800,9 @@ async def _poll_selective_email_stream(stream: Stream, *, initial_backfill_count
         for claim in pending:
             capture = await _capture_pending_email(stream, claim, conn=conn)
             summary["body_fetches"] += int(capture.body_fetched)
-            if capture.indexed:
+            if capture.ready is True:
                 summary["indexed"] += 1
-            else:
+            elif not capture.indexed or capture.ready is False:
                 summary["item_errors"] += 1
         capture_budget -= len(pending)
 
@@ -860,9 +876,9 @@ async def _poll_selective_email_stream(stream: Stream, *, initial_backfill_count
             for claim in pending:
                 capture = await _capture_pending_email(stream, claim, conn=conn)
                 summary["body_fetches"] += int(capture.body_fetched)
-                if capture.indexed:
+                if capture.ready is True:
                     summary["indexed"] += 1
-                else:
+                elif not capture.indexed or capture.ready is False:
                     summary["item_errors"] += 1
         if stream_failed:
             await record_stream_failure(
@@ -872,10 +888,28 @@ async def _poll_selective_email_stream(stream: Stream, *, initial_backfill_count
             )
         else:
             await record_stream_success(stream.id)
+        for key, count in summary.items():
+            if key != "pending_backlog":  # Not measured by this bounded poll.
+                observe(key, count)
         log.info("email stream %s: selective poll summary %s", stream.id, summary)
     finally:
         with contextlib.suppress(Exception):
             await conn.logout()
+
+
+async def _observed_document_ready(document_id: uuid.UUID) -> bool | None:
+    """Observability cannot equate a swallowed pipeline error with indexing success."""
+    try:
+        async with asyncio.timeout(0.5):
+            async with async_session() as session:
+                await session.execute(text("SET LOCAL statement_timeout = '350ms'"))
+                await session.execute(text("SET LOCAL lock_timeout = '150ms'"))
+                status = await session.scalar(
+                    select(Document.status).where(Document.id == document_id)
+                )
+        return status == DocumentStatus.ready if status is not None else None
+    except Exception:
+        return None
 
 
 async def _capture_pending_email(stream: Stream, claim, *, conn) -> EmailCaptureResult:
@@ -897,7 +931,11 @@ async def _capture_pending_email(stream: Stream, claim, *, conn) -> EmailCapture
         existing_document_id = await document_id_for_stream_item(stream.id, claim.external_id)
         if existing_document_id is not None:
             await complete_pending_email_capture(claim.ledger_id, existing_document_id)
-            return EmailCaptureResult(indexed=True, body_fetched=False)
+            return EmailCaptureResult(
+                indexed=True,
+                body_fetched=False,
+                ready=await _observed_document_ready(existing_document_id),
+            )
 
         raw_rfc822 = await fetch_imap_message_body(
             conn,
@@ -924,7 +962,11 @@ async def _capture_pending_email(stream: Stream, claim, *, conn) -> EmailCapture
             parent_meta=acquired.meta,
         )
         await complete_pending_email_capture(claim.ledger_id, document_id)
-        return EmailCaptureResult(indexed=True, body_fetched=True)
+        return EmailCaptureResult(
+            indexed=True,
+            body_fetched=True,
+            ready=await _observed_document_ready(document_id),
+        )
     except Exception as exc:
         # The ledger id is safe to log; exception persistence is bounded and no
         # message body or remote identifier is included in the poll summary.
@@ -990,6 +1032,7 @@ async def _triage_and_ingest(
             )
             await update_ledger_document_id(ledger_id, doc_id)
         except Exception:
+            observe("item_errors")
             log.exception(
                 "email stream %s: ingest failed for uid=%d (ledger_id=%d)",
                 stream.id,
@@ -997,6 +1040,7 @@ async def _triage_and_ingest(
                 ledger_id,
             )
     elif result.disposition == TriageDisposition.quarantined:
+        observe("quarantined")
         log.info(
             "email stream %s: quarantined uid=%d rule=%r labels=%s",
             stream.id,
@@ -1005,6 +1049,7 @@ async def _triage_and_ingest(
             result.labels,
         )
     elif result.disposition == TriageDisposition.rejected:
+        observe("rejected")
         log.info(
             "email stream %s: rejected uid=%d rule=%r",
             stream.id,
@@ -1013,6 +1058,7 @@ async def _triage_and_ingest(
         )
 
 
+@sync
 async def poll_rss_stream(stream: Stream) -> None:
     """Poll an RSS stream, ingest new entries, and advance the cursor.
 
@@ -1021,6 +1067,7 @@ async def poll_rss_stream(stream: Stream) -> None:
     """
     async with stream_poll_lock(stream.id) as acquired:
         if not acquired:
+            outcome(skipped=True, message_key="duplicate")
             log.info("rss stream %s: poll already in progress, skipping", stream.id)
             return
         await _poll_rss_stream(stream)
@@ -1051,6 +1098,7 @@ async def _poll_rss_stream(stream: Stream) -> None:
         return
 
     if not_modified:
+        outcome(message_key="not_modified")
         async with async_session() as session:
             await session.execute(
                 update(Stream)
@@ -1060,21 +1108,25 @@ async def _poll_rss_stream(stream: Stream) -> None:
             await session.commit()
         return
 
+    observe("discovered", len(entries))
     for entry in entries:
         external_id = rss_entry_external_id(entry)
         if external_id is None:
+            observe("skipped")
             log.debug("stream %s: skipping entry with no stable id", stream.id)
             continue
 
         try:
             acquired = await acquire_rss_entry(entry, stream)
         except Exception:
+            observe("item_errors")
             log.exception("stream %s: acquire failed for entry %s", stream.id, external_id)
             continue
 
         try:
             await ingest_stream_item(acquired, "rss", stream.id, external_id)
         except Exception:
+            observe("item_errors")
             log.exception("stream %s: ingest failed for entry %s", stream.id, external_id)
 
     # Advance cursor only after all entries are processed
