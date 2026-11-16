@@ -1,6 +1,6 @@
 # Activity stream
 
-Status: implementation in progress (2026-11-15).
+Status: implemented, verified and built (2026-11-15); awaiting approved walkthrough restart.
 
 ## Outcome
 
@@ -34,10 +34,20 @@ One supervised Orca worker owns backend journal, migration, instrumentation, API
 
 Implementation and build verification precede installation. Preserve private configuration, database/cache volumes and application icon. Do not claim installed behavior before verifying the running images/application.
 
-## Coordinator verification (in progress)
+## Verification and staged delivery
 
 - Frontend commit `9492662` adds Activity route/navigation, global status link, separate Now/history surfaces, type/outcome filters, cursor paging, follow-one-run filtering, measured counts/timings, safe references and stale/error states. `6de0887` adds a five-second client refresh deadline, retaining request cancellation.
 - Final full frontend suite: 214 tests / 44 files passed, including deadline, unknown-state and interrupted-global-status regressions. TypeScript and lint pass (two existing warnings). Native production build passes; a signed staged application preserves `icon.icns`. Linux/arm64 nginx web image is built and its source revision/static assets/configuration verified. These artifacts are staged, not installed.
 - Orca browser at `http://127.0.0.1:5182/activity`: desktop 1280/1659 widths, narrow 600/390 widths, light/dark themes, filter interactions, run disclosure/filter, empty/failed/queued examples and stale/recovery checks passed. The narrow top bar was repaired to keep controls visible. Controlled synthetic examples are distinct from provider acceptance.
 - Actual HTTP API on a separately created `hermione_activity_browser_20261115_test` database: shared `ingest_note` with controlled embedding wait and summary/entity doubles appeared live at the embedding stage, then emitted 20 persisted events and a succeeded result with real fixture document ID and measured chunk/vector counts. Stopping the exact fixture API produced a last-known-state warning; process restart recovered identical journal bytes and cleared the warning. Follow-one-run used the real API. No external inference/provider or private walkthrough data was used. Browser console had no warning/error entries or framework overlay.
-- Backend worker reported 764 full-suite passes plus 2 opt-in skips and 5 separately approved migration compatibility passes. Independent review found native-state read failures masquerading as idle and completion-snapshot races; implementation and regression verification are closing those gaps, including keeping interrupted native work visible. Frontend fixes `7faa88e` and `c9dcda9` handle unknown and interrupted state explicitly. Owned browser/API/Vite processes, fixture DB and ephemeral key have been removed. Final backend commit/build and staged-install receipt remain before installation approval.
+- Backend worker reported 764 full-suite passes plus 2 opt-in skips and 5 separately approved migration compatibility passes. Independent review found native-state read failures masquerading as idle and completion-snapshot races. Backend commit `6e6f709` fixes those cases, preserves interrupted native work and honors newer retry evidence. Final 21 Activity tests pass. Frontend fixes `7faa88e` and `c9dcda9` handle unknown and interrupted state explicitly. Owned browser/API/Vite processes, fixture DB and ephemeral key have been removed. The exact frozen linux/arm64 backend image passed seven container checks: source identity for all 86 Python files/imports, fresh/repeated migrations, liveness/empty Activity, real queued job, real worker/heartbeat and safe missing-document outcome, exact history after API restart, and a bounded safe 503/recovery while the native worker table was locked. All fixture containers/network were removed.
+
+
+The staged desktop/web code is `c9dcda9`; the backend build source is `cefc7a0` (including implementation `6e6f709`). Local image config IDs:
+
+- Backend: `sha256:367fa4826e46e0f7a6143dfb71d43c6fa129bfad74af8576d9ab6c1d8c33cb57`.
+- Web: `sha256:51c0b21a19387885f636d0e85bc46f69e189e78b6e4cb227ab99ddf9b94292af`.
+
+These are local images, not registry publication evidence. A private `activity-update.json` receipt and `release.env.activity-next` sit beside the existing walkthrough bundle. They record the verified staged application, source/image identity and pre-update configuration fingerprints. The current `release.env`, installed application, private operator configuration, database and cache volumes are unchanged. The build helper was stopped with its cache retained. Completed implementation/review workers are released automatically by Orca.
+
+Installation remains the only delivery step: after the user saves form input and approves restart, preserve rollback copies, atomically select the staged images, run the existing migration/start wrapper, replace/relaunch the signed desktop app and verify actual `/api/activity`, bootstrap/readiness and running image identities. Only then mark the roadmap outcome shipped and archive this plan.

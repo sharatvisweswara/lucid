@@ -119,7 +119,7 @@ implementation, still needs product shaping, or should be retired.
 
 | Plan | Roadmap Area | Status |
 |---|---|---|
-| `docs/plans/activity-stream.md` | Milestone 6 / Operations UX | In progress: durable live sync/processing activity, outcome history and application-wide status. |
+| `docs/plans/activity-stream.md` | Milestone 6 / Operations UX | Implemented and verified; native and arm64 backend/web builds staged. Awaiting approved walkthrough restart. |
 | `docs/plans/source-connection-startup.md` | Milestone 5 / Source setup | Implemented and deterministically verified, including standalone Orca browser/native-worker coverage; live-provider acceptance remains open. |
 | `docs/plans/server-deployment.md` | Milestone 6 / Deployment & Operations | Active. Full arm64/M4 local acceptance and loopback SSH passed. Awaiting personal package-read secret and Mac GHCR login; nothing published. Release/pull, versioned upgrade and real desktop/separate-host acceptance remain open. |
 | `docs/plans/server-decision-models.md` | Milestone 5 / Intelligence | Optional shadow ensemble implemented and verified: single/multiple deciders, majority voting, explicit ties/unknowns and ledger evidence. S1 production selection NO-GO; personal observations, reviewed data, contention and optional runtime release acceptance remain open. |
@@ -335,8 +335,11 @@ stream, not an email client — an item is either done with (archived) or not. A
 
 - [ ] **[P0] Transparent backend activity.** Persistent Activity page with live
   source polling/sync and document stage/outcome records, honest current work,
-  failure/empty-check visibility and application-wide entry point. In progress;
-  see `docs/plans/activity-stream.md`.
+  failure/empty-check visibility and application-wide entry point are implemented
+  and verified. All 214 frontend tests, final 21 Activity tests, prior full
+  backend baseline and seven exact-image container checks pass. Native/arm64
+  builds are staged; installation awaits approved restart.
+  See `docs/plans/activity-stream.md`.
 
 - [ ] **[P0] Source connection setup acceptance.** Validation, atomic encrypted
   persistence plus initial durable poll, shared scheduler deduplication, and
