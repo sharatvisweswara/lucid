@@ -291,7 +291,7 @@ describe("HTTP durable chat failures", () => {
 });
 
 describe("HTTP activity contract", () => {
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
   it("passes bounded feed filters and opaque cursor as query parameters with cancellation", async () => {
     const payload = { items: [], active: [], next_cursor: null, worker_status: "online", observed_at: "2026-11-15T00:00:00Z", history_started_at: null };
     const request = vi.fn().mockResolvedValue(new Response(JSON.stringify(payload), { status: 200 }));
@@ -302,6 +302,21 @@ describe("HTTP activity contract", () => {
     const parsed = new URL(url);
     expect(parsed.pathname).toBe("/api/activity");
     expect(Object.fromEntries(parsed.searchParams)).toEqual({ category: "sync", status: "failed", before: "id+opaque/=", limit: "25", run_id: "job:123" });
-    expect(options.signal).toBe(controller.signal);
+    expect(options.signal.aborted).toBe(false);
+    controller.abort();
+    expect(options.signal.aborted).toBe(true);
   });
+  it("settles a stalled activity request at its deadline instead of showing live status indefinitely", async () => {
+    const deadline = new AbortController();
+    const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValue(deadline.signal);
+    vi.stubGlobal("fetch", vi.fn((_url, options: RequestInit) => new Promise((_resolve, reject) => {
+      options.signal!.addEventListener("abort", () => reject(new DOMException("Timed out", "TimeoutError")), { once: true });
+    })));
+    const request = createHttpDataClient("http://localhost:8000").getActivity();
+    const settled = expect(request).rejects.toMatchObject({ code: "network_error" });
+    deadline.abort();
+    await settled;
+    expect(timeout).toHaveBeenCalledWith(5_000);
+  });
+
 });

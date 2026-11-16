@@ -710,7 +710,10 @@ export function createHttpDataClient(backendOrigin: string): DataClient {
   },
 
   getActivity(filters: ActivityFilters = {}, signal?: AbortSignal): Promise<ActivityResponse> {
-    return apiFetch<ActivityResponse>(baseUrl, `/activity${qs({ ...filters })}`, { signal });
+    const deadline = AbortSignal.timeout(5_000);
+    return apiFetch<ActivityResponse>(baseUrl, `/activity${qs({ ...filters })}`, {
+      signal: signal ? AbortSignal.any([signal, deadline]) : deadline,
+    });
   },
 
   getProcessingQueue(): Promise<Document[]> {
