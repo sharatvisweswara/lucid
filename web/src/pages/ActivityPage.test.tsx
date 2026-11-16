@@ -153,6 +153,12 @@ describe("Activity transparency", () => {
     expect(container.textContent).toContain("earlier logs are not included");
   });
 
+  it("flags an interrupted job even when another worker is online", async () => {
+    vi.spyOn(mockDataClient, "getActivity").mockResolvedValue(result({ active: [{ ...event, status: "interrupted" }] }));
+    await render(true);
+    expect(container.querySelector('a[href="/activity"]')?.getAttribute("aria-label")).toBe("1 interrupted. Open activity stream");
+  });
+
   it("makes current work discoverable in the global indicator", async () => {
     vi.spyOn(mockDataClient, "getActivity").mockResolvedValue(result({ active: [{ ...event, status: "running" }] }));
     await render(true);
