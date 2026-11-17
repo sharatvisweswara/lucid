@@ -18,6 +18,7 @@ from hermione.models.knowledge import (
     StreamMode,
     Summary,
 )
+from hermione.summary_text import clean_summary_text
 
 
 @dataclass
@@ -49,6 +50,10 @@ class LibraryRow:
     summary: str | None = None
     error_message: str | None = None
 
+    def __post_init__(self) -> None:
+        self.abstract = clean_summary_text(self.abstract)
+        self.summary = clean_summary_text(self.summary)
+
 
 @dataclass
 class DocumentDetail:
@@ -68,6 +73,10 @@ class DocumentDetail:
     updated_at: datetime
     source_meta: dict = field(default_factory=dict)
     url: str | None = None
+
+    def __post_init__(self) -> None:
+        self.abstract = clean_summary_text(self.abstract)
+        self.summary = clean_summary_text(self.summary)
 
 
 async def get_document(document_id: uuid.UUID) -> DocumentDetail | None:

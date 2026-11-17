@@ -11,6 +11,7 @@ from openai import AsyncOpenAI
 
 from hermione.activity.recording import mark_stage_failed, mark_stage_skipped
 from hermione.config import settings
+from hermione.summary_text import clean_summary_text
 
 log = logging.getLogger(__name__)
 
@@ -658,6 +659,8 @@ def _is_bad_llm_commentary(text: str) -> bool:
 class SummaryResult:
     """Holds both the one-sentence summary and the full abstract.
 
+    Both fields receive pure link cleanup on every generation/parse path.
+
     Either field may be ``None``:
     - Both ``None``: document too short to need summarising.
     - ``summary`` only: medium-length document; an abstract would add no value.
@@ -667,8 +670,8 @@ class SummaryResult:
     __slots__ = ("summary", "abstract")
 
     def __init__(self, summary: str | None, abstract: str | None) -> None:
-        self.summary = summary
-        self.abstract = abstract
+        self.summary = clean_summary_text(summary)
+        self.abstract = clean_summary_text(abstract)
 
 
 # Documents shorter than this many characters carry their own meaning —
@@ -686,6 +689,8 @@ _COMMON_RULES = (
     '"This commit", or any equivalent meta-phrase.\n'
     "- Use only information stated in the document. "
     "Do not infer, speculate, or add context not present in the text.\n"
+    "- Do not include links or URLs in either summary or abstract. "
+    "Keep meaningful link-label prose, but omit all destinations, including tracking URLs.\n"
 )
 
 
@@ -717,8 +722,7 @@ async def summarize(text: str, title: str = "", *, force: bool = False) -> Summa
             '"abstract": Valid Markdown intended to render directly in a '
             "reader UI. Start with a short "
             "abstract paragraph (3-5 sentences). Then add a blank line and 3-5 key takeaways as a "
-            "Markdown bulleted list. Preserve source links as real Markdown links like "
-            '"[label](https://example.com)" when the document includes URLs.\n\n'
+            "Markdown bulleted list.\n\n"
             f"{_COMMON_RULES}\n"
             "Output only the JSON object — no markdown fences, no extra text.\n\n"
         )
@@ -818,14 +822,14 @@ async def summarize(text: str, title: str = "", *, force: bool = False) -> Summa
         )
         if needs_abstract:
             abstract = raw.strip() or None
-            summary = _first_sentence(raw) or _fallback_summary(text, title)
+            summary = _fallback_summary(raw) or _fallback_summary(text, title)
         else:
             summary = raw.strip() or _fallback_summary(text, title)
             abstract = None
     except (AttributeError, ValueError):
         if needs_abstract:
             abstract = raw.strip() or None
-            summary = _first_sentence(raw) or _fallback_summary(text, title)
+            summary = _fallback_summary(raw) or _fallback_summary(text, title)
         else:
             summary = raw.strip() or _fallback_summary(text, title)
             abstract = None
@@ -834,10 +838,10 @@ async def summarize(text: str, title: str = "", *, force: bool = False) -> Summa
 
 
 def _fallback_summary(text: str, title: str = "") -> str | None:
-    summary = _first_sentence(text)
+    summary = _first_sentence(clean_summary_text(text) or "")
     if summary:
         return summary
-    return title.strip() or None
+    return clean_summary_text(title.strip()) or None
 
 
 def _first_sentence(text: str) -> str:

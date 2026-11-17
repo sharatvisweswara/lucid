@@ -134,7 +134,7 @@ async def test_summarize_truncates_long_input(mock_get_client):
     assert len(prompt) < 15000
     assert "Valid Markdown intended to render directly in a reader UI." in prompt
     assert "Markdown bulleted list" in prompt
-    assert '"[label](https://example.com)"' in prompt
+    assert "Do not include links or URLs" in prompt
 
 
 @patch("hermione.llm._get_client")
