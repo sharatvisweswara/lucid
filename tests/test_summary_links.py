@@ -254,3 +254,50 @@ def test_summary_projection_does_not_change_search_chunks_answers_or_citations()
     assert answer.answer == link
     assert answer.citations[0].summary == link
     assert answer.citations[0].text == link
+
+
+@pytest.mark.parametrize(
+    ("stored_summary", "displayed_summary"),
+    [
+        ("Case 001 [was delivered](https://tracking.example.test/r).", "Case 001 was delivered."),
+        ("https://tracking.example.test/r", None),
+        ("Case 001 was delivered.", "Case 001 was delivered."),
+    ],
+)
+async def test_mcp_search_cleans_only_summary_projection(stored_summary, displayed_summary):
+    from hermione.mcp.server import mcp
+    from hermione.query.service import SearchResult
+
+    source_url = "https://source.example.test/message"
+    body_link = "[Delivery report](https://body.example.test/report)"
+    row = SearchResult(
+        document_id=uuid.uuid4(),
+        title="Delivery",
+        score=0.9,
+        summary=stored_summary,
+        best_chunk=body_link,
+        source_meta={"url": source_url},
+    )
+    tool = next(tool.fn for tool in mcp._tool_manager._tools.values() if tool.name == "search")
+    with patch("hermione.query.service.search", AsyncMock(return_value=[row])):
+        rendered = await tool(query="delivery")
+    expected = "### Result 1: Delivery\n**Score:** 0.9000\n"
+    expected += f"**Source:** url={source_url}\n"
+    if displayed_summary:
+        expected += f"\n{displayed_summary}\n"
+    expected += f"\n**Best match:** {body_link}\n"
+    assert rendered == expected
+    assert row.summary == stored_summary
+
+
+async def test_mcp_answer_retains_answer_and_source_links():
+    from hermione.mcp.server import mcp
+
+    answer_text = "Read the [report](https://answer.example.test/report)."
+    source_title = "[Delivery report](https://source.example.test/report)"
+    result = SimpleNamespace(text=answer_text, sources=[SimpleNamespace(title=source_title)])
+    tool = next(tool.fn for tool in mcp._tool_manager._tools.values() if tool.name == "answer")
+    with patch("hermione.query.service.answer", AsyncMock(return_value=result)):
+        rendered = await tool(question="Was it delivered?")
+    assert answer_text in rendered
+    assert source_title in rendered
