@@ -11,6 +11,11 @@ from openai import AsyncOpenAI
 
 from hermione.activity.recording import mark_stage_failed, mark_stage_skipped
 from hermione.config import settings
+from hermione.entity_validation import (
+    entity_evidence_text,
+    name_has_evidence,
+    valid_extracted_name,
+)
 
 log = logging.getLogger(__name__)
 
@@ -274,8 +279,13 @@ def _parse_entity_json(
     content: str,
     *,
     context: Mapping[str, object] | None = None,
+    source_text: str | None = None,
 ) -> list[dict]:
-    """Parse LLM entity extraction output defensively. Returns list of entity dicts."""
+    """Validate response types and, when provided, explicit source-name evidence.
+
+    The extraction caller always supplies its actual prompt source. Omitting
+    source_text supports structural parsing only; an empty source accepts none.
+    """
     ctx = dict(context or {})
     if not content.strip():
         _log_llm_warning("entity_empty_response", content, **ctx)
@@ -319,20 +329,37 @@ def _parse_entity_json(
         return []
     result = []
     filtered = 0
+    evidence = entity_evidence_text(source_text) if source_text is not None else None
     for e in entities:
         if not isinstance(e, dict):
             filtered += 1
             continue
-        name = str(e.get("name", "")).strip()
-        etype = str(e.get("type", "")).strip().lower()
-        if not name or etype not in _VALID_ENTITY_TYPES:
+        name = e.get("name")
+        etype = e.get("type")
+        description = e.get("description")
+        if (
+            not isinstance(name, str)
+            or not isinstance(etype, str)
+            or (description is not None and not isinstance(description, str))
+        ):
+            filtered += 1
+            continue
+        # Inspect before stripping: trailing control characters are artifacts too.
+        if not valid_extracted_name(name):
+            filtered += 1
+            continue
+        name = name.strip()
+        etype = etype.strip().lower()
+        if etype not in _VALID_ENTITY_TYPES or (
+            evidence is not None and not name_has_evidence(name, evidence)
+        ):
             filtered += 1
             continue
         result.append(
             {
                 "name": name,
                 "type": etype,
-                "description": str(e["description"]).strip() if e.get("description") else None,
+                "description": description.strip() or None if description is not None else None,
             }
         )
     if filtered:
@@ -378,6 +405,10 @@ async def extract_entities(text: str, title: str = "") -> list[dict]:
         "unless the document treats them as a primary named subject. "
         "Do not include usernames, handles, IDs, or code symbols unless the "
         "document is specifically about that named account or artifact. "
+        "Do not treat URL hosts, paths, query parameters, tracking tokens, "
+        "encoding/control artifacts, or phone numbers as named entities. "
+        "Use the name as explicitly written in readable source prose or link labels; "
+        "do not expand aliases or invent canonical spellings. "
         "Prefer fewer, higher-quality entities. It is better to return 3 strong "
         "entities than 15 weak ones. Limit to 12 entities. "
         "Return ONLY the JSON object, no other text.\n\n"
@@ -385,9 +416,11 @@ async def extract_entities(text: str, title: str = "") -> list[dict]:
         '"description": "AI research company"}]}\n\n'
     )
     user_prompt = ""
+    evidence_title = entity_evidence_text(title)
+    evidence_body = entity_evidence_text(text)[:8000]
     if title:
-        user_prompt += f"Title: {title}\n\n"
-    user_prompt += f"Text:\n{text[:8000]}"
+        user_prompt += f"Title: {evidence_title}\n\n"
+    user_prompt += f"Text:\n{evidence_body}"
     prompt = f"{system_prompt}\n\n{user_prompt}"
 
     response_format = _response_format(
@@ -434,7 +467,9 @@ async def extract_entities(text: str, title: str = "") -> list[dict]:
         "choice_count": _choice_count(resp),
         "finish_reason": _finish_reason(resp),
     }
-    entities = _parse_entity_json(raw, context=context)
+    entities = _parse_entity_json(
+        raw, context=context, source_text=f"{evidence_title}\n\n{evidence_body}"
+    )
     log.debug(
         "llm extract_entities_complete: %s",
         _llm_context(entity_count=len(entities), **context),
