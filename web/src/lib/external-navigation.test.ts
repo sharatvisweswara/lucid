@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { isTauriRuntime, openExternalUrl } from "./external-navigation";
+import { isExternalUrl, isTauriRuntime, openExternalUrl } from "./external-navigation";
 
 const opener = vi.hoisted(() => ({ openUrl: vi.fn() }));
 
@@ -11,6 +11,17 @@ afterEach(() => {
 });
 
 describe("external navigation", () => {
+  it.each(["https://example.test/report", "http://example.test/report", "mailto:help@example.test"])("allows supported external URLs: %s", (url) => {
+    expect(isExternalUrl(url)).toBe(true);
+  });
+
+  it.each(["javascript:alert(1)", "data:text/html,unsafe", "file:///tmp/private", "ftp://example.test", "#section", "/documents/abc", "not a URL"])("never passes an unsupported URL to the desktop opener: %s", async (url) => {
+    (globalThis as typeof globalThis & { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__ = {};
+    expect(isExternalUrl(url)).toBe(false);
+    await expect(openExternalUrl(url)).resolves.toBe(false);
+    expect(opener.openUrl).not.toHaveBeenCalled();
+  });
+
   it("leaves normal web navigation to the browser", async () => {
     expect(isTauriRuntime()).toBe(false);
     await expect(openExternalUrl("https://example.com/source")).resolves.toBe(false);

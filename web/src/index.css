@@ -210,6 +210,19 @@
     --tw-prose-td-borders: var(--outline-variant);
   }
 
+  .markdown-content a[href] {
+    color: var(--primary);
+    text-decoration: underline;
+    text-underline-offset: 0.15em;
+    overflow-wrap: anywhere;
+  }
+
+  .markdown-content a[href]:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+    border-radius: 2px;
+  }
+
   .citation-flash {
     background-color: color-mix(in srgb, var(--primary) 22%, transparent);
     border-radius: var(--radius);
