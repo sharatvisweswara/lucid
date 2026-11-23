@@ -17,6 +17,7 @@ from hermione.ingest.streams.email_capture import (
 )
 from hermione.models.knowledge import DocumentStatus, StreamKind
 from hermione.query.service import QueryScope
+from hermione.summary_text import clean_summary_text
 
 # Allow building response models directly from service dataclasses by attribute.
 _from_attrs = ConfigDict(from_attributes=True)
@@ -93,6 +94,11 @@ class SearchResultModel(BaseModel):
     source_name: str = ""
     content_type: str = ""
     source_meta: dict = Field(default_factory=dict)
+
+    @field_validator("summary")
+    @classmethod
+    def clean_summary(cls, value: str) -> str:
+        return clean_summary_text(value) or ""
 
 
 class SearchResponseModel(BaseModel):
@@ -426,10 +432,15 @@ class DocumentLinkModel(BaseModel):
 
 
 class DocumentSummary(BaseModel):
-    """Matches TypeScript ``DocumentSummary``."""
+    """Link-free output projection, including stored inbox summaries; no DB writes."""
 
     abstract: str | None = None
     summary: str | None = None
+
+    @field_validator("summary", "abstract")
+    @classmethod
+    def clean_summary(cls, value: str | None) -> str | None:
+        return clean_summary_text(value)
 
 
 class LibraryDocumentModel(BaseModel):

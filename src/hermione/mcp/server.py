@@ -7,6 +7,7 @@ from mcp.server.fastmcp import FastMCP
 from pydantic import Field
 
 from hermione.logging import setup_logging
+from hermione.summary_text import clean_summary_text
 
 mcp = FastMCP("hermione", instructions="Hermione personal knowledge engine.")
 
@@ -106,8 +107,9 @@ async def search(query: str, limit: int = 5, source_type: str = "") -> str:
         if r.source_meta:
             meta = ", ".join(f"{k}={v}" for k, v in r.source_meta.items())
             block += f"**Source:** {meta}\n"
-        if r.summary:
-            block += f"\n{r.summary}\n"
+        summary = clean_summary_text(r.summary)
+        if summary:
+            block += f"\n{summary}\n"
         block += f"\n**Best match:** {r.best_chunk}\n"
         parts.append(block)
 
