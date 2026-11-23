@@ -312,9 +312,11 @@ and conservative identity projection. Entity-only retry, source-local identity
 and source inspection are implemented and tested, with a 32-original local-model
 comparison. See [implementation and results](../history/entity-pipeline-2026-11-23.md).
 This supersedes the initial separate legacy-entity rollout rule for the enabled
-path; the disabled-feature path remains legacy. No factual fuzzy associations,
-walkthrough installation or backfill are included in this follow-up. Broader
-human quality review and the association pilot remain open.
+path; the disabled-feature path remains legacy. The user subsequently authorized
+installation and relaunch: the walkthrough now runs the update, including D3 4B
+at 8K and the entity-scope migration. Combined merged-branch verification passed
+957 backend and 250 frontend tests. No factual fuzzy associations or backfill
+were run. Broader human quality review and the association pilot remain open.
 
 | Risk | Response / validation |
 |---|---|

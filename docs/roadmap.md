@@ -113,8 +113,11 @@ rejection/verification and document-local identity resolution are implemented an
 tested in source. Entity-only retry and source inspection are included. A frozen
 24-document comparison plus eight fresh originals improves the reported ID/contact
 mistakes but retains some promotional/category/role errors. See
-[comparison](history/entity-pipeline-2026-11-23.md). This addition is not yet deployed;
-existing-library backfill remains deferred.
+[comparison](history/entity-pipeline-2026-11-23.md). Installed and relaunched in
+the walkthrough with the selected D3 4B classifier at 8K. The completed email
+body-link, summary-link and legacy entity-guardrail branches are integrated too;
+combined verification passed 957 backend and 250 frontend tests.
+Existing-library backfill remains deferred to overnight and has not been started.
 
 Current classification scope is personal: finance and travel, with order and
 reservation extraction. Travel includes immigration/visa applications and updates

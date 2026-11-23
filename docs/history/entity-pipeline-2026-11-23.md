@@ -2,8 +2,12 @@
 
 The shared understanding pipeline now implements **URL-free original text →
 candidate extraction → rejection/validation → identity resolution**. It is
-implemented and tested in source; it has not been installed in the walkthrough,
-and no live schema migration or library backfill was run.
+At the comparison checkpoint it was implemented and tested in source, before
+walkthrough installation or live migration; no library backfill was run.
+
+**Subsequent authorized installation:** the app and backend were updated and
+relaunched later on 2026-11-23. The migration is installed; backfill remains
+deferred. The initial comparison boundary above is retained as experiment history.
 
 ## What changed
 
@@ -151,3 +155,55 @@ The private archive receipt records hashes; none of those email bodies, IDs or
 model outputs are committed to the repository.
 Verified archive: 44 files, 1,475,597 bytes, SHA-256
 `c1cae789108c7c694efddc1080a82e9da608bd0b4c9aa6b6ee91d971d16efbb3`.
+
+## Authorized installation and completed-branch integration
+
+The user requested installation, relaunch and merging all completed work into
+main, leaving backfill for overnight. Three completed branches were still outside
+the feature branch and were integrated before installation: email body-link
+rendering (`e72a890`), legacy entity evidence guardrails (`09e5e43`), and generated/
+historical summary-link cleanup (`e0a73e8`, including `f2bcfb9`). The summary merge
+retains both evidence validation and the comprehensive link sanitizer. Class-guided
+summaries and the new entity path remain intact. Both generated summary fields
+are link-free; original source body links remain clickable. Integration corrected
+the older abstract-link test expectation and waits for asynchronous popover focus
+restoration instead of asserting before it completes.
+
+Combined checks: **957 backend tests pass, two opt-in skips; 250 frontend tests
+pass**. TypeScript, source/tests Ruff and frontend lint pass with the existing
+Activity test warning and two existing frontend lint warnings. Production web
+and Tauri app builds pass with the existing JS bundle-size warning.
+
+Installation reuses the installed linux/arm64 dependency runtime because its
+`uv.lock` hash exactly matches the repository. New source, migrations and startup
+scripts are copied into a local backend image; the final built static assets are
+packaged into the existing nginx runtime. This is a local source-layer update,
+not a newly published release or new dependency build. The BuildKit container
+could not resolve engine-local image IDs, so the Podman-native builder used verified
+local tags. The web image uses a separate static-assets context because the main
+Docker context intentionally excludes `web/dist`.
+
+The walkthrough now uses:
+
+- Backend: `sha256:b23aa19adaf9fb545149dc7b8084b28e79ad64c322ae5e2190ab985cfd89a032`.
+- Web: `sha256:9ff177a41189c80bf4dcbf71ba5222efae893dd7c757eebab5793ec1cf8de6d0`.
+- Source implementation revision `fcedc55`; integration-test correction `f7979e1`.
+- Existing cached D3 4B alias `hermione-d3-8k`, context 8192, replacing the still-
+  configured Tev alias in both API and worker. NuExtract/summary settings remain.
+- Alembic head `d0f3a6b9c2e5`; the identity-scope column is present.
+
+API and worker each match the repository's complete 101-file Python source hash
+`44504f388dff6401fd2b01a880a01d9142605b0328edaffe3c82702f95fce8b2` and report
+understanding enabled, `grounded-mentions-v3`, D3 and 8192. The classifier check
+reads native model metadata without inference. Liveness, readiness, bootstrap
+and the static web endpoint all return HTTP 200.
+
+The app at `/Users/sharat/Applications/Hermione.app` is locally ad-hoc signed;
+strict deep bundle verification passes. Installed/built executable SHA-256 is
+`ebba829854717b642fd2e35f4c586977b1b1b25d687ac57ec259cd12c8b361b3`.
+The relaunched process was observed as PID 86998. No native rendered-content
+walkthrough is claimed. Previous app and operator/release configuration are kept
+in a private installation backup. No hosted call, model download, personal-document
+analysis or bulk backfill was invoked for installation checks. Normal enabled
+processing remains available; existing-library backfill is deferred, not scheduled
+by this update. Private receipts and probes live beside the walkthrough bundle.

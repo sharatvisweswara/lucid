@@ -48,8 +48,8 @@ No legacy conversion or old-data backfill is implemented.
 
 ## Validated named mentions and identity
 
-Implemented in source on 2026-11-23; this addition has not yet been installed in
-the walkthrough. The enabled understanding path replaces the separate
+Implemented and installed in the walkthrough on 2026-11-23. The enabled
+understanding path replaces the separate
 display-text entity extractor with:
 
 `URL-free original evidence → candidate mentions → rejection/validation → identity resolution`

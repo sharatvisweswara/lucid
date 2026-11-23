@@ -14,13 +14,17 @@ issues and software releases are deferred. Cutoffs remain 0.5; context remains 8
 
 ## Local configuration
 
-Classification starts with Tev1 0.8B at **8,192 tokens**. Extraction uses
+The walkthrough now uses the selected D3 4B alias `hermione-d3-8k` at **8,192
+tokens**. The original Tev bootstrap recipe below remains available for a fresh
+Tev installation; it does not describe the selected walkthrough classifier. Extraction uses
 `numind/nuextract3:Q4_K_M`; summarization uses the normal configured LLM. There
 is no automatic hosted fallback. The classifier is separate from email triage
 and its fixed four-label shadow experiment.
 
 With the source Tev model already cached in Ollama, prepare the app-specific
-variant without loading a model or downloading weights:
+Tev variant without loading a model or downloading weights. This optional
+historical recipe does not create `hermione-d3-8k` and is unnecessary for the
+current walkthrough, where that D3 alias is already cached:
 
 ```sh
 .venv/bin/python scripts/prepare-understanding.py --base-url http://127.0.0.1:11434
@@ -31,7 +35,7 @@ Set the API and worker's shared operator configuration:
 ```dotenv
 UNDERSTANDING_ENABLED=true
 UNDERSTANDING_BASE_URL=http://host.docker.internal:11434
-UNDERSTANDING_CLASSIFIER_MODEL=hermione-tev-8k
+UNDERSTANDING_CLASSIFIER_MODEL=hermione-d3-8k
 UNDERSTANDING_CLASSIFIER_CONTEXT=8192
 UNDERSTANDING_EXTRACTOR_MODEL=numind/nuextract3:Q4_K_M
 UNDERSTANDING_TIMEOUT_SECONDS=90
@@ -79,9 +83,9 @@ Use `stage=extraction` to reuse matching classification, or `stage=summary` to
 reuse matching class/extraction results. Unavailable or configuration-mismatched
 inputs return a conflict rather than silently running a different stage.
 The source implementation also supports `stage=entities` and **Analyze entities
-only**, without rerunning classification, summaries or embeddings. Apply migration
-`d0f3a6b9c2e5` and deploy the updated API, worker and UI before using this addition;
-it has not yet been installed in the walkthrough. The named-entity section shows
+only**, without rerunning classification, summaries or embeddings. Migration
+`d0f3a6b9c2e5` and the updated API, worker and UI were installed in the walkthrough
+on 2026-11-23. Fresh deployments must apply that migration first. The named-entity section shows
 accepted names, rejected candidates and original passage highlights. Names are
 source-scoped unless explicitly matched to a curated identity. Lists are bounded
 selections, not exhaustive inventories. Failed-window/partial coverage and retained
