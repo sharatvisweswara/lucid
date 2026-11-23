@@ -26,6 +26,8 @@ STAGES = {
     "poll": "Polling source",
     "acquire": "Acquiring content",
     "normalize": "Normalizing content",
+    "classify": "Classifying content",
+    "extract": "Extracting structured information",
     "email_cleanup": "Cleaning email content",
     "chunk": "Creating chunks",
     "embed": "Embedding chunks",
@@ -58,8 +60,18 @@ RESULT_MESSAGES = {
     "document_missing": "Document no longer exists; no content was processed.",
     "optional_skipped": "This optional step was not needed for this content.",
     "fallback": "Model output was unusable; fallback preserved. Check model settings.",
+    "understanding_complete": "Document analysis completed.",
+    "understanding_stale": (
+        "A newer analysis or source superseded this result; it was not published."
+    ),
+    "understanding_partial": (
+        "Document analysis finished with missing or failed steps. Review the results."
+    ),
 }
 COUNT_KEYS = {
+    "classes",
+    "objects",
+    "understanding_runs",
     "discovered",
     "processed",
     "failed",

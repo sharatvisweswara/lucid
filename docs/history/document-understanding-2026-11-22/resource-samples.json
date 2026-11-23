@@ -1,0 +1,1483 @@
+{
+  "baseline": {
+    "pressure": 1,
+    "swap_mib": 5803.25
+  },
+  "samples": [
+    {
+      "pressure": 1,
+      "swap_mib": 5803.25,
+      "seconds": 0.051,
+      "models": [
+        {
+          "name": "llama3.2:3b",
+          "size_vram": 2343095499,
+          "context_length": 4096
+        }
+      ]
+    },
+    {
+      "pressure": 1,
+      "swap_mib": 5803.25,
+      "seconds": 0.887,
+      "models": [
+        {
+          "name": "llama3.2:3b",
+          "size_vram": 2343095499,
+          "context_length": 4096
+        },
+        {
+          "name": "hermione-tev-8k:latest",
+          "size_vram": 803114836,
+          "context_length": 8192
+        }
+      ]
+    },
+    {
+      "pressure": 1,
+      "swap_mib": 5803.25,
+      "seconds": 1.302,
+      "models": [
+        {
+          "name": "llama3.2:3b",
+          "size_vram": 2343095499,
+          "context_length": 4096
+        },
+        {
+          "name": "hermione-tev-8k:latest",
+          "size_vram": 803114836,
+          "context_length": 8192
+        }
+      ]
+    },
+    {
+      "pressure": 1,
+      "swap_mib": 5803.25,
+      "seconds": 1.719,
+      "models": [
+        {
+          "name": "llama3.2:3b",
+          "size_vram": 2343095499,
+          "context_length": 4096
+        },
+        {
+          "name": "hermione-tev-8k:latest",
+          "size_vram": 803114836,
+          "context_length": 8192
+        }
+      ]
+    },
+    {
+      "pressure": 1,
+      "swap_mib": 5803.25,
+      "seconds": 2.135,
+      "models": [
+        {
+          "name": "llama3.2:3b",
+          "size_vram": 2343095499,
+          "context_length": 4096
+        },
+        {
+          "name": "hermione-tev-8k:latest",
+          "size_vram": 800395072,
+          "context_length": 8192
+        }
+      ]
+    },
+    {
+      "pressure": 1,
+      "swap_mib": 5803.25,
+      "seconds": 2.547,
+      "models": [
+        {
+          "name": "llama3.2:3b",
+          "size_vram": 2343095499,
+          "context_length": 4096
+        },
+        {
+          "name": "hermione-tev-8k:latest",
+          "size_vram": 1093273267,
+          "context_length": 8192
+        }
+      ]
+    },
+    {
+      "pressure": 1,
+      "swap_mib": 5803.25,
+      "seconds": 2.915,
+      "models": []
+    },
+    {
+      "pressure": 1,
+      "swap_mib": 5803.25,
+      "seconds": 3.282,
+      "models": []
+    },
+    {
+      "pressure": 1,
+      "swap_mib": 5803.25,
+      "seconds": 3.648,
+      "models": []
+    },
+    {
+      "pressure": 1,
+      "swap_mib": 5803.25,
+      "seconds": 4.017,
+      "models": []
+    },
+    {
+      "pressure": 1,
+      "swap_mib": 5803.25,
+      "seconds": 4.383,
+      "models": []
+    },
+    {
+      "pressure": 1,
+      "swap_mib": 5803.25,
+      "seconds": 4.749,
+      "models": []
+    },
+    {
+      "pressure": 1,
+      "swap_mib": 5803.25,
+      "seconds": 5.119,
+      "models": []
+    },
+    {
+      "pressure": 1,
+      "swap_mib": 5803.25,
+      "seconds": 5.488,
+      "models": []
+    },
+    {
+      "pressure": 1,
+      "swap_mib": 5803.25,
+      "seconds": 5.861,
+      "models": [
+        {
+          "name": "numind/nuextract3:Q4_K_M",
+          "size_vram": 3805303274,
+          "context_length": 32768
+        }
+      ]
+    },
+    {
+      "pressure": 1,
+      "swap_mib": 5803.25,
+      "seconds": 6.227,
+      "models": [
+        {
+          "name": "numind/nuextract3:Q4_K_M",
+          "size_vram": 3805303274,
+          "context_length": 32768
+        }
+      ]
+    },
+    {
+      "pressure": 1,
+      "swap_mib": 5803.25,
+      "seconds": 6.591,
+      "models": [
+        {
+          "name": "numind/nuextract3:Q4_K_M",
+          "size_vram": 3805303274,
+          "context_length": 32768
+        }
+      ]
+    },
+    {
+      "pressure": 1,
+      "swap_mib": 5803.25,
+      "seconds": 6.957,
+      "models": [
+        {
+          "name": "numind/nuextract3:Q4_K_M",
+          "size_vram": 3805303274,
+          "context_length": 32768
+        }
+      ]
+    },
+    {
+      "pressure": 1,
+      "swap_mib": 5803.25,
+      "seconds": 7.325,
+      "models": [
+        {
+          "name": "numind/nuextract3:Q4_K_M",
+          "size_vram": 3805303274,
+          "context_length": 32768
+        }
+      ]
+    },
+    {
+      "pressure": 1,
+      "swap_mib": 5803.25,
+      "seconds": 7.69,
+      "models": [
+        {
+          "name": "numind/nuextract3:Q4_K_M",
+          "size_vram": 3805303274,
+          "context_length": 32768
+        }
+      ]
+    },
+    {
+      "pressure": 1,
+      "swap_mib": 5803.25,
+      "seconds": 8.059,
+      "models": [
+        {
+          "name": "numind/nuextract3:Q4_K_M",
+          "size_vram": 3805303274,
+          "context_length": 32768
+        }
+      ]
+    },
+    {
+      "pressure": 1,
+      "swap_mib": 5803.25,
+      "seconds": 8.424,
+      "models": [
+        {
+          "name": "numind/nuextract3:Q4_K_M",
+          "size_vram": 3805303274,
+          "context_length": 32768
+        }
+      ]
+    },
+    {
+      "pressure": 1,
+      "swap_mib": 5803.25,
+      "seconds": 8.793,
+      "models": [
+        {
+          "name": "numind/nuextract3:Q4_K_M",
+          "size_vram": 3805303274,
+          "context_length": 32768
+        }
+      ]
+    },
+    {
+      "pressure": 1,
+      "swap_mib": 5803.25,
+      "seconds": 9.162,
+      "models": [
+        {
+          "name": "numind/nuextract3:Q4_K_M",
+          "size_vram": 3805303274,
+          "context_length": 32768
+        }
+      ]
+    },
+    {
+      "pressure": 1,
+      "swap_mib": 5803.25,
+      "seconds": 9.523,
+      "models": [
+        {
+          "name": "numind/nuextract3:Q4_K_M",
+          "size_vram": 3805303274,
+          "context_length": 32768
+        }
+      ]
+    },
+    {
+      "pressure": 1,
+      "swap_mib": 5803.25,
+      "seconds": 9.891,
+      "models": [
+        {
+          "name": "numind/nuextract3:Q4_K_M",
+          "size_vram": 3805303274,
+          "context_length": 32768
+        }
+      ]
+    },
+    {
+      "pressure": 1,
+      "swap_mib": 5803.25,
+      "seconds": 10.257,
+      "models": [
+        {
+          "name": "numind/nuextract3:Q4_K_M",
+          "size_vram": 3805303274,
+          "context_length": 32768
+        }
+      ]
+    },
+    {
+      "pressure": 1,
+      "swap_mib": 5803.25,
+      "seconds": 10.626,
+      "models": [
+        {
+          "name": "numind/nuextract3:Q4_K_M",
+          "size_vram": 3805303274,
+          "context_length": 32768
+        }
+      ]
+    },
+    {
+      "pressure": 1,
+      "swap_mib": 5803.25,
+      "seconds": 10.994,
+      "models": [
+        {
+          "name": "numind/nuextract3:Q4_K_M",
+          "size_vram": 3805303274,
+          "context_length": 32768
+        }
+      ]
+    },
+    {
+      "pressure": 1,
+      "swap_mib": 5803.25,
+      "seconds": 11.362,
+      "models": [
+        {
+          "name": "numind/nuextract3:Q4_K_M",
+          "size_vram": 3805303274,
+          "context_length": 32768
+        }
+      ]
+    },
+    {
+      "pressure": 1,
+      "swap_mib": 5803.25,
+      "seconds": 11.73,
+      "models": [
+        {
+          "name": "numind/nuextract3:Q4_K_M",
+          "size_vram": 3805303274,
+          "context_length": 32768
+        }
+      ]
+    },
+    {
+      "pressure": 1,
+      "swap_mib": 5803.25,
+      "seconds": 12.099,
+      "models": [
+        {
+          "name": "numind/nuextract3:Q4_K_M",
+          "size_vram": 3805303274,
+          "context_length": 32768
+        }
+      ]
+    },
+    {
+      "pressure": 1,
+      "swap_mib": 5803.25,
+      "seconds": 12.466,
+      "models": [
+        {
+          "name": "numind/nuextract3:Q4_K_M",
+          "size_vram": 3805303274,
+          "context_length": 32768
+        }
+      ]
+    },
+    {
+      "pressure": 1,
+      "swap_mib": 5803.25,
+      "seconds": 12.834,
+      "models": [
+        {
+          "name": "numind/nuextract3:Q4_K_M",
+          "size_vram": 3805303274,
+          "context_length": 32768
+        }
+      ]
+    },
+    {
+      "pressure": 1,
+      "swap_mib": 5803.25,
+      "seconds": 13.202,
+      "models": [
+        {
+          "name": "numind/nuextract3:Q4_K_M",
+          "size_vram": 3805303274,
+          "context_length": 32768
+        }
+      ]
+    },
+    {
+      "pressure": 1,
+      "swap_mib": 5803.25,
+      "seconds": 13.569,
+      "models": [
+        {
+          "name": "numind/nuextract3:Q4_K_M",
+          "size_vram": 3805303274,
+          "context_length": 32768
+        }
+      ]
+    },
+    {
+      "pressure": 1,
+      "swap_mib": 5803.25,
+      "seconds": 13.936,
+      "models": [
+        {
+          "name": "numind/nuextract3:Q4_K_M",
+          "size_vram": 3805303274,
+          "context_length": 32768
+        }
+      ]
+    },
+    {
+      "pressure": 1,
+      "swap_mib": 5803.25,
+      "seconds": 14.305,
+      "models": [
+        {
+          "name": "numind/nuextract3:Q4_K_M",
+          "size_vram": 3805303274,
+          "context_length": 32768
+        }
+      ]
+    },
+    {
+      "pressure": 1,
+      "swap_mib": 5803.25,
+      "seconds": 14.673,
+      "models": [
+        {
+          "name": "numind/nuextract3:Q4_K_M",
+          "size_vram": 3805303274,
+          "context_length": 32768
+        }
+      ]
+    },
+    {
+      "pressure": 1,
+      "swap_mib": 5803.25,
+      "seconds": 15.041,
+      "models": [
+        {
+          "name": "numind/nuextract3:Q4_K_M",
+          "size_vram": 3805303274,
+          "context_length": 32768
+        }
+      ]
+    },
+    {
+      "pressure": 1,
+      "swap_mib": 5803.25,
+      "seconds": 15.408,
+      "models": [
+        {
+          "name": "numind/nuextract3:Q4_K_M",
+          "size_vram": 3805303274,
+          "context_length": 32768
+        }
+      ]
+    },
+    {
+      "pressure": 1,
+      "swap_mib": 5803.25,
+      "seconds": 15.776,
+      "models": [
+        {
+          "name": "numind/nuextract3:Q4_K_M",
+          "size_vram": 3805303274,
+          "context_length": 32768
+        }
+      ]
+    },
+    {
+      "pressure": 1,
+      "swap_mib": 5803.25,
+      "seconds": 16.148,
+      "models": [
+        {
+          "name": "numind/nuextract3:Q4_K_M",
+          "size_vram": 3805303274,
+          "context_length": 32768
+        }
+      ]
+    },
+    {
+      "pressure": 1,
+      "swap_mib": 5803.25,
+      "seconds": 16.516,
+      "models": [
+        {
+          "name": "numind/nuextract3:Q4_K_M",
+          "size_vram": 3805303274,
+          "context_length": 32768
+        }
+      ]
+    },
+    {
+      "pressure": 1,
+      "swap_mib": 5803.25,
+      "seconds": 16.884,
+      "models": [
+        {
+          "name": "numind/nuextract3:Q4_K_M",
+          "size_vram": 3805303274,
+          "context_length": 32768
+        }
+      ]
+    },
+    {
+      "pressure": 1,
+      "swap_mib": 5803.25,
+      "seconds": 17.254,
+      "models": [
+        {
+          "name": "numind/nuextract3:Q4_K_M",
+          "size_vram": 3805303274,
+          "context_length": 32768
+        }
+      ]
+    },
+    {
+      "pressure": 1,
+      "swap_mib": 5803.25,
+      "seconds": 17.624,
+      "models": [
+        {
+          "name": "numind/nuextract3:Q4_K_M",
+          "size_vram": 3805303274,
+          "context_length": 32768
+        }
+      ]
+    },
+    {
+      "pressure": 1,
+      "swap_mib": 5803.25,
+      "seconds": 17.993,
+      "models": [
+        {
+          "name": "numind/nuextract3:Q4_K_M",
+          "size_vram": 3805303274,
+          "context_length": 32768
+        }
+      ]
+    },
+    {
+      "pressure": 1,
+      "swap_mib": 5803.25,
+      "seconds": 18.419,
+      "models": [
+        {
+          "name": "numind/nuextract3:Q4_K_M",
+          "size_vram": 3805303274,
+          "context_length": 32768
+        }
+      ]
+    },
+    {
+      "pressure": 1,
+      "swap_mib": 5803.25,
+      "seconds": 18.785,
+      "models": [
+        {
+          "name": "numind/nuextract3:Q4_K_M",
+          "size_vram": 3805303274,
+          "context_length": 32768
+        }
+      ]
+    },
+    {
+      "pressure": 1,
+      "swap_mib": 5803.25,
+      "seconds": 19.151,
+      "models": [
+        {
+          "name": "numind/nuextract3:Q4_K_M",
+          "size_vram": 3805303274,
+          "context_length": 32768
+        }
+      ]
+    },
+    {
+      "pressure": 1,
+      "swap_mib": 5803.25,
+      "seconds": 19.52,
+      "models": [
+        {
+          "name": "numind/nuextract3:Q4_K_M",
+          "size_vram": 3805303274,
+          "context_length": 32768
+        }
+      ]
+    },
+    {
+      "pressure": 1,
+      "swap_mib": 5803.25,
+      "seconds": 19.894,
+      "models": [
+        {
+          "name": "numind/nuextract3:Q4_K_M",
+          "size_vram": 3805303274,
+          "context_length": 32768
+        }
+      ]
+    },
+    {
+      "pressure": 1,
+      "swap_mib": 5803.25,
+      "seconds": 20.268,
+      "models": [
+        {
+          "name": "numind/nuextract3:Q4_K_M",
+          "size_vram": 3805303274,
+          "context_length": 32768
+        }
+      ]
+    },
+    {
+      "pressure": 1,
+      "swap_mib": 5803.25,
+      "seconds": 20.637,
+      "models": [
+        {
+          "name": "llama3.2:3b",
+          "size_vram": 2343095499,
+          "context_length": 4096
+        },
+        {
+          "name": "numind/nuextract3:Q4_K_M",
+          "size_vram": 3805303274,
+          "context_length": 32768
+        }
+      ]
+    },
+    {
+      "pressure": 1,
+      "swap_mib": 5803.25,
+      "seconds": 21.009,
+      "models": [
+        {
+          "name": "llama3.2:3b",
+          "size_vram": 2343095499,
+          "context_length": 4096
+        },
+        {
+          "name": "numind/nuextract3:Q4_K_M",
+          "size_vram": 3805303274,
+          "context_length": 32768
+        }
+      ]
+    },
+    {
+      "pressure": 1,
+      "swap_mib": 5803.25,
+      "seconds": 21.376,
+      "models": [
+        {
+          "name": "llama3.2:3b",
+          "size_vram": 2343095499,
+          "context_length": 4096
+        },
+        {
+          "name": "numind/nuextract3:Q4_K_M",
+          "size_vram": 3805303274,
+          "context_length": 32768
+        }
+      ]
+    },
+    {
+      "pressure": 1,
+      "swap_mib": 5803.25,
+      "seconds": 21.747,
+      "models": [
+        {
+          "name": "llama3.2:3b",
+          "size_vram": 2343095499,
+          "context_length": 4096
+        },
+        {
+          "name": "numind/nuextract3:Q4_K_M",
+          "size_vram": 3805303274,
+          "context_length": 32768
+        }
+      ]
+    },
+    {
+      "pressure": 1,
+      "swap_mib": 5803.25,
+      "seconds": 23.196,
+      "models": [
+        {
+          "name": "llama3.2:3b",
+          "size_vram": 2343095499,
+          "context_length": 4096
+        },
+        {
+          "name": "hermione-tev-8k:latest",
+          "size_vram": 800689996,
+          "context_length": 8192
+        },
+        {
+          "name": "numind/nuextract3:Q4_K_M",
+          "size_vram": 3805303274,
+          "context_length": 32768
+        }
+      ]
+    },
+    {
+      "pressure": 1,
+      "swap_mib": 5803.25,
+      "seconds": 23.614,
+      "models": [
+        {
+          "name": "llama3.2:3b",
+          "size_vram": 2343095499,
+          "context_length": 4096
+        },
+        {
+          "name": "hermione-tev-8k:latest",
+          "size_vram": 800689996,
+          "context_length": 8192
+        }
+      ]
+    },
+    {
+      "pressure": 1,
+      "swap_mib": 5803.25,
+      "seconds": 24.031,
+      "models": [
+        {
+          "name": "llama3.2:3b",
+          "size_vram": 2343095499,
+          "context_length": 4096
+        },
+        {
+          "name": "hermione-tev-8k:latest",
+          "size_vram": 800689996,
+          "context_length": 8192
+        }
+      ]
+    },
+    {
+      "pressure": 1,
+      "swap_mib": 5803.25,
+      "seconds": 24.449,
+      "models": [
+        {
+          "name": "llama3.2:3b",
+          "size_vram": 2343095499,
+          "context_length": 4096
+        },
+        {
+          "name": "hermione-tev-8k:latest",
+          "size_vram": 1174944801,
+          "context_length": 8192
+        }
+      ]
+    },
+    {
+      "pressure": 1,
+      "swap_mib": 5803.25,
+      "seconds": 24.819,
+      "models": [
+        {
+          "name": "llama3.2:3b",
+          "size_vram": 2343095499,
+          "context_length": 4096
+        },
+        {
+          "name": "hermione-tev-8k:latest",
+          "size_vram": 1233937039,
+          "context_length": 8192
+        }
+      ]
+    },
+    {
+      "pressure": 1,
+      "swap_mib": 5803.25,
+      "seconds": 25.189,
+      "models": [
+        {
+          "name": "llama3.2:3b",
+          "size_vram": 2343095499,
+          "context_length": 4096
+        },
+        {
+          "name": "hermione-tev-8k:latest",
+          "size_vram": 1233937039,
+          "context_length": 8192
+        }
+      ]
+    },
+    {
+      "pressure": 2,
+      "swap_mib": 5803.25,
+      "seconds": 25.554,
+      "models": [
+        {
+          "name": "llama3.2:3b",
+          "size_vram": 2343095499,
+          "context_length": 4096
+        },
+        {
+          "name": "hermione-tev-8k:latest",
+          "size_vram": 1233937039,
+          "context_length": 8192
+        }
+      ]
+    },
+    {
+      "pressure": 2,
+      "swap_mib": 5803.25,
+      "seconds": 25.925,
+      "models": [
+        {
+          "name": "llama3.2:3b",
+          "size_vram": 2343095499,
+          "context_length": 4096
+        },
+        {
+          "name": "hermione-tev-8k:latest",
+          "size_vram": 1008140864,
+          "context_length": 8192
+        }
+      ]
+    },
+    {
+      "pressure": 2,
+      "swap_mib": 5803.25,
+      "seconds": 26.297,
+      "models": [
+        {
+          "name": "llama3.2:3b",
+          "size_vram": 2343095499,
+          "context_length": 4096
+        },
+        {
+          "name": "hermione-tev-8k:latest",
+          "size_vram": 1008140864,
+          "context_length": 8192
+        }
+      ]
+    },
+    {
+      "pressure": 2,
+      "swap_mib": 5803.25,
+      "seconds": 26.665,
+      "models": [
+        {
+          "name": "llama3.2:3b",
+          "size_vram": 2343095499,
+          "context_length": 4096
+        },
+        {
+          "name": "numind/nuextract3:Q4_K_M",
+          "size_vram": 3901887609,
+          "context_length": 32768
+        },
+        {
+          "name": "hermione-tev-8k:latest",
+          "size_vram": 1008140864,
+          "context_length": 8192
+        }
+      ]
+    },
+    {
+      "pressure": 2,
+      "swap_mib": 5803.25,
+      "seconds": 27.036,
+      "models": [
+        {
+          "name": "llama3.2:3b",
+          "size_vram": 2343095499,
+          "context_length": 4096
+        },
+        {
+          "name": "numind/nuextract3:Q4_K_M",
+          "size_vram": 3901887609,
+          "context_length": 32768
+        },
+        {
+          "name": "hermione-tev-8k:latest",
+          "size_vram": 822480704,
+          "context_length": 8192
+        }
+      ]
+    },
+    {
+      "pressure": 2,
+      "swap_mib": 5803.25,
+      "seconds": 27.403,
+      "models": [
+        {
+          "name": "llama3.2:3b",
+          "size_vram": 2343095499,
+          "context_length": 4096
+        },
+        {
+          "name": "numind/nuextract3:Q4_K_M",
+          "size_vram": 3901887609,
+          "context_length": 32768
+        },
+        {
+          "name": "hermione-tev-8k:latest",
+          "size_vram": 822480704,
+          "context_length": 8192
+        }
+      ]
+    },
+    {
+      "pressure": 2,
+      "swap_mib": 5803.25,
+      "seconds": 27.772,
+      "models": [
+        {
+          "name": "llama3.2:3b",
+          "size_vram": 2343095499,
+          "context_length": 4096
+        },
+        {
+          "name": "numind/nuextract3:Q4_K_M",
+          "size_vram": 3901887609,
+          "context_length": 32768
+        },
+        {
+          "name": "hermione-tev-8k:latest",
+          "size_vram": 822480704,
+          "context_length": 8192
+        }
+      ]
+    },
+    {
+      "pressure": 2,
+      "swap_mib": 5803.25,
+      "seconds": 28.141,
+      "models": [
+        {
+          "name": "llama3.2:3b",
+          "size_vram": 2343095499,
+          "context_length": 4096
+        },
+        {
+          "name": "numind/nuextract3:Q4_K_M",
+          "size_vram": 3901887609,
+          "context_length": 32768
+        },
+        {
+          "name": "hermione-tev-8k:latest",
+          "size_vram": 822480704,
+          "context_length": 8192
+        }
+      ]
+    },
+    {
+      "pressure": 2,
+      "swap_mib": 5803.25,
+      "seconds": 28.508,
+      "models": [
+        {
+          "name": "llama3.2:3b",
+          "size_vram": 2343095499,
+          "context_length": 4096
+        },
+        {
+          "name": "numind/nuextract3:Q4_K_M",
+          "size_vram": 3901887609,
+          "context_length": 32768
+        },
+        {
+          "name": "hermione-tev-8k:latest",
+          "size_vram": 822480704,
+          "context_length": 8192
+        }
+      ]
+    },
+    {
+      "pressure": 2,
+      "swap_mib": 5803.25,
+      "seconds": 28.874,
+      "models": [
+        {
+          "name": "llama3.2:3b",
+          "size_vram": 2343095499,
+          "context_length": 4096
+        },
+        {
+          "name": "numind/nuextract3:Q4_K_M",
+          "size_vram": 3901887609,
+          "context_length": 32768
+        },
+        {
+          "name": "hermione-tev-8k:latest",
+          "size_vram": 776965952,
+          "context_length": 8192
+        }
+      ]
+    },
+    {
+      "pressure": 2,
+      "swap_mib": 5803.25,
+      "seconds": 29.241,
+      "models": [
+        {
+          "name": "llama3.2:3b",
+          "size_vram": 2343095499,
+          "context_length": 4096
+        },
+        {
+          "name": "numind/nuextract3:Q4_K_M",
+          "size_vram": 3901887609,
+          "context_length": 32768
+        },
+        {
+          "name": "hermione-tev-8k:latest",
+          "size_vram": 776965952,
+          "context_length": 8192
+        }
+      ]
+    },
+    {
+      "pressure": 2,
+      "swap_mib": 5803.25,
+      "seconds": 29.604,
+      "models": [
+        {
+          "name": "llama3.2:3b",
+          "size_vram": 2343095499,
+          "context_length": 4096
+        },
+        {
+          "name": "numind/nuextract3:Q4_K_M",
+          "size_vram": 3901887609,
+          "context_length": 32768
+        },
+        {
+          "name": "hermione-tev-8k:latest",
+          "size_vram": 776965952,
+          "context_length": 8192
+        }
+      ]
+    },
+    {
+      "pressure": 2,
+      "swap_mib": 5803.25,
+      "seconds": 29.977,
+      "models": [
+        {
+          "name": "llama3.2:3b",
+          "size_vram": 2343095499,
+          "context_length": 4096
+        },
+        {
+          "name": "numind/nuextract3:Q4_K_M",
+          "size_vram": 3901887609,
+          "context_length": 32768
+        }
+      ]
+    },
+    {
+      "pressure": 2,
+      "swap_mib": 5803.25,
+      "seconds": 30.345,
+      "models": [
+        {
+          "name": "llama3.2:3b",
+          "size_vram": 2343095499,
+          "context_length": 4096
+        },
+        {
+          "name": "numind/nuextract3:Q4_K_M",
+          "size_vram": 3901887609,
+          "context_length": 32768
+        }
+      ]
+    },
+    {
+      "pressure": 2,
+      "swap_mib": 5803.25,
+      "seconds": 30.714,
+      "models": [
+        {
+          "name": "llama3.2:3b",
+          "size_vram": 2343095499,
+          "context_length": 4096
+        },
+        {
+          "name": "numind/nuextract3:Q4_K_M",
+          "size_vram": 3901887609,
+          "context_length": 32768
+        }
+      ]
+    },
+    {
+      "pressure": 2,
+      "swap_mib": 5803.25,
+      "seconds": 31.082,
+      "models": [
+        {
+          "name": "llama3.2:3b",
+          "size_vram": 2343095499,
+          "context_length": 4096
+        },
+        {
+          "name": "numind/nuextract3:Q4_K_M",
+          "size_vram": 3901887609,
+          "context_length": 32768
+        }
+      ]
+    },
+    {
+      "pressure": 2,
+      "swap_mib": 5803.25,
+      "seconds": 31.45,
+      "models": [
+        {
+          "name": "llama3.2:3b",
+          "size_vram": 2343095499,
+          "context_length": 4096
+        },
+        {
+          "name": "numind/nuextract3:Q4_K_M",
+          "size_vram": 3901887609,
+          "context_length": 32768
+        }
+      ]
+    },
+    {
+      "pressure": 2,
+      "swap_mib": 5803.25,
+      "seconds": 31.818,
+      "models": [
+        {
+          "name": "llama3.2:3b",
+          "size_vram": 2343095499,
+          "context_length": 4096
+        },
+        {
+          "name": "numind/nuextract3:Q4_K_M",
+          "size_vram": 3901887609,
+          "context_length": 32768
+        }
+      ]
+    },
+    {
+      "pressure": 2,
+      "swap_mib": 5803.25,
+      "seconds": 32.185,
+      "models": [
+        {
+          "name": "llama3.2:3b",
+          "size_vram": 2343095499,
+          "context_length": 4096
+        },
+        {
+          "name": "numind/nuextract3:Q4_K_M",
+          "size_vram": 3901887609,
+          "context_length": 32768
+        }
+      ]
+    },
+    {
+      "pressure": 2,
+      "swap_mib": 5803.25,
+      "seconds": 32.554,
+      "models": [
+        {
+          "name": "llama3.2:3b",
+          "size_vram": 2343095499,
+          "context_length": 4096
+        },
+        {
+          "name": "numind/nuextract3:Q4_K_M",
+          "size_vram": 3901887609,
+          "context_length": 32768
+        }
+      ]
+    },
+    {
+      "pressure": 2,
+      "swap_mib": 5803.25,
+      "seconds": 32.923,
+      "models": [
+        {
+          "name": "llama3.2:3b",
+          "size_vram": 2343095499,
+          "context_length": 4096
+        },
+        {
+          "name": "numind/nuextract3:Q4_K_M",
+          "size_vram": 3901887609,
+          "context_length": 32768
+        }
+      ]
+    },
+    {
+      "pressure": 2,
+      "swap_mib": 5803.25,
+      "seconds": 33.291,
+      "models": [
+        {
+          "name": "llama3.2:3b",
+          "size_vram": 2343095499,
+          "context_length": 4096
+        },
+        {
+          "name": "numind/nuextract3:Q4_K_M",
+          "size_vram": 3901887609,
+          "context_length": 32768
+        }
+      ]
+    },
+    {
+      "pressure": 2,
+      "swap_mib": 5803.25,
+      "seconds": 33.659,
+      "models": [
+        {
+          "name": "llama3.2:3b",
+          "size_vram": 2343095499,
+          "context_length": 4096
+        },
+        {
+          "name": "numind/nuextract3:Q4_K_M",
+          "size_vram": 3901887609,
+          "context_length": 32768
+        }
+      ]
+    },
+    {
+      "pressure": 2,
+      "swap_mib": 5803.25,
+      "seconds": 34.026,
+      "models": [
+        {
+          "name": "llama3.2:3b",
+          "size_vram": 2343095499,
+          "context_length": 4096
+        },
+        {
+          "name": "numind/nuextract3:Q4_K_M",
+          "size_vram": 3901887609,
+          "context_length": 32768
+        }
+      ]
+    },
+    {
+      "pressure": 2,
+      "swap_mib": 5803.25,
+      "seconds": 34.397,
+      "models": [
+        {
+          "name": "llama3.2:3b",
+          "size_vram": 2343095499,
+          "context_length": 4096
+        },
+        {
+          "name": "numind/nuextract3:Q4_K_M",
+          "size_vram": 3901887609,
+          "context_length": 32768
+        }
+      ]
+    },
+    {
+      "pressure": 2,
+      "swap_mib": 5803.25,
+      "seconds": 34.765,
+      "models": [
+        {
+          "name": "llama3.2:3b",
+          "size_vram": 2343095499,
+          "context_length": 4096
+        },
+        {
+          "name": "numind/nuextract3:Q4_K_M",
+          "size_vram": 3901887609,
+          "context_length": 32768
+        }
+      ]
+    },
+    {
+      "pressure": 2,
+      "swap_mib": 5803.25,
+      "seconds": 35.139,
+      "models": [
+        {
+          "name": "llama3.2:3b",
+          "size_vram": 2343095499,
+          "context_length": 4096
+        },
+        {
+          "name": "numind/nuextract3:Q4_K_M",
+          "size_vram": 3901887609,
+          "context_length": 32768
+        }
+      ]
+    },
+    {
+      "pressure": 2,
+      "swap_mib": 5803.25,
+      "seconds": 35.552,
+      "models": [
+        {
+          "name": "llama3.2:3b",
+          "size_vram": 2343095499,
+          "context_length": 4096
+        },
+        {
+          "name": "numind/nuextract3:Q4_K_M",
+          "size_vram": 3901887609,
+          "context_length": 32768
+        }
+      ]
+    },
+    {
+      "pressure": 2,
+      "swap_mib": 5803.25,
+      "seconds": 36.366,
+      "models": [
+        {
+          "name": "llama3.2:3b",
+          "size_vram": 2343095499,
+          "context_length": 4096
+        },
+        {
+          "name": "hermione-tev-8k:latest",
+          "size_vram": 776965952,
+          "context_length": 8192
+        },
+        {
+          "name": "numind/nuextract3:Q4_K_M",
+          "size_vram": 3901887609,
+          "context_length": 32768
+        }
+      ]
+    },
+    {
+      "pressure": 2,
+      "swap_mib": 5803.25,
+      "seconds": 36.838,
+      "models": [
+        {
+          "name": "llama3.2:3b",
+          "size_vram": 2343095499,
+          "context_length": 4096
+        },
+        {
+          "name": "hermione-tev-8k:latest",
+          "size_vram": 776965952,
+          "context_length": 8192
+        },
+        {
+          "name": "numind/nuextract3:Q4_K_M",
+          "size_vram": 3901887609,
+          "context_length": 32768
+        }
+      ]
+    },
+    {
+      "pressure": 2,
+      "swap_mib": 5986.19,
+      "seconds": 37.258,
+      "models": [
+        {
+          "name": "llama3.2:3b",
+          "size_vram": 2343095499,
+          "context_length": 4096
+        },
+        {
+          "name": "hermione-tev-8k:latest",
+          "size_vram": 825790272,
+          "context_length": 8192
+        },
+        {
+          "name": "numind/nuextract3:Q4_K_M",
+          "size_vram": 3901887609,
+          "context_length": 32768
+        }
+      ]
+    },
+    {
+      "pressure": 2,
+      "swap_mib": 6098.62,
+      "seconds": 37.675,
+      "models": [
+        {
+          "name": "llama3.2:3b",
+          "size_vram": 2343095499,
+          "context_length": 4096
+        },
+        {
+          "name": "hermione-tev-8k:latest",
+          "size_vram": 825790272,
+          "context_length": 8192
+        },
+        {
+          "name": "numind/nuextract3:Q4_K_M",
+          "size_vram": 3901887609,
+          "context_length": 32768
+        }
+      ]
+    },
+    {
+      "pressure": 2,
+      "swap_mib": 6147.19,
+      "seconds": 38.096,
+      "models": [
+        {
+          "name": "llama3.2:3b",
+          "size_vram": 2343095499,
+          "context_length": 4096
+        },
+        {
+          "name": "hermione-tev-8k:latest",
+          "size_vram": 1116483559,
+          "context_length": 8192
+        },
+        {
+          "name": "numind/nuextract3:Q4_K_M",
+          "size_vram": 3901887609,
+          "context_length": 32768
+        }
+      ]
+    },
+    {
+      "pressure": 2,
+      "swap_mib": 6283.38,
+      "seconds": 38.51,
+      "models": [
+        {
+          "name": "llama3.2:3b",
+          "size_vram": 2343095499,
+          "context_length": 4096
+        },
+        {
+          "name": "hermione-tev-8k:latest",
+          "size_vram": 960373952,
+          "context_length": 8192
+        },
+        {
+          "name": "numind/nuextract3:Q4_K_M",
+          "size_vram": 3901887609,
+          "context_length": 32768
+        }
+      ]
+    },
+    {
+      "pressure": 2,
+      "swap_mib": 6349.31,
+      "seconds": 38.93,
+      "models": [
+        {
+          "name": "llama3.2:3b",
+          "size_vram": 2343095499,
+          "context_length": 4096
+        },
+        {
+          "name": "hermione-tev-8k:latest",
+          "size_vram": 1095547723,
+          "context_length": 8192
+        },
+        {
+          "name": "numind/nuextract3:Q4_K_M",
+          "size_vram": 3901887609,
+          "context_length": 32768
+        }
+      ]
+    }
+  ]
+}

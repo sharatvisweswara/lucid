@@ -1,10 +1,12 @@
 """Acquire raw content from URLs and local files."""
 
 import mimetypes
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import httpx
+
+from hermione.understanding.evidence import TextPart
 
 _SUPPORTED_EXTENSIONS = {
     ".pdf": "application/pdf",
@@ -24,6 +26,11 @@ class AcquiredContent:
     content_type: str
     title: str
     meta: dict
+    structured: dict = field(default_factory=dict)
+    text_parts: tuple[TextPart, ...] | None = None
+    declared_classes: tuple[str, ...] = ()
+    assertions: dict = field(default_factory=dict)
+    coverage: dict = field(default_factory=dict)
 
 
 _USER_AGENT = "Hermione/0.1 (personal knowledge engine)"
@@ -44,6 +51,8 @@ async def acquire_url(url: str) -> AcquiredContent:
         content_type=content_type,
         title=title,
         meta={"url": url},
+        structured={"url": url},
+        coverage={"body": "acquired"},
     )
 
 
@@ -63,14 +72,18 @@ def acquire_file(path: str) -> AcquiredContent:
         content_type=content_type,
         title=p.stem,
         meta={"filename": p.name, "path": str(p)},
+        structured={"filename": p.name},
+        coverage={"file": "acquired"},
     )
 
 
 def acquire_note(text: str, title: str | None = None) -> AcquiredContent:
     """Wrap a short note as acquired content."""
     return AcquiredContent(
-        raw_bytes=b"",
+        raw_bytes=text.encode("utf-8"),
         content_type="text/x-note",
         title=title or text[:80].strip(),
         meta={},
+        text_parts=(TextPart(id="body", text=text, pointer="/body"),),
+        coverage={"body": "acquired"},
     )

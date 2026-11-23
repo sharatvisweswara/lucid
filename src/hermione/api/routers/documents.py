@@ -1,5 +1,7 @@
 """Document endpoints — detail, entities, links, reprocess, delete."""
 
+from typing import Literal
+
 from fastapi import APIRouter
 
 from hermione.api.errors import APIError
@@ -16,6 +18,59 @@ from hermione.ingest.service import ReprocessEligibility, mark_failed_document_p
 from hermione.workers.pipeline import reprocess_document_by_id
 
 router = APIRouter()
+
+
+@router.get("/documents/{document_id}/understanding")
+async def document_understanding(document_id: str, include_raw: bool = False) -> dict:
+    from hermione.understanding.service import get_understanding
+
+    result = await get_understanding(parse_uuid(document_id), include_raw=include_raw)
+    if result is None:
+        raise APIError("not_found", "Document not found", 404)
+    return result
+
+
+@router.post("/documents/{document_id}/understanding/retry", status_code=202)
+async def retry_document_understanding(
+    document_id: str, stage: Literal["all", "extraction", "summary"] = "all"
+) -> dict:
+    from hermione.config import settings
+    from hermione.understanding.service import get_understanding, retry_understanding
+
+    identifier = parse_uuid(document_id)
+    result = await get_understanding(identifier)
+    if result is None:
+        raise APIError("not_found", "Document not found", 404)
+    if not settings.understanding_enabled:
+        raise APIError("disabled", "Document understanding is not enabled", 409)
+    try:
+        run_id = await retry_understanding(identifier, stage)
+    except ValueError as exc:
+        messages = {
+            "source_unavailable": (
+                "The original source content is not available. "
+                "Reimport this document to analyze it."
+            ),
+            "source_processing": (
+                "This document is still processing. Try analysis when processing has finished."
+            ),
+            "source_changed": "The source changed while preparing analysis. Try again.",
+        }
+        if str(exc) in messages:
+            raise APIError(str(exc), messages[str(exc)], 409) from None
+        raise APIError(
+            "stage_inputs_unavailable",
+            "Run analysis first; the selected stage has no current inputs",
+            409,
+        ) from None
+    except RuntimeError:
+        raise APIError(
+            "queue_unavailable", "Analysis could not be queued; check worker availability", 503
+        ) from None
+    updated = await get_understanding(identifier)
+    if run_id is None or updated is None:
+        raise APIError("not_found", "Document not found", 404)
+    return {"run_id": str(run_id), "status": updated["status"]}
 
 
 def _doc_model(doc) -> DocumentDetailModel:

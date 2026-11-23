@@ -8,7 +8,7 @@ from hermione.ingest.acquire import acquire_file, acquire_note
 def test_acquire_note():
     result = acquire_note("My test note")
     assert result.content_type == "text/x-note"
-    assert result.raw_bytes == b""
+    assert result.raw_bytes == b"My test note"
     assert result.title == "My test note"
 
 

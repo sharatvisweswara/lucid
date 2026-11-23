@@ -122,6 +122,7 @@ class Document(Base):
     raw_content: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
     normalized_content: Mapped[str | None] = mapped_column(Text, nullable=True)
     canonical_json: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    evidence_generation: Mapped[str | None] = mapped_column(String(64), nullable=True)
     status: Mapped[DocumentStatus] = mapped_column(
         default=DocumentStatus.pending,
     )
@@ -173,6 +174,42 @@ class Document(Base):
             postgresql_where=text("snoozed_until IS NOT NULL AND archived_at IS NULL"),
         ),
     )
+
+
+class EvidenceVersion(Base):
+    """A source snapshot, independent from generated document derivatives."""
+
+    __tablename__ = "evidence_versions"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    document_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("documents.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    generation: Mapped[str] = mapped_column(String(64), nullable=False)
+    payload: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(_ts, server_default=func.now())
+
+    __table_args__ = (UniqueConstraint("document_id", "generation"),)
+
+
+class UnderstandingRun(Base):
+    __tablename__ = "understanding_runs"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    document_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("documents.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    evidence_generation: Mapped[str] = mapped_column(String(64), nullable=False)
+    policy_generation: Mapped[str] = mapped_column(String(64), nullable=False)
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="queued")
+    report: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    attempt: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    request_generation: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    started_at: Mapped[datetime | None] = mapped_column(_ts, nullable=True)
+    finished_at: Mapped[datetime | None] = mapped_column(_ts, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(_ts, server_default=func.now())
+
+    __table_args__ = (UniqueConstraint("document_id", "evidence_generation", "policy_generation"),)
 
 
 class Summary(Base):

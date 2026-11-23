@@ -175,9 +175,9 @@ async def test_ingest_email_message_processes_attachments():
     """The queued email worker ingests attachments after the parent email document."""
     from hermione.workers.streams import ingest_email_message
 
-    stream = await _make_stream(
-        "imap://mail.example.com",
-        kind=StreamKind.email,
+    stream = SimpleNamespace(
+        id=uuid.uuid4(),
+        enabled=True,
         config={"secret_ref": "test-secret", "username": "ada@example.com"},
     )
     raw_rfc822 = b"Subject: Worker Test\n\nBody"
@@ -194,13 +194,15 @@ async def test_ingest_email_message_processes_attachments():
             assert mailbox == "INBOX"
 
         async def uid(self, *args):
-            assert args == ("FETCH", "99", "(RFC822)")
-            return SimpleNamespace(result="OK", lines=[b"ignored", raw_rfc822])
+            assert args == ("FETCH", "99", "(BODY.PEEK[])")
+            marker = f"1 FETCH (UID 99 BODY[] {{{len(raw_rfc822)}}}".encode()
+            return SimpleNamespace(result="OK", lines=[marker, bytearray(raw_rfc822), b")"])
 
         async def logout(self):
             return None
 
     with (
+        patch("hermione.workers.streams.async_session") as sessions,
         patch(
             "hermione.streams.service.resolve_stream_secret",
             new=AsyncMock(return_value="password"),
@@ -222,6 +224,7 @@ async def test_ingest_email_message_processes_attachments():
             new=AsyncMock(return_value=[uuid.uuid4()]),
         ) as mock_attachments,
     ):
+        sessions.return_value.__aenter__.return_value.get = AsyncMock(return_value=stream)
         await ingest_email_message(
             stream_id=str(stream.id),
             mailbox="INBOX",

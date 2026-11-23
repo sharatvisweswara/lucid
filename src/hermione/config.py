@@ -97,6 +97,16 @@ class Settings(BaseSettings):
     decision_shadow_timeout_seconds: float = Field(default=60.0, gt=0.0, le=120.0)
     decision_shadow_language: str = Field(default="und", min_length=2, max_length=35)
 
+    # Shared content understanding, distinct from triage/admission policy.
+    understanding_enabled: bool = False
+    understanding_base_url: str = "http://127.0.0.1:11434"
+    understanding_classifier_model: str = "hermione-tev-8k"
+    understanding_classifier_context: int = Field(default=8192, ge=2048, le=32768)
+    understanding_extractor_model: str = "numind/nuextract3:Q4_K_M"
+    understanding_timeout_seconds: float = Field(default=90, ge=1, le=300)
+    understanding_run_timeout_seconds: float = Field(default=600, ge=30, le=1800)
+    understanding_max_windows: int = Field(default=16, ge=1, le=64)
+
     # IMAP defaults
     # Env vars: IMAP_PORT, IMAP_TLS, IMAP_DEFAULT_MAILBOX, IMAP_CONNECTION_TIMEOUT,
     #           IMAP_KEYRING_PREFIX, IMAP_MAX_ATTACHMENT_SIZE_MB
@@ -110,8 +120,8 @@ class Settings(BaseSettings):
     imap_signal_recheck_batch_size: int = Field(default=200, ge=1, le=1000)
     imap_capture_batch_size: int = Field(default=20, ge=1, le=100)
 
-    # Slack summary snapshots. Slack is deliberately rate- and privacy-bounded:
-    # raw messages are transient inputs to a summary, never corpus documents.
+    # Slack capture remains rate- and participation-bounded. Captured source
+    # messages are retained as evidence for the shared understanding pipeline.
     slack_oauth_client_id: str = ""
     slack_oauth_client_secret: str = Field(default="", repr=False)
     slack_oauth_redirect_uri: str = "http://127.0.0.1:8000/api/streams/slack/oauth/callback"

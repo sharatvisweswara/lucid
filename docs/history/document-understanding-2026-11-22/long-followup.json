@@ -1,0 +1,400 @@
+{
+  "baseline": {
+    "pressure": 1,
+    "swap_mib": 6277.31
+  },
+  "change": "keep_alive=0; same 8K context, same source and class definitions",
+  "input_chars": 11033,
+  "raw": {
+    "answers": {
+      "finance": {
+        "type": "noul",
+        "noul": 0.0008524740352374271
+      },
+      "travel": {
+        "type": "noul",
+        "noul": 0.0023348360377197317
+      },
+      "engineering": {
+        "type": "noul",
+        "noul": 0.9908149458208448
+      },
+      "commerce.order": {
+        "type": "noul",
+        "noul": 0.018606653694685716
+      },
+      "travel.reservation": {
+        "type": "noul",
+        "noul": 0.008858434360226628
+      },
+      "software.release": {
+        "type": "noul",
+        "noul": 0.5126029970246484
+      },
+      "work.issue": {
+        "type": "noul",
+        "noul": 0.787352799794486
+      }
+    },
+    "requests": [
+      {
+        "class_id": "finance",
+        "raw": {
+          "model": "hermione-tev-8k",
+          "answers": {
+            "finance": {
+              "type": "noul",
+              "noul": 0.0008524740352374271
+            }
+          },
+          "usage": {
+            "input_tokens": 1829,
+            "output_tokens": 0
+          },
+          "prompt_eval_cached_count": 0
+        }
+      },
+      {
+        "class_id": "travel",
+        "raw": {
+          "model": "hermione-tev-8k",
+          "answers": {
+            "travel": {
+              "type": "noul",
+              "noul": 0.0023348360377197317
+            }
+          },
+          "usage": {
+            "input_tokens": 1831,
+            "output_tokens": 0
+          },
+          "prompt_eval_cached_count": 0
+        }
+      },
+      {
+        "class_id": "engineering",
+        "raw": {
+          "model": "hermione-tev-8k",
+          "answers": {
+            "engineering": {
+              "type": "noul",
+              "noul": 0.9908149458208448
+            }
+          },
+          "usage": {
+            "input_tokens": 1830,
+            "output_tokens": 0
+          },
+          "prompt_eval_cached_count": 0
+        }
+      },
+      {
+        "class_id": "commerce.order",
+        "raw": {
+          "model": "hermione-tev-8k",
+          "answers": {
+            "commerce.order": {
+              "type": "noul",
+              "noul": 0.018606653694685716
+            }
+          },
+          "usage": {
+            "input_tokens": 1853,
+            "output_tokens": 0
+          },
+          "prompt_eval_cached_count": 0
+        }
+      },
+      {
+        "class_id": "travel.reservation",
+        "raw": {
+          "model": "hermione-tev-8k",
+          "answers": {
+            "travel.reservation": {
+              "type": "noul",
+              "noul": 0.008858434360226628
+            }
+          },
+          "usage": {
+            "input_tokens": 1847,
+            "output_tokens": 0
+          },
+          "prompt_eval_cached_count": 0
+        }
+      },
+      {
+        "class_id": "software.release",
+        "raw": {
+          "model": "hermione-tev-8k",
+          "answers": {
+            "software.release": {
+              "type": "noul",
+              "noul": 0.5126029970246484
+            }
+          },
+          "usage": {
+            "input_tokens": 1847,
+            "output_tokens": 0
+          },
+          "prompt_eval_cached_count": 0
+        }
+      },
+      {
+        "class_id": "work.issue",
+        "raw": {
+          "model": "hermione-tev-8k",
+          "answers": {
+            "work.issue": {
+              "type": "noul",
+              "noul": 0.787352799794486
+            }
+          },
+          "usage": {
+            "input_tokens": 1845,
+            "output_tokens": 0
+          },
+          "prompt_eval_cached_count": 0
+        }
+      }
+    ]
+  },
+  "status": "completed",
+  "samples": [
+    {
+      "pressure": 1,
+      "swap_mib": 6277.31,
+      "models": [
+        {
+          "name": "llama3.2:3b",
+          "size_vram": 2343095499,
+          "context_length": 4096
+        }
+      ]
+    },
+    {
+      "pressure": 1,
+      "swap_mib": 6277.31,
+      "models": [
+        {
+          "name": "llama3.2:3b",
+          "size_vram": 2343095499,
+          "context_length": 4096
+        },
+        {
+          "name": "hermione-tev-8k:latest",
+          "size_vram": 803114840,
+          "context_length": 8192
+        }
+      ]
+    },
+    {
+      "pressure": 1,
+      "swap_mib": 6277.31,
+      "models": [
+        {
+          "name": "llama3.2:3b",
+          "size_vram": 2343095499,
+          "context_length": 4096
+        },
+        {
+          "name": "hermione-tev-8k:latest",
+          "size_vram": 803114840,
+          "context_length": 8192
+        }
+      ]
+    },
+    {
+      "pressure": 1,
+      "swap_mib": 6277.31,
+      "models": [
+        {
+          "name": "llama3.2:3b",
+          "size_vram": 2343095499,
+          "context_length": 4096
+        },
+        {
+          "name": "hermione-tev-8k:latest",
+          "size_vram": 776965952,
+          "context_length": 8192
+        }
+      ]
+    },
+    {
+      "pressure": 1,
+      "swap_mib": 6277.31,
+      "models": [
+        {
+          "name": "llama3.2:3b",
+          "size_vram": 2343095499,
+          "context_length": 4096
+        },
+        {
+          "name": "hermione-tev-8k:latest",
+          "size_vram": 776965952,
+          "context_length": 8192
+        }
+      ]
+    },
+    {
+      "pressure": 1,
+      "swap_mib": 6277.31,
+      "models": [
+        {
+          "name": "llama3.2:3b",
+          "size_vram": 2343095499,
+          "context_length": 4096
+        },
+        {
+          "name": "hermione-tev-8k:latest",
+          "size_vram": 791973704,
+          "context_length": 8192
+        }
+      ]
+    },
+    {
+      "pressure": 1,
+      "swap_mib": 6277.31,
+      "models": [
+        {
+          "name": "llama3.2:3b",
+          "size_vram": 2343095499,
+          "context_length": 4096
+        },
+        {
+          "name": "hermione-tev-8k:latest",
+          "size_vram": 791973704,
+          "context_length": 8192
+        }
+      ]
+    },
+    {
+      "pressure": 1,
+      "swap_mib": 6277.31,
+      "models": [
+        {
+          "name": "llama3.2:3b",
+          "size_vram": 2343095499,
+          "context_length": 4096
+        },
+        {
+          "name": "hermione-tev-8k:latest",
+          "size_vram": 803114828,
+          "context_length": 8192
+        }
+      ]
+    },
+    {
+      "pressure": 1,
+      "swap_mib": 6277.31,
+      "models": [
+        {
+          "name": "llama3.2:3b",
+          "size_vram": 2343095499,
+          "context_length": 4096
+        },
+        {
+          "name": "hermione-tev-8k:latest",
+          "size_vram": 803114828,
+          "context_length": 8192
+        }
+      ]
+    },
+    {
+      "pressure": 1,
+      "swap_mib": 6277.31,
+      "models": [
+        {
+          "name": "llama3.2:3b",
+          "size_vram": 2343095499,
+          "context_length": 4096
+        },
+        {
+          "name": "hermione-tev-8k:latest",
+          "size_vram": 776965952,
+          "context_length": 8192
+        }
+      ]
+    },
+    {
+      "pressure": 1,
+      "swap_mib": 6277.31,
+      "models": [
+        {
+          "name": "llama3.2:3b",
+          "size_vram": 2343095499,
+          "context_length": 4096
+        },
+        {
+          "name": "hermione-tev-8k:latest",
+          "size_vram": 776965952,
+          "context_length": 8192
+        }
+      ]
+    },
+    {
+      "pressure": 1,
+      "swap_mib": 6277.31,
+      "models": [
+        {
+          "name": "llama3.2:3b",
+          "size_vram": 2343095499,
+          "context_length": 4096
+        },
+        {
+          "name": "hermione-tev-8k:latest",
+          "size_vram": 776965952,
+          "context_length": 8192
+        }
+      ]
+    },
+    {
+      "pressure": 1,
+      "swap_mib": 6277.31,
+      "models": [
+        {
+          "name": "llama3.2:3b",
+          "size_vram": 2343095499,
+          "context_length": 4096
+        },
+        {
+          "name": "hermione-tev-8k:latest",
+          "size_vram": 776965952,
+          "context_length": 8192
+        }
+      ]
+    },
+    {
+      "pressure": 1,
+      "swap_mib": 6277.31,
+      "models": [
+        {
+          "name": "llama3.2:3b",
+          "size_vram": 2343095499,
+          "context_length": 4096
+        },
+        {
+          "name": "hermione-tev-8k:latest",
+          "size_vram": 800689996,
+          "context_length": 8192
+        }
+      ]
+    },
+    {
+      "pressure": 1,
+      "swap_mib": 6277.31,
+      "models": [
+        {
+          "name": "llama3.2:3b",
+          "size_vram": 2343095499,
+          "context_length": 4096
+        },
+        {
+          "name": "hermione-tev-8k:latest",
+          "size_vram": 800689996,
+          "context_length": 8192
+        }
+      ]
+    }
+  ],
+  "seconds": 6.709977624937892
+}

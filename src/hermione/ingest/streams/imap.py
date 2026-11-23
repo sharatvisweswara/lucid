@@ -16,6 +16,7 @@ from typing import TypedDict
 
 from hermione.ingest.acquire import AcquiredContent
 from hermione.ingest.streams.email_capture import canonicalize_mailbox
+from hermione.understanding.evidence import TextPart
 
 log = logging.getLogger(__name__)
 
@@ -857,6 +858,34 @@ def external_id_for_message(msg: Message, uid: int, uidvalidity: int) -> str:
     return f"{uidvalidity}:{uid}"
 
 
+def retained_email_content(raw: bytes, content_type: str, meta: dict):
+    """Rebuild analysis input from the selected MIME body retained at capture."""
+    from hermione.ingest.normalize import NormalizedDocument, normalize_email_html
+
+    if content_type == "text/plain":
+        text = raw.decode("utf-8", errors="strict")
+        normalized = NormalizedDocument(text, None)
+    elif content_type in {"text/html", "application/xhtml+xml"}:
+        normalized = normalize_email_html(raw)
+        text = normalized.markdown
+    else:
+        raise ValueError("source_unavailable")
+    structured = {
+        key: meta[key]
+        for key in ("subject", "from", "date", "external_id")
+        if isinstance(meta.get(key), str)
+    }
+    return AcquiredContent(
+        raw_bytes=raw,
+        content_type=content_type,
+        title=structured.get("subject", ""),
+        meta={},
+        structured=structured,
+        text_parts=(TextPart(id="body", text=text, pointer="/selected_mime_body"),),
+        coverage={"body": "retained_selected_mime_part", "other_mime_parts": "not_analyzed"},
+    ), normalized
+
+
 async def acquire_email_message(
     raw_rfc822: bytes,
     stream_id: uuid.UUID,
@@ -898,6 +927,19 @@ async def acquire_email_message(
         content_type=content_type,
         title=title,
         meta=meta,
+        structured={key: meta[key] for key in ("subject", "from", "date", "external_id")},
+        text_parts=(
+            (
+                TextPart(
+                    id="body",
+                    text=body_bytes.decode("utf-8", errors="replace"),
+                    pointer="/selected_mime_body",
+                ),
+            )
+            if content_type == "text/plain"
+            else None
+        ),
+        coverage={"body": "selected_mime_part", "other_mime_parts": "not_analyzed"},
     )
 
 

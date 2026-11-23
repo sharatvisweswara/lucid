@@ -86,6 +86,31 @@ export function useDocumentEntities(id: string | null) {
   });
 }
 
+export function useDocumentUnderstanding(id: string) {
+  const qc = useQueryClient();
+  const result = useQuery({
+    queryKey: ["document", id, "understanding"],
+    queryFn: () => dataClient.getDocumentUnderstanding(id),
+    refetchInterval: (query) => ["queued", "running"].includes(query.state.data?.status ?? "")
+      ? 3000 : false,
+  });
+  const status = result.data?.status;
+  useEffect(() => {
+    if (status === "succeeded" || status === "partial") {
+      void qc.invalidateQueries({ queryKey: queryKeys.document(id), exact: true });
+    }
+  }, [id, status, qc]);
+  return result;
+}
+
+export function useRetryUnderstanding(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (stage: "all" | "extraction" | "summary" = "all") => dataClient.retryDocumentUnderstanding(id, stage),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["document", id, "understanding"] }),
+  });
+}
+
 export function useDocumentLinks(id: string | null) {
   return useQuery({
     queryKey: queryKeys.documentLinks(id ?? ""),

@@ -1,6 +1,6 @@
 # Roadmap
 
-Last PM review: 2026-11-16
+Last PM review: 2026-11-22 (generic document-understanding integration locally verified)
 Repository audit: `42dcfb8` plus the synthesized-report planning branch `46df3c4`
 Status reconciliation commit: `7a93637`
 
@@ -95,6 +95,34 @@ real-workspace verification and its original triage/capacity release gate.
 Complete these workflows before expanding source coverage. Calendar,
 synthesized reports, graph visualization, and the native rewrite remain deferred.
 
+P1 initiative (updated 2026-11-22): **generic document understanding**
+across every current input mode: independent multi-label classification,
+multi-object extraction and class-guided summaries. Structured source fields and
+available original text both participate. The user confirmed this shape after
+the isolated Tev/NuExtract experiments; the six-phase integration plan was approved on 2026-11-22. Phases 1–5 are implemented and locally verified at an 8K classifier context,
+without backward compatibility or old-data preservation work. Source evidence,
+durable native jobs, generic registry dispatch, summaries, source inspection and
+stage retries are in place. Phase 6 passed bounded local technical acceptance;
+installation and activation are complete in the local walkthrough. A temporary
+real-model note passed grouped extraction and summarization; representative
+human quality review remains open. See [integration plan](plans/document-understanding-integration.md) and
+[target design](architecture/document-understanding.md).
+
+Current classification scope is personal: finance and travel, with order and
+reservation extraction. Travel includes immigration/visa applications and updates
+as a topic without visa-specific extraction. Engineering, work issues and software
+releases are deferred. The named visa email is reanalyzed with this registry;
+other policy-stale results require explicit retry rather than a bulk backfill.
+
+The dependent **supervised association pilot** consumes those versioned objects.
+All new pilot relationships, including exact-reference matches, require explicit
+confirmation before factual use; fuzzy matches remain suggestions. Approved
+isolated original-email benchmarks have run, but core integration and the
+supervised product pilot have not started. Their authorization does not extend
+to additional personal-data uploads or automatic corpus-wide reprocessing.
+See `docs/plans/generic-knowledge-supervised-pilot.md`; deployment remains the
+active milestone focus.
+
 Walkthrough repair requested 2026-11-15: **P0 source connection setup** now
 validates supported source connections before persistence and atomically queues
 the first native background poll, with correction/retry and visible sync status.
@@ -122,6 +150,8 @@ implementation, still needs product shaping, or should be retired.
 | `docs/plans/source-connection-startup.md` | Milestone 5 / Source setup | Implemented and deterministically verified, including standalone Orca browser/native-worker coverage; live-provider acceptance remains open. |
 | `docs/plans/server-deployment.md` | Milestone 6 / Deployment & Operations | Active. Full arm64/M4 local acceptance and loopback SSH passed. Awaiting personal package-read secret and Mac GHCR login; nothing published. Release/pull, versioned upgrade and real desktop/separate-host acceptance remain open. |
 | `docs/plans/server-decision-models.md` | Milestone 5 / Intelligence | Optional shadow ensemble implemented and verified: single/multiple deciders, majority voting, explicit ties/unknowns and ledger evidence. S1 production selection NO-GO; personal observations, reviewed data, contention and optional runtime release acceptance remain open. |
+| `docs/plans/document-understanding-integration.md` | Milestone 5 / Generic knowledge | Approved P1; phases 1–5 implemented and locally verified, including Tev classification, NuExtract nested multi-object extraction, source summaries, provenance, native jobs and UI/MCP inspection. Phase 6 local technical checks and authorized installation/activation pass, including a real-model temporary note. Broader quality review remains. 8K classifier; no compatibility/backfill work. |
+| `docs/plans/generic-knowledge-supervised-pilot.md` | Milestone 5 / Generic knowledge | Dependent P1 association pilot; shared understanding foundation owned by the new integration plan. Every new relationship needs user confirmation for factual use. Authorized isolated original-email experiments completed; product pilot implementation remains unstarted. |
 | `docs/future/native-local-desktop-scope.md` | Deferred platform research | Deferred by product decision on 2026-11-14; no Swift/Rust/SQLite rewrite scheduled. |
 | `docs/future/local-decision-models.md` | Decision-model research | Candidate/runtime research supporting the server evaluation plan; embedded paths remain future options. |
 | `docs/plans/agentic-chat-agno.md` | Milestone 5 / Intelligence | Conversation, streaming, opt-in Ollama smoke tests, and durable background turns implemented. Background strategy is resolved in `docs/history/agentic-chat-background-jobs.md`; reconcile older plan prose before archival. |
@@ -139,6 +169,7 @@ implementation, still needs product shaping, or should be retired.
 | `docs/history/selective-email-capture.md` | Milestone 3 / Personal Streams | Shipped and verified on `origin/main` through `5aec5ff`: Starred / Flagged default, explicit Capture all opt-in, safe status/settings controls, deterministic backend coverage, and real-stack API/worker/web/Playwright coverage. Richer capture rules remain deferred. |
 | `docs/plans/calendar-integration.md` | Milestone 3 / Personal Streams | Deferred by product decision (2026-08-17). ICS-first planning and a provider assessment are complete; do not implement until the iCloud public-link versus authenticated CalDAV/Google OAuth decision is reopened. |
 | `docs/plans/dev-streams.md` | Milestone 3 / Personal Streams | GitHub/Jira mutable-item model and cross-source reference extraction shipped; broader developer-source scope remains deferred. |
+| `docs/plans/finance-sources-and-reconciliation.md` | Milestone 3 / Finance knowledge | Proposed P1. Teller + Privacy, existing email/document evidence and cross-account movements; CSV excluded. Generic supervised pilot supplies extraction/association lifecycle; live adapters and rollout remain unstarted. |
 | `docs/history/dev-streams-implementation.md` | Milestone 3 / Personal Streams | Completed as-built record for stages 1-5, including `7526d4a` cross-reference links. |
 | `docs/plans/stream-triage.md` | Milestone 3 / Personal Streams | Core ledger/quarantine/admit/reject flow and deterministic review e2e coverage shipped; feedback learning remains deferred. |
 | `docs/history/docling-integration.md` | Milestone 1 / Core Corpus | Shipped in `33217d8`: Docling canonical JSON, derived markdown, and structure-aware chunking. |
@@ -200,6 +231,12 @@ Expand the corpus beyond documents into ongoing activity.
 - Cross-source relationship discovery beyond the shipped GitHub PR ↔ Jira ticket
   reference extraction (e.g., an email references a document discussed in a
   meeting)
+- [ ] **[P1] Finance sources and reconciliation — proposed, not started.**
+  Teller account postings/balances and Privacy merchant/funding evidence, linked
+  to existing order/receipt emails and documents, with reviewable cross-account
+  transfers and no duplicate spending. CSV is out of scope. Planning only;
+  deployment remains the active focus. See
+  `docs/plans/finance-sources-and-reconciliation.md`.
 - [x] Selective email capture by user signal: Starred / Flagged is the default
   for new and existing email streams without `email_capture`; Capture all is an
   explicit opt-in. The shipped v1 records skipped/pending/indexed states,
@@ -284,6 +321,15 @@ stream, not an email client — an item is either done with (archived) or not. A
   before archival; do not rebuild the controls.
 
 ### Intelligence (ask / search / chat)
+
+- [ ] **[P1] Generic document understanding.** Multi-label classification,
+  multi-object extraction and class-guided summaries over structured fields plus
+  original text from every current input mode. Phases 1–5 implemented and locally verified with an 8K classifier context; installed and enabled in the local walkthrough; broader human quality review remains;
+  see `docs/plans/document-understanding-integration.md`.
+- [ ] **[P1] Supervised association pilot.** Typed suggestions consume the shared
+  understanding outputs. Explicit user confirmation gates all new pilot
+  relationships used as facts; fuzzy matches remain reviewable. Dependent
+  planning only; see `docs/plans/generic-knowledge-supervised-pilot.md`.
 
 - [x] **[P0] Scoped queries.** Ask/Search can be constrained to the current
   stream, an entity, or active `LibraryFilters` (including date range); scope

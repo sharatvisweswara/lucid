@@ -20,6 +20,7 @@ from hermione.streams.service import (
     upsert_stream_item,
 )
 from hermione.triage.service import write_ledger_entry
+from hermione.understanding.evidence import TextPart
 
 log = logging.getLogger(__name__)
 
@@ -81,6 +82,9 @@ def _pr_to_acquired_content(repo: str, pr: dict) -> AcquiredContent:
         content_type="text/markdown",
         title=title,
         meta=meta,
+        structured={**meta, "title": pr.get("title", "")},
+        text_parts=(TextPart(id="body", text=body, pointer="/body", author=author),),
+        coverage={"body": "acquired", "comments": "not_fetched"},
     )
 
 
@@ -270,6 +274,7 @@ async def _poll_github_stream(stream: Stream) -> None:
                     await update_document_source_meta(
                         ledger_row.document_id,
                         _pr_to_acquired_content(repo, pr).meta,
+                        acquired=_pr_to_acquired_content(repo, pr),
                     )
                     await write_ledger_entry(
                         stream_id=stream.id,

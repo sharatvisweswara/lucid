@@ -1,0 +1,4 @@
+{
+  "two_orders": "Store order 001-A confirmed on November 22, 2026. Items for order 001-A: Ceramic Mug, quantity 2; Desk Notebook, quantity 1. Total USD 36.00. Store order 002-B confirmed on November 22, 2026. Items for order 002-B: USB Cable, quantity 1; Screen Cloth, quantity 2. Total USD 24.00. These are two separate completed orders.",
+  "mixed_travel_release": "Harbor Hotel confirms reservation BK-009 for Alex, check-in December 3, 2026, check-out December 5, 2026. Separately, the Cedar software project has shipped version 2.4.1 on November 22, 2026. The release fixes a search crash and adds CSV export. This is a booking and a shipped software release, not a merchant order."
+}

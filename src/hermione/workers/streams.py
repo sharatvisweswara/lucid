@@ -205,7 +205,7 @@ async def ingest_email_message(
 
     try:
         await conn.select(mailbox)
-        fetch_resp = await conn.uid("FETCH", str(uid), "(RFC822)")
+        fetch_resp = await conn.uid("FETCH", str(uid), "(BODY.PEEK[])")
         if fetch_resp.result != "OK" or len(fetch_resp.lines) < 2:
             outcome(failed=True)
             log.error(

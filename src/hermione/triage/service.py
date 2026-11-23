@@ -1038,7 +1038,7 @@ async def admit_quarantined(ledger_id: int) -> uuid.UUID:
                 )
 
             uid = uids[0]
-            fetch_resp = await conn.uid("FETCH", str(uid), "(RFC822 UID)")
+            fetch_resp = await conn.uid("FETCH", str(uid), "(BODY.PEEK[] UID)")
             if fetch_resp.result != "OK" or len(fetch_resp.lines) < 2:
                 raise RuntimeError(f"IMAP FETCH failed for uid={uid}")
 

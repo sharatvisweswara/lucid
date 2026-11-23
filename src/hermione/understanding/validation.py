@@ -1,0 +1,160 @@
+"""Strict wire validation and source support, independent of provider/model."""
+
+import json
+import math
+from decimal import Decimal
+
+from hermione.understanding.evidence import SourceEnvelope
+from hermione.understanding.registry import ClassSpec
+
+
+def strict_json(text: str):
+    def pairs(items):
+        result = {}
+        for key, value in items:
+            if key in result:
+                raise ValueError("duplicate_json_key")
+            result[key] = value
+        return result
+
+    def reject_constant(_value):
+        raise ValueError("non_finite_json")
+
+    return json.loads(text, object_pairs_hook=pairs, parse_constant=reject_constant)
+
+
+def probabilities(data: dict, ids: list[str]) -> dict[str, float]:
+    answers = data.get("answers")
+    if not isinstance(answers, dict) or set(answers) != set(ids):
+        raise ValueError("invalid_classification")
+    scores = {}
+    for name in ids:
+        value = answers[name].get("noul") if isinstance(answers[name], dict) else None
+        if type(value) not in (int, float) or not math.isfinite(value) or not 0 <= value <= 1:
+            raise ValueError("invalid_probability")
+        scores[name] = float(value)
+    return scores
+
+
+def _scalars(obj: dict, fields: tuple[str, ...], spec: ClassSpec) -> dict:
+    if not set(fields) <= set(obj):
+        raise ValueError("missing_fields")
+    result = {}
+    for name in fields:
+        value = obj[name]
+        if value is not None and not isinstance(value, str):
+            if name not in spec.numeric_fields or type(value) not in (float, int):
+                raise ValueError("invalid_field_type")
+            if not math.isfinite(value):
+                raise ValueError("non_finite_value")
+            value = str(Decimal(str(value)))
+        if isinstance(value, str) and len(value) > 4000:
+            raise ValueError("field_too_large")
+        result[name] = value
+    return result
+
+
+def objects(data: dict, spec: ClassSpec) -> list[dict]:
+    if not isinstance(data, dict) or set(data) != {spec.id}:
+        raise ValueError("invalid_class_keys")
+    values = data[spec.id]
+    if not isinstance(values, list) or len(values) > 32:
+        raise ValueError("invalid_object_list")
+    parsed = []
+    for obj in values:
+        if not isinstance(obj, dict):
+            raise ValueError("invalid_object")
+        expected = set(spec.fields) | {"evidence"}
+        if spec.children:
+            expected.add(spec.children)
+        if set(obj) - expected:
+            raise ValueError("unexpected_fields")
+        item = _scalars(obj, spec.fields, spec)
+        if spec.children:
+            children = obj.get(spec.children)
+            if not isinstance(children, list) or len(children) > 64:
+                raise ValueError("invalid_children")
+            item[spec.children] = []
+            for child in children:
+                if not isinstance(child, dict) or set(child) - set(spec.child_fields):
+                    raise ValueError("invalid_child")
+                item[spec.children].append(_scalars(child, spec.child_fields, spec))
+        evidence = obj.get("evidence")
+        if evidence is not None and (not isinstance(evidence, str) or len(evidence) > 4000):
+            raise ValueError("invalid_evidence")
+        item["evidence"] = evidence
+        parsed.append(item)
+    return parsed
+
+
+def anchors(value: str, envelope: SourceEnvelope, quote: str | None = None) -> list[dict]:
+    """Literal support is evidence of occurrence, not proof of entity or role."""
+    result = []
+    for part in envelope.parts:
+        quote_start = part.text.find(quote) if quote else -1
+        start = (
+            quote_start + quote.find(value)
+            if quote_start >= 0 and value in quote
+            else part.text.find(value)
+        )
+        if start >= 0:
+            location = next(
+                (
+                    item
+                    for item in envelope.locations
+                    if item["part_id"] == part.id
+                    and item["start"] <= start
+                    and start + len(value) <= item["end"]
+                ),
+                None,
+            )
+            result.append(
+                {
+                    "part_id": part.id,
+                    "start": start,
+                    "end": start + len(value),
+                    "pointer": part.pointer,
+                    "pages": location["pages"] if location else [],
+                }
+            )
+    for key, field in envelope.structured.items():
+        if (
+            isinstance(field, (str, int, float))
+            and not isinstance(field, bool)
+            and value == str(field)
+        ):
+            escaped = key.replace("~", "~0").replace("/", "~1")
+            result.append({"pointer": f"/structured/{escaped}"})
+    return result
+
+
+def annotate(items: list[dict], spec: ClassSpec, envelope: SourceEnvelope) -> list[dict]:
+    results = []
+    for item in items:
+        support = {}
+        for key in spec.fields:
+            value = item[key]
+            if value:
+                support[key] = anchors(value, envelope, item.get("evidence"))
+        if spec.children:
+            for index, child in enumerate(item[spec.children]):
+                for key, value in child.items():
+                    if value:
+                        support[f"{spec.children}/{index}/{key}"] = anchors(
+                            value, envelope, item.get("evidence")
+                        )
+        quote = item.get("evidence")
+        results.append(
+            {
+                "values": item,
+                "origin": "model",
+                "trust": "source_claim_unconfirmed",
+                "support": support,
+                "unsupported_fields": [k for k, v in support.items() if not v],
+                "quote_supported": bool(quote and anchors(quote, envelope)),
+                "binding_verified": False,
+                "missing_identity": [key for key in spec.identity if not item[key]],
+                "field_order": [*spec.fields, *([spec.children] if spec.children else [])],
+            }
+        )
+    return results

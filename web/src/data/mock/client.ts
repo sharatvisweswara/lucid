@@ -754,6 +754,15 @@ const baseMockDataClient: DataClient = {
     return doc;
   },
 
+  async getDocumentUnderstanding() {
+    return { enabled: false, evidence_generation: null, run_id: null,
+      status: "not_requested", attempt: 0, source: null, report: null };
+  },
+
+  async retryDocumentUnderstanding() {
+    throw new Error("Document understanding requires a connected backend.");
+  },
+
   async getDocumentLinks(id) {
     await mockDelay();
     return clone(documentLinks[id] ?? []);

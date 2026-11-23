@@ -52,3 +52,14 @@ async def reprocess_document_by_id(document_id: str) -> None:
     from hermione.ingest.service import reprocess_document
 
     await reprocess_document(uuid.UUID(document_id))
+
+
+@worker_task(app, name="understand_document_by_id", queue="ingest")
+async def understand_document_by_id(
+    run_id: str, document_id: str, request_generation: int, requested_stage: str = "all"
+) -> None:
+    from hermione.understanding.service import process_understanding
+
+    await process_understanding(
+        uuid.UUID(run_id), requested_stage=requested_stage, request_generation=request_generation
+    )

@@ -1,3 +1,4 @@
+import json
 import re
 import uuid
 from typing import Annotated
@@ -10,6 +11,23 @@ from hermione.logging import setup_logging
 mcp = FastMCP("hermione", instructions="Hermione personal knowledge engine.")
 
 PositiveEntityId = Annotated[int, Field(strict=True, gt=0)]
+
+
+@mcp.tool()
+async def document_understanding(document_id: str) -> str:
+    """Inspect classes, grouped objects and source support for one document.
+
+    Extracted objects are attributed, unconfirmed source claims. This tool does
+    not establish cross-document associations or confirm world facts.
+    """
+    from hermione.understanding.service import get_understanding
+
+    try:
+        identifier = uuid.UUID(document_id)
+    except ValueError:
+        return "An exact document UUID is required"
+    result = await get_understanding(identifier)
+    return json.dumps(result, ensure_ascii=False) if result is not None else "Document not found"
 
 
 def _exact_entity_id(value: object, label: str) -> str | None:

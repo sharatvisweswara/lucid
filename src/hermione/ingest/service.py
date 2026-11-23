@@ -9,6 +9,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from sqlalchemy import func, select, update
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from hermione.activity.recording import current, observe, outcome, processing, stage
@@ -18,8 +19,23 @@ from hermione.embed import embed_texts
 from hermione.ingest.acquire import AcquiredContent, acquire_file, acquire_note, acquire_url
 from hermione.ingest.chunk import chunk_document, chunk_text
 from hermione.ingest.normalize import clean_email_markdown_noise, normalize, normalize_email_html
-from hermione.llm import clean_email_markdown, derive_title, extract_entities, summarize
-from hermione.models.knowledge import Chunk, Document, DocumentStatus, Link, Source, Summary
+from hermione.llm import (
+    SummaryResult,
+    clean_email_markdown,
+    derive_title,
+    extract_entities,
+    summarize,
+)
+from hermione.models.knowledge import (
+    Chunk,
+    Document,
+    DocumentStatus,
+    EvidenceVersion,
+    Link,
+    Source,
+    Summary,
+)
+from hermione.understanding.evidence import SourceEnvelope, build_envelope
 
 log = logging.getLogger(__name__)
 
@@ -56,11 +72,13 @@ def _should_clean_email(acquired: AcquiredContent, source_name: str = "") -> boo
 async def update_document_source_meta(
     document_id: uuid.UUID,
     source_meta: dict,
+    *,
+    acquired: AcquiredContent | None = None,
 ) -> None:
     """Perform a metadata-only update on a document.
 
-    Updates ``source_meta`` and bumps ``updated_at`` without touching
-    chunks, embeddings, summary, or running the LLM pipeline.
+    Update source fields without re-embedding unchanged body text. A new source
+    snapshot invalidates understanding even if display markdown is unchanged.
     """
     async with async_session() as session:
         await session.execute(
@@ -71,9 +89,49 @@ async def update_document_source_meta(
                 updated_at=func.now(),
             )
         )
+        if acquired is not None:
+            doc = await session.get(Document, document_id)
+            if doc is not None:
+                previous_generation = doc.evidence_generation
+                source_name = await session.scalar(
+                    select(Source.name).where(Source.id == doc.source_id)
+                )
+                normalized = normalize(acquired.raw_bytes, acquired.content_type)
+                await _capture_evidence(session, doc, acquired, normalized, source_name or "")
+                if (
+                    settings.understanding_enabled
+                    and previous_generation != doc.evidence_generation
+                ):
+                    from sqlalchemy import delete
+
+                    await session.execute(delete(Summary).where(Summary.document_id == doc.id))
+                from hermione.understanding.service import queue_understanding
+
+                await queue_understanding(session, doc.id)
         await session.commit()
     observe("metadata_updated")
     log.info("document %s: metadata-only update", document_id)
+
+
+async def _capture_evidence(session, doc, acquired, normalized, source_name) -> SourceEnvelope:
+    envelope = build_envelope(acquired, normalized, source=source_name)
+    return await store_evidence(session, doc, envelope)
+
+
+async def store_evidence(session, doc, envelope: SourceEnvelope) -> SourceEnvelope:
+    """Persist a prepared snapshot in the caller's short transaction."""
+    await session.execute(
+        insert(EvidenceVersion)
+        .values(
+            id=uuid.uuid4(),
+            document_id=doc.id,
+            generation=envelope.generation,
+            payload=envelope.to_dict(),
+        )
+        .on_conflict_do_nothing(index_elements=["document_id", "generation"])
+    )
+    doc.evidence_generation = envelope.generation
+    return envelope
 
 
 async def _get_or_create_source(session: AsyncSession, name: str) -> int:
@@ -104,6 +162,8 @@ async def _run_pipeline(
     commit; the caller owns the transaction.
     """
     doc_id = doc.id
+    # Persist each stage boundary; inference never owns a document transaction.
+    await session.commit()
     run = current.get()
     if run:
         run.document_id = str(doc_id)
@@ -125,8 +185,14 @@ async def _run_pipeline(
                 normalized = normalize(
                     acquired.raw_bytes, acquired.content_type, note_text=note_text
                 )
-            if not normalized.markdown.strip():
+            if not normalized.markdown.strip() and not acquired.structured:
                 raise ValueError("normalization produced empty content")
+            await _capture_evidence(session, doc, acquired, normalized, source_name)
+            await session.commit()
+            if not normalized.markdown.strip():
+                import json
+
+                normalized.markdown = json.dumps(acquired.structured, ensure_ascii=False)
         if is_email:
             normalized.markdown = clean_email_markdown_noise(normalized.markdown)
             try:
@@ -155,6 +221,7 @@ async def _run_pipeline(
 
         observe("chunks", len(chunks))
         texts = [c.text for c in chunks]
+        await session.commit()
         async with stage("embed"):
             embeddings = await embed_texts(texts)
         observe("embeddings", len(embeddings))
@@ -173,13 +240,19 @@ async def _run_pipeline(
                 )
             )
 
-        async with stage("summarize"):
-            result = await summarize(normalized.markdown, title=acquired.title, force=is_email)
-            if result.summary or result.abstract:
-                session.add(
-                    Summary(document_id=doc_id, abstract=result.abstract, summary=result.summary)
-                )
+        await session.commit()
+        result = SummaryResult(None, None)
+        if not settings.understanding_enabled:
+            async with stage("summarize"):
+                result = await summarize(normalized.markdown, title=acquired.title, force=is_email)
+                if result.summary or result.abstract:
+                    session.add(
+                        Summary(
+                            document_id=doc_id, abstract=result.abstract, summary=result.summary
+                        )
+                    )
 
+        await session.commit()
         # An RSS entry title is the feed's explicit label for this article.
         # Keep it over a fetched publisher-shell title (for example, Medium)
         # while still allowing page title extraction for entries without one.
@@ -209,6 +282,7 @@ async def _run_pipeline(
     # Entity extraction and cross-source links are non-fatal: failures leave the
     # document in ready status.
     if doc.status == DocumentStatus.ready:
+        await session.commit()
         entities: list[dict] = []
         try:
             from hermione.graph.service import upsert_entities
@@ -256,6 +330,9 @@ async def _run_pipeline(
                 )
         except Exception:
             log.exception("cross-source link extraction failed for document %s", doc_id)
+        from hermione.understanding.service import queue_understanding
+
+        await queue_understanding(session, doc_id)
 
 
 async def _clear_document_derivatives(
@@ -366,6 +443,8 @@ async def reprocess_document_from_stream(
             doc,
             acquired,
             note_text,
+            source_name=await session.scalar(select(Source.name).where(Source.id == doc.source_id))
+            or "",
             pre_entity_document_ids=pre_entity_document_ids,
         )
 
@@ -394,13 +473,26 @@ async def reprocess_document(
 
         pre_entity_document_ids = await _clear_document_derivatives(session, document_id)
 
-        # Notes store their source text in normalized_content (raw bytes are empty).
-        note_text = doc.normalized_content if doc.content_type == "text/x-note" else None
+        evidence = await session.scalar(
+            select(EvidenceVersion).where(
+                EvidenceVersion.document_id == doc.id,
+                EvidenceVersion.generation == doc.evidence_generation,
+            )
+        )
+        envelope = SourceEnvelope.from_dict(evidence.payload) if evidence else None
+        note_text = (
+            (doc.raw_content or b"").decode("utf-8") if doc.content_type == "text/x-note" else None
+        )
         acquired = AcquiredContent(
             raw_bytes=doc.raw_content or b"",
             content_type=doc.content_type,
-            title=doc.title,
+            title=envelope.title if envelope else doc.title,
             meta=doc.source_meta or {},
+            structured=envelope.structured if envelope else {},
+            text_parts=envelope.parts if envelope else None,
+            declared_classes=envelope.declared_classes if envelope else (),
+            assertions=envelope.assertions if envelope else {},
+            coverage=envelope.coverage if envelope else {},
         )
 
         doc.status = DocumentStatus.processing
@@ -413,6 +505,7 @@ async def reprocess_document(
             acquired,
             note_text,
             pre_entity_document_ids=pre_entity_document_ids,
+            source_name=envelope.source if envelope else "",
         )
 
         final_status = doc.status
@@ -504,6 +597,8 @@ async def ingest_email_attachments(
             content_type=mime_type,
             title=Path(filename).stem or filename,
             meta=attachment_meta,
+            structured={"filename": filename, "parent_document_id": str(parent_document_id)},
+            coverage={"file": "acquired_attachment"},
         )
         attachment_id, _status = await ingest_and_process(acquired, source_name=source_name)
         await _link_email_attachment(parent_document_id, attachment_id, filename)
@@ -785,6 +880,8 @@ async def process_file_document(document_id: uuid.UUID) -> None:
                 content_type=doc.content_type,
                 title=doc.title,
                 meta=pending_meta,
+                structured={"filename": pending_meta.get("filename")},
+                coverage={"file": "acquired"},
             )
             source_name = "file"
         doc.status = DocumentStatus.processing

@@ -426,15 +426,18 @@ async def test_immediate_queue_rolls_back_with_source_and_scheduler_records_queu
 
 
 async def test_fresh_and_repeated_migrate_only_activity_test_database():
-    """Use the explicitly authorized disposable DB, never create another test DB."""
+    """Use the fixture's explicit disposable DB, never create another test DB."""
     import logging
+    import os
 
     import hermione.db as db
     from hermione.config import settings
     from hermione.migrate import _apply_queue_schema, _apply_relational_schema
     from hermione.models.knowledge import Base
 
-    assert settings.database_url.endswith("/hermione_activity_test")
+    assert settings.database_url == os.environ.get(
+        "TEST_DATABASE_URL", "postgresql+psycopg://hermione:hermione@127.0.0.1:19432/hermione_test"
+    )
     logger_states = {
         name: logger.disabled
         for name, logger in logging.Logger.manager.loggerDict.items()

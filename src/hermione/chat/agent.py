@@ -140,6 +140,21 @@ async def stream_chat_turn(
     messages: list[ChatAgentMessage],
     allow_thinking: bool = False,
 ) -> AsyncIterator[ChatAgentStreamUpdate]:
+    from hermione.understanding.admission import model_slot
+
+    async with model_slot(interactive=True):
+        async for update in _stream_chat_turn_unlocked(
+            conversation_id=conversation_id, messages=messages, allow_thinking=allow_thinking
+        ):
+            yield update
+
+
+async def _stream_chat_turn_unlocked(
+    *,
+    conversation_id: str,
+    messages: list[ChatAgentMessage],
+    allow_thinking: bool = False,
+) -> AsyncIterator[ChatAgentStreamUpdate]:
     """Run one agent turn and stream normalized Hermione chat updates."""
 
     from agno.agent import RunEvent

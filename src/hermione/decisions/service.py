@@ -194,7 +194,10 @@ async def evaluate_shadow(
             try:
                 async with asyncio.timeout(min(MAX_MODEL_SECONDS, remaining)):
                     run = adapters.command if decider.kind == "command" else adapters.ollama
-                    result = await run(decider, payload)
+                    from hermione.understanding.admission import model_slot
+
+                    async with model_slot():
+                        result = await run(decider, payload)
                 result = {
                     **decider.public(),
                     **result,

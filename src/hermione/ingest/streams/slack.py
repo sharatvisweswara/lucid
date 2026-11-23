@@ -1,9 +1,4 @@
-"""Slack summary-only stream adapter.
-
-Slack messages are used only in-process to create a bounded structured summary.
-The stream ledger stores stable thread identities and the document pipeline sees
-only that summary, never the fetched message transcript.
-"""
+"""Bounded Slack capture with source messages retained for shared understanding."""
 
 from __future__ import annotations
 
@@ -45,6 +40,7 @@ from hermione.streams.service import (
     upsert_stream_item,
 )
 from hermione.triage.service import write_ledger_entry
+from hermione.understanding.evidence import TextPart
 
 log = logging.getLogger(__name__)
 
@@ -761,8 +757,29 @@ async def _process_pending(stream: Stream, token: str, user_id: str) -> None:
             )
             continue
 
+        parts = tuple(
+            TextPart(
+                id=f"message:{message['ts']}",
+                text=message.get("text") or "",
+                pointer=f"/messages/{index}/text",
+                author=message.get("user"),
+                timestamp=message["ts"],
+            )
+            for index, message in enumerate(messages)
+        )
+        acquired = AcquiredContent(
+            raw_bytes="\n\n".join(
+                f"[{part.timestamp}] {part.author or ''}\n{part.text}" for part in parts
+            ).encode(),
+            content_type="text/markdown",
+            title=title,
+            meta=meta,
+            structured=meta["slack"].copy(),
+            text_parts=parts,
+            coverage={"messages": "acquired_bounded_thread", "attachments": "not_fetched"},
+        )
         if row.content_hash == content_hash and row.document_id is not None:
-            await update_document_source_meta(row.document_id, meta)
+            await update_document_source_meta(row.document_id, meta, acquired=acquired)
             await write_ledger_entry(
                 stream_id=stream.id,
                 external_id=row.external_id,
@@ -777,14 +794,6 @@ async def _process_pending(stream: Stream, token: str, user_id: str) -> None:
             )
             continue
 
-        acquired = AcquiredContent(
-            raw_bytes=_summary_markdown(
-                summary, title=title, message_count=len(messages), updated_at=updated_at
-            ).encode(),
-            content_type="text/markdown",
-            title=title,
-            meta=meta,
-        )
         document_id = await upsert_stream_item(acquired, "slack", stream.id, row.external_id)
         await write_ledger_entry(
             stream_id=stream.id,
@@ -802,7 +811,7 @@ async def _process_pending(stream: Stream, token: str, user_id: str) -> None:
 
 @sync
 async def poll_slack_stream(stream: Stream) -> None:
-    """Take one bounded, summary-only Slack snapshot for a configured stream."""
+    """Capture one bounded set of permitted Slack threads for a configured stream."""
     from hermione.streams.service import stream_poll_lock
 
     async with stream_poll_lock(stream.id) as acquired:

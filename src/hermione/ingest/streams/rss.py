@@ -196,6 +196,8 @@ async def acquire_rss_entry(entry, feed_meta) -> AcquiredContent:
         try:
             acquired = await acquire_url(link)
             acquired.meta.update(meta)
+            acquired.structured.update(meta)
+            acquired.coverage = {"body": "fetched_article"}
             acquired.meta["original_link"] = link
             # The feed entry identifies the article. A fetched page may expose
             # a generic publisher title (for example, "Medium"), which must
@@ -221,6 +223,8 @@ async def acquire_rss_entry(entry, feed_meta) -> AcquiredContent:
         content_type=content_type,
         title=title,
         meta=meta,
+        structured=meta.copy(),
+        coverage={"body": "feed_inline", "article": "not_fetched"},
     )
 
 

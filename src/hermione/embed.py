@@ -22,7 +22,7 @@ def _get_client() -> AsyncOpenAI:
     return _client
 
 
-async def embed_texts(texts: list[str]) -> list[list[float]]:
+async def embed_texts(texts: list[str], *, interactive: bool = False) -> list[list[float]]:
     """Generate embeddings for a list of texts, one at a time.
 
     Ollama's embeddings endpoint can reject batched inputs that
@@ -34,15 +34,15 @@ async def embed_texts(texts: list[str]) -> list[list[float]]:
     client = _get_client()
     embeddings: list[list[float]] = []
     for text in texts:
-        resp = await client.embeddings.create(
-            model=settings.embedding_model,
-            input=text,
-        )
+        from hermione.understanding.admission import model_slot
+
+        async with model_slot(interactive=interactive):
+            resp = await client.embeddings.create(model=settings.embedding_model, input=text)
         embeddings.append(resp.data[0].embedding)
     return embeddings
 
 
 async def embed_query(text: str) -> list[float]:
     """Generate an embedding for a single query string."""
-    results = await embed_texts([text])
+    results = await embed_texts([text], interactive=True)
     return results[0]

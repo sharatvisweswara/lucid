@@ -1,0 +1,123 @@
+# Document understanding
+
+The shared pipeline uses structured source fields and original acquired text to
+classify content, extract lists of objects, and guide summaries. It applies to
+captured notes/files/URLs, RSS, email, GitHub, Jira and Slack. Source acquisition
+and capture rules stay in stream adapters. Class definitions and summary profiles
+live in `src/hermione/understanding/registry.py`.
+
+The active personal topics are **finance** and **travel**, with object extraction
+for orders and actual travel reservations. Travel includes immigration/visa,
+passport and entry-permit applications, requirements and status updates. These
+do not trigger a visa extractor or create destination fields. Engineering, work
+issues and software releases are deferred. Cutoffs remain 0.5; context remains 8K.
+
+## Local configuration
+
+Classification starts with Tev1 0.8B at **8,192 tokens**. Extraction uses
+`numind/nuextract3:Q4_K_M`; summarization uses the normal configured LLM. There
+is no automatic hosted fallback. The classifier is separate from email triage
+and its fixed four-label shadow experiment.
+
+With the source Tev model already cached in Ollama, prepare the app-specific
+variant without loading a model or downloading weights:
+
+```sh
+.venv/bin/python scripts/prepare-understanding.py --base-url http://127.0.0.1:11434
+```
+
+Set the API and worker's shared operator configuration:
+
+```dotenv
+UNDERSTANDING_ENABLED=true
+UNDERSTANDING_BASE_URL=http://host.docker.internal:11434
+UNDERSTANDING_CLASSIFIER_MODEL=hermione-tev-8k
+UNDERSTANDING_CLASSIFIER_CONTEXT=8192
+UNDERSTANDING_EXTRACTOR_MODEL=numind/nuextract3:Q4_K_M
+UNDERSTANDING_TIMEOUT_SECONDS=90
+UNDERSTANDING_RUN_TIMEOUT_SECONDS=600
+UNDERSTANDING_MAX_WINDOWS=16
+```
+
+For host-native processes use `http://127.0.0.1:11434`. The endpoint is the
+Ollama root, without `/v1`. Apply migrations before starting the updated backend
+and worker. No legacy data conversion or backward-compatible deployment is
+required. Enabling schedules analysis for newly processed or source-updated
+documents; it does not launch a corpus-wide reprocessing job.
+
+The runtime verifies that the selected classifier really declares the configured
+context. The default downloaded Tev model has a 2K setting despite its larger
+architectural capacity. Ollama 0.40.17 also caps Tev decision text/schema requests
+at 64 KiB. Requests exceeding validated input limits use bounded overlapping
+windows or report incomplete coverage; they are never silently treated as
+negative class decisions. Window maxima are not calibrated document probabilities.
+
+Model admission is coordinated through a shared, transaction-free database lock.
+Interactive requests take priority over pending background calls. The feature
+does not reset the server's global model settings or forcibly unload unrelated
+models. It does not guarantee exclusion against unrelated applications that do
+not participate in Hermione's admission control. Native classifier questions
+run sequentially. Classifier and extractor requests set `keep_alive=0`, releasing
+their own model after each request to reduce overlapping residency.
+
+## Inspection and retry
+
+Expand **Document understanding** in document detail to see selected classes,
+objects grouped by class and parent, provider assertions and extraction outcomes.
+**View source** shows supporting text or a structured source field. Classification
+details show probabilities, cutoffs and declared source types separately.
+
+An empty successful extraction means no matching objects were found. Failed,
+not-selected, unknown, partial and cancelled are different outcomes. A field
+occurring literally in a source does not independently verify its entity role
+or parent binding. The UI labels these outputs as source claims, not confirmed
+connections to other documents.
+
+API inspection: `GET /api/documents/{id}/understanding`.
+Retry analysis: `POST /api/documents/{id}/understanding/retry?stage=all`.
+Use `stage=extraction` to reuse matching classification, or `stage=summary` to
+reuse matching class/extraction results. Unavailable or configuration-mismatched
+inputs return a conflict rather than silently running a different stage.
+Normal reads omit raw responses; `?include_raw=true` includes private diagnostics.
+The read-only MCP tool is `document_understanding(document_id)`.
+Retries reuse captured evidence and do not refetch a source or re-embed its body.
+For a document captured before evidence snapshots existed, **Analyze document**
+prepares a snapshot on demand from retained original bytes (or retained canonical
+parser output), then queues analysis. It does not use a generated display title,
+cleaned email body or summary as the original. Preparation is limited to that
+document and does not launch a backfill. If original content was not retained
+(for example, older summary-only Slack captures or notes without raw bytes), the
+app explains that reimport is needed. Active source processing and queue/connection
+failures have separate messages.
+Newer source/config generations invalidate old in-flight publication. Activity
+shows queue, classification, extraction, summary and final outcomes.
+
+Class guidance combines all applicable profiles. Extraction can be empty or
+failed while a source-based summary still succeeds. The short card summary is
+requested without URLs. Summary coverage is recorded separately when a long
+source exceeds the current summary budget. Long sources use balanced original
+excerpts (beginning/end, supported quotes and distributed middle spans), not
+just a fixed prefix. The exact included character spans remain inspectable.
+Short card summaries also strip returned Markdown/raw URLs defensively; body
+and longer abstract links are retained.
+
+## Operations and limitations
+
+Set `UNDERSTANDING_ENABLED=false` to stop new analysis. Pending runs stop when
+claimed. Existing source documents and ordinary library access remain available.
+Models are experimental; app correctness checks do not establish extraction
+accuracy. Review finance and non-finance examples, especially wrong-kind IDs,
+multiple parents, partial objects, and long-document coverage on the actual
+runtime before broad activation.
+
+Evidence versions and raw model diagnostics contain private content. They remain
+in the application database and cascade with document deletion, never in Activity
+counts or public reports. Captured Slack messages are now retained as source
+evidence, replacing the earlier summary-only document policy; acquisition remains
+bounded by the existing channel/thread/participation rules.
+
+Cross-document association suggestions and their confirmation workflow are a
+separate [supervised pilot](../plans/generic-knowledge-supervised-pilot.md).
+Nothing in this feature automatically publishes new associations as facts.
+
+Local build/model/UI evidence: [2026-11-22 acceptance](../history/document-understanding-2026-11-22.md).

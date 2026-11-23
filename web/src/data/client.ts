@@ -10,6 +10,7 @@ import type {
   ChatMessage,
   ChatResponse,
   Document,
+  DocumentUnderstanding,
   DocumentLink,
   EntityDetail,
   EntityCurationResponse,
@@ -45,6 +46,8 @@ export interface DataClient {
   ): Promise<InboxResponse>;
   library(filters: LibraryFilters, cursor?: string): Promise<LibraryResponse>;
   getDocument(id: string): Promise<Document>;
+  getDocumentUnderstanding(id: string): Promise<DocumentUnderstanding>;
+  retryDocumentUnderstanding(id: string, stage?: "all" | "extraction" | "summary"): Promise<{ run_id: string; status: string }>;
   getDocumentEntities(id: string): Promise<EntityResult[]>;
   getDocumentLinks(id: string): Promise<DocumentLink[]>;
   reprocessDocument(id: string): Promise<Document>;

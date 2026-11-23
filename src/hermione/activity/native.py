@@ -13,6 +13,7 @@ TASK_NAMES = (
     "ingest_document_by_id",
     "reprocess_document_by_id",
     "ingest_email_message",
+    "understand_document_by_id",
 )
 
 NATIVE_SQL = """
@@ -63,7 +64,7 @@ BEGIN
     IF TG_OP = 'DELETE' THEN NEW := OLD; NEW.status := 'aborted'; END IF;
     IF NEW.task_name NOT IN ('poll_stream', 'process_url', 'process_file', 'process_note',
         'ingest_url_by_id', 'ingest_document_by_id', 'reprocess_document_by_id',
-        'ingest_email_message') THEN RETURN NEW; END IF;
+        'ingest_email_message', 'understand_document_by_id') THEN RETURN NEW; END IF;
     IF TG_OP = 'UPDATE' AND OLD.status = NEW.status THEN RETURN NEW; END IF;
     category_value := CASE WHEN NEW.task_name = 'poll_stream' THEN 'sync' ELSE 'processing' END;
     IF NEW.status = 'todo' THEN

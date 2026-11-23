@@ -11,6 +11,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURE = Path(__file__).with_name("stdio_fixture.py")
 TOOL_NAMES = {
+    "document_understanding",
     "ingest_url",
     "ingest_note",
     "list_documents",

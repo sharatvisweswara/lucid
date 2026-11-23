@@ -680,7 +680,7 @@ async def _poll_all_email_stream(stream: Stream) -> None:
             for uid in uids:
                 try:
                     await conn.select(mailbox)
-                    fetch_resp = await conn.uid("FETCH", str(uid), "(RFC822)")
+                    fetch_resp = await conn.uid("FETCH", str(uid), "(BODY.PEEK[])")
                     if fetch_resp.result != "OK" or len(fetch_resp.lines) < 2:
                         observe("item_errors")
                         log.warning("email stream %s: UID FETCH failed for uid=%d", stream.id, uid)

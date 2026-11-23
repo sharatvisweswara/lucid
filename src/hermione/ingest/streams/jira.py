@@ -20,6 +20,7 @@ from hermione.streams.service import (
     upsert_stream_item,
 )
 from hermione.triage.service import write_ledger_entry
+from hermione.understanding.evidence import TextPart
 
 log = logging.getLogger(__name__)
 
@@ -55,13 +56,22 @@ def _extract_description(description: object) -> str:
     if not isinstance(description, dict):
         return str(description)
 
-    parts: list[str] = []
-    for block in description.get("content", []):
-        for node in block.get("content", []):
-            text = node.get("text")
-            if isinstance(text, str) and text.strip():
-                parts.append(text.strip())
-    return "\n".join(parts)
+    # ADF tables, lists and quoted text can be nested more deeply than paragraphs.
+    def walk(node):
+        if isinstance(node, dict):
+            if isinstance(node.get("text"), str):
+                yield node["text"]
+            elif node.get("type") in {"mention", "emoji", "inlineCard"}:
+                attributes = node.get("attrs") or {}
+                visible = (
+                    attributes.get("text") or attributes.get("shortName") or attributes.get("url")
+                )
+                if isinstance(visible, str):
+                    yield visible
+            for child in node.get("content", []):
+                yield from walk(child)
+
+    return "\n".join(walk(description))
 
 
 def _extract_comments(issue: dict) -> str:
@@ -127,6 +137,26 @@ def _issue_to_acquired_content(site_url: str, issue: dict) -> AcquiredContent:
         content_type="text/markdown",
         title=f"{key}: {summary}" if key else summary,
         meta=meta,
+        structured={**meta, "summary": summary},
+        text_parts=(
+            TextPart(id="description", text=description, pointer="/fields/description"),
+            *(
+                TextPart(
+                    id=f"comment:{comment.get('id', index)}",
+                    text=_extract_description(comment.get("body")),
+                    pointer=f"/fields/comment/comments/{index}/body",
+                    author=(comment.get("author") or {}).get("displayName"),
+                    timestamp=comment.get("created"),
+                )
+                for index, comment in enumerate((fields.get("comment") or {}).get("comments", []))
+            ),
+        ),
+        coverage={
+            "description": "acquired",
+            "comments": "acquired_page",
+            "comments_total": (fields.get("comment") or {}).get("total"),
+            "comments_acquired": len((fields.get("comment") or {}).get("comments", [])),
+        },
     )
 
 
@@ -290,6 +320,7 @@ async def _poll_jira_stream(stream: Stream) -> None:
                 await update_document_source_meta(
                     ledger_row.document_id,
                     _issue_to_acquired_content(site_url, issue).meta,
+                    acquired=_issue_to_acquired_content(site_url, issue),
                 )
                 await write_ledger_entry(
                     stream_id=stream.id,

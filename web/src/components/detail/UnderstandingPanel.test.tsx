@@ -1,0 +1,112 @@
+// @vitest-environment jsdom
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { DocumentUnderstanding } from "@/data/types";
+import { UnderstandingContent, UnderstandingPanel } from "./UnderstandingPanel";
+
+const mocks = vi.hoisted(() => ({ query: vi.fn(), retry: vi.fn(), failure: null as { code: string } | null }));
+vi.mock("@/data/hooks", () => ({
+  useDocumentUnderstanding: mocks.query,
+  useRetryUnderstanding: () => ({ mutate: mocks.retry, isPending: false, isError: !!mocks.failure, error: mocks.failure }),
+}));
+(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+let root: Root;
+let container: HTMLDivElement;
+
+function data(): DocumentUnderstanding {
+  return {
+    enabled: true, evidence_generation: "generation", run_id: "run", status: "succeeded", attempt: 1,
+    source: { title: "Orders", structured: {}, coverage: {}, parts: [{
+      id: "body", text: "Order 001 contains Mug. Order 002 contains Cable.", author: null, timestamp: null,
+    }] },
+    report: {
+      classifier: { model: "hermione-tev-8k", context: 8192 },
+      classification: { status: "succeeded", labels: {
+        "commerce.order": { probability: 0.91, cutoff: 0.5, declared: false, decision: "selected", aggregation: "native" },
+      } },
+      extraction: { "commerce.order": { status: "succeeded", empty: false, source_objects: [], objects: [
+        { values: { order_id: "001", items: [{ name: "Mug" }] }, origin: "model",
+          trust: "source_claim_unconfirmed", support: { order_id: [{ part_id: "body", pointer: "/body", start: 6, end: 9 }] },
+          unsupported_fields: [], quote_supported: true, binding_verified: false },
+        { values: { order_id: "002", items: [{ name: "Cable" }] }, origin: "model",
+          trust: "source_claim_unconfirmed", support: {}, unsupported_fields: [], quote_supported: true, binding_verified: false },
+      ] } },
+    },
+  };
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.failure = null;
+  container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+  mocks.query.mockReturnValue({ data: data(), isPending: false, isError: false });
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+  container.remove();
+});
+
+describe("Document understanding", () => {
+  it("keeps orders and their items grouped and displays supporting source on request", async () => {
+    await act(async () => root.render(<UnderstandingContent documentId="doc" />));
+    const cards = container.querySelectorAll("article");
+    expect(cards).toHaveLength(2);
+    expect(cards[0].textContent).toContain("001");
+    expect(cards[0].textContent).toContain("Mug");
+    expect(cards[0].textContent).not.toContain("Cable");
+    expect(cards[1].textContent).toContain("Cable");
+    await act(async () => (cards[0].querySelector("button") as HTMLButtonElement).click());
+    expect(container.querySelector("mark")?.textContent).toBe("001");
+    expect(container.querySelector("blockquote")?.textContent).toContain("Order 001 contains Mug");
+    expect(container.textContent).toContain("do not confirm connections");
+    expect(container.textContent).toContain("8,192");
+  });
+
+  it("distinguishes a completed empty extraction from a failed extraction", async () => {
+    const value = data();
+    value.report!.extraction!["commerce.order"] = { status: "succeeded", empty: true, objects: [], source_objects: [] };
+    mocks.query.mockReturnValue({ data: value });
+    await act(async () => root.render(<UnderstandingContent documentId="doc" />));
+    expect(container.textContent).toContain("No matching objects found");
+    value.report!.extraction!["commerce.order"] = { status: "failed", empty: false, objects: [], source_objects: [] };
+    await act(async () => root.render(<UnderstandingContent documentId="doc" />));
+    expect(container.textContent).not.toContain("No matching objects found");
+    expect(container.textContent).toContain("results may be incomplete");
+  });
+
+  it("does not fetch understanding until its section is expanded", async () => {
+    await act(async () => root.render(<UnderstandingPanel documentId="doc" />));
+    expect(mocks.query).not.toHaveBeenCalled();
+    await act(async () => {
+      const details = container.querySelector("details")!;
+      details.open = true;
+      details.dispatchEvent(new Event("toggle"));
+    });
+    expect(mocks.query).toHaveBeenCalledWith("doc");
+  });
+
+  it("queues only analysis on retry and disables the control while running", async () => {
+    await act(async () => root.render(<UnderstandingContent documentId="doc" />));
+    await act(async () => (Array.from(container.querySelectorAll("button")).find((button) => button.textContent === "Retry analysis")!).click());
+    expect(mocks.retry).toHaveBeenCalledOnce();
+    mocks.query.mockReturnValue({ data: { ...data(), status: "running" } });
+    await act(async () => root.render(<UnderstandingContent documentId="doc" />));
+    expect(container.querySelector("button:disabled")).not.toBeNull();
+  });
+
+  it.each([
+    ["source_unavailable", "original source content is not available"],
+    ["source_processing", "still processing"],
+    ["stage_inputs_unavailable", "Run the full analysis"],
+    ["queue_unavailable", "Check the worker in Activity"],
+    ["network_error", "Could not reach the backend"],
+  ])("explains %s without disguising it as backend unavailability", async (code, message) => {
+    mocks.failure = { code };
+    await act(async () => root.render(<UnderstandingContent documentId="doc" />));
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain(message);
+    expect(container.textContent).not.toContain("Check backend availability");
+  });
+});

@@ -1,0 +1,1081 @@
+{
+  "two_orders": {
+    "version": 1,
+    "status": "succeeded",
+    "evidence_generation": "0953887ae9666067e6b706e206a68fc578fcd665004df080a2d1955ce87e567a",
+    "classifier": {
+      "model": "hermione-tev-8k",
+      "context": 8192,
+      "metadata": {
+        "model": "hermione-tev-8k",
+        "context": 8192,
+        "details": {
+          "parent_model": "",
+          "format": "safetensors",
+          "family": "qwen3_5",
+          "families": [
+            "qwen3_5"
+          ],
+          "parameter_size": "752.39M",
+          "quantization_level": "mxfp8",
+          "runner": "mlx"
+        }
+      }
+    },
+    "extractor": {
+      "model": "numind/nuextract3:Q4_K_M"
+    },
+    "classification": {
+      "status": "succeeded",
+      "windows": [
+        {
+          "start": 0,
+          "end": 354,
+          "input_sha256": "e87804bdddeea76d90a90e66d6e5452cef6b734c3633bae75097b37c24f0389a",
+          "status": "succeeded",
+          "probabilities": {
+            "finance": 0.710769481008194,
+            "travel": 0.019331828829912336,
+            "engineering": 0.09065715224894462,
+            "commerce.order": 0.9342067839318962,
+            "travel.reservation": 0.633194549727438,
+            "software.release": 0.034640263315159674,
+            "work.issue": 0.5747216006227484
+          },
+          "raw": {
+            "answers": {
+              "finance": {
+                "type": "noul",
+                "noul": 0.710769481008194
+              },
+              "travel": {
+                "type": "noul",
+                "noul": 0.019331828829912336
+              },
+              "engineering": {
+                "type": "noul",
+                "noul": 0.09065715224894462
+              },
+              "commerce.order": {
+                "type": "noul",
+                "noul": 0.9342067839318962
+              },
+              "travel.reservation": {
+                "type": "noul",
+                "noul": 0.633194549727438
+              },
+              "software.release": {
+                "type": "noul",
+                "noul": 0.034640263315159674
+              },
+              "work.issue": {
+                "type": "noul",
+                "noul": 0.5747216006227484
+              }
+            },
+            "requests": [
+              {
+                "class_id": "finance",
+                "raw": {
+                  "model": "hermione-tev-8k",
+                  "answers": {
+                    "finance": {
+                      "type": "noul",
+                      "noul": 0.710769481008194
+                    }
+                  },
+                  "usage": {
+                    "input_tokens": 227,
+                    "output_tokens": 0
+                  },
+                  "prompt_eval_cached_count": 0
+                }
+              },
+              {
+                "class_id": "travel",
+                "raw": {
+                  "model": "hermione-tev-8k",
+                  "answers": {
+                    "travel": {
+                      "type": "noul",
+                      "noul": 0.019331828829912336
+                    }
+                  },
+                  "usage": {
+                    "input_tokens": 229,
+                    "output_tokens": 0
+                  },
+                  "prompt_eval_cached_count": 0
+                }
+              },
+              {
+                "class_id": "engineering",
+                "raw": {
+                  "model": "hermione-tev-8k",
+                  "answers": {
+                    "engineering": {
+                      "type": "noul",
+                      "noul": 0.09065715224894462
+                    }
+                  },
+                  "usage": {
+                    "input_tokens": 228,
+                    "output_tokens": 0
+                  },
+                  "prompt_eval_cached_count": 171
+                }
+              },
+              {
+                "class_id": "commerce.order",
+                "raw": {
+                  "model": "hermione-tev-8k",
+                  "answers": {
+                    "commerce.order": {
+                      "type": "noul",
+                      "noul": 0.9342067839318962
+                    }
+                  },
+                  "usage": {
+                    "input_tokens": 251,
+                    "output_tokens": 0
+                  },
+                  "prompt_eval_cached_count": 0
+                }
+              },
+              {
+                "class_id": "travel.reservation",
+                "raw": {
+                  "model": "hermione-tev-8k",
+                  "answers": {
+                    "travel.reservation": {
+                      "type": "noul",
+                      "noul": 0.633194549727438
+                    }
+                  },
+                  "usage": {
+                    "input_tokens": 245,
+                    "output_tokens": 0
+                  },
+                  "prompt_eval_cached_count": 170
+                }
+              },
+              {
+                "class_id": "software.release",
+                "raw": {
+                  "model": "hermione-tev-8k",
+                  "answers": {
+                    "software.release": {
+                      "type": "noul",
+                      "noul": 0.034640263315159674
+                    }
+                  },
+                  "usage": {
+                    "input_tokens": 245,
+                    "output_tokens": 0
+                  },
+                  "prompt_eval_cached_count": 170
+                }
+              },
+              {
+                "class_id": "work.issue",
+                "raw": {
+                  "model": "hermione-tev-8k",
+                  "answers": {
+                    "work.issue": {
+                      "type": "noul",
+                      "noul": 0.5747216006227484
+                    }
+                  },
+                  "usage": {
+                    "input_tokens": 243,
+                    "output_tokens": 0
+                  },
+                  "prompt_eval_cached_count": 170
+                }
+              }
+            ]
+          },
+          "duration_ms": 2577
+        }
+      ],
+      "labels": {
+        "finance": {
+          "probability": 0.710769481008194,
+          "cutoff": 0.5,
+          "declared": false,
+          "decision": "selected",
+          "coverage_complete": true,
+          "aggregation": "native"
+        },
+        "travel": {
+          "probability": 0.019331828829912336,
+          "cutoff": 0.5,
+          "declared": false,
+          "decision": "absent",
+          "coverage_complete": true,
+          "aggregation": "native"
+        },
+        "engineering": {
+          "probability": 0.09065715224894462,
+          "cutoff": 0.5,
+          "declared": false,
+          "decision": "absent",
+          "coverage_complete": true,
+          "aggregation": "native"
+        },
+        "commerce.order": {
+          "probability": 0.9342067839318962,
+          "cutoff": 0.5,
+          "declared": false,
+          "decision": "selected",
+          "coverage_complete": true,
+          "aggregation": "native"
+        },
+        "travel.reservation": {
+          "probability": 0.633194549727438,
+          "cutoff": 0.5,
+          "declared": false,
+          "decision": "selected",
+          "coverage_complete": true,
+          "aggregation": "native"
+        },
+        "software.release": {
+          "probability": 0.034640263315159674,
+          "cutoff": 0.5,
+          "declared": false,
+          "decision": "absent",
+          "coverage_complete": true,
+          "aggregation": "native"
+        },
+        "work.issue": {
+          "probability": 0.5747216006227484,
+          "cutoff": 0.5,
+          "declared": false,
+          "decision": "selected",
+          "coverage_complete": true,
+          "aggregation": "native"
+        }
+      }
+    },
+    "extraction": {
+      "commerce.order": {
+        "status": "succeeded",
+        "windows": [
+          {
+            "start": 0,
+            "end": 354,
+            "raw": {
+              "model": "numind/nuextract3:Q4_K_M",
+              "created_at": "2026-11-23T03:31:44.199492Z",
+              "message": {
+                "role": "assistant",
+                "content": "{\"commerce.order\": [{\"merchant\": null, \"order_id\": \"001-A\", \"status\": \"confirmed\", \"order_date\": \"November 22, 2026\", \"total\": \"36.00\", \"currency\": \"USD\", \"items\": [{\"name\": \"Ceramic Mug\", \"sku\": null, \"quantity\": \"2\", \"unit_price\": null, \"line_total\": null}, {\"name\": \"Desk Notebook\", \"sku\": null, \"quantity\": \"1\", \"unit_price\": null, \"line_total\": null}], \"evidence\": \"Store order 001-A confirmed on November 22, 2026. Items for order 001-A: Ceramic Mug, quantity 2; Desk Notebook, quantity 1. Total USD 36.00.\"}, {\"merchant\": null, \"order_id\": \"002-B\", \"status\": \"confirmed\", \"order_date\": \"November 22, 2026\", \"total\": \"24.00\", \"currency\": \"USD\", \"items\": [{\"name\": \"USB Cable\", \"sku\": null, \"quantity\": \"1\", \"unit_price\": null, \"line_total\": null}, {\"name\": \"Screen Cloth\", \"sku\": null, \"quantity\": \"2\", \"unit_price\": null, \"line_total\": null}], \"evidence\": \"Store order 002-B confirmed on November 22, 2026. Items for order 002-B: USB Cable, quantity 1; Screen Cloth, quantity 2. Total USD 24.00.\"}]}"
+              },
+              "done": true,
+              "done_reason": "stop",
+              "total_duration": 13484765500,
+              "load_duration": 2901104125,
+              "prompt_eval_count": 415,
+              "prompt_eval_cached_count": 0,
+              "prompt_eval_duration": 939726000,
+              "eval_count": 355,
+              "eval_duration": 9638602000
+            },
+            "status": "succeeded",
+            "count": 2
+          }
+        ],
+        "objects": [
+          {
+            "values": {
+              "merchant": null,
+              "order_id": "001-A",
+              "status": "confirmed",
+              "order_date": "November 22, 2026",
+              "total": "36.00",
+              "currency": "USD",
+              "items": [
+                {
+                  "name": "Ceramic Mug",
+                  "sku": null,
+                  "quantity": "2",
+                  "unit_price": null,
+                  "line_total": null
+                },
+                {
+                  "name": "Desk Notebook",
+                  "sku": null,
+                  "quantity": "1",
+                  "unit_price": null,
+                  "line_total": null
+                }
+              ],
+              "evidence": "Store order 001-A confirmed on November 22, 2026. Items for order 001-A: Ceramic Mug, quantity 2; Desk Notebook, quantity 1. Total USD 36.00."
+            },
+            "origin": "model",
+            "trust": "source_claim_unconfirmed",
+            "support": {
+              "order_id": [
+                {
+                  "part_id": "body",
+                  "start": 12,
+                  "end": 17,
+                  "pointer": "/body"
+                }
+              ],
+              "status": [
+                {
+                  "part_id": "body",
+                  "start": 18,
+                  "end": 27,
+                  "pointer": "/body"
+                }
+              ],
+              "order_date": [
+                {
+                  "part_id": "body",
+                  "start": 31,
+                  "end": 48,
+                  "pointer": "/body"
+                }
+              ],
+              "total": [
+                {
+                  "part_id": "body",
+                  "start": 135,
+                  "end": 140,
+                  "pointer": "/body"
+                }
+              ],
+              "currency": [
+                {
+                  "part_id": "body",
+                  "start": 131,
+                  "end": 134,
+                  "pointer": "/body"
+                }
+              ],
+              "items/0/name": [
+                {
+                  "part_id": "body",
+                  "start": 73,
+                  "end": 84,
+                  "pointer": "/body"
+                }
+              ],
+              "items/0/quantity": [
+                {
+                  "part_id": "body",
+                  "start": 40,
+                  "end": 41,
+                  "pointer": "/body"
+                }
+              ],
+              "items/1/name": [
+                {
+                  "part_id": "body",
+                  "start": 98,
+                  "end": 111,
+                  "pointer": "/body"
+                }
+              ],
+              "items/1/quantity": [
+                {
+                  "part_id": "body",
+                  "start": 14,
+                  "end": 15,
+                  "pointer": "/body"
+                }
+              ]
+            },
+            "unsupported_fields": [],
+            "quote_supported": true,
+            "binding_verified": false
+          },
+          {
+            "values": {
+              "merchant": null,
+              "order_id": "002-B",
+              "status": "confirmed",
+              "order_date": "November 22, 2026",
+              "total": "24.00",
+              "currency": "USD",
+              "items": [
+                {
+                  "name": "USB Cable",
+                  "sku": null,
+                  "quantity": "1",
+                  "unit_price": null,
+                  "line_total": null
+                },
+                {
+                  "name": "Screen Cloth",
+                  "sku": null,
+                  "quantity": "2",
+                  "unit_price": null,
+                  "line_total": null
+                }
+              ],
+              "evidence": "Store order 002-B confirmed on November 22, 2026. Items for order 002-B: USB Cable, quantity 1; Screen Cloth, quantity 2. Total USD 24.00."
+            },
+            "origin": "model",
+            "trust": "source_claim_unconfirmed",
+            "support": {
+              "order_id": [
+                {
+                  "part_id": "body",
+                  "start": 154,
+                  "end": 159,
+                  "pointer": "/body"
+                }
+              ],
+              "status": [
+                {
+                  "part_id": "body",
+                  "start": 18,
+                  "end": 27,
+                  "pointer": "/body"
+                }
+              ],
+              "order_date": [
+                {
+                  "part_id": "body",
+                  "start": 31,
+                  "end": 48,
+                  "pointer": "/body"
+                }
+              ],
+              "total": [
+                {
+                  "part_id": "body",
+                  "start": 274,
+                  "end": 279,
+                  "pointer": "/body"
+                }
+              ],
+              "currency": [
+                {
+                  "part_id": "body",
+                  "start": 131,
+                  "end": 134,
+                  "pointer": "/body"
+                }
+              ],
+              "items/0/name": [
+                {
+                  "part_id": "body",
+                  "start": 215,
+                  "end": 224,
+                  "pointer": "/body"
+                }
+              ],
+              "items/0/quantity": [
+                {
+                  "part_id": "body",
+                  "start": 14,
+                  "end": 15,
+                  "pointer": "/body"
+                }
+              ],
+              "items/1/name": [
+                {
+                  "part_id": "body",
+                  "start": 238,
+                  "end": 250,
+                  "pointer": "/body"
+                }
+              ],
+              "items/1/quantity": [
+                {
+                  "part_id": "body",
+                  "start": 40,
+                  "end": 41,
+                  "pointer": "/body"
+                }
+              ]
+            },
+            "unsupported_fields": [],
+            "quote_supported": true,
+            "binding_verified": false
+          }
+        ],
+        "class_revision": "1",
+        "source_objects": [],
+        "empty": false
+      },
+      "travel.reservation": {
+        "status": "succeeded",
+        "windows": [
+          {
+            "start": 0,
+            "end": 354,
+            "raw": {
+              "model": "numind/nuextract3:Q4_K_M",
+              "created_at": "2026-11-23T03:31:45.266985Z",
+              "message": {
+                "role": "assistant",
+                "content": "{\"travel.reservation\": []}"
+              },
+              "done": true,
+              "done_reason": "stop",
+              "total_duration": 1053000208,
+              "load_duration": 7806083,
+              "prompt_eval_count": 410,
+              "prompt_eval_cached_count": 0,
+              "prompt_eval_duration": 897473000,
+              "eval_count": 8,
+              "eval_duration": 129303000
+            },
+            "status": "succeeded",
+            "count": 0
+          }
+        ],
+        "objects": [],
+        "class_revision": "1",
+        "source_objects": [],
+        "empty": true
+      },
+      "work.issue": {
+        "status": "succeeded",
+        "windows": [
+          {
+            "start": 0,
+            "end": 354,
+            "raw": {
+              "model": "numind/nuextract3:Q4_K_M",
+              "created_at": "2026-11-23T03:31:46.263011Z",
+              "message": {
+                "role": "assistant",
+                "content": "{\"work.issue\": []}"
+              },
+              "done": true,
+              "done_reason": "stop",
+              "total_duration": 985146166,
+              "load_duration": 5055166,
+              "prompt_eval_count": 387,
+              "prompt_eval_cached_count": 0,
+              "prompt_eval_duration": 848267000,
+              "eval_count": 7,
+              "eval_duration": 111542000
+            },
+            "status": "succeeded",
+            "count": 0
+          }
+        ],
+        "objects": [],
+        "class_revision": "1",
+        "source_objects": [],
+        "empty": true
+      }
+    },
+    "coverage": {
+      "body": "acquired"
+    },
+    "selected_classes": [
+      "finance",
+      "commerce.order",
+      "travel.reservation",
+      "work.issue"
+    ],
+    "summary_result": {
+      "summary": "Two store orders, 001-A and 002-B, totaling $36.00 and $24.00 respectively, confirmed on November 22, 2026, with specific items and quantities.",
+      "abstract": null
+    }
+  },
+  "mixed_travel_release": {
+    "version": 1,
+    "status": "succeeded",
+    "evidence_generation": "5488d6cafd34ca0c3135618671ccaaa1833e141d18051044437242bd7662816c",
+    "classifier": {
+      "model": "hermione-tev-8k",
+      "context": 8192,
+      "metadata": {
+        "model": "hermione-tev-8k",
+        "context": 8192,
+        "details": {
+          "parent_model": "",
+          "format": "safetensors",
+          "family": "qwen3_5",
+          "families": [
+            "qwen3_5"
+          ],
+          "parameter_size": "752.39M",
+          "quantization_level": "mxfp8",
+          "runner": "mlx"
+        }
+      }
+    },
+    "extractor": {
+      "model": "numind/nuextract3:Q4_K_M"
+    },
+    "classification": {
+      "status": "succeeded",
+      "windows": [
+        {
+          "start": 0,
+          "end": 361,
+          "input_sha256": "dccf2d35bad734c12813e8d58582fc4025660b2e09996d2a0bca2d3bdd73ebde",
+          "status": "succeeded",
+          "probabilities": {
+            "finance": 0.01067422233872787,
+            "travel": 0.7892676401819586,
+            "engineering": 0.8346189289573462,
+            "commerce.order": 0.05490484334183862,
+            "travel.reservation": 0.9802960564324203,
+            "software.release": 0.9694542607375322,
+            "work.issue": 0.3677486613816312
+          },
+          "raw": {
+            "answers": {
+              "finance": {
+                "type": "noul",
+                "noul": 0.01067422233872787
+              },
+              "travel": {
+                "type": "noul",
+                "noul": 0.7892676401819586
+              },
+              "engineering": {
+                "type": "noul",
+                "noul": 0.8346189289573462
+              },
+              "commerce.order": {
+                "type": "noul",
+                "noul": 0.05490484334183862
+              },
+              "travel.reservation": {
+                "type": "noul",
+                "noul": 0.9802960564324203
+              },
+              "software.release": {
+                "type": "noul",
+                "noul": 0.9694542607375322
+              },
+              "work.issue": {
+                "type": "noul",
+                "noul": 0.3677486613816312
+              }
+            },
+            "requests": [
+              {
+                "class_id": "finance",
+                "raw": {
+                  "model": "hermione-tev-8k",
+                  "answers": {
+                    "finance": {
+                      "type": "noul",
+                      "noul": 0.01067422233872787
+                    }
+                  },
+                  "usage": {
+                    "input_tokens": 208,
+                    "output_tokens": 0
+                  },
+                  "prompt_eval_cached_count": 0
+                }
+              },
+              {
+                "class_id": "travel",
+                "raw": {
+                  "model": "hermione-tev-8k",
+                  "answers": {
+                    "travel": {
+                      "type": "noul",
+                      "noul": 0.7892676401819586
+                    }
+                  },
+                  "usage": {
+                    "input_tokens": 210,
+                    "output_tokens": 0
+                  },
+                  "prompt_eval_cached_count": 0
+                }
+              },
+              {
+                "class_id": "engineering",
+                "raw": {
+                  "model": "hermione-tev-8k",
+                  "answers": {
+                    "engineering": {
+                      "type": "noul",
+                      "noul": 0.8346189289573462
+                    }
+                  },
+                  "usage": {
+                    "input_tokens": 209,
+                    "output_tokens": 0
+                  },
+                  "prompt_eval_cached_count": 152
+                }
+              },
+              {
+                "class_id": "commerce.order",
+                "raw": {
+                  "model": "hermione-tev-8k",
+                  "answers": {
+                    "commerce.order": {
+                      "type": "noul",
+                      "noul": 0.05490484334183862
+                    }
+                  },
+                  "usage": {
+                    "input_tokens": 232,
+                    "output_tokens": 0
+                  },
+                  "prompt_eval_cached_count": 0
+                }
+              },
+              {
+                "class_id": "travel.reservation",
+                "raw": {
+                  "model": "hermione-tev-8k",
+                  "answers": {
+                    "travel.reservation": {
+                      "type": "noul",
+                      "noul": 0.9802960564324203
+                    }
+                  },
+                  "usage": {
+                    "input_tokens": 226,
+                    "output_tokens": 0
+                  },
+                  "prompt_eval_cached_count": 151
+                }
+              },
+              {
+                "class_id": "software.release",
+                "raw": {
+                  "model": "hermione-tev-8k",
+                  "answers": {
+                    "software.release": {
+                      "type": "noul",
+                      "noul": 0.9694542607375322
+                    }
+                  },
+                  "usage": {
+                    "input_tokens": 226,
+                    "output_tokens": 0
+                  },
+                  "prompt_eval_cached_count": 151
+                }
+              },
+              {
+                "class_id": "work.issue",
+                "raw": {
+                  "model": "hermione-tev-8k",
+                  "answers": {
+                    "work.issue": {
+                      "type": "noul",
+                      "noul": 0.3677486613816312
+                    }
+                  },
+                  "usage": {
+                    "input_tokens": 224,
+                    "output_tokens": 0
+                  },
+                  "prompt_eval_cached_count": 151
+                }
+              }
+            ]
+          },
+          "duration_ms": 2734
+        }
+      ],
+      "labels": {
+        "finance": {
+          "probability": 0.01067422233872787,
+          "cutoff": 0.5,
+          "declared": false,
+          "decision": "absent",
+          "coverage_complete": true,
+          "aggregation": "native"
+        },
+        "travel": {
+          "probability": 0.7892676401819586,
+          "cutoff": 0.5,
+          "declared": false,
+          "decision": "selected",
+          "coverage_complete": true,
+          "aggregation": "native"
+        },
+        "engineering": {
+          "probability": 0.8346189289573462,
+          "cutoff": 0.5,
+          "declared": false,
+          "decision": "selected",
+          "coverage_complete": true,
+          "aggregation": "native"
+        },
+        "commerce.order": {
+          "probability": 0.05490484334183862,
+          "cutoff": 0.5,
+          "declared": false,
+          "decision": "absent",
+          "coverage_complete": true,
+          "aggregation": "native"
+        },
+        "travel.reservation": {
+          "probability": 0.9802960564324203,
+          "cutoff": 0.5,
+          "declared": false,
+          "decision": "selected",
+          "coverage_complete": true,
+          "aggregation": "native"
+        },
+        "software.release": {
+          "probability": 0.9694542607375322,
+          "cutoff": 0.5,
+          "declared": false,
+          "decision": "selected",
+          "coverage_complete": true,
+          "aggregation": "native"
+        },
+        "work.issue": {
+          "probability": 0.3677486613816312,
+          "cutoff": 0.5,
+          "declared": false,
+          "decision": "absent",
+          "coverage_complete": true,
+          "aggregation": "native"
+        }
+      }
+    },
+    "extraction": {
+      "travel.reservation": {
+        "status": "succeeded",
+        "windows": [
+          {
+            "start": 0,
+            "end": 361,
+            "raw": {
+              "model": "numind/nuextract3:Q4_K_M",
+              "created_at": "2026-11-23T03:31:58.440935Z",
+              "message": {
+                "role": "assistant",
+                "content": "{\"travel.reservation\": [{\"provider\": \"Harbor Hotel\", \"booking_id\": \"BK-009\", \"status\": null, \"traveler\": \"Alex\", \"start_date\": \"December 3, 2026\", \"end_date\": \"December 5, 2026\", \"segments\": [], \"evidence\": \"Harbor Hotel confirms reservation BK-009 for Alex, check-in December 3, 2026, check-out December 5, 2026.\"}]}"
+              },
+              "done": true,
+              "done_reason": "stop",
+              "total_duration": 5555954916,
+              "load_duration": 1548007833,
+              "prompt_eval_count": 391,
+              "prompt_eval_cached_count": 0,
+              "prompt_eval_duration": 911816000,
+              "eval_count": 115,
+              "eval_duration": 3085058000
+            },
+            "status": "succeeded",
+            "count": 1
+          }
+        ],
+        "objects": [
+          {
+            "values": {
+              "provider": "Harbor Hotel",
+              "booking_id": "BK-009",
+              "status": null,
+              "traveler": "Alex",
+              "start_date": "December 3, 2026",
+              "end_date": "December 5, 2026",
+              "segments": [],
+              "evidence": "Harbor Hotel confirms reservation BK-009 for Alex, check-in December 3, 2026, check-out December 5, 2026."
+            },
+            "origin": "model",
+            "trust": "source_claim_unconfirmed",
+            "support": {
+              "provider": [
+                {
+                  "part_id": "body",
+                  "start": 0,
+                  "end": 12,
+                  "pointer": "/body"
+                }
+              ],
+              "booking_id": [
+                {
+                  "part_id": "body",
+                  "start": 34,
+                  "end": 40,
+                  "pointer": "/body"
+                }
+              ],
+              "traveler": [
+                {
+                  "part_id": "body",
+                  "start": 45,
+                  "end": 49,
+                  "pointer": "/body"
+                }
+              ],
+              "start_date": [
+                {
+                  "part_id": "body",
+                  "start": 60,
+                  "end": 76,
+                  "pointer": "/body"
+                }
+              ],
+              "end_date": [
+                {
+                  "part_id": "body",
+                  "start": 88,
+                  "end": 104,
+                  "pointer": "/body"
+                }
+              ]
+            },
+            "unsupported_fields": [],
+            "quote_supported": true,
+            "binding_verified": false
+          }
+        ],
+        "class_revision": "1",
+        "source_objects": [],
+        "empty": false
+      },
+      "software.release": {
+        "status": "succeeded",
+        "windows": [
+          {
+            "start": 0,
+            "end": 361,
+            "raw": {
+              "model": "numind/nuextract3:Q4_K_M",
+              "created_at": "2026-11-23T03:32:02.239377Z",
+              "message": {
+                "role": "assistant",
+                "content": "{\"software.release\": [{\"project\": \"Cedar\", \"version\": \"2.4.1\", \"release_date\": \"November 22, 2026\", \"status\": \"shipped\", \"changes\": [{\"component\": null, \"description\": \"fixes a search crash\"}, {\"component\": null, \"description\": \"adds CSV export\"}], \"evidence\": \"the Cedar software project has shipped version 2.4.1 on November 22, 2026. The release fixes a search crash and adds CSV export.\"}]}"
+              },
+              "done": true,
+              "done_reason": "stop",
+              "total_duration": 3786425417,
+              "load_duration": 5352208,
+              "prompt_eval_count": 342,
+              "prompt_eval_cached_count": 0,
+              "prompt_eval_duration": 719438000,
+              "eval_count": 120,
+              "eval_duration": 3045312000
+            },
+            "status": "succeeded",
+            "count": 1
+          }
+        ],
+        "objects": [
+          {
+            "values": {
+              "project": "Cedar",
+              "version": "2.4.1",
+              "release_date": "November 22, 2026",
+              "status": "shipped",
+              "changes": [
+                {
+                  "component": null,
+                  "description": "fixes a search crash"
+                },
+                {
+                  "component": null,
+                  "description": "adds CSV export"
+                }
+              ],
+              "evidence": "the Cedar software project has shipped version 2.4.1 on November 22, 2026. The release fixes a search crash and adds CSV export."
+            },
+            "origin": "model",
+            "trust": "source_claim_unconfirmed",
+            "support": {
+              "project": [
+                {
+                  "part_id": "body",
+                  "start": 122,
+                  "end": 127,
+                  "pointer": "/body"
+                }
+              ],
+              "version": [
+                {
+                  "part_id": "body",
+                  "start": 165,
+                  "end": 170,
+                  "pointer": "/body"
+                }
+              ],
+              "release_date": [
+                {
+                  "part_id": "body",
+                  "start": 174,
+                  "end": 191,
+                  "pointer": "/body"
+                }
+              ],
+              "status": [
+                {
+                  "part_id": "body",
+                  "start": 149,
+                  "end": 156,
+                  "pointer": "/body"
+                }
+              ],
+              "changes/0/description": [
+                {
+                  "part_id": "body",
+                  "start": 205,
+                  "end": 225,
+                  "pointer": "/body"
+                }
+              ],
+              "changes/1/description": [
+                {
+                  "part_id": "body",
+                  "start": 230,
+                  "end": 245,
+                  "pointer": "/body"
+                }
+              ]
+            },
+            "unsupported_fields": [],
+            "quote_supported": true,
+            "binding_verified": false
+          }
+        ],
+        "class_revision": "1",
+        "source_objects": [],
+        "empty": false
+      }
+    },
+    "coverage": {
+      "body": "acquired"
+    },
+    "selected_classes": [
+      "travel",
+      "engineering",
+      "travel.reservation",
+      "software.release"
+    ],
+    "summary_result": {
+      "summary": "Harbor Hotel confirms reservation for Alex (BK-009) on December 3-5, 2026, and Cedar software project ships version 2.4.1 on November 22, 2026.",
+      "abstract": null
+    }
+  },
+  "guard_stop": {
+    "pressure": 2,
+    "swap_mib": 6349.31,
+    "seconds": 38.93,
+    "models": [
+      {
+        "name": "llama3.2:3b",
+        "size_vram": 2343095499,
+        "context_length": 4096
+      },
+      {
+        "name": "hermione-tev-8k:latest",
+        "size_vram": 1095547723,
+        "context_length": 8192
+      },
+      {
+        "name": "numind/nuextract3:Q4_K_M",
+        "size_vram": 3901887609,
+        "context_length": 32768
+      }
+    ]
+  },
+  "stop_type": "CancelledError"
+}

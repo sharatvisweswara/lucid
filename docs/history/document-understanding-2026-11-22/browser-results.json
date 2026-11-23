@@ -1,0 +1,21 @@
+{
+  "url": "http://127.0.0.1:52863/library?selected=feea044f-d35d-472f-9d54-c08a424370ff",
+  "title": "Hermione",
+  "cards": 2,
+  "source_highlight": "001-A",
+  "mixed_classes": true,
+  "retry_summary": true,
+  "retry_analysis": true,
+  "observed_progress": "running",
+  "console_errors": [],
+  "viewport": [
+    1000,
+    800
+  ],
+  "panel_bounds": {
+    "x": 569,
+    "y": 111.59375,
+    "width": 383,
+    "height": 1240
+  }
+}

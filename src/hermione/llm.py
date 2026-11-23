@@ -200,7 +200,7 @@ def _structured_output_unsupported(exc: Exception) -> bool:
     )
 
 
-async def _chat_completion(
+async def _chat_completion_unlocked(
     *,
     client: AsyncOpenAI,
     messages: list[dict[str, str]],
@@ -228,6 +228,13 @@ async def _chat_completion(
         )
         request.pop("response_format", None)
         return await client.chat.completions.create(**request)
+
+
+async def _chat_completion(**kwargs) -> Any:
+    from hermione.understanding.admission import model_slot
+
+    async with model_slot(interactive=kwargs.get("operation") in {"answer", "chat"}):
+        return await _chat_completion_unlocked(**kwargs)
 
 
 async def answer(question: str, context_chunks: list[tuple[str, str]]) -> str:
@@ -667,6 +674,10 @@ class SummaryResult:
     __slots__ = ("summary", "abstract")
 
     def __init__(self, summary: str | None, abstract: str | None) -> None:
+        if summary:
+            summary = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", summary)
+            summary = re.sub(r"<https?://[^>]+>|https?://\S+|\bwww\.\S+", "", summary)
+            summary = " ".join(summary.split()) or None
         self.summary = summary
         self.abstract = abstract
 
@@ -689,7 +700,9 @@ _COMMON_RULES = (
 )
 
 
-async def summarize(text: str, title: str = "", *, force: bool = False) -> SummaryResult:
+async def summarize(
+    text: str, title: str = "", *, force: bool = False, profiles: list[str] | None = None
+) -> SummaryResult:
     """Generate a summary for *text*, scaling depth to document length.
 
     Short documents (< ``_SHORT_SKIP`` chars) return ``SummaryResult(None, None)``.
@@ -734,6 +747,14 @@ async def summarize(text: str, title: str = "", *, force: bool = False) -> Summa
             "No markdown fences. No extra text.\n\n"
         )
 
+    if profiles:
+        system_prompt += (
+            "\nContent-specific priorities (combine these in one concise summary):\n"
+            + "\n".join(f"- {profile}" for profile in profiles)
+            + "\nDo not invent facts to fill these priorities. An empty extraction does not "
+            "mean the source has nothing useful to summarize. Keep distinct events separate.\n"
+        )
+    system_prompt += "\nThe summary field must contain no URLs or Markdown links.\n"
     user_prompt = ""
     if title:
         user_prompt += f"Title: {title}\n\n"

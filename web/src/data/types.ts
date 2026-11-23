@@ -81,6 +81,63 @@ export interface DocumentSummary {
   summary: string | null;
 }
 
+export interface SourceAnchor {
+  part_id?: string;
+  start?: number;
+  end?: number;
+  pointer: string;
+  pages?: number[];
+}
+
+export interface ExtractedObject {
+  values: Record<string, string | null | Record<string, string | null>[]>;
+  origin: string;
+  trust: string;
+  support: Record<string, SourceAnchor[]>;
+  unsupported_fields: string[];
+  quote_supported: boolean;
+  binding_verified: boolean;
+  conflicts?: Record<string, { provider: string | null; model: string | null }>;
+  missing_identity?: string[];
+  field_order?: string[];
+}
+
+export interface DocumentUnderstanding {
+  enabled: boolean;
+  evidence_generation: string | null;
+  run_id: string | null;
+  status: string;
+  attempt: number;
+  source: {
+    title: string;
+    structured: Record<string, unknown>;
+    parts: { id: string; text: string; author: string | null; timestamp: string | null }[];
+    coverage: Record<string, unknown>;
+  } | null;
+  report: {
+    classifier?: { model: string; context: number };
+    classification?: {
+      status: string;
+      labels: Record<string, {
+        probability: number | null;
+        cutoff: number;
+        declared: boolean;
+        decision: string;
+        aggregation: string;
+      }>;
+    };
+    extraction?: Record<string, {
+      status: string;
+      empty: boolean;
+      objects: ExtractedObject[];
+      source_objects: ExtractedObject[];
+    }>;
+    summary?: { status: string; partial?: boolean; profiles?: string[] };
+    selected_classes?: string[];
+    code?: string;
+  } | null;
+}
+
 export interface Document {
   id: string;
   title: string;
