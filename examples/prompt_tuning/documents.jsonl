@@ -1,0 +1,14 @@
+{"id":"train-order","split":"train","text":"Order 731 has shipped. Two sketchbooks, total $14.00.","labels":["finance","commerce.order"]}
+{"id":"train-visa","split":"train","text":"Your visitor visa application is under review. Please submit your passport photo.","labels":["travel"]}
+{"id":"train-tech","split":"train","text":"Our database uses reservation tokens to guarantee message ordering during replay.","labels":[]}
+{"id":"train-statement","split":"train","text":"Your November bank statement is ready. Closing balance $618.","labels":["finance"]}
+{"id":"train-flight","split":"train","text":"Confirmed itinerary JF71. Depart Seattle for Denver on Tuesday at noon.","labels":["travel","travel.reservation"]}
+{"id":"train-invite","split":"train","text":"Come to the neighborhood picnic on Sunday. Bring a blanket.","labels":[]}
+{"id":"validation-hotel","split":"validation","text":"Room confirmed at Elm Lodge for May 8–10. Booking reference EL83.","labels":["travel","travel.reservation"]}
+{"id":"validation-order","split":"validation","text":"We cancelled your order for one desk lamp. The $30 refund is processing.","labels":["finance","commerce.order"]}
+{"id":"validation-travel","split":"validation","text":"Reminder for travelers: a passport must be valid for the entire visit.","labels":["travel"]}
+{"id":"validation-essay","split":"validation","text":"In this essay we compare task ordering algorithms and resource reservation in distributed systems.","labels":[]}
+{"id":"test-mixed","split":"test","text":"Your order for a $19 trail map has shipped. Separately, your cabin reservation at Pine Lake is confirmed for June 2.","labels":["finance","commerce.order","travel","travel.reservation"]}
+{"id":"test-visa","split":"test","text":"The consulate approved your entry permit. Collect your passport at the counter.","labels":["travel"]}
+{"id":"test-receipt","split":"test","text":"Your payment of $70 toward your credit card balance was received.","labels":["finance"]}
+{"id":"test-club","split":"test","text":"The chess club membership form is ready. Please list your preferred playing time.","labels":[]}
