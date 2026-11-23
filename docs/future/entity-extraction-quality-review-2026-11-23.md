@@ -1,5 +1,11 @@
 # Entity extraction quality review
 
+Follow-up: the authorized [isolated entity spike](entity-extraction-spike-2026-11-23.md)
+has now run on 24 original documents. It confirms that URL removal helps with
+URL artifacts, but literal evidence alone does not validate entity kinds or
+roles. NuExtract, class guidance and explicit rejection choices were tested;
+the core integration/rebuild phases below remain proposals.
+
 Review and proposal only, 2026-11-23. No model inference, downloads, queueing,
 application changes or database writes were performed. The reviewed Python files
 match the running backend byte-for-byte. D3 4B at 8K is selected for understanding;
@@ -224,8 +230,10 @@ the [supervised pilot](../plans/generic-knowledge-supervised-pilot.md).
    association pilot. Audit old generated links rather than relabeling them as
    confirmed facts. Keep any human decisions explicit if introduced before rebuild.
 
-No implementation or new model experiment has started. The overnight
-understanding backfill remains deferred and its start time is still pending.
+No core implementation has started. The follow-up isolated spike is now recorded
+in the report linked above; its results inform the remaining integration phases.
+The overnight understanding backfill remains deferred and its start time is
+still pending.
 
 ## Evidence and code locations
 
