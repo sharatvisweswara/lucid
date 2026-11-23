@@ -6,6 +6,11 @@ tasks:
     cmds:
       - uv sync
 
+  prompt:tune:
+    desc: Optimize document classification prompts with DSPy and GEPA
+    cmds:
+      - uv run --with dspy==3.1.3 python -m hermione.prompt_tuning {{.CLI_ARGS}}
+
   test:
     desc: Run tests
     cmds:
