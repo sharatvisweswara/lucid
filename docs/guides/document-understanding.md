@@ -68,14 +68,15 @@ their own model after each request to reduce overlapping residency.
 
 Expand **Document understanding** in document detail to see selected classes,
 objects grouped by class and parent, provider assertions and extraction outcomes.
-**View source** shows supporting text or a structured source field. Classification
-details show probabilities, cutoffs and declared source types separately.
+**View source** shows supporting text or a structured source field. Category
+badges show the selected classes. Model scores and source-processing diagnostics
+remain available through the inspection API rather than the document panel.
 
 An empty successful extraction means no matching objects were found. Failed,
 not-selected, unknown, partial and cancelled are different outcomes. A field
 occurring literally in a source does not independently verify its entity role
-or parent binding. The UI labels these outputs as source claims, not confirmed
-connections to other documents.
+or parent binding. Source fields and extracted information are distinguished
+on the object cards; association review is a separate workflow.
 
 API inspection: `GET /api/documents/{id}/understanding`.
 Retry analysis: `POST /api/documents/{id}/understanding/retry?stage=all`.

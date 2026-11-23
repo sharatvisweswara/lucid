@@ -105,7 +105,6 @@ export function UnderstandingContent({ documentId }: { documentId: string }) {
       {labels.filter(([, entry]) => entry.decision === "selected").map(([key]) =>
         <span key={key} className="rounded-full bg-surface-container px-3 py-1 text-caption">{label(key)}</span>)}
     </div>}
-    <p className="text-body-sm text-on-surface-variant">These are claims from this source. They do not confirm connections to other documents.</p>
     {entries.map(([name, result]) => <section key={name} className="space-y-3">
       <h4 className="font-semibold">{label(name)}</h4>
       {result.empty && <p className="text-body-sm">No matching objects found in the captured content.</p>}
@@ -114,20 +113,11 @@ export function UnderstandingContent({ documentId }: { documentId: string }) {
         <ObjectCard key={`${data.evidence_generation}:${data.attempt}:${name}:${index}`} object={object} data={data} />)}
     </section>)}
     {data.report?.summary?.partial && <p className="text-body-sm">The summary covers only part of the source.</p>}
-    <details className="text-body-sm">
-      <summary className="cursor-pointer">Classification details</summary>
-      <p>Probabilities describe model judgments, not verified certainty. Combined window scores are not calibrated.</p>
-      <ul>{labels.map(([key, entry]) => <li key={key}>{label(key)}: {entry.probability === null ? "Unavailable" : entry.probability.toFixed(3)} · cutoff {entry.cutoff}{entry.declared ? " · source-declared type" : ""}</li>)}</ul>
-      {data.report?.classifier && <p>Classifier context: {data.report.classifier.context.toLocaleString()} tokens</p>}
-      {!!data.source && <ul>{Object.entries(data.source.coverage).map(([key, value]) =>
-        <li key={key}>{label(key)}: {value === null ? "Unknown" : String(value)}</li>)}</ul>}
-    </details>
     {data.report?.entities && <section aria-label="Named entities" className="space-y-3">
       <h3 className="font-semibold">Named entities</h3>
-      <p className="text-body-sm">Names supported by this source. Shared identity across documents is not automatically confirmed.</p>
       {data.report.entities.status !== "succeeded" && <p role="status" className="text-body-sm">Entity analysis is partial. Some passages or candidates may be missing.</p>}
       {data.report.entities.retained_previous && <p className="text-body-sm">Showing the last validated names while the latest attempt needs a retry.</p>}
-      {data.report.entities.coverage.candidate_limit_reached && <p className="text-body-sm">Showing a bounded selection of names; this is not an exhaustive list.</p>}
+      {data.report.entities.coverage.candidate_limit_reached && <p className="text-body-sm">Showing a selection of names.</p>}
       {!data.report.entities.mentions.length && <p className="text-body-sm">{data.report.entities.status === "succeeded" ? "No validated named entities found." : "No validated entities are available yet."}</p>}
       {data.report.entities.mentions.map((mention, index) => <article key={`${mention.name}-${index}`} className="rounded-xl border border-outline-variant p-3">
         <p className="font-medium break-words">{mention.name} <span className="font-normal text-body-sm">· {label(mention.type)}{mention.role ? ` · ${label(mention.role)}` : ""}</span></p>
@@ -144,12 +134,14 @@ export function UnderstandingContent({ documentId }: { documentId: string }) {
         <ul className="space-y-1 text-body-sm">{data.report.entities.rejected.map((candidate, index) => <li key={index} className="break-words">{candidate.name ?? "Invalid candidate"} · {label(candidate.reason)}</li>)}</ul>
       </details>}
     </section>}
-    {data.enabled && <button type="button" disabled={running || retry.isPending} onClick={() => retry.mutate("all")}
+    {data.enabled && <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+      <button type="button" disabled={running || retry.isPending} onClick={() => retry.mutate("all")}
       className="rounded-lg border border-outline-variant px-3 py-2 text-body-sm disabled:opacity-50">
       {retry.isPending ? "Queuing…" : data.run_id ? "Retry analysis" : "Analyze document"}
-    </button>}
-    {data.enabled && <button type="button" disabled={running || retry.isPending} className="text-body-sm underline disabled:opacity-50" onClick={() => retry.mutate("entities")}>Analyze entities only</button>}
-    {data.enabled && data.report?.classification && <div className="flex flex-wrap gap-3 text-body-sm">
+      </button>
+      <button type="button" disabled={running || retry.isPending} className="py-2 text-body-sm underline disabled:opacity-50" onClick={() => retry.mutate("entities")}>Analyze entities only</button>
+    </div>}
+    {data.enabled && data.report?.classification && <div className="flex flex-wrap items-center gap-x-4 gap-y-3 text-body-sm">
       <button type="button" className="underline disabled:opacity-50" disabled={running || retry.isPending}
         onClick={() => retry.mutate("extraction")}>Retry extraction only</button>
       <button type="button" className="underline disabled:opacity-50" disabled={running || retry.isPending}

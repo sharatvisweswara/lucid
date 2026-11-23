@@ -323,7 +323,7 @@ Distinguish pending/running/succeeded/partial/failed/unsupported/cancelled and
 stale outcomes. An empty successful extraction is distinct from not attempted,
 not selected or unknown. Summaries identify fallback/coverage internally without
 burdening ordinary card text with implementation detail. Activity shows stages,
-counts, outcomes and safe reasons; inspection shows probabilities and provenance.
+counts, outcomes and safe reasons; API inspection shows probabilities and provenance.
 
 When a registry/policy changes, prior-policy results are marked stale and omitted
 from current inspection until analysis is rerun. Removed classes and their objects

@@ -61,8 +61,8 @@ describe("Document understanding", () => {
     await act(async () => (cards[0].querySelector("button") as HTMLButtonElement).click());
     expect(container.querySelector("mark")?.textContent).toBe("001");
     expect(container.querySelector("blockquote")?.textContent).toContain("Order 001 contains Mug");
-    expect(container.textContent).toContain("do not confirm connections");
-    expect(container.textContent).toContain("8,192");
+    expect(container.textContent).not.toContain("do not confirm connections");
+    expect(container.textContent).not.toContain("Classification details");
   });
 
   it("distinguishes a completed empty extraction from a failed extraction", async () => {
@@ -120,7 +120,7 @@ describe("Document understanding", () => {
     expect(section.querySelector("article")!.textContent).toContain("Acme");
     expect(section.querySelector("article")!.textContent).not.toContain("u001");
     expect(section.textContent).toContain("Identity within this document");
-    expect(section.textContent).toContain("bounded selection");
+    expect(section.textContent).toContain("Showing a selection of names");
     const button = [...container.querySelectorAll("button")].find((x) => x.textContent === "Analyze entities only")!;
     await act(async () => button.click());
     expect(mocks.retry).toHaveBeenCalledWith("entities");
