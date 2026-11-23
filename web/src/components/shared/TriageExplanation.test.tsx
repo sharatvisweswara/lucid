@@ -47,7 +47,7 @@ describe("TriageExplanation", () => {
     expect(rowKey).not.toHaveBeenCalled();
     await act(async () => panel.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
     expect(document.querySelector('[role="dialog"]')).toBeNull();
-    expect(document.activeElement).toBe(container.querySelector("button"));
+    await vi.waitFor(() => expect(document.activeElement).toBe(container.querySelector("button")));
   });
 
   it("shows an honest explanation when labels exist without recorded rationale", async () => {

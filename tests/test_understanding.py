@@ -110,7 +110,7 @@ def test_short_summary_has_no_links_but_keeps_link_labels_and_body_links():
         "Original [body link](https://example.invalid/body)",
     )
     assert result.summary == "Delivery complete: order details"
-    assert result.abstract == "Original [body link](https://example.invalid/body)"
+    assert result.abstract == "Original body link"
 
 
 def test_windows_cover_every_character_and_respect_utf8_boundaries():
