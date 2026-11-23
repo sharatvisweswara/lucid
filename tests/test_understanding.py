@@ -33,6 +33,12 @@ class RuntimeDouble:
         self.values = values or {}
         self.calls = []
 
+    async def entity_candidates(self, state):
+        return {"done": True, "done_reason": "stop", "message": {"content": '{"candidates": []}'}}
+
+    async def verify_entity_candidates(self, state, candidates):
+        raise AssertionError("No candidates need verification in this fixture")
+
     async def check_classifier(self):
         return {"model": "test", "context": 8192}
 

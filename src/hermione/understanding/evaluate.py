@@ -106,7 +106,9 @@ def combine_assertions(
 async def evaluate(envelope: SourceEnvelope, runtime: LocalRuntime, on_progress=None) -> dict:
     registry = definitions()
     specs = list(registry.values())
-    state = envelope.analysis_text
+    from hermione.understanding.views import model_view
+
+    state = model_view(envelope.analysis_text).text
     report = {
         "version": 1,
         "status": "running",

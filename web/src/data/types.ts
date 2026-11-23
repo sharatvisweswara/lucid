@@ -132,6 +132,14 @@ export interface DocumentUnderstanding {
       objects: ExtractedObject[];
       source_objects: ExtractedObject[];
     }>;
+    entities?: {
+      status: string;
+      retained_previous?: boolean;
+      coverage: { complete: boolean; candidate_limit_reached?: boolean };
+      mentions: { name: string; type: string; role: string | null; evidence: string;
+        identity: { status: string; entity_id?: number }; support?: SourceAnchor[] }[];
+      rejected: { name: string | null; reason: string }[];
+    };
     summary?: { status: string; partial?: boolean; profiles?: string[] };
     selected_classes?: string[];
     code?: string;
@@ -202,6 +210,7 @@ export interface EntityResult {
   entity_type: string;
   description: string | null;
   document_count: number;
+  identity_scope?: string;
 }
 
 export interface EntityDocument {

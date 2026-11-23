@@ -284,34 +284,37 @@ async def _run_pipeline(
     if doc.status == DocumentStatus.ready:
         await session.commit()
         entities: list[dict] = []
-        try:
-            from hermione.graph.service import upsert_entities
+        if not settings.understanding_enabled:
+            try:
+                from hermione.graph.service import upsert_entities
 
-            async with stage("entities"):
-                entities = await extract_entities(doc.normalized_content or "", title=doc.title)
-                if entities:
-                    await upsert_entities(session, doc_id, entities)
-            observe("entities", len(entities))
-        except Exception:
-            log.exception("entity extraction failed for document %s (non-fatal)", doc_id)
-        try:
-            from hermione.graph.service import reconcile_processed_document_links
+                async with stage("entities"):
+                    entities = await extract_entities(
+                        doc.normalized_content or "", title=doc.title
+                    )
+                    if entities:
+                        await upsert_entities(session, doc_id, entities)
+                observe("entities", len(entities))
+            except Exception:
+                log.exception("entity extraction failed for document %s (non-fatal)", doc_id)
+            try:
+                from hermione.graph.service import reconcile_processed_document_links
 
-            async with stage("relationships"):
-                links_created = await reconcile_processed_document_links(
-                    session,
+                async with stage("relationships"):
+                    links_created = await reconcile_processed_document_links(
+                        session,
+                        doc_id,
+                        pre_entity_document_ids,
+                    )
+                observe("relationships", links_created)
+                log.info(
+                    "document %s: %d entities, %d new links",
                     doc_id,
-                    pre_entity_document_ids,
+                    len(entities),
+                    links_created,
                 )
-            observe("relationships", links_created)
-            log.info(
-                "document %s: %d entities, %d new links",
-                doc_id,
-                len(entities),
-                links_created,
-            )
-        except Exception:
-            log.exception("entity link reconciliation failed for document %s", doc_id)
+            except Exception:
+                log.exception("entity link reconciliation failed for document %s", doc_id)
         try:
             from hermione.graph.service import extract_cross_source_links
 
@@ -332,7 +335,7 @@ async def _run_pipeline(
             log.exception("cross-source link extraction failed for document %s", doc_id)
         from hermione.understanding.service import queue_understanding
 
-        await queue_understanding(session, doc_id)
+        await queue_understanding(session, doc_id, retry=True)
 
 
 async def _clear_document_derivatives(

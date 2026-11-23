@@ -98,6 +98,9 @@ export function useDocumentUnderstanding(id: string) {
   useEffect(() => {
     if (status === "succeeded" || status === "partial") {
       void qc.invalidateQueries({ queryKey: queryKeys.document(id), exact: true });
+      void qc.invalidateQueries({ queryKey: queryKeys.documentEntities(id) });
+      void qc.invalidateQueries({ queryKey: queryKeys.documentLinks(id) });
+      void qc.invalidateQueries({ queryKey: ["entities"] });
     }
   }, [id, status, qc]);
   return result;
@@ -106,7 +109,7 @@ export function useDocumentUnderstanding(id: string) {
 export function useRetryUnderstanding(id: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (stage: "all" | "extraction" | "summary" = "all") => dataClient.retryDocumentUnderstanding(id, stage),
+    mutationFn: (stage: "all" | "extraction" | "summary" | "entities" = "all") => dataClient.retryDocumentUnderstanding(id, stage),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["document", id, "understanding"] }),
   });
 }

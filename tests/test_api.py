@@ -836,6 +836,7 @@ async def test_entity_curation_routes_resolve_aliases_and_retired_ids(client):
             "entity_type": "organization",
             "description": None,
             "document_count": 1,
+            "identity_scope": "global",
         },
         "alias": None,
         "source_entity_id": source_id,

@@ -78,6 +78,15 @@ Retry analysis: `POST /api/documents/{id}/understanding/retry?stage=all`.
 Use `stage=extraction` to reuse matching classification, or `stage=summary` to
 reuse matching class/extraction results. Unavailable or configuration-mismatched
 inputs return a conflict rather than silently running a different stage.
+The source implementation also supports `stage=entities` and **Analyze entities
+only**, without rerunning classification, summaries or embeddings. Apply migration
+`d0f3a6b9c2e5` and deploy the updated API, worker and UI before using this addition;
+it has not yet been installed in the walkthrough. The named-entity section shows
+accepted names, rejected candidates and original passage highlights. Names are
+source-scoped unless explicitly matched to a curated identity. Lists are bounded
+selections, not exhaustive inventories. Failed-window/partial coverage and retained
+previous results are shown explicitly. URL destinations are removed from analysis
+views, while original reader links remain available.
 Normal reads omit raw responses; `?include_raw=true` includes private diagnostics.
 The read-only MCP tool is `document_understanding(document_id)`.
 Retries reuse captured evidence and do not refetch a source or re-embed its body.

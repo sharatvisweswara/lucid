@@ -304,6 +304,7 @@ class EntityModel(BaseModel):
     entity_type: str
     description: str | None = None
     document_count: int
+    identity_scope: str = "global"
 
 
 class EntityDocumentModel(BaseModel):

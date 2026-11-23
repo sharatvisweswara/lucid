@@ -31,18 +31,21 @@ function retryError(error: unknown): string {
 
 function Support({ anchor, data }: { anchor: SourceAnchor; data: DocumentUnderstanding }) {
   if (!anchor.part_id) {
+    if (anchor.pointer === "/title") return <p className="text-body-sm">Source title: {data.source?.title}</p>;
     const key = anchor.pointer.split("/").at(-1)?.replaceAll("~1", "/").replaceAll("~0", "~") ?? "";
     return <p className="text-body-sm">Source field: {label(key)} — {String(data.source?.structured[key] ?? "")}</p>;
   }
   const part = data.source?.parts.find((candidate) => candidate.id === anchor.part_id);
   if (!part) return <p>Source passage is unavailable.</p>;
+  const sourcePoints = Array.from(part.text);
+  const sourceSlice = (start: number, end: number) => sourcePoints.slice(start, end).join("");
   const start = anchor.start ?? 0;
   const end = anchor.end ?? start;
   return <blockquote className="whitespace-pre-wrap break-words border-l-2 border-secondary pl-3 text-body-sm">
     {!!anchor.pages?.length && <p className="text-caption">Page {anchor.pages.join(", ")}</p>}
-    {part.text.slice(Math.max(0, start - 100), start)}
-    <mark>{part.text.slice(start, end)}</mark>
-    {part.text.slice(end, end + 150)}
+    {sourceSlice(Math.max(0, start - 100), start)}
+    <mark>{sourceSlice(start, end)}</mark>
+    {sourceSlice(end, end + 150)}
   </blockquote>;
 }
 
@@ -83,6 +86,7 @@ function ObjectCard({ object, data }: { object: ExtractedObject; data: DocumentU
 export function UnderstandingContent({ documentId }: { documentId: string }) {
   const { data, isPending, isError } = useDocumentUnderstanding(documentId);
   const retry = useRetryUnderstanding(documentId);
+  const [openEntitySource, setOpenEntitySource] = useState<string | null>(null);
   if (isPending) return <p role="status">Loading analysis…</p>;
   if (isError || !data) return <p role="alert">Analysis could not be loaded. Try opening this section again.</p>;
   if (!data.enabled && !data.report) return <p>Document understanding is not enabled on this backend.</p>;
@@ -118,10 +122,33 @@ export function UnderstandingContent({ documentId }: { documentId: string }) {
       {!!data.source && <ul>{Object.entries(data.source.coverage).map(([key, value]) =>
         <li key={key}>{label(key)}: {value === null ? "Unknown" : String(value)}</li>)}</ul>}
     </details>
+    {data.report?.entities && <section aria-label="Named entities" className="space-y-3">
+      <h3 className="font-semibold">Named entities</h3>
+      <p className="text-body-sm">Names supported by this source. Shared identity across documents is not automatically confirmed.</p>
+      {data.report.entities.status !== "succeeded" && <p role="status" className="text-body-sm">Entity analysis is partial. Some passages or candidates may be missing.</p>}
+      {data.report.entities.retained_previous && <p className="text-body-sm">Showing the last validated names while the latest attempt needs a retry.</p>}
+      {data.report.entities.coverage.candidate_limit_reached && <p className="text-body-sm">Showing a bounded selection of names; this is not an exhaustive list.</p>}
+      {!data.report.entities.mentions.length && <p className="text-body-sm">{data.report.entities.status === "succeeded" ? "No validated named entities found." : "No validated entities are available yet."}</p>}
+      {data.report.entities.mentions.map((mention, index) => <article key={`${mention.name}-${index}`} className="rounded-xl border border-outline-variant p-3">
+        <p className="font-medium break-words">{mention.name} <span className="font-normal text-body-sm">· {label(mention.type)}{mention.role ? ` · ${label(mention.role)}` : ""}</span></p>
+        <p className="text-caption">{mention.identity.status === "curated" ? "Curated identity" : "Identity within this document"}</p>
+        <blockquote className="mt-2 whitespace-pre-wrap break-words text-body-sm">{mention.evidence}</blockquote>
+        {!!mention.support?.length && <details open={openEntitySource === `${documentId}:${index}`} onToggle={(event) => {
+          const key = `${documentId}:${index}`;
+          const opened = event.currentTarget.open;
+          setOpenEntitySource((previous) => opened ? key : previous === key ? null : previous);
+        }}><summary className="cursor-pointer text-body-sm">View original passage</summary>{openEntitySource === `${documentId}:${index}` && mention.support.map((anchor, key) => <Support key={key} anchor={anchor} data={data} />)}</details>}
+      </article>)}
+      {!!data.report.entities.rejected.length && <details>
+        <summary className="cursor-pointer text-body-sm">Filtered candidates ({data.report.entities.rejected.length})</summary>
+        <ul className="space-y-1 text-body-sm">{data.report.entities.rejected.map((candidate, index) => <li key={index} className="break-words">{candidate.name ?? "Invalid candidate"} · {label(candidate.reason)}</li>)}</ul>
+      </details>}
+    </section>}
     {data.enabled && <button type="button" disabled={running || retry.isPending} onClick={() => retry.mutate("all")}
       className="rounded-lg border border-outline-variant px-3 py-2 text-body-sm disabled:opacity-50">
       {retry.isPending ? "Queuing…" : data.run_id ? "Retry analysis" : "Analyze document"}
     </button>}
+    {data.enabled && <button type="button" disabled={running || retry.isPending} className="text-body-sm underline disabled:opacity-50" onClick={() => retry.mutate("entities")}>Analyze entities only</button>}
     {data.enabled && data.report?.classification && <div className="flex flex-wrap gap-3 text-body-sm">
       <button type="button" className="underline disabled:opacity-50" disabled={running || retry.isPending}
         onClick={() => retry.mutate("extraction")}>Retry extraction only</button>

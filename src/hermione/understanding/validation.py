@@ -158,3 +158,51 @@ def annotate(items: list[dict], spec: ClassSpec, envelope: SourceEnvelope) -> li
             }
         )
     return results
+
+
+def mention_anchors(mention: dict, envelope: SourceEnvelope) -> list[dict]:
+    """Translate the validated global source span to the actual part/field for the reader."""
+    start, end = mention["source_span"]
+    title = f"Source title: {envelope.title}"
+    offset = len(title)
+    if start < offset:
+        return [{"pointer": "/title"}]
+    if envelope.structured:
+        rendered = json.dumps(envelope.structured, ensure_ascii=False, sort_keys=True)
+        fields_start = offset + 2 + len("Source fields:\n")
+        cursor = fields_start + 1  # Opening root-object brace.
+        for key, value in sorted(envelope.structured.items()):
+            value_start = cursor + len(json.dumps(key, ensure_ascii=False)) + 2
+            value_end = value_start + len(json.dumps(value, ensure_ascii=False, sort_keys=True))
+            if value_start <= start < end <= value_end:
+                escaped = key.replace("~", "~0").replace("/", "~1")
+                return [{"pointer": f"/structured/{escaped}"}]
+            cursor = value_end + 2  # Comma and separating space.
+        offset += 2 + len("Source fields:\n") + len(rendered)
+    for part in envelope.parts:
+        if not part.text:
+            continue
+        part_start = offset + 2 + len(f"[{part.id}]\n")
+        if part_start <= start < end <= part_start + len(part.text):
+            local_start, local_end = start - part_start, end - part_start
+            location = next(
+                (
+                    item
+                    for item in envelope.locations
+                    if item["part_id"] == part.id
+                    and item["start"] <= local_start
+                    and local_end <= item["end"]
+                ),
+                None,
+            )
+            return [
+                {
+                    "part_id": part.id,
+                    "pointer": part.pointer,
+                    "start": local_start,
+                    "end": local_end,
+                    "pages": location["pages"] if location else [],
+                }
+            ]
+        offset = part_start + len(part.text)
+    return []

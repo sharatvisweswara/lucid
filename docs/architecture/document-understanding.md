@@ -46,6 +46,60 @@ Model stages release application transactions before inference. Version and
 request-generation checks prevent stale work from publishing into newer inputs.
 No legacy conversion or old-data backfill is implemented.
 
+## Validated named mentions and identity
+
+Implemented in source on 2026-11-23; this addition has not yet been installed in
+the walkthrough. The enabled understanding path replaces the separate
+display-text entity extractor with:
+
+`URL-free original evidence → candidate mentions → rejection/validation → identity resolution`
+
+`understanding/views.py` removes URL destinations and tracking text only from
+model-facing views, preserving readable link labels and mappings to original
+Unicode character positions. Original documents, reader links and evidence are
+unchanged. Classification, object extraction and summaries also use this view;
+an explicit URL field is still retained as structured source evidence, not an
+entity name inferred from URL components.
+
+`understanding/entities.py` uses the configured NuExtract model at 8K with
+6,000-byte overlapping windows. Each window requests at most eight names, a
+specific kind, optional role and a short source quote through a native constrained
+schema. Non-entity kinds are explicit: identifiers, contact details, dates/amounts,
+generic categories, boilerplate and unknown. Generic deterministic rejection and
+literal source anchoring precede a separate constrained verification request.
+Verification uses the same model and source, so it is not independent factual
+corroboration. It cannot invent or rename candidates. A reformatted quote can be
+replaced with actual source context only when the literal name has one unambiguous
+occurrence; ambiguous or absent names are rejected.
+
+Reports retain accepted mentions, rejected candidates/reasons, window outcomes,
+coverage and original source anchors. Candidate limits describe a bounded
+selection, not exhaustive entity recall. A completed scan can reach that limit;
+failed windows, sampled evidence and window-budget exhaustion remain partial.
+Raw extraction/verification responses are private diagnostics omitted by default.
+
+`understanding/identity.py` publishes only validated mentions under the existing
+source/policy/request-generation fence. Same spelling alone creates a
+document-local name cluster, never an automatic cross-document identity. Explicit
+aliases or uniquely user-curated canonical names can resolve to an existing
+identity; ambiguous curated names stay separate. Repeated publication replaces
+generated joins and counts distinct spans idempotently. Same-topic navigation is
+reconciled after publication. Fuzzy association and confirmation remain separate
+pilot work. No new fuzzy matcher or confirmed factual relationship is added here.
+
+The `entities` retry stage works without classification/summary and does not
+refetch or re-embed content. Same-input retries that completely fail model
+evaluation retain the last successful validated names with an explicit notice.
+Entity-only retries copy prior stage reports before updating them, preventing
+failed retries from overwriting their own fallback evidence. Full reprocessing
+requests a retry even when the source generation is unchanged. When understanding
+is disabled, the existing legacy enrichment path remains in use.
+
+Apply migration `d0f3a6b9c2e5` before running the new code. It adds identity scope
+to the active entity uniqueness key. It does not backfill or reevaluate existing
+names. The [32-document comparison](../history/entity-pipeline-2026-11-23.md)
+records improvements, residual errors and runtime costs.
+
 ## Common source envelope
 
 `SourceEnvelope` is the versioned immutable analysis contract stored in

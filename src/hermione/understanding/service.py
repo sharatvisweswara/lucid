@@ -39,10 +39,21 @@ class StaleInputs(Exception):
 
 
 def stage_generations() -> dict:
+    from hermione.understanding.entities import REVISION
+
     return {
+        "entities": fingerprint(
+            {
+                "revision": REVISION,
+                "model": settings.understanding_extractor_model,
+                "endpoint": settings.understanding_base_url,
+                "windows": settings.understanding_max_windows,
+            }
+        ),
         "classification": fingerprint(
             {
-                "version": 1,
+                "version": 2,
+                "model_view": "url-free-v1",
                 "classes": [(spec.id, spec.definition, spec.cutoff) for spec in REGISTRY],
                 "classifier": settings.understanding_classifier_model,
                 "context": settings.understanding_classifier_context,
@@ -52,7 +63,8 @@ def stage_generations() -> dict:
         ),
         "extraction": fingerprint(
             {
-                "version": 1,
+                "version": 2,
+                "model_view": "url-free-v1",
                 "schemas": [
                     {key: value for key, value in asdict(spec).items() if key != "summary_focus"}
                     for spec in REGISTRY
@@ -64,7 +76,8 @@ def stage_generations() -> dict:
         ),
         "summary": fingerprint(
             {
-                "version": 1,
+                "version": 2,
+                "model_view": "url-free-v1",
                 "profiles": [(spec.id, spec.summary_focus) for spec in REGISTRY],
                 "summary_model": settings.llm_provider_config.model,
                 "summary_endpoint": settings.llm_provider_config.base_url,
@@ -80,7 +93,7 @@ def policy_generation() -> str:
 async def queue_understanding(
     session, document_id: uuid.UUID, *, retry: bool = False, requested_stage: str = "all"
 ):
-    if requested_stage not in {"all", "extraction", "summary"}:
+    if requested_stage not in {"all", "extraction", "summary", "entities"}:
         raise ValueError("invalid_retry_stage")
     if not settings.understanding_enabled:
         return None
@@ -127,7 +140,7 @@ async def queue_understanding(
             return run.id
         run.request_generation += 1
         run.status = "queued"
-    if requested_stage != "all":
+    if requested_stage in {"extraction", "summary"}:
         expected = stage_generations()
         required = ["classification"] + (["extraction"] if requested_stage == "summary" else [])
         candidates = (
@@ -215,12 +228,13 @@ async def get_understanding(document_id: uuid.UUID, *, include_raw: bool = False
         # A prior policy's classes/objects must not remain current UI results.
         report = deepcopy(run.report) if run and status != "stale" else None
         if report and not include_raw:
-            groups = [report.get("classification", {})] + list(
+            groups = [report.get("classification", {}), report.get("entities", {})] + list(
                 report.get("extraction", {}).values()
             )
             for group in groups:
                 for window in group.get("windows", []):
                     window.pop("raw", None)
+                    window.pop("verification_raw", None)
         return {
             "enabled": settings.understanding_enabled,
             "evidence_generation": doc.evidence_generation,
@@ -245,7 +259,7 @@ async def retry_understanding(document_id: uuid.UUID, requested_stage: str = "al
             )
         )
         if evidence is None:
-            if requested_stage != "all":
+            if requested_stage not in {"all", "entities"}:
                 raise ValueError("stage_inputs_unavailable")
             if doc.status in {DocumentStatus.pending, DocumentStatus.processing}:
                 raise ValueError("source_processing")
@@ -391,7 +405,16 @@ async def process_understanding(
     try:
         async with asyncio.timeout(settings.understanding_run_timeout_seconds):
             model_runtime = runtime or LocalRuntime()
-            if requested_stage == "summary":
+            if requested_stage == "entities":
+                report = deepcopy(previous) or {
+                    "version": 1,
+                    "classification": {"status": "not_requested", "labels": {}},
+                    "selected_classes": [],
+                    "extraction": {},
+                    "summary": {"status": "not_requested"},
+                }
+                report["status"] = "succeeded"
+            elif requested_stage == "summary":
                 report = previous
                 report["status"] = (
                     "succeeded"
@@ -408,13 +431,47 @@ async def process_understanding(
                 report = await evaluate(envelope, model_runtime, on_progress=checkpoint)
                 if requested_stage == "extraction":
                     report["classification"]["reused"] = True
+            if requested_stage != "summary":
+                from hermione.understanding.entities import extract_mentions
+
+                report["entities"] = await extract_mentions(
+                    envelope.analysis_text,
+                    runtime or LocalRuntime(),
+                    max_windows=settings.understanding_max_windows,
+                )
+                old_entities = previous.get("entities", {})
+                current_entities = report["entities"]
+                if (
+                    old_entities.get("status") == "succeeded"
+                    and not current_entities["mentions"]
+                    and any(window["status"] == "failed" for window in current_entities["windows"])
+                ):
+                    current_entities["mentions"] = deepcopy(old_entities["mentions"])
+                    current_entities["retained_previous"] = True
+                from hermione.understanding.validation import mention_anchors
+
+                for mention in report["entities"]["mentions"]:
+                    mention["support"] = mention_anchors(mention, envelope)
+                if report["entities"]["status"] != "succeeded":
+                    report["status"] = "partial"
+                await checkpoint(report)
             report["stage_generations"] = stage_generations()
-            if requested_stage == "extraction":
+            if requested_stage == "entities":
+                pass
+            elif requested_stage == "extraction":
                 report["summary"] = deepcopy(previous.get("summary", {"status": "not_requested"}))
                 if report["summary"]["status"] != "succeeded":
                     report["status"] = "partial"
             else:
                 summary = await summarize_evidence(envelope, report)
+            statuses = [
+                report.get("classification", {}).get("status"),
+                report.get("entities", {}).get("status"),
+                report.get("summary", {}).get("status"),
+            ]
+            statuses.extend(item.get("status") for item in report.get("extraction", {}).values())
+            if any(status not in {None, "not_requested", "succeeded"} for status in statuses):
+                report["status"] = "partial"
     except StaleInputs:
         report = {**report, "status": "stale", "code": "inputs_superseded"}
     except asyncio.CancelledError:
@@ -439,6 +496,15 @@ async def process_understanding(
                 )
                 run.status = "stale" if stale else report["status"]
                 published = not stale
+                if (
+                    not stale
+                    and requested_stage != "summary"
+                    and "entities" in report
+                    and not report["entities"].get("retained_previous")
+                ):
+                    from hermione.understanding.identity import publish_mentions
+
+                    await publish_mentions(session, document_id, report["entities"], generation)
                 run.report, run.finished_at = report, datetime.now(UTC)
                 if not stale and summary is not None and (summary.summary or summary.abstract):
                     row = await session.scalar(
@@ -495,7 +561,12 @@ async def summarize_evidence(envelope: SourceEnvelope, report: dict):
 
         try:
             text, coverage = summary_input(envelope.analysis_text, report)
-            summary = await summarize(text, title=envelope.title, force=True, profiles=profiles)
+            from hermione.understanding.views import model_view
+
+            text = model_view(text).text
+            summary = await summarize(
+                text, title=model_view(envelope.title).text, force=True, profiles=profiles
+            )
             if not summary.summary and not summary.abstract:
                 raise ValueError("empty_summary")
             report["summary"] = {

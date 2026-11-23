@@ -293,6 +293,9 @@ class Entity(Base):
     name_key: Mapped[str] = mapped_column(Text, nullable=False, default=entity_name_key_default)
     entity_type: Mapped[str] = mapped_column(String(50), nullable=False)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    identity_scope: Mapped[str] = mapped_column(
+        Text, nullable=False, default="global", server_default="global"
+    )
     canonical_entity_id: Mapped[int | None] = mapped_column(
         ForeignKey("entities.id", ondelete="RESTRICT"), nullable=True
     )
@@ -306,6 +309,7 @@ class Entity(Base):
         Index("ix_entities_canonical_entity_id", "canonical_entity_id"),
         Index(
             "uq_entities_active_key",
+            "identity_scope",
             "name_key",
             "entity_type",
             unique=True,

@@ -167,6 +167,8 @@ async def search_entities(query: str = "", entity_type: str = "", limit: int = 2
     lines: list[str] = []
     for e in results:
         line = f"- **{e.name}** ({e.entity_type}, id={e.entity_id}, docs={e.document_count})"
+        if e.identity_scope != "global":
+            line += " [source-scoped name; shared identity requires curation]"
         if e.description:
             line += f": {e.description}"
         lines.append(line)
@@ -331,6 +333,8 @@ async def document_entities(document_id: str) -> str:
     lines: list[str] = []
     for e in entities:
         line = f"- **{e.name}** ({e.entity_type}, id={e.entity_id})"
+        if e.identity_scope != "global":
+            line += " [source-scoped name; shared identity requires curation]"
         if e.description:
             line += f": {e.description}"
         lines.append(line)

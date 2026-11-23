@@ -339,7 +339,7 @@ export function createHttpDataClient(backendOrigin: string): DataClient {
     return apiFetch<DocumentUnderstanding>(baseUrl, `/documents/${id}/understanding`);
   },
 
-  retryDocumentUnderstanding(id: string, stage: "all" | "extraction" | "summary" = "all"): Promise<{ run_id: string; status: string }> {
+  retryDocumentUnderstanding(id: string, stage: "all" | "extraction" | "summary" | "entities" = "all"): Promise<{ run_id: string; status: string }> {
     return apiFetch(baseUrl, `/documents/${id}/understanding/retry${qs({ stage })}`, { method: "POST" });
   },
 

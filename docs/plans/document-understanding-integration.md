@@ -306,6 +306,16 @@ Exit checks:
 
 ## Risks and design responses
 
+2026-11-23 follow-up authorized after the entity spike: the enabled pipeline now
+owns URL-free original-evidence named mentions, candidate rejection/verification
+and conservative identity projection. Entity-only retry, source-local identity
+and source inspection are implemented and tested, with a 32-original local-model
+comparison. See [implementation and results](../history/entity-pipeline-2026-11-23.md).
+This supersedes the initial separate legacy-entity rollout rule for the enabled
+path; the disabled-feature path remains legacy. No factual fuzzy associations,
+walkthrough installation or backfill are included in this follow-up. Broader
+human quality review and the association pilot remain open.
+
 | Risk | Response / validation |
 |---|---|
 | Broad classes route the wrong object type | Separate topic facets from semantic classes; test applicability, exclusions and wrong-entity context, not only copied strings. |

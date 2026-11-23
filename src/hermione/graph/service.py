@@ -94,6 +94,7 @@ class EntityResult:
     entity_type: str
     description: str | None
     document_count: int
+    identity_scope: str = "global"
 
 
 @dataclass(frozen=True)
@@ -311,6 +312,7 @@ async def _resolve_entity_name(
             select(Entity).where(
                 Entity.name_key == name_key,
                 Entity.entity_type == entity_type,
+                Entity.identity_scope == "global",
                 Entity.canonical_entity_id.is_(None),
             )
         )
@@ -510,6 +512,7 @@ async def _entity_result(session: AsyncSession, entity: Entity) -> EntityResult:
         entity_type=entity.entity_type,
         description=entity.description,
         document_count=document_count,
+        identity_scope=entity.identity_scope,
     )
 
 
@@ -734,9 +737,7 @@ async def merge_entities(
         entity_snapshots = (
             (
                 await session.execute(
-                    select(Entity)
-                    .where(Entity.id.in_({source_id, target_id}))
-                    .order_by(Entity.id)
+                    select(Entity).where(Entity.id.in_({source_id, target_id})).order_by(Entity.id)
                 )
             )
             .scalars()
@@ -749,11 +750,7 @@ async def merge_entities(
             missing = source_id if source_snapshot is None else target_id
             raise EntityCurationError("entity_not_found", f"entity {missing} not found")
         redirected_snapshots = (
-            (
-                await session.execute(
-                    select(Entity).where(Entity.canonical_entity_id == source_id)
-                )
-            )
+            (await session.execute(select(Entity).where(Entity.canonical_entity_id == source_id)))
             .scalars()
             .all()
         )
@@ -830,9 +827,7 @@ async def merge_entities(
                 operation="merge",
                 canonical_entity=await _entity_result(session, target),
                 source_entity_id=source.id,
-                affected_document_count=int(
-                    replay_payload.get("affected_document_count", 0)
-                ),
+                affected_document_count=int(replay_payload.get("affected_document_count", 0)),
                 impact_document_ids=tuple(
                     uuid.UUID(str(value))
                     for value in replay_payload.get("impact_document_ids", [])
@@ -986,9 +981,7 @@ async def extract_cross_source_links(
 
     target_sets: list[tuple[StreamKind, list[str]]] = []
     if stream_kind == StreamKind.github:
-        target_sets.append(
-            (StreamKind.jira, list(dict.fromkeys(_JIRA_KEY_PATTERN.findall(text))))
-        )
+        target_sets.append((StreamKind.jira, list(dict.fromkeys(_JIRA_KEY_PATTERN.findall(text)))))
     elif stream_kind == StreamKind.jira:
         target_sets.append(
             (StreamKind.github, list(dict.fromkeys(_GITHUB_REF_PATTERN.findall(text))))
@@ -1084,6 +1077,7 @@ async def get_entities(
                 Entity.name,
                 Entity.entity_type,
                 Entity.description,
+                Entity.identity_scope,
                 func.count(func.distinct(DocumentEntity.document_id)).label("doc_count"),
             )
             .outerjoin(DocumentEntity, DocumentEntity.entity_id == Entity.id)
@@ -1125,6 +1119,7 @@ async def get_entities(
                     entity_type=r.entity_type,
                     description=r.description,
                     document_count=r.doc_count,
+                    identity_scope=r.identity_scope,
                 )
             )
 
@@ -1307,6 +1302,7 @@ async def get_entity_detail(entity_id: int) -> EntityDetail | None:
                 entity_type=entity.entity_type,
                 description=entity.description,
                 document_count=doc_count,
+                identity_scope=entity.identity_scope,
             ),
             documents=documents,
             connected_entities=connected,
@@ -1346,6 +1342,7 @@ async def get_document_entities(document_id: uuid.UUID) -> list[EntityResult]:
                 entity_type=row.Entity.entity_type,
                 description=row.Entity.description,
                 document_count=row.mention_count,
+                identity_scope=row.Entity.identity_scope,
             )
             for row in rows
         ]

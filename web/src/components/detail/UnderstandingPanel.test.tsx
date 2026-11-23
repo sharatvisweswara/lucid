@@ -109,4 +109,35 @@ describe("Document understanding", () => {
     expect(container.querySelector('[role="alert"]')?.textContent).toContain(message);
     expect(container.textContent).not.toContain("Check backend availability");
   });
+  it("shows source-local names, filtered candidates and an independent entity retry", async () => {
+    const value = data();
+    value.report!.entities = { status: "succeeded", coverage: { complete: true, candidate_limit_reached: true },
+      mentions: [{ name: "Acme", type: "organization", role: "sender", evidence: "Acme sent it.", identity: { status: "document_local", entity_id: 7 } }],
+      rejected: [{ name: "u001", reason: "unsupported_evidence" }] };
+    mocks.query.mockReturnValue({ data: value });
+    await act(async () => root.render(<UnderstandingContent documentId="doc" />));
+    const section = container.querySelector('[aria-label="Named entities"]')!;
+    expect(section.querySelector("article")!.textContent).toContain("Acme");
+    expect(section.querySelector("article")!.textContent).not.toContain("u001");
+    expect(section.textContent).toContain("Identity within this document");
+    expect(section.textContent).toContain("bounded selection");
+    const button = [...container.querySelectorAll("button")].find((x) => x.textContent === "Analyze entities only")!;
+    await act(async () => button.click());
+    expect(mocks.retry).toHaveBeenCalledWith("entities");
+  });
+
+  it("lazily renders original evidence using Unicode code-point offsets", async () => {
+    const value = data();
+    value.source!.parts[0].text = "🙂 Acme delivered.";
+    value.report!.entities = { status: "succeeded", coverage: { complete: true },
+      mentions: [{ name: "Acme", type: "organization", role: null, evidence: "Acme delivered.", identity: { status: "document_local" }, support: [{ part_id: "body", pointer: "/body", start: 2, end: 6 }] }], rejected: [] };
+    mocks.query.mockReturnValue({ data: value });
+    await act(async () => root.render(<UnderstandingContent documentId="doc" />));
+    const section = container.querySelector('[aria-label="Named entities"]')!;
+    expect(section.querySelector("mark")).toBeNull();
+    const disclosure = section.querySelector("details")!;
+    await act(async () => { disclosure.open = true; disclosure.dispatchEvent(new Event("toggle")); });
+    expect(section.querySelector("mark")!.textContent).toBe("Acme");
+  });
+
 });

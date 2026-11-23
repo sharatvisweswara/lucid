@@ -32,7 +32,7 @@ async def document_understanding(document_id: str, include_raw: bool = False) ->
 
 @router.post("/documents/{document_id}/understanding/retry", status_code=202)
 async def retry_document_understanding(
-    document_id: str, stage: Literal["all", "extraction", "summary"] = "all"
+    document_id: str, stage: Literal["all", "extraction", "summary", "entities"] = "all"
 ) -> dict:
     from hermione.config import settings
     from hermione.understanding.service import get_understanding, retry_understanding

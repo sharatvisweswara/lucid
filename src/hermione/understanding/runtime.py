@@ -135,3 +135,70 @@ class LocalRuntime:
         if result.get("done") is not True or result.get("done_reason") != "stop":
             raise RuntimeFailure("incomplete_extraction")
         return result
+
+    async def entity_candidates(self, state: str) -> dict:
+        from hermione.understanding.entities import (
+            INSTRUCTIONS,
+            KINDS,
+            REJECT_KINDS,
+            ROLES,
+            schema,
+        )
+
+        template = {
+            "candidates": [
+                {
+                    "name": "verbatim-string",
+                    "kind": KINDS + REJECT_KINDS,
+                    "role": ROLES,
+                    "evidence": "verbatim-string",
+                }
+            ]
+        }
+        return await self._entity_request(state, INSTRUCTIONS, template, schema())
+
+    async def verify_entity_candidates(self, state: str, candidates: list[dict]) -> dict:
+        from hermione.understanding.entities import (
+            KINDS,
+            REJECT_KINDS,
+            ROLES,
+            VERIFY_INSTRUCTIONS,
+            schema,
+        )
+
+        ids = [item["id"] for item in candidates]
+        template = {"verdicts": [{"id": ids, "kind": KINDS + REJECT_KINDS, "role": ROLES}]}
+        source = (
+            state
+            + "\n\nCandidate mentions to verify:\n"
+            + json.dumps(candidates, ensure_ascii=False)
+        )
+        return await self._entity_request(
+            source, VERIFY_INSTRUCTIONS, template, schema(verify_ids=ids)
+        )
+
+    async def _entity_request(self, state, instructions, template, output_schema):
+        if len(state.encode()) > 16000:
+            raise RuntimeFailure("entity_context_exceeded")
+        return await self.post(
+            "/api/chat",
+            {
+                "model": settings.understanding_extractor_model,
+                "stream": False,
+                "think": False,
+                "keep_alive": 0,
+                "format": output_schema,
+                "messages": [
+                    {"role": "template", "content": json.dumps(template)},
+                    {"role": "instructions", "content": instructions},
+                    {"role": "user", "content": state},
+                ],
+                "options": {
+                    "temperature": 0,
+                    "seed": 17,
+                    "num_thread": 2,
+                    "num_ctx": 8192,
+                    "num_predict": 2048,
+                },
+            },
+        )

@@ -15,6 +15,7 @@ from pathlib import Path
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--private-dir", type=Path, required=True)
+    parser.add_argument("--driver", type=Path)
     args = parser.parse_args()
     root = args.private_dir.resolve()
     os.umask(0o077)
@@ -101,7 +102,7 @@ def main():
                 classifications=read("classification-cache.private.json"),
             )
         code = (
-            (Path(__file__).parent / "driver.py")
+            (args.driver or (Path(__file__).parent / "driver.py"))
             .read_text()
             .replace('"__DATA_JSON__"', repr(json.dumps(data, ensure_ascii=False)))
         )

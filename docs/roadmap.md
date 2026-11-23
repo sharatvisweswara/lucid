@@ -108,6 +108,14 @@ real-model note passed grouped extraction and summarization; representative
 human quality review remains open. See [integration plan](plans/document-understanding-integration.md) and
 [target design](architecture/document-understanding.md).
 
+2026-11-23 addition: URL-free original views, constrained named-mention extraction,
+rejection/verification and document-local identity resolution are implemented and
+tested in source. Entity-only retry and source inspection are included. A frozen
+24-document comparison plus eight fresh originals improves the reported ID/contact
+mistakes but retains some promotional/category/role errors. See
+[comparison](history/entity-pipeline-2026-11-23.md). This addition is not yet deployed;
+existing-library backfill remains deferred.
+
 Current classification scope is personal: finance and travel, with order and
 reservation extraction. Travel includes immigration/visa applications and updates
 as a topic without visa-specific extraction. Engineering, work issues and software
