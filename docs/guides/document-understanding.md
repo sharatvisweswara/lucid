@@ -137,4 +137,10 @@ Cross-document association suggestions and their confirmation workflow are a
 separate [supervised pilot](../plans/generic-knowledge-supervised-pilot.md).
 Nothing in this feature automatically publishes new associations as facts.
 
+The explicitly authorized [2026-11-23 library backfill](../history/library-backfill-2026-11-23.md)
+is running through the normal analysis jobs. The walkthrough uses 64 sequential
+windows and a 1800-second document deadline for the long existing file, retaining
+the same 8K per-call context. Activity shows its processing steps. Enabling the
+pipeline alone still does not start a corpus backfill.
+
 Local build/model/UI evidence: [2026-11-22 acceptance](../history/document-understanding-2026-11-22.md).

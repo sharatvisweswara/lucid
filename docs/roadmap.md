@@ -117,7 +117,11 @@ mistakes but retains some promotional/category/role errors. See
 the walkthrough with the selected D3 4B classifier at 8K. The completed email
 body-link, summary-link and legacy entity-guardrail branches are integrated too;
 combined verification passed 957 backend and 250 frontend tests.
-Existing-library backfill remains deferred to overnight and has not been started.
+The user authorized the existing-library backfill on 2026-11-23; it is now
+running sequentially over a frozen 105-document snapshot. Current D3 8K,
+money-only Finance, extraction, summaries and entities are included. Completion
+and partial/failure review remain open; see
+[run record](history/library-backfill-2026-11-23.md).
 
 Current classification scope is personal: finance and travel, with order and
 reservation extraction. Finance is limited to money, billing, payments and

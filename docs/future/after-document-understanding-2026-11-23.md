@@ -1,5 +1,11 @@
 # After document understanding: proposed next product steps
 
+**Later implementation update:** D3 8K and the shared validated-entity pipeline
+are now installed. The user authorized starting the library backfill; the
+[105-document run](../history/library-backfill-2026-11-23.md) started on
+2026-11-23. The deferred/legacy-entity statements below describe the earlier
+planning snapshot and are superseded by that run record.
+
 Planning only, 2026-11-23. No implementation, source expansion, hosted inference,
 backfill execution or live configuration change is authorized by this note.
 The user selected D3 4B at 8K, keeping NuExtract multi-object extraction and
