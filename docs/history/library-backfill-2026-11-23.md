@@ -1,7 +1,10 @@
 # Library understanding backfill — started 2026-11-23
 
 The user authorized starting the previously deferred backfill immediately.
-The run started at **20:29 Pacific** on 2026-11-23 and is in progress, not complete.
+The run started at **20:29 Pacific** on 2026-11-23 and completed at
+**23:20 Pacific** that evening: **105/105 succeeded** after two bounded
+summary-only retries. This is stage completion, not a semantic-accuracy claim;
+see the [coverage and quality review](library-backfill-review-2026-11-23.md).
 
 The frozen snapshot contains **105 ready documents: 93 emails, 11 RSS articles
 and one file**. The earlier preflight counted 102; normal capture added three
@@ -81,4 +84,31 @@ helper are private operational scripts in that run directory. Cancellation
 uses the existing native job manager with exact document/run/job/generation
 checks; it does not stop the shared worker or Ollama service.
 
-Completion counts and quality findings remain outstanding until this run settles.
+## Completion and recovery
+
+Podman/container interruption paused the run at 47 succeeded, one interrupted
+and 57 pending. At the user's request, the host controller was unloaded and its
+automatic launch disabled. After a health check and explicit resume instruction,
+the existing database/API/web/worker containers were restarted. Native job 36952
+was verified against its document/run/request generation and dead worker, then
+retried through the queue manager using the same job/run; no completed document
+was requeued. The controller resumed with the same frozen policy and snapshot.
+
+The first pass completed at 23:17 Pacific: 103 succeeded, two partial summaries,
+no remaining active/pending documents. Each failed summary received one
+sequential `stage=summary` retry; both succeeded by 23:20. Hash checks proved the
+completed classification, extraction and entity JSON stayed unchanged. First-pass
+failure evidence is retained, rather than hidden by final success.
+
+Final checks: all 105 classification/entity/summary stages succeeded, 11 summaries
+use explicit excerpts, and 49 documents reached an entity candidate cap. The long
+file completed 16 classifier windows and 55 entity windows. Full scanned-text
+coverage is not exhaustive extraction or a guarantee of model correctness.
+The final controller was unloaded; its plist is retained as
+`launch-agent.completed.plist` outside LaunchAgents. `active.json` and the run
+checkpoint now say completed, and no further batch submission is scheduled.
+
+The user authorized a next-step plan, not implementation. The
+[revised pilot plan](../plans/generic-knowledge-supervised-pilot.md) is ready for
+morning review: repairs and durable corrections precede suggested connections;
+Teller/Privacy follow the shared confirmation lifecycle.

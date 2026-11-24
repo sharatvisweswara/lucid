@@ -24,6 +24,13 @@ pilot policy supersedes any possible automatic-matching allowance below.
 Finance schemas and invariants remain class extensions, not shared-engine
 branches. No live finance adapter or pilot implementation has started.
 
+2026-11-23 planning update: the shared understanding foundation is installed;
+the [revised supervised plan](generic-knowledge-supervised-pilot.md) now sequences
+source-role/grouping repairs, persistent corrections and a document-only pilot
+before Teller/Privacy. Finance and Travel are currently topic-only definitions;
+order/reservation extraction is not a payment ledger. This source expansion
+remains unimplemented and requires its own reviewed execution step.
+
 ## Outcome and scope
 
 Hermione should explain a financial transaction with its source record, related
@@ -200,13 +207,14 @@ tables, encrypted tokens and separately mounted certificate/key recovery policy.
    accounts, already allocated amounts or conflicting order IDs prevent automatic
    attachment. Time windows vary by authorization, shipment, posting and refund;
    do not use one arbitrary universal window or same-day equality.
-4. Rank with explicit reasons. A unique, validated transaction reference or strong
-   multi-field evidence can qualify for automatic attachment after a reviewed
-   precision gate. Amount/date alone only produces suggestions. Multiple close
-   candidates stay ambiguous; never pick the first/earliest tie silently.
-5. Store suggestions separately from confirmed relationships. For the initial
-   release, require review except verified exact-reference rules; introduce more
-   automatic matching only after a held-out false-link evaluation.
+4. Rank with explicit reasons. Validated transaction references and multi-field
+   evidence support suggestions, not automatic attachment. Amount/date alone
+   cannot establish a match. Multiple close candidates stay ambiguous; never
+   pick the first/earliest tie silently.
+5. Store suggestions separately from confirmed relationships. Require explicit
+   confirmation for every new pilot relation, including exact-reference rules.
+   Automatic publication is outside this plan and would need a separate user
+   decision supported by fresh representative evidence.
 6. Re-run when either side arrives/changes: email before charge, charge before
    invoice, later Privacy details, pending→posted transition, attachment ready,
    or corrected extraction. Version jobs and reject stale results. Reviewed

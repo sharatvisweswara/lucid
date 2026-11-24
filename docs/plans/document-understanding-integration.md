@@ -2,6 +2,16 @@
 
 Date: 2026-11-22. **Approved; implemented and installed locally, representative quality review open.**
 
+**2026-11-23 status:** the user subsequently selected D3 4B at 8K and explicitly
+authorized the current-library backfill. All 105 frozen runs completed after two
+summary-only recoveries; [the source review](../history/library-backfill-review-2026-11-23.md)
+records coverage limits and quality defects. The next
+[corrections/association plan](generic-knowledge-supervised-pilot.md) awaits
+morning review. The original Tev/no-backfill scope below describes the initial
+implementation decision, not the currently installed model or a ban on that
+later authorized batch. No broader rollout or association implementation follows
+automatically from technical completion.
+
 The user confirmed the final shape: classification followed by multi-object
 extraction, extended to class-guided summarization, generically across all input
 modes. The user approved this plan on 2026-11-22 with an **8,192-token

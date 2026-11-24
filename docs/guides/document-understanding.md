@@ -138,9 +138,12 @@ separate [supervised pilot](../plans/generic-knowledge-supervised-pilot.md).
 Nothing in this feature automatically publishes new associations as facts.
 
 The explicitly authorized [2026-11-23 library backfill](../history/library-backfill-2026-11-23.md)
-is running through the normal analysis jobs. The walkthrough uses 64 sequential
+completed all 105 runs through normal analysis jobs, including two summary-only
+recoveries. The [coverage/source review](../history/library-backfill-review-2026-11-23.md)
+records excerpted summaries, candidate caps and observed quality issues. The
+walkthrough uses 64 sequential
 windows and a 1800-second document deadline for the long existing file, retaining
-the same 8K per-call context. Activity shows its processing steps. Enabling the
+the same 8K per-call context. Activity retains its processing steps. Enabling the
 pipeline alone still does not start a corpus backfill.
 
 Local build/model/UI evidence: [2026-11-22 acceptance](../history/document-understanding-2026-11-22.md).

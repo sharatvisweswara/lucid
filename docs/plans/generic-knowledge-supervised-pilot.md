@@ -1,378 +1,452 @@
-# Supervised pilot: generic extraction and confirmed associations
+# Correctable understanding and supervised document connections
 
-Date: 2026-11-20. Status: **planned, not implemented or enabled**.
-The user approved planning a supervised pilot: keep extraction/associations
-generic, show fuzzy matches as suggestions, and require confirmation before
-treating relationships as facts. No new inference, core implementation, source
-connection, personal-data export or runtime restart is authorized by this doc.
+Review draft: **2026-11-23**. Status: **planning only; awaiting morning review**.
+This replaces the 2026-11-20 pilot sequence. Its understanding foundation is now
+implemented, installed and backfilled; engineering is no longer an initial
+cohort. The user authorized this plan and a read-only review of the current
+library, not implementation, new sources, hosted inference or automatic links.
 
-**2026-11-22 scope update:** the user confirmed classification plus multi-object
-extraction and class-guided summarization across all input modes, including both
-structured fields and available original text. The
-[document-understanding integration plan](document-understanding-integration.md)
-now owns that shared foundation, approved and implemented as an opt-in feature
-on 2026-11-22 with an 8K classifier context. Its local technical acceptance is
-recorded separately; the local app/backend were installed and the 8K pipeline
-enabled after authorization. Representative quality review remains. This
-plan remains the owner of association builders, review/confirmation, corrections,
-rejection, invalidation and factual-use boundaries. Do not build its older P1
-evidence/extraction slice as a second pipeline. Authorized isolated original-email
-experiments have completed; the product pilot is still not implemented.
+## What the user will get
 
-## Product contract
+Open a document, correct a wrong category or extracted detail, and see related
+order or booking documents with the evidence explaining each suggestion. Confirm,
+reject, defer or undo a connection. See the events in order without losing the
+individual documents or pretending a suggestion is an established relationship.
 
-The pilot helps the user inspect what Hermione extracted, understand why two
-items may be related, and confirm or reject that relationship. Shared code must
-not branch on finance, email senders or provider names to decide semantics.
+First deliverable: **correct existing results**. Second: **a small, useful
+suggested-connections experience**. Teller and Privacy follow these foundations;
+they are not prerequisites for proving document-to-document connections.
 
-**All new pilot associations require an explicit user confirmation**, including
-exact-reference matches. Fuzzy scores never publish facts. A well-formed model
-response, matching quote, strong reference or unanimous decider vote does not
-replace this action. Automatic acceptance remains off throughout the pilot.
+The initial quality review is recorded in
+[the backfill review](../history/library-backfill-review-2026-11-23.md).
+Operational completion and model correctness are separate: a successful run means
+the stages returned, not that every date, identity, category or summary is right.
 
-Extracted information starts as an attributed source claim: “this document
-reports X”. It does not become an unqualified verified fact because extraction
-succeeded. The confirmation view lets the user review/correct important fields
-and the proposed relationship together, without requiring a separate click for
-every correctly extracted field. Confirmation records what the user accepted
-against specific evidence versions; it is not a guarantee of ultimate truth.
+## Settled scope
 
-## Why this is ready for a supervised pilot
+- Keep the Python/Postgres/Procrastinate server and existing web/Tauri/MCP clients.
+- Keep D3 4B at **8K**, NuExtract3 Q4_K_M multi-object extraction and local
+  llama3.2:3b summaries. No new model sweep, context increase or hosted fallback.
+- Keep independent memberships: finance, travel, commerce.order and
+  travel.reservation. Finance means money, payments, billing and financial-account
+  activity. Visa/immigration belongs to travel without a visa extraction schema.
+- Engineering, work, releases and a new informational/unknown class remain out.
+  A document matching none of the current classes is an ordinary supported case.
+- Apply the same evidence/class/extraction/review services to every input mode.
+  Stream handlers acquire and normalize; registered classes and builders own
+  semantic rules. No `if is_finance`, merchant-name or source-kind semantic branch
+  in shared orchestration. Sender parsing belongs in the email adapter; an order
+  date's meaning belongs in the order class module.
+- Use retained originals and explicit structured fields. Generated summaries and
+  old generated display titles are not evidence for exact values or connections.
+  URL-free model views retain the original source and link rendering unchanged.
+- Every new pilot connection needs confirmation, including exact-reference
+  matches. Fuzzy matches remain suggestions. No automatic entity merge follows
+  from equal names, an order match or a confirmed connection.
+- Zero external users: no compatibility layer, migration of old experiment
+  formats or legacy-data preservation project. Protect the user's existing
+  originals and manual decisions as normal product behavior, not compatibility.
 
-The [OpenRouter spike](../future/openrouter-knowledge-extraction-spike-2026-11-17.md)
-completed held-out extraction across finance, travel and engineering. After
-repairing a prompt/schema mismatch, both oracle extraction methods recovered
-357/357 fields; classifier-routed extraction recovered 351/357. Strict-reference
-links accepted 9 correct/0 false; scored routed links accepted 9 correct/3 false.
-These are small, same-author synthetic fixtures, not production estimates.
-Source-anchor labeling defects and simpler-than-real inputs limit the findings.
+## Current foundation and gaps
 
-The evidence supports a generic implementation behind a review boundary. It does
-not support silently publishing fuzzy links. This plan supersedes the research
-report's broad “production NO-GO” wording for the pilot decision only. It does
-not approve an automatic-association policy or reuse the now-exposed test set as
-fresh held-out evidence.
-
-## Bounded cohort and classes
-
-Proposed initial cohort: **30 explicitly selected evidence items**, approximately
-10 each from commerce/finance, travel and engineering, followed by review of the
-first 50 association proposals (or all proposals if fewer). These are limits for
-the initial batch, not a requirement to invent matches. Report source-item,
-class-membership and scenario-family counts separately.
-
-Use representative unstructured/redacted copies first, with independently
-reviewed expected fields and related/unrelated pairs. Include unclear documents,
-hard negatives and records with no counterpart. Select by merchant/template,
-property/project and event family so paraphrases do not leak across tuning and
-evaluation. Freeze a new evaluation subset before tuning against the rest.
-The user can supply the independent review during dataset preparation; model
-judgments must not masquerade as human labels.
-
-| Class family | Example inputs | Typed facts | Proposal examples |
-|---|---|---|---|
-| Commerce/finance | Order email, invoice, selected provider-shaped posting or Privacy observation | Seller-scoped order reference, original amount/currency, event date/status, posting/instrument roles | Order paid by posting; Privacy activity attributed to posting; two owned-account movement legs |
-| Travel | Reservation email, itinerary document, cancellation notice | Scoped booking reference, property/traveler, dates/timezone, status | Correspondence describes reservation; cancellation updates reservation |
-| Engineering | Release notes, issue document, email mentioning an issue | Repository/project-scoped reference, release/version/date, status | Release includes issue; email references issue |
-
-A hotel email can have commerce and travel memberships. An email and a document
-can share a travel class. Adding engineering must require only class/schema,
-extractor and builder registration plus fixtures; no shared-engine edits.
-Classes are multi-label; unknown/failed/truncated is distinct from absent.
-
-Reuse the existing email/document corpus boundary and attachment links. Do not
-change Starred/Flagged capture, fetch skipped bodies or crawl archives. Teller
-and Privacy remain the separately planned provider adapters; this pilot can use
-selected sanitized provider-shaped records without implementing those live
-connectors. CSV, another email connector and bank actions are out of scope.
-
-## Architecture and ownership boundaries
-
-```mermaid
-flowchart LR
-    S[Stream handler: acquire and normalize] --> E[Versioned evidence]
-    E --> C[Generic multi-label classification]
-    C --> X[Registered typed extractors]
-    X --> V[Source and class validation]
-    V --> P[Registered association builders]
-    P --> R[Suggestion review]
-    R -->|User confirms current evidence| F[Confirmed relation projection]
-    R -->|Reject or defer| H[Decision history / pending suggestion]
-```
-
-| Owner | Responsibility |
-|---|---|
-| Stream handler | Provider auth, acquisition, source identity, cursors and deterministic normalization. No generic review/publication decisions. |
-| Shared engine | Scheduling, evidence versions/anchors, classifier/extractor/builder dispatch, budgets, validation results, proposals, decisions and publication. No `if is_finance`, provider-name or source-kind semantic branches. |
-| Reviewed class module | Definitions, nullable typed schemas, extraction instructions, supported input views and domain validators. Exact monetary rules live here; booking and repository rules use the same contract. |
-| Association builder | Declared input/output types, blocking/index keys, evidence comparisons, competing candidates, cardinality/allocation constraints. Returns proposals; cannot directly publish or write graph facts. |
-| Review/publication service | Explicit user decisions, optimistic version checks, invariant checks and atomic confirmed projections. Model/worker code has no acceptance capability. |
-
-Start with a static, reviewed registry and a shared structured-output adapter.
-No executable manifest imports, arbitrary runtime plugins, ontology auto-install,
-new graph database, framework adoption or universal scored matcher. Provider
-facts can be deterministically mapped to typed claims by a stream handler;
-downstream services consume the common envelope.
-
-The current integration baseline is **Tev1 0.8B classification + NuExtract3
-Q4_K_M multi-object extraction**, with independently replaceable capability
-adapters. The [classifier comparison](../future/decision-model-classification-comparison-2026-11-22.md)
-and [cardinality spike](../future/tev-nuextract-object-cardinality-spike-2026-11-22.md)
-supersede the earlier hosted-first and single-field candidate-selection sequence.
-The user ended larger classifier testing and dropped LFM. Opus is an evaluation
-control under an approved cohort/budget, not the automatic runtime fallback.
-
-The selected shape represents zero, one or many objects per class and preserves
-each object's child grouping. It does not establish perfect extraction or
-calibrated classification. Wrong-kind references, missing fields, invalid JSON,
-source anchoring and runtime contention remain explicit validation work. Use
-original/deterministically derived evidence, never generated summaries as an
-exact-value source. Class-guided summaries are new work in the integration plan.
-
-Earlier [local NuExtract](../future/specialized-local-extraction-spike-2026-11-20.md),
-[LFM](../future/liquid-local-extraction-comparison-2026-11-21.md),
-[LFM single-field](../future/liquid-single-field-copying-spike-2026-11-21.md) and
-[matched NuExtract](../future/nuextract-single-field-comparison-2026-11-21.md)
-reports remain historical evidence, not competing implementation instructions.
-The original association trust contract in this plan is unchanged.
-
-## Evidence, state and persistence
-
-Use additive Postgres models; do not retrofit factual decisions into existing
-`Link.evidence` strings or discard manual decisions with document derivatives.
-Implementation names below are proposed contracts, not created migrations.
-
-| Record | Minimum contract |
-|---|---|
-| Evidence version | Source/document identity, immutable selected representation/hash and coverage, acquisition/representation time, field-path/page/text anchors. Distinguish original from model-cleaned text. Capture cited versions before reprocessing can replace them. |
-| Class/extraction run | Registry/schema/prompt/extractor/model/provider revisions, input versions, class memberships, complete/partial/unknown/failed status, usage/cost and validation outcomes. Metadata lives outside extracted fact fields. |
-| Claim revision | Typed predicate/value, original lexical value, polarity/status/effective time when known, source anchors and verification outcome. Corrected claims append revisions; source bytes are not rewritten. |
-| Association proposal | Predicate and typed role arguments with real FKs, input claim/evidence versions, builder revision, positive/negative evidence, competing candidates and explicit unresolved fields. |
-| Review decision | Append-only confirm/reject/revoke/correct action, user origin, timestamp, expected versions, idempotency key, reason and superseded decision. |
-| Confirmed relation | Projection backed by an applicable confirmation and currently valid inputs/constraints. Active, withdrawn or needs-review; dependencies support invalidation. |
-
-Proposals: `pending_review → confirmed | rejected`; deferred stays pending and
-is hidden until the chosen review time. Input changes can make a proposal stale
-or contested. States and reason codes are generic, not finance-specific.
-
-On confirmation, one short transaction must validate the current proposal,
-evidence/claim/decision generations, hard invariants and competing allocations,
-append the decision and publish its projection. No DB transaction spans a model
-or provider request. Duplicate clicks with the same idempotency key have one
-effect; stale edits return a conflict and refresh the comparison before review.
-
-Confirmation cannot bypass impossible constraints. Different currencies or
-incompatible scopes need corrected facts or a supported typed relation, not an
-“override validation” checkbox. Many-to-many/split relationships use explicit
-role bindings and exact allocations; initially allow manual review of a bounded
-group, not automatic subset-sum discovery. Unresolved allocations stay pending.
-
-Reject records a durable negative relation/role choice. A rerun cannot recreate
-that rejected suggestion just because model wording or rank changed. Where
-evidence changes materially, show a new version and the prior rejection rather
-than inheriting a rejection or approval to an unproven new identity.
-
-Undo appends a revocation and removes the active confirmed projection. New
-evidence, changed amounts/status, source deletion or changed class contracts
-invalidate affected projections mechanically and show “Needs review”; they do
-not silently reconfirm a replacement. Preserve review history and citeable safe
-lineage under the pilot's deletion policy. Deleting selected evidence withdraws
-dependent relationships and removes its retained content; do not retain hidden
-personal copies indefinitely or delete unrelated corpus data.
-
-## Review experience
-
-Entry points: a dedicated **Suggestions** view and related-information cards in
-document detail. Keep the ordinary Inbox focused on captured documents. The
-user can filter pending/rejected/confirmed/needs-review, class family, relation
-type and source, and inspect unmatched/unknown evidence separately.
-
-Each review card shows:
-
-- Both records, source titles, relevant dates and links to the original content.
-- The proposed predicate in plain language, with extracted fields side by side.
-- Highlighted quotes with surrounding context; label quoted/historical/negated
-  assertions and derived/cleaned representations explicitly.
-- “Why suggested”: matching references/fields, conflicts, missing evidence,
-  alternative candidates and whether candidate search was capped/incomplete.
-- A visible **Suggested — not confirmed** state for every unreviewed relation.
-  Rank is ordering, not a calibrated confidence percentage. Distinguish an exact
-  reference rule from a fuzzy comparison without implying either is accepted.
-- **Confirm**, **Reject**, **Later**, and **Correct extracted information**.
-  Correction is attributed to the user, preserves source/model claims and
-  recomputes affected proposals before confirmation.
-
-No preselected confirmation, score-based auto-accept, bulk confirm, or worker/
-model-generated acceptance in the pilot. Keyboard access, clear focus, loading,
-retry and stale-state feedback are required. Do not present a bare question-mark
-popup as the only explanation; important evidence must be readable in the card.
-
-The user may confirm none of the available candidates and leave an item
-unmatched. A missing counterpart is not a failed import. Transfers display both
-legs and ownership evidence; Privacy evidence does not create another purchase.
-These presentations come from class/builder definitions using a common card.
-
-## Retrieval, facts and enforcement
-
-Default relationship queries, graph traversal, related-fact cards, totals and
-association-aware Ask/MCP answers use **active confirmed relations only**.
-Unconfirmed proposals must not influence identity merging, account reconciliation,
-cash totals or derived factual relations.
-
-Separate read surfaces expose suggestions with their state and evidence for
-review. Source claims remain searchable with attribution. Asking “what might be
-related?” can explicitly request a suggestion view, but those results must retain
-their labels and never be presented as confirmed facts.
-
-Enforce this in the shared service/query boundary and returned typed results,
-not merely by UI hiding or an LLM system prompt. For pilot association questions,
-use confirmed structured results/templates or validate each generated relational
-assertion against a confirmed relation ID. A citation to two documents alone
-does not substantiate a new association. Model tools cannot confirm suggestions;
-MCP exposes read/review evidence only during the pilot. Explicit interactive
-API/CLI user decisions share the same versioned publication service.
-
-Existing `same-topic` similarity/reference navigation stays separate and must
-not be relabeled as a pilot-confirmed factual predicate. The pilot does not
-silently convert old links/entities or replace current admission/triage policy.
-
-## Models, privacy, limits and operations
-
-On 2026-11-21 the user requested a benchmark on actual captured email to measure
-ordinary workload performance separately from synthetic stress cases. A private
-local snapshot contains all 33 ready email documents present at collection time,
-from 11 sender domains. It includes complete normalized text, subject, sender
-domain and date, with one email address masked and no attachments or truncation.
-This is a sample of Hermione-admitted mail, not the whole mailbox. New sync is
-accumulating additional mail after the verified read-only fetch repair.
-
-The prepared benchmark uses NuExtract3 and LFM locally, plus Claude Opus 5.5
-through a synthetically verified OpenRouter/Bedrock route as a reference, with a
-new $3 ceiling. Zero-retention routing and no-training preferences are requested;
-provider fallback is disabled. The reference supplies applicability and source
-evidence, not ground truth. Disagreements and a sample of agreements remain
-unreviewed until source adjudication. Automatic approval review initially blocked
-the upload; the user then explicitly approved the exact 33-message payload.
-The [completed natural-mail comparison](../future/real-email-extraction-benchmark-2026-11-21.md)
-sent those 33 inputs to the reference and ran 24 applicable order-reference
-questions per local model. NuExtract matched all 15 reference-present values;
-LFM matched none exactly with the frozen prompt. NuExtract agreed on four of
-nine reference-null questions, disagreed on four and reached its output cap on
-one. No real travel or release-version cases were present. Known recorded cloud
-charges, including successful preflight, were $0.330412. This benchmark does not
-enable pilot extraction or factual associations, or authorize uploading the newer
-mail accumulating after the fixed snapshot.
-
-Source-provenance correction: those 33 inputs came from `normalized_content`
-after generative email cleanup, not original email bodies. The reported agreements
-therefore apply only to the AI-cleaned representation. The user then authorized
-the [original-text rerun](../future/original-email-extraction-rerun-2026-11-22.md),
-excluding LFM. All 33 retained selected MIME bodies were deterministically
-converted without AI cleanup and paired with original sender metadata. NuExtract
-matched all 21 reference-present order references after one documented recovery
-of a memory-interrupted request; it supplied values on two reference-null cases
-and reached its output cap on the third. The reference remains unreviewed, with
-no real travel or engineering cases. Preserve original evidence independently
-of model rewrites and keep wrong-entity/missing-field review and confirmation
-gates. The new phase cost $0.598660; cumulative known plus reserved charges were
-$0.962072 against the existing $3 cap. This does not enable pilot inference or
-authorize any additional input cohort.
-
-The completed cloud spike authorized synthetic data only. Planning this pilot
-does not authorize sending personal email/financial content to OpenRouter.
-Before execution, show the selected input cohort, redaction and inference mode
-for explicit user approval. Default first cohort is synthetic/redacted copies;
-unredacted documents need a supported local path or separately approved hosted
-disclosure. Turning on pilot inference never switches the app's global provider.
-
-Proposed first-batch cap: 30 inputs, 100 new hosted calls, **$3 additional spend**,
-one request at a time and bounded request/total duration. These are proposed new
-limits, not reuse of the exhausted prior experiment's 576-call authorization.
-Freeze model/provider capability/price policy before execution; reserve worst
-case cost, keep actual and unknown costs separate, and do not refund ambiguous
-charges. Allow bounded, recorded transient-error recovery without silently
-changing model/provider or weakening the approved data policy.
-
-Use existing Procrastinate queue locks, cancellation and bounded retries. Emit
-Activity for classification, extraction, candidate search, proposal generation,
-review outcomes, stale work and failures. Activity remains best-effort telemetry;
-durable decisions and confirmed facts live in transactional records. Show partial
-coverage, empty results, unknowns and failed stages honestly.
-
-Pilot disable stops new jobs, cancels owned work and hides proposal-assisted
-features; it preserves evidence/review history and does not restart or reset the
-ordinary corpus. A rollback must be able to disable pilot reads/writes without
-removing the original documents. Backup/restore covers new records and verifies
-that confirmation/rejection history survives restart and reprocessing.
-
-## Implementation slices and acceptance
-
-No slice is dispatched by this plan. Implement each vertical slice with focused
-checks; test isolation must use owned fixtures/databases, never the walkthrough
-database. Report code/behavior proof separately from model-quality evidence.
-
-| Slice | Deliverable | Acceptance |
+| Capability | Already present | Required next |
 |---|---|---|
-| P0 — Pilot contract and cohort | Select evidence/inference mode, independently label new representative examples, finalize registry/predicate schemas and confirmation policy | Cohort and budgets reviewable before execution; finance/non-finance and unknown/multi-label cases present; no new provider or personal-data access implied |
-| P1 — Shared understanding dependency | Consume the evidence versions, class runs and typed objects delivered by the document-understanding integration plan; do not create a parallel extractor | Structured and unstructured provenance, partial/empty states and version identity agree with the shared contracts; association-specific claim/review revisions preserve their lineage |
-| P2 — Proposal lifecycle | Class-registered builders, bounded candidates, typed roles/constraints, proposal/rejection/dependency state | Engineering added without engine edits; fuzzy and exact rules produce suggestions only; duplicates/replays and late arrival do not publish facts or resurrect rejected pairs |
-| P3 — Review and publication | Suggestions/detail cards, correction/confirm/reject/later/undo; atomic versioned decision API | Confirmed relationship appears only after explicit action; impossible confirmation blocked; stale or concurrent edits conflict safely; no bulk/model/worker confirmation |
-| P4 — Read boundary and operations | Confirmed-only queries/MCP/citations, separate suggestion reads, Activity and disable/recovery | Unconfirmed relation never influences factual answer/graph/totals; revocation/invalidation removes active use; crash/restart/reprocess/restore preserve decisions; no global provider/capture change |
-| P5 — Supervised batch and review | Execute approved cohort, manually review up to50 suggestions, record omissions/false matches/corrections and review effort | User can complete the real end-to-end flow; actual extraction and decision outcomes reported by domain/class; continue/adjust/stop pilot using observed usefulness, not synthetic-perfect scores |
+| Original evidence | Immutable `EvidenceVersion` envelopes, structured fields, text parts, generations, source pointers | Reusable support for literal substrings inside structured fields; preserve exact lexical source and role |
+| Understanding | `UnderstandingRun` with class scores, objects/children, validation metadata, stage versions, native retries | Immutable interpretation revisions: current run reports are updated in place and object array positions are not stable identities |
+| Named mentions | URL-free candidates, rejection/verification, document-local identity; curated aliases/merges | Correction and validation of residual type/role mistakes; do not turn every generic category into a named product |
+| UI | Categories, objects, source passages, stage retries and Activity | Correction controls, persistent effective results, related-document suggestions and review actions |
+| Existing graph | Document `Link`, entity curation and related-document search expansion | Separate proposal/decision/confirmed state; existing links have no pilot confirmation lifecycle |
+| Queries | Source-text hybrid retrieval and citations | Shared confirmed-relationship reads for API, Ask, MCP and later timelines; proposals cannot enter the factual relationship path |
 
-Minimum cross-slice scenarios:
+Do not create another classifier, extractor, evidence store or background queue.
+Do not encode confirmation into the existing free-text `Link.evidence` field.
+Do not treat current `binding_verified: false` as association-ready evidence.
 
-1. Two same-price orders and two charges: competing suggestions, no automatic pair.
-2. A no-amount delivery notice joins an order only after review of scoped evidence.
-3. A hotel email supports both commerce and travel; one extractor failing does
-   not erase the other class or the original readable document.
-4. A release email references an issue; same identifier in another repository is
-   excluded. No provider/source-name branch is added to the engine.
-5. New posting/document arrives after an unmatched item; related suggestions
-   appear without a second document copy or duplicate review decision.
-6. User rejects, reruns, restarts and changes model revision: rejection survives.
-7. User confirms while evidence changes: stale confirmation rejected; new facts
-   require review. A repeat click is idempotent.
-8. User undoes a confirmation: factual queries and future derived relations stop
-   using it, with history retained. Prior answer history remains labeled as-of.
-9. Unsupported quote, hidden URL ID or fabricated amount: invalid claim is shown
-   as unresolved/rejected, never corrected by inventing evidence.
-10. Confirmed transfer/Privacy association changes or becomes contradictory:
-    flag needs-review, preserve original postings and avoid double-counting.
-11. Provider timeout/rate limit/budget cap: retain partial progress and safe
-    resumption; no success claims for unattempted rows or extra charges.
-12. Default Ask/API/MCP cannot expose proposed associations as established facts,
-    even if their fuzzy score is highest or both source documents were retrieved.
+## Phase 0 — Close the backfill review
 
-## What determines success
+**This planning pass is complete:** all 105 runs succeeded after two summary-only
+recoveries; 18 purposively selected originals were source-reviewed. Eleven
+summaries use excerpts and 49 documents reached an entity candidate cap. The
+linked report records these limits and separates deterministic checks from
+semantic quality; representative human adjudication remains open.
 
-Report extraction field accuracy/coverage, source-grounding errors, classifier
-misses/unknowns, candidate recall, proposal acceptance/rejection/correction,
-unmatched/ambiguous rates, review time/actions, latency and actual/reserved cost.
-Separate finance/travel/engineering and source-template families. User-confirmed
-labels are review outcomes, not automatically unbiased evaluation gold; audit
-samples of accepted, rejected and no-suggestion cases independently where possible.
+**Output:** completion/coverage report and a small private source-review manifest.
 
-Non-negotiable pilot gates: **zero unconfirmed relationships published as facts**,
-durable decisions under replay/concurrency, exact class invariants, attributable
-evidence and an effective disable path. Do not set an arbitrary fuzzy-accuracy
-percentage as a substitute for these guarantees. High rejection/correction burden
-can make a correct review flow unhelpful; report it rather than hiding weak cases.
+1. Reconcile the frozen 105-document run against persisted current-policy results.
+   Record completed, partial, failed, unavailable and resource-limited outcomes;
+   distinguish a completed excerpted summary and a capped entity candidate list
+   from full coverage. Keep newly captured documents outside the frozen count.
+2. Inspect a deliberately varied sample: positive and negative classes, no matching
+   class, multi-label, multi-object, original headers, forwarded content, missing
+   IDs, unrelated articles and long documents. Use originals, not only titles or
+   another model's labels. Record the selection rule and specific defects.
+3. Keep samples and document identifiers private locally; put only aggregate
+   counts and anonymized findings in the repository. This assistant review is
+   not human-adjudicated gold or a statistically representative accuracy score.
+4. Use known examples for regression development, and reserve a fresh review set
+   before tuning. Do not repeatedly optimize against an already exposed test set.
 
-The pilot can proceed and improve while suggestions still make mistakes. Any
-future automatic publication is a separate product decision requiring fresh
-representative evidence and a specifically validated policy. This plan neither
-enables it nor commits the user to a graph framework or new database.
+**Exit:** final accounting is explicit, unresolved coverage is visible and the
+following repair priorities are grounded in actual source comparisons.
 
-## Dependencies and relationship to finance expansion
+## Phase 1 — Make existing results suitable for correction and matching
 
-Read alongside [generic architecture research](../future/generic-knowledge-extraction-and-association.md)
-and [finance sources/reconciliation](finance-sources-and-reconciliation.md).
-The supervised generic lane precedes operational Teller/Privacy association
-builders. Account/posting/allocation schemas remain typed class extensions;
-provider acquisition belongs in the existing stream handler boundary.
+**Outcome:** source-backed fields keep the correct roles and grouping before
+connections amplify their mistakes. No automatic rerun of the whole library.
 
-Planning approvals are complete for this document. Implementation, cohort choice,
-real-data disclosure and paid pilot execution still need a concrete reviewed
-execution step. Deployment remains the active roadmap milestone; the pilot is a
-planned P1 next initiative, not a silently started rollout.
+### 1A. Evidence and role validation
+
+Preserve the existing separation of source titles from generated display titles.
+The retained-email adapter already uses the original subject; verify this for
+other input modes and add regression coverage when changing anchors. A bad old
+display title must not be substituted into the model view or supply a field
+anchor. Re-version any changed deterministic representation without modifying
+retained bytes, and preview affected documents before a targeted retry.
+
+Extend generic anchoring to literal spans in a structured scalar, not only a
+whole-scalar equality. For example, a merchant may be present inside an email
+sender display name and an order reference inside its subject. Support must
+identify the field and exact substring, with an explicit transformation when
+MIME/header decoding is involved. Do not fabricate a body quote or silently
+rewrite every unsupported value into a valid one.
+
+Class validation must distinguish:
+
+- Message sent/received time, order placement time, delivery estimate and actual
+  completion time. Header date is observation time unless source meaning supports
+  another role; it is never the default order date.
+- A total for one order, an estimated total, an authorization hold, an item price
+  and a payment. Preserve lexical amounts/currency and object/child ownership.
+  Missing ISO currency remains unknown; `$` alone cannot establish USD.
+- A timeline/progress label in boilerplate from the message's asserted current
+  event; a quoted past event from a current update.
+- Literal occurrence, semantic role and entity identity. Substring support alone
+  does not verify that an amount/date/name belongs to a particular object.
+
+Retain an explicit validation outcome per field/group: supported, transformed,
+ambiguous, unsupported or needs correction. Unsupported identity fields cannot
+become exact-match keys. Unknown source data stays null; validation cannot invent
+missing IDs, dates, totals, merchant identities or child-item detail.
+
+### 1B. Targeted interpretation repairs
+
+Use the review examples as focused regressions, keeping models and thresholds
+fixed initially:
+
+- Restrict travel reservations to transport, accommodation and itineraries;
+  healthcare appointments and haircuts are not travel bookings. Keep visa topic
+  membership independent from booking extraction.
+- Preserve zero/one/many actual orders and nested items. A hold associated with
+  an order is not an extra order; “six others” must not become six invented items.
+- Improve summaries' direction, actor, negation and conditional handling. A sent
+  payment must not become money received, and “not charged” must not become paid.
+  Multiple order totals must remain attached to their orders; do not relabel the
+  first total as the total for the entire message. Use supported fields when
+  available and source-first wording when fields are unavailable.
+- Remove irrelevant promotional/footer entities and repair demonstrable type/role
+  errors without provider-specific blacklists. Original subject and generated
+  display title remain distinct; bad historical titles must not supply evidence.
+
+This is bounded prompt/schema/validation work, not permission to expand finance
+extraction into a bank ledger. A richer payment-event schema belongs to a later
+registered class extension. Any threshold adjustment needs independent
+multi-label positives/negatives and an untouched evaluation split; a blanket
+higher cutoff is not the proposed fix.
+
+**Acceptance:** regression fixtures cover these defects across at least email and
+one non-email envelope; originals are unchanged, unsupported values stay visible,
+other classes still run and partial stages do not hide the readable document.
+Any optional real-model acceptance is sequential, local and separately accounted.
+
+## Phase 2 — Corrections that survive reanalysis
+
+**Outcome:** fixing a result is easier than repeatedly retrying the same model.
+
+In document detail, provide **Edit categories**, **Edit details**, and **Remove
+incorrect item/name**. Keep the existing actions separated and the wording plain.
+For grouped extraction, allow add/remove/split an object and move a child to its
+correct parent. Show the relevant original passage next to the edit. Do not add
+repeated AI disclaimers or exposed run/coverage jargon to the ordinary UI.
+
+Store user decisions separately from immutable model interpretations. Corrections
+can change a class membership independently, set or clear a field, remove a false
+object/mention, and correct its type/role. Preserve old source/model values for
+inspection. User-supplied values lacking a source passage are user assertions,
+not manufactured source-supported extraction.
+
+Precedence and reanalysis:
+
+1. For the same evidence and compatible schema, the latest non-revoked user edit
+   takes precedence in document detail, filters and matching inputs. Reanalysis
+   stores a new model result without overwriting that edit.
+2. A user-added class can offer **Save and extract details** for that class only;
+   it must not rerun unrelated stages or start a corpus backfill implicitly.
+   Removing a class excludes its objects from effective matching without erasing
+   the original model report.
+3. New source evidence or an incompatible schema puts affected corrections into
+   needs-review; retain the edit for comparison and never reapply it by an object
+   array index. An unchanged unrelated class/module revision need not invalidate
+   every correction.
+4. **Undo edit** appends a reversal. It does not rewrite source history. Changing
+   an identity/role/amount invalidates dependent suggestions and confirmations.
+
+Category/detail edits also mark a dependent summary outdated and offer an
+explicit **Refresh summary** action using the effective corrected interpretation.
+Do not leave a contradictory summary labeled current or start hidden model work
+for each keystroke. All-class-negative corrections are supported without creating
+a synthetic unknown category; only registered class IDs are selectable.
+
+**Acceptance:** correction persists across reload/restart and a model retry;
+category filtering and matching consume the same effective view; class additions,
+explicit null, removed objects and child reassignment work; stale edits conflict
+cleanly; undo restores the prior effective interpretation. User edits never
+appear as model-generated evidence.
+
+## Shared persistence and interfaces for phases 2–4
+
+Names below are design contracts, not migrations or public APIs already shipped.
+Use typed Postgres FKs and versioned JSON schemas; no external graph database.
+
+| Proposed record/service | Contract |
+|---|---|
+| Interpretation revision | Immutable snapshot tied to document, evidence generation, understanding run/request/attempt, schema/stage generations and payload hash. Do not reference a mutable report as if it were immutable. |
+| Object revision | Stable UUID for a particular interpreted object/mention, class/type and parent-child bindings, linked to its interpretation. Pointers address fields within that revision; cross-run equivalence must be explicit, never guessed from position. |
+| Correction decision | Append-only user operation, target revision/path, expected version, value/origin, optional source support, timestamp, idempotency key and undo/supersession. |
+| Effective interpretation | Shared read service combining a compatible source/model revision and applicable corrections. Exposes validation and unresolved fields to all consumers. |
+| Proposal + participants | Typed predicate/version, ordered roles with real object-revision FKs, input fingerprint, positive/negative evidence, missing fields, alternatives and bounded-search coverage. Proposed links live separately from graph facts. |
+| Review decision | Append-only confirm/reject/defer/revoke; expected proposal/input versions, user origin, timestamp and idempotency key. Only an explicit user action can confirm. |
+| Confirmed relationship | Active projection backed by an applicable confirmation, participants and dependency versions. Can be withdrawn/needs-review, never silently reconfirmed. |
+| Dependency/index projection | Indexed class/scoped-reference/candidate keys plus reverse dependencies for targeted invalidation. Index only validated effective keys; keep raw values beside normalized keys. |
+
+Use one canonical relationship service beneath thin API/MCP adapters. One short
+transaction validates expected versions, current effective inputs, cardinality
+and invariants, appends a decision and updates its projection. No inference or
+provider HTTP request runs inside that transaction. Unique idempotency and
+semantic-proposal keys prevent duplicates under retries/concurrent clicks.
+
+A material input change withdraws affected factual projections immediately in
+the same publication transaction; background recomputation may follow. Reads also
+check dependency applicability, so a delayed worker cannot expose stale confirmed
+facts. Unrelated model metadata changes do not force a new user decision when
+all relied-on semantics/evidence remain identical; dependency rules are explicit
+and tested, not inferred from text similarity.
+
+Deletion removes retained personal source content and invalidates dependent
+objects/relations. Keep only minimal decision tombstones needed to explain a
+withdrawal, without hidden copies of deleted email text. New tables' deletion
+rules must be explicit; a confirmation is never justification for retaining
+deleted evidence indefinitely.
+
+## Phase 3 — Suggested order and reservation connections
+
+**Outcome:** a first useful connection between documents, without adding sources.
+
+Register two implementations against one shared builder interface:
+
+| Builder | Input | Output and guardrails |
+|---|---|---|
+| Order correspondence | Validated order objects from confirmations, shipment/delivery/cancellation messages and supporting documents | A suggestion that two source observations refer to the same merchant-scoped order; keep items, prices, event times and statuses on their own observations |
+| Reservation correspondence | Validated transport/accommodation booking objects and their changes/cancellations | A suggestion that observations refer to the same provider-scoped booking; passenger/segments/dates can conflict and must remain visible |
+
+A builder declares accepted object types, evidence requirements, candidate keys,
+comparison/contradiction rules, role cardinality and output predicate. Shared code
+knows none of the class/provider names. Prove registration independence with both
+builders; do not re-enable engineering to demonstrate extensibility.
+
+Candidate generation and comparison:
+
+1. Start with validated, normalized **scoped references**. Scope and reference
+   need their own source support or applicable user correction. A sender domain
+   is a candidate hint, not a bank account, globally unique merchant or automatic
+   confirmation of identity/authenticity.
+2. Where identifiers are absent, use a bounded combination of supported provider,
+   items, dates and event roles; optionally reuse source-derived retrieval as a
+   candidate generator. Same amount, same name, a class match or a similar summary
+   alone does not establish a relation.
+3. Preserve contradictions and candidates with equal/close evidence. Return
+   alternatives or no suitable match; never silently take the first result.
+   Different IDs in a scoped system cannot be merged into one order. A relation
+   other than identity would need a separately defined predicate.
+4. Return suggestions with concrete reasons, not a probability marketed as
+   confidence. Explicitly report candidate-search limits, missing scope and
+   incomplete source coverage. Do not fill a queue with unsupported associations.
+
+Proposed first resource caps: 25 changed objects per job, 50 candidate observations
+per object and 10 visible suggestions per object; deterministic comparisons,
+no new LLM call per pair. Caps are configurable, measured and expose continuation
+state. Reuse one native worker/admission control. Resume on late-arriving evidence
+without rescanning every document; periodic bounded catch-up can reconcile missed
+invalidations. Suggested connections do not merge source documents or named
+entities.
+
+**Acceptance:** late arrivals, no matches, same-price purchases, reused IDs in
+different scopes, duplicate observations, conflicting events and multi-order
+emails behave explicitly. Both builders use the same engine. If the current
+library contains no genuine travel pair, test its contract with a clearly labeled
+fixture; do not invent a real match or expand capture to manufacture one.
+
+## Phase 4 — Review, confirmed reads and a useful timeline
+
+Add a **Related documents** card to document detail first. Show source titles,
+relevant fields, original passages, matching evidence, contradictions and
+alternatives. Actions: **Confirm connection**, **Not related**, **Later**.
+Confirmed cards offer **Undo connection**. Open originals without losing the
+review position. Add a small **Suggestions** list for unfinished reviews after
+the detail flow works; keep it separate from the ordinary Inbox.
+
+Use concise state labels: Suggested, Confirmed, Needs review. Rank determines
+ordering only; no misleading percentages. Important evidence is readable inline,
+not hidden behind a question-mark tooltip or a technical classification panel.
+Support narrow windows, keyboard operation, loading/retry and stale-page feedback.
+No preselected/bulk confirmation in the pilot.
+
+A rejected semantic pair stays rejected across reruns and model wording changes.
+Store a stable key including predicate, roles and explicit object identities;
+do not use unordered document IDs for multi-object messages. Material new evidence
+creates a new version showing the previous decision, not repeated nagging or an
+inherited approval. Deferral hides a suggestion until its review date or a
+material change. Undo withdraws the projection with a durable revocation.
+
+The timeline initially renders **source-reported events**, each with its own
+source and time role. It does not infer that a later email proves a refund,
+settlement or delivery, or overwrite an earlier observation. Unknown/conflicting
+event time has no fabricated chronological precision; observation time is
+available as a separate fallback label.
+
+Read rules:
+
+- Suggestions have dedicated list/detail reads. Default Ask, graph traversal,
+  related-document expansion and factual MCP relationship tools cannot consume
+  them as facts, even if stored next to highly ranked search results.
+- Confirmed relationship reads return confirmation lineage and both source
+  anchors; revoked/stale relationships stop contributing immediately.
+- Do not publish transitive pair links or merge order/booking groups automatically.
+  A timeline can show an explicit confirmed path with its evidence; an unreviewed
+  edge does not become confirmed because neighboring edges were accepted. Spend
+  totals and inferred financial allocations remain outside this first slice.
+- Raw source retrieval still works normally and can quote two documents. Do not
+  claim a database filter can guarantee a generative model never hypothesizes a
+  connection from raw text. The answer/tool contract must distinguish quoted
+  source statements, confirmed relations and unsupported inference; test actual
+  answer behavior as well as the deterministic service boundary.
+- Do not copy suggestion prose into searchable factual text or a generic `Link`
+  row that bypasses the new read service. Existing unrelated manual/attachment/
+  entity-derived links retain their own provenance; never relabel all old links
+  as pilot-confirmed. Curated entity identity is not confirmation of a transaction.
+
+**Acceptance:** confirm/reject/defer/undo and concurrent duplicate clicks work;
+stale confirmation returns a conflict; source deletion or correction withdraws
+relationships; API/Ask/MCP and related search respect the same boundary. Restart,
+reanalysis and backup/restore preserve applicable decisions. Disabling the pilot
+stops new proposal jobs and assisted reads without breaking normal library use.
+
+## Phase 5 — A bounded user-reviewed pilot
+
+Default proposed cohort: **up to 30 current retained documents**, with up to
+**50 unique suggestions**, starting with actual order correspondence. Cover
+multi-object examples and unrelated/no-counterpart documents, not only easy
+positive pairs. Include real reservation examples only if they exist. No live
+Teller/Privacy connection, archive fetch, skipped-email body retrieval or hosted
+upload is implied. Freeze the cohort after user approval and before generation.
+
+Keep the development regressions and the fresh evaluation subset separate by
+source/template/event family. Old original-email/Opus experiments are useful
+background, not fresh gold. The assistant's current source review is preliminary;
+the user's corrections/review supply the next explicit adjudication.
+
+Record:
+
+- Stage coverage and sampled field/role/grouping errors, including missed objects.
+- Candidate recall on reviewed known pairs and omissions among no-suggestion
+  items; proposal acceptance alone cannot measure recall.
+- Confirm/reject/correct/defer counts, ambiguous/unmatched items, and review time.
+- Per-document runtime, queue impact, model residency and host/VM memory pressure;
+  no new per-pair inference or hidden external cost.
+- Replay/concurrency/invalidation and unconfirmed-read boundary results.
+
+Success means useful navigation with manageable review effort, durable corrections,
+and no unconfirmed relationship projection exposed as factual data. It does not
+mean perfect automatic matching. If few genuine pairs exist, report that limit
+and stop the bounded batch; do not broaden capture or tune on manufactured pairs.
+
+## Phase 6 — Teller and Privacy after the review loop works
+
+Use the existing [finance source plan](finance-sources-and-reconciliation.md),
+updated to consume this effective-claim/proposal/decision lifecycle. Teller and
+Privacy live in stream adapters; provider observations become typed versioned
+inputs. Registered classes/builders own monetary roles, exact amount/currency,
+account-scoped identity, allocations and transfer constraints. Shared code stays
+generic. Keep both transfer legs, status changes and evidence; do not double-count
+Privacy activity plus its funding/bank posting as independent spending.
+
+Provider setup, mTLS/enrollment, credentials, account selection and bounded sync
+remain a separately approved implementation. No CSV, duplicate email connector,
+payment/card-control actions, direct Lucid DB access or credential copying.
+Reject/confirm/undo must already work before real financial associations start.
+The source plan's old automatic exact-match allowances are superseded: this pilot
+requires confirmation for every new relation.
+
+## Implementation sequence and review checkpoints
+
+Effort ranges are engineering estimates after approval, excluding user review,
+provider enrollment and unexpected model-quality work; they are not a delivery
+promise. Deliver and verify one slice before expanding it.
+
+| Slice | Proposed effort | Reviewable exit |
+|---|---:|---|
+| 0. Backfill accounting and sample | This planning pass | Coverage report and explicit evidence limitations |
+| 1A–1B. Evidence/role/group/summary repairs | 2–4 focused days | Regressions fixed, current-model samples compared, no bulk reprocessing |
+| 2. Immutable interpretations and corrections | 3–5 days | Edit → retry → reload/undo works through shared API/UI |
+| 3. Builder registry and two types | 2–4 days | Bounded, versioned suggestions with honest empty/ambiguous cases |
+| 4. Review, read boundary and timeline | 3–5 days | Full correction/confirm/reject/undo flow plus API/Ask/MCP boundary checks |
+| 5. Supervised cohort | 1–2 days plus user review | Evidence-based continue/adjust decision, not an automatic rollout |
+| 6. Teller/Privacy | Estimate after source-plan refresh | Independent provider review gate |
+
+The proposed first authorization is **slice 1 only**, followed by a small UX
+review of the correction flow before the larger persistence/UI build. Deployment
+and private-release work remains separately open; it is not prerequisite to this
+local pilot and is not marked complete here. No implementation is dispatched by
+this document.
+
+Proposed implementation touchpoints: `understanding/validation.py`,
+`understanding/evaluate.py`, `understanding/registry.py` and class modules for
+slice 1; shared revision/correction services, `models/knowledge.py`, migrations,
+`api/routers/documents.py` and the typed web data seam/`UnderstandingPanel.tsx`
+for slice 2; a new `associations/` service/registry and native tasks for slice 3;
+document-detail/Suggestions views plus `query/service.py`, graph link consumers,
+`mcp/server.py` and thin API adapters for slice 4. Names are provisional and
+routes must follow existing error/version contracts. Each slice includes focused
+service/database tests; UI slices require actual rendered interaction checks.
+Test fixtures use an isolated explicitly named database, never the walkthrough
+corpus. Model-quality checks and deterministic contract tests are reported
+separately. Documentation-only planning does not require rerunning model suites.
+
+## Risks and how the plan contains them
+
+| Risk | Response |
+|---|---|
+| A supported string has the wrong meaning | Separate occurrence, field role and object binding; corrections before matching |
+| Current reports overwrite target objects | Immutable interpretation/object revisions; version-checked writes, never array-index identity across runs |
+| Repeated wrong suggestions create work | Durable rejection, bounded candidates and clear missing/ambiguous states |
+| Confirmation outlives changed evidence | Reverse dependencies, transactional withdrawal and applicability checks at read time |
+| Review becomes more work than searching | Detail-first UI, 30-document/50-suggestion pilot, measure actions/time and no-suggestion cases |
+| Confirmed relations leak through legacy links | Separate storage/read service; audit graph/search/Ask/MCP consumers before enablement |
+| Long-input success is mistaken for exhaustive understanding | Separate scanned text, candidate caps, unsupported fields and excerpted summaries in audit |
+| Current corpus is narrow | No quality percentage extrapolated from one mailbox/template; fixture coverage distinguished from genuine pairs |
+| Heavy models affect normal use or VM stability | Keep existing sequential runtime and budgets; monitor host plus VM; no per-pair model calls |
+| Generic engine turns into a finance workflow | Two builder registrations, thin adapters and explicit ownership/contract tests |
+
+## Decisions for the morning
+
+The recommendation is ready to review without another research/model-selection
+round. Confirm whether to proceed with slice 1, then review the proposed correction
+interaction. Remaining behavior has explicit defaults: corrections apply across
+same-evidence retries, changed evidence needs renewed review, suggestions are not
+facts, all confirmations are reversible, and no new provider/data disclosure is
+included. Teller/Privacy scope and credentials can wait until their phase.
+
+Background: [generic extraction/association research](../future/generic-knowledge-extraction-and-association.md),
+[installed understanding architecture](../architecture/document-understanding.md)
+and [original-email extraction evaluation](../future/original-email-extraction-rerun-2026-11-22.md).
+These support the design; historical synthetic/reference-model results do not
+certify today's library or authorize another personal-data upload.

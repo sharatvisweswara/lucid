@@ -1,5 +1,14 @@
 # After document understanding: proposed next product steps
 
+**2026-11-23 overnight planning update:** the actionable replacement is now
+[Correctable understanding and supervised document connections](../plans/generic-knowledge-supervised-pilot.md),
+supported by the [original-source backfill review](../history/library-backfill-review-2026-11-23.md).
+The 105-document batch completed at 23:20 Pacific, with the coverage limits and
+source findings in that review. The plan sequences evidence/role/group/summary repairs, persistent corrections,
+order/reservation suggestions and confirmed reads, then Teller/Privacy. The user
+will review it in the morning; implementation has not started. The earlier
+inventory and deferred-backfill statements below remain historical context.
+
 **Later implementation update:** D3 8K and the shared validated-entity pipeline
 are now installed. The user authorized starting the library backfill; the
 [105-document run](../history/library-backfill-2026-11-23.md) started on
