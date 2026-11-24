@@ -161,5 +161,29 @@ Verification: seven prompt-tuning tests pass, including scripted GEPA search,
 reflection failure handling and test-split isolation. The adopted Finance policy
 passes 61 understanding/entity integration tests against the isolated test DB;
 Ruff passes. No migration, class cutoff change, new input-mode logic or library
-backfill is required for this definition change. Deployment is recorded separately
-after installation checks.
+backfill is required for this definition change.
+
+## Installed outcome
+
+The adopted definition and report are committed as `82fa5b5` on main. The API and
+worker were updated using a local source layer over the installed,
+dependency-identical linux/arm64 image. Backend image:
+`sha256:d825fda702bb8cd390ded1b1c2ffb4ed6131502378ac3e24f39fed5ca898561e`.
+
+Both running processes match the repository's 105-file Python source hash
+`8f3954e1ece15e645f3b3d32cbb7628d2f682aecad3a68facc433a8eb5ce8606`.
+They report Finance revision 2, the adopted 93-character definition,
+`hermione-d3-8k`, context 8192, understanding enabled, and all four cutoffs still
+0.5. The other three definitions are unchanged. Liveness, readiness and bootstrap
+return HTTP 200. Schema remains at `d0f3a6b9c2e5`; the startup migration check was
+idempotent. No inference was invoked by installation checks.
+
+The frontend and desktop app were not replaced or restarted for this backend-only
+change. No library backfill was started. Existing analysis becomes policy-stale
+and can be retried individually; the deferred backfill remains separate.
+
+Private evidence is retained at
+`~/Library/Application Support/Hermione/Experiments/prompt-tuning-2026-11-23`.
+Archive verification covers 538 files; compressed size 1,073,134 bytes; SHA-256
+`ea9d5dfab52a911431de93769a97a1588e3719c3323438645a9d4403af1cc442`.
+Private installation settings and receipt remain beside the walkthrough bundle.
