@@ -120,7 +120,12 @@ combined verification passed 957 backend and 250 frontend tests.
 Existing-library backfill remains deferred to overnight and has not been started.
 
 Current classification scope is personal: finance and travel, with order and
-reservation extraction. Travel includes immigration/visa applications and updates
+reservation extraction. Finance is limited to money, billing, payments and
+financial-account activity; purchase/shipping/delivery status alone is not Finance.
+The prompt-tuning utility is integrated, with an original-source comparison and
+the adopted concise Finance policy in
+[the tuning record](history/classification-prompt-tuning-2026-11-23.md).
+Travel includes immigration/visa applications and updates
 as a topic without visa-specific extraction. Engineering, work issues and software
 releases are deferred. The named visa email is reanalyzed with this registry;
 other policy-stale results require explicit retry rather than a bulk backfill.

@@ -33,8 +33,10 @@ class ClassSpec:
 REGISTRY = (
     ClassSpec(
         "finance",
-        "Contains financial, commercial or payment information.",
+        "Contains financial information about money, payments, billing or "
+        "financial-account activity.",
         "Explain the financial event, amounts/status and any requested action.",
+        revision="2",
     ),
     ClassSpec(
         "travel",

@@ -8,7 +8,7 @@ From the worktree root, point Hermione at the SystemOne-enabled Ollama server us
 
 ```sh
 export UNDERSTANDING_BASE_URL=http://127.0.0.1:11434
-export UNDERSTANDING_CLASSIFIER_MODEL=hermione-tev-8k
+export UNDERSTANDING_CLASSIFIER_MODEL=hermione-d3-8k
 export UNDERSTANDING_CLASSIFIER_CONTEXT=8192
 task prompt:tune -- examples/prompt_tuning/documents.jsonl \
   --reflection-model qwen3:8b --reflection-base http://127.0.0.1:11434/v1 \
@@ -26,6 +26,15 @@ Training examples provide feedback for individual definitions. Validation ranks 
 The classifier uses the spike's URL-stripped source view, window size, maximum native probability across windows and inclusive per-class cutoff. It evaluates model decisions independently of provider-declared classes. Missing scores and incomplete window coverage abort the run.
 
 Compare `test.baseline` and `test.selected` in the report. Per-class TP, FP, FN and TN counts show which error changed. Each held-out row records the expected labels, predicted labels and native scores. Four test rows demonstrate the workflow. Use a larger representative holdout for an adoption decision. To adopt a reviewed definition, edit its `ClassSpec.definition` and bump the class revision in `src/hermione/understanding/registry.py`. Review extraction behavior too, since extraction also consumes that definition.
+
+The [2026-11-23 real-source study](../history/classification-prompt-tuning-2026-11-23.md)
+used this interface with an Opus/OpenRouter reflection callable, recorded D3
+responses and resource guards. It also used a custom Finance-only evaluator with
+`1 - squared score error` to rank wording when pass/fail validation was already
+perfect; this does not change the CLI's exact-match objective. Confidence fitting
+and correct class decisions are reported separately. The adopted Finance wording
+reflects the user's clarified money/billing/financial-account scope; the longer
+generated rewrite was retained for comparison rather than deployed.
 
 ## Use the optimizer for another task
 

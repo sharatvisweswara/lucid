@@ -7,7 +7,10 @@ and capture rules stay in stream adapters. Class definitions and summary profile
 live in `src/hermione/understanding/registry.py`.
 
 The active personal topics are **finance** and **travel**, with object extraction
-for orders and actual travel reservations. Travel includes immigration/visa,
+for orders and actual travel reservations.
+Finance covers money, payments, billing and financial-account activity. An order,
+shipping or delivery update without financial details is Order, not Finance.
+Travel includes immigration/visa,
 passport and entry-permit applications, requirements and status updates. These
 do not trigger a visa extractor or create destination fields. Engineering, work
 issues and software releases are deferred. Cutoffs remain 0.5; context remains 8K.

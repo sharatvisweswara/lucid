@@ -152,8 +152,11 @@ Use a static, reviewed registry. Each class definition owns:
 - Optional deterministic mappings from supported structured source assertions.
 - Summary focus/profile, with a bounded rule for composing it with other classes.
 
-The active registry is focused on personal topics: broad `finance` and `travel`
-facets, with `commerce.order` and `travel.reservation` extraction. Travel includes
+The active registry is focused on personal topics: `finance` and `travel`
+facets, with `commerce.order` and `travel.reservation` extraction. Finance means
+money, payments, billing and financial-account activity. Commerce alone is not
+Finance: order, shipping and delivery updates without financial details remain
+eligible for the order class independently. Travel includes
 immigration, visas, passports and entry-permit applications, requirements and
 status updates. These are topic-only unless the source also contains an actual
 reservation; no immigration/visa schema or destination field is added. Engineering,
