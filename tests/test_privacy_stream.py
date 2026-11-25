@@ -297,9 +297,8 @@ async def test_poll_updates_same_document_keeps_versions_and_replays_idempotentl
         )
         assert evidence.payload["source"] == "privacy"
         assert evidence.payload["structured"]["money"]["merchant_current"] == {
-            "minor_units": 2300,
+            "value": "23.00",
             "currency": "EUR",
-            "minor_unit_exponent": 2,
         }
     await poll_stream(stream_id=str(stream.id))
     assert await counts() == (1, 1, 1, 2)  # One card and one transaction observation.
@@ -526,6 +525,52 @@ def test_exact_currency_display_does_not_assume_two_decimals(currency, amount, f
     acquired = privacy.transaction_content(facts)
     assert formatted in acquired.raw_bytes.decode()
     assert acquired.structured["money"]["authorization"]["currency"] is None
+    assert acquired.structured["money"]["authorization"]["value"] is None
+    assert "minor_units" not in json.dumps(acquired.structured)
+    assert all("amount" not in event for event in acquired.structured["events"])
+
+
+@pytest.mark.parametrize("minor,expected", [(2299, "22.99"), (4385, "43.85"), (-2299, "-22.99")])
+def test_model_input_contains_decimal_money_without_raw_cents(minor, expected):
+    facts = privacy.transaction_facts(
+        transaction(
+            merchant_amount=minor,
+            merchant_authorization_amount=minor,
+            merchant_currency="USD",
+            amount=minor,
+            authorization_amount=minor,
+            settled_amount=minor,
+            events=[
+                {"token": EVENT, "amount": abs(minor), "type": "CLEARING", "result": "APPROVED"}
+            ],
+        )
+    )
+    from hermione.ingest.normalize import NormalizedDocument
+    from hermione.understanding.evidence import build_envelope
+
+    acquired = privacy.transaction_content(facts)
+    env = build_envelope(
+        acquired, NormalizedDocument(acquired.raw_bytes.decode(), None), source="privacy"
+    )
+    assert f'"value": "{expected}"' in env.analysis_text
+    assert str(abs(minor)) not in env.analysis_text
+    assert facts["merchant_amount"] == minor  # Provider facts remain exact integers.
+
+
+async def test_adapter_revision_refreshes_ready_document_without_new_provider_version():
+    stream = await source()
+    facts = privacy.transaction_facts(transaction())
+    await privacy._save_transaction(stream, facts)
+    async with async_session() as s:
+        doc = (await s.scalars(select(Document))).one()
+        doc_id = doc.id
+        doc.source_meta = {**doc.source_meta, "normalization_revision": "old"}
+        await s.commit()
+    await privacy._save_transaction(stream, facts)
+    async with async_session() as s:
+        doc = await s.get(Document, doc_id)
+        assert doc.source_meta["normalization_revision"] == privacy.NORMALIZATION_REVISION
+        assert await s.scalar(select(func.count()).select_from(SourceObservation)) == 1
 
 
 async def test_native_worker_consumes_initial_poll_and_activity_is_visible(client, monkeypatch):

@@ -2,6 +2,7 @@
 
 import re
 from copy import deepcopy
+from decimal import Decimal, InvalidOperation
 
 
 def _context(anchor, envelope):
@@ -208,6 +209,9 @@ def validate_rows(rows, spec, envelope):
 
 
 def financial_direction(envelope, report, summary):
+    monetary = monetary_values(envelope, summary)
+    if monetary:
+        return monetary
     text = envelope.title + "\n" + "\n".join(p.text for p in envelope.parts)
     outgoing = re.search(r"your(?:\s+[\w®™-]+){0,2}\s+payment\s+to\b", text, re.I)
     generated = (summary.summary or "") + "\n" + (summary.abstract or "")
@@ -250,6 +254,63 @@ def financial_direction(envelope, report, summary):
             "The source describes an outgoing payment; "
             "see the original for its status and conditions.",
         )
+    return None
+
+
+def monetary_values(envelope, summary):
+    """Validate decimal monetary facts from any structured source, via its class rule."""
+    money = envelope.structured.get("money")
+    if not isinstance(money, dict):
+        return None
+    values = money.values()
+    known = []
+    for item in values:
+        if not isinstance(item, dict):
+            continue
+        currency = item.get("currency")
+        if not isinstance(currency, str) or not re.fullmatch(r"[A-Z]{3}", currency):
+            continue
+        exact = item.get("value")
+        if not isinstance(exact, str):
+            # Retained typed observations already declare their unit exponent.
+            # Validate them exactly too; no source-specific branch or model math.
+            exponent = item.get("minor_unit_exponent")
+            minor = item.get("minor_units")
+            if type(exponent) is not int or not 0 <= exponent <= 6 or type(minor) is not int:
+                continue
+            exact = f"{Decimal(minor).scaleb(-exponent):.{exponent}f}"
+        try:
+            value = Decimal(exact)
+        except InvalidOperation:
+            continue
+        if value.is_finite():
+            known.append((currency, abs(value), exact))
+    if not known:
+        return None
+    codes = "|".join(sorted({re.escape(code) for code, _, _ in known}))
+    number = r"-?\d[\d,]*(?:\.\d+)?"
+    pattern = re.compile(
+        rf"(?:(?P<code>\b(?:{codes}))|(?P<symbol>[$€£¥]))\s*(?P<number>{number})"
+        rf"|(?P<suffix_number>{number})\s*(?P<suffix_code>\b(?:{codes}))\b"
+    )
+    generated = (summary.summary or "") + "\n" + (summary.abstract or "")
+    symbols = {
+        "$": {"USD", "CAD", "AUD", "NZD", "SGD", "HKD"},
+        "€": {"EUR"},
+        "£": {"GBP"},
+        "¥": {"JPY", "CNY"},
+    }
+    for match in pattern.finditer(generated):
+        value = abs(Decimal((match["number"] or match["suffix_number"]).replace(",", "")))
+        currencies = (
+            symbols.get(match["symbol"], set())
+            if match["symbol"]
+            else {match["code"] or match["suffix_code"]}
+        )
+        if not any(code in currencies and amount == value for code, amount, _ in known):
+            code, _, exact = known[0]
+            # Deterministic source fallback, not a second model's arithmetic.
+            return "monetary_value_changed", f"{envelope.title}. Reported amount: {code} {exact}."
     return None
 
 

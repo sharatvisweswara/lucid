@@ -102,6 +102,17 @@ the response supplies no currency. Known display exponents are formatted with
 Decimal; unknown exponents remain exact units. Do not compute combined spend
 from these document projections.
 
+The `decimal-money-v2` model projection supplies known monetary values as exact
+decimal strings (`"22.99"`, not `2299`). Unknown currency/exponent means no
+displayable model value; the exact integer remains in the provider observation.
+Raw event amounts with unreported currency are excluded from model input, and
+events are explicitly identified as stages of one transaction. A registered
+Finance summary rule rejects currency amounts that differ from the typed source
+values and supplies a deterministic source fallback. It also validates retained
+typed minor-unit evidence using its explicit exponent. Source normalization
+revision is checked separately from provider fingerprint, so an unchanged
+provider record can refresh an outdated document projection on ordinary sync.
+
 The adapter passes typed structured facts and the unstructured merchant
 description through the existing `AcquiredContent`/evidence seam. Finance is a
 declared topic; shared classification, class dispatch, multi-object extraction,

@@ -277,6 +277,74 @@ def test_received_message_or_recipient_does_not_mean_reader_received_money(state
 
 
 @pytest.mark.parametrize(
+    "money",
+    [
+        {"value": "22.99", "currency": "USD"},
+        {"minor_units": 2299, "minor_unit_exponent": 2, "currency": "USD"},
+    ],
+)
+@pytest.mark.parametrize(
+    "statement,rejected",
+    [
+        ("The merchant received $2299.", True),
+        ("Paid USD 2,299.", True),
+        ("Paid 2299 USD.", True),
+        ("Paid $22.99.", False),
+        ("Paid USD 22.99.", False),
+        ("Paid 22.99 USD.", False),
+    ],
+)
+def test_structured_money_validator_rejects_changed_scale_for_any_source(
+    money, statement, rejected
+):
+    from hermione.llm import SummaryResult
+    from hermione.understanding.class_rules import check_summary
+
+    env = source("Payment", {"money": {"reported": money}})
+    result = check_summary(
+        env, {"selected_classes": ["finance"]}, SummaryResult(statement, None), definitions()
+    )
+    assert bool(result) == rejected
+    if rejected:
+        assert result[0][0] == "monetary_value_changed"
+        assert "USD 22.99" in result[0][1]
+    # Rules stay registered to the class; the shared engine does not infer domains.
+    assert not check_summary(
+        env, {"selected_classes": []}, SummaryResult(statement, None), definitions()
+    )
+
+
+async def test_decimal_validation_replaces_bad_generated_summary_and_preserves_evidence(
+    monkeypatch,
+):
+    from hermione.llm import SummaryResult
+    from hermione.understanding.service import summarize_evidence
+
+    env = source("Payment", {"money": {"reported": {"value": "22.99", "currency": "USD"}}})
+    monkeypatch.setattr(
+        "hermione.llm.summarize", AsyncMock(return_value=SummaryResult("Received $2299.", None))
+    )
+    report = {"selected_classes": ["finance"], "extraction": {}}
+    result = await summarize_evidence(env, report)
+    assert "USD 22.99" in result.summary
+    assert report["summary"]["validation"]["codes"] == ["monetary_value_changed"]
+    assert report["summary"]["validation"]["rejected_output"]["summary"] == "Received $2299."
+
+
+@pytest.mark.parametrize("money", [None, "22.99 USD", [], [{"value": "22.99"}]])
+def test_untyped_money_fields_do_not_activate_registered_decimal_validation(money):
+    from hermione.llm import SummaryResult
+    from hermione.understanding.class_rules import check_summary
+
+    assert not check_summary(
+        source("Other source", {"money": money}),
+        {"selected_classes": ["finance"]},
+        SummaryResult("A financial update.", None),
+        definitions(),
+    )
+
+
+@pytest.mark.parametrize(
     "generated,original,flagged",
     [
         ("Two orders with a total of $12.00.", "Total: $12.00. Total: $24.00.", True),

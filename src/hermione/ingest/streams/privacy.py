@@ -31,6 +31,7 @@ BASES = {
 PAGE_SIZE = 10
 MAX_RESPONSE_BYTES = 1024 * 1024
 POLL_TIMEOUT_SECONDS = 600
+NORMALIZATION_REVISION = "decimal-money-v2"
 # Display only known ISO minor-unit exponents; unknown currencies remain exact
 # provider units rather than being silently formatted with two decimals.
 DISPLAY_EXPONENTS = {"USD": 2, "EUR": 2, "GBP": 2, "CAD": 2, "AUD": 2, "JPY": 0, "KWD": 3}
@@ -243,6 +244,7 @@ def transaction_content(facts):
             "status": facts["status"],
             "occurred_at": facts["created"],
             "observation_fingerprint": fingerprint(facts),
+            "normalization_revision": NORMALIZATION_REVISION,
         },
         structured={
             "created": facts["created"],
@@ -252,9 +254,14 @@ def transaction_content(facts):
             "merchant": {k: v for k, v in facts["merchant"].items() if k != "acceptor_id"},
             "money": {
                 role: {
-                    "minor_units": facts.get(key),
+                    # Models receive decimal money, never integer minor units to
+                    # reinterpret. Exact provider integers stay in observations.
+                    "value": (
+                        f"{Decimal(facts[key]).scaleb(-DISPLAY_EXPONENTS[reported_currency]):.{DISPLAY_EXPONENTS[reported_currency]}f}"
+                        if type(facts.get(key)) is int and reported_currency in DISPLAY_EXPONENTS
+                        else None
+                    ),
                     "currency": reported_currency,
-                    "minor_unit_exponent": DISPLAY_EXPONENTS.get(reported_currency),
                 }
                 for role, key, reported_currency in (
                     ("provider_current", "amount", None),
@@ -266,9 +273,12 @@ def transaction_content(facts):
                 )
             },
             "events": [
-                {key: value for key, value in event.items() if key != "token"}
+                # Event amounts use the unreported provider currency. Do not
+                # expose ambiguous raw cents beside formatted merchant money.
+                {key: value for key, value in event.items() if key not in {"token", "amount"}}
                 for event in facts["events"]
             ],
+            "event_semantics": "Lifecycle stages of one transaction, not separate payments.",
         },
         text_parts=(
             TextPart(id="merchant_description", text=description, pointer="/merchant/descriptor"),
@@ -296,6 +306,7 @@ async def _save_transaction(stream, facts):
             doc is not None
             and doc.status == DocumentStatus.ready
             and (doc.source_meta or {}).get("observation_fingerprint") == fingerprint(facts)
+            and (doc.source_meta or {}).get("normalization_revision") == NORMALIZATION_REVISION
         )
     if previous is not None and previous.fingerprint == fingerprint(facts) and ready:
         if previous.document_id != doc.id:
