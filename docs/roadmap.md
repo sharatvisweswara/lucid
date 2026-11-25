@@ -157,8 +157,10 @@ Persistent corrections include categories, grouped details/names, undo and
 summary refresh; see the [correction record](history/understanding-corrections-2026-11-24.md).
 Supervised connection implementation and local verification now cover both
 builders, review/undo, confirmed-only reads and source updates; see the
-[connection evidence](history/document-connections-2026-11-24.md). The app/backend are installed and relaunched with matching disabled. A concrete private 24-document cohort
-requires user approval before generation or targeted reanalysis.
+[connection evidence](history/document-connections-2026-11-24.md). The app/backend are installed and healthy. Matching is enabled only for the
+user-approved private 24-document cohort, which has completed local analysis and
+generation: ten suggestions, zero confirmed relationships, no stage failures.
+Individual review is next; see the [pilot record](history/document-connections-pilot-2026-11-24.md).
 Deployment remains the active milestone focus.
 
 Walkthrough repair requested 2026-11-15: **P0 source connection setup** now
@@ -189,7 +191,7 @@ implementation, still needs product shaping, or should be retired.
 | `docs/plans/server-deployment.md` | Milestone 6 / Deployment & Operations | Active. Full arm64/M4 local acceptance and loopback SSH passed. Awaiting personal package-read secret and Mac GHCR login; nothing published. Release/pull, versioned upgrade and real desktop/separate-host acceptance remain open. |
 | `docs/plans/server-decision-models.md` | Milestone 5 / Intelligence | Optional shadow ensemble implemented and verified: single/multiple deciders, majority voting, explicit ties/unknowns and ledger evidence. S1 production selection NO-GO; personal observations, reviewed data, contention and optional runtime release acceptance remain open. |
 | `docs/plans/document-understanding-integration.md` | Milestone 5 / Generic knowledge | Shared foundation implemented, locally verified and installed: independent classification, NuExtract multi-object extraction, summaries, evidence, native jobs and UI/MCP inspection. Current D3 8K pipeline completed the authorized 105-document batch; source review identifies follow-up repairs and coverage limits. Broader human quality review remains. No compatibility work. |
-| `docs/plans/generic-knowledge-supervised-pilot.md` | Milestone 5 / Generic knowledge | Phases 1–4 merged, locally verified and installed on 2026-11-24; app relaunched, backend healthy, matching disabled. Registered builders, durable individual review, confirmed-only reads and source updates verified with synthetic fixtures. Private 24-document pilot approval and Teller/Privacy remain next. |
+| `docs/plans/generic-knowledge-supervised-pilot.md` | Milestone 5 / Generic knowledge | Phases 1–4 merged, locally verified and installed on 2026-11-24; app relaunched, backend healthy; matching enabled only for the approved cohort. Registered builders, durable individual review, confirmed-only reads and source updates verified with synthetic fixtures. Approved 24-document local pilot completed analysis/generation: ten unconfirmed suggestions; user adjudication and Teller/Privacy remain next. |
 | `docs/future/native-local-desktop-scope.md` | Deferred platform research | Deferred by product decision on 2026-11-14; no Swift/Rust/SQLite rewrite scheduled. |
 | `docs/future/local-decision-models.md` | Decision-model research | Candidate/runtime research supporting the server evaluation plan; embedded paths remain future options. |
 | `docs/plans/agentic-chat-agno.md` | Milestone 5 / Intelligence | Conversation, streaming, opt-in Ollama smoke tests, and durable background turns implemented. Background strategy is resolved in `docs/history/agentic-chat-background-jobs.md`; reconcile older plan prose before archival. |
@@ -367,8 +369,9 @@ stream, not an email client — an item is either done with (archived) or not. A
 - [ ] **[P1] Supervised association pilot.** Typed suggestions consume the shared
   understanding outputs. Explicit user confirmation gates all new pilot
   relationships used as facts; fuzzy matches remain reviewable. Builder/review/read
-  implementation is locally verified; concrete private cohort approval and user
-  adjudication remain open. See `docs/plans/generic-knowledge-supervised-pilot.md`.
+  implementation is installed; the approved 24-document local pilot produced ten
+  unconfirmed suggestions. Individual user adjudication and review-effort
+  assessment remain open. See `docs/plans/generic-knowledge-supervised-pilot.md`.
 
 - [x] **[P0] Scoped queries.** Ask/Search can be constrained to the current
   stream, an entity, or active `LibraryFilters` (including date range); scope

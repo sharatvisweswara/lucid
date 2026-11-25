@@ -2,9 +2,10 @@
 
 Reviewed plan, updated **2026-11-24**. The user authorized continuing the approved
 sequence and stopping only for actual questions. **Phases 1–4 are implemented, locally verified, merged into main and installed.**
-Hermione was relaunched with backend readiness verified and matching disabled.
-The private phase-5 cohort remains a separate explicit approval before any
-proposal generation or targeted reanalysis. See the
+Hermione was relaunched with backend readiness verified. The user then approved
+the concrete phase-5 cohort: all 24 originals completed local analysis and ten
+suggestions are ready. Matching is enabled only for those IDs; individual user
+adjudication remains open. See [the pilot record](../history/document-connections-pilot-2026-11-24.md). See the
 [quality evidence](../history/understanding-quality-2026-11-24.md) and
 [correction evidence](../history/understanding-corrections-2026-11-24.md).
 This replaces the 2026-11-20 pilot sequence; engineering is not an initial cohort.
@@ -368,11 +369,18 @@ stops new proposal jobs and assisted reads without breaking normal library use.
 
 ## Phase 5 — A bounded user-reviewed pilot
 
-**Awaiting the user's concrete cohort approval.** A private local manifest proposes
-24 retained originals: 16 examples from six new-review order-event families and
-eight known development/standalone checks. Existing merchant templates overlap;
-this is not an independent accuracy benchmark. No genuine reservation pair is
-assumed. No proposal generation or targeted reanalysis has started.
+**Analysis and generation complete; individual user review pending.** The user
+approved the frozen private 24-document cohort on 2026-11-24. All 24 current-policy
+runs succeeded in 13 minutes 29 seconds, yielding ten unconfirmed reference
+suggestions and no automatic decisions. Originals were preserved, memory headroom
+remained 23–65% in samples, and no match work remains pending. Eight named-entity
+candidate caps and one summary fallback remain explicit coverage/quality limits.
+See [the pilot record](../history/document-connections-pilot-2026-11-24.md).
+
+The cohort contains 16 examples from six new-review order-event families and
+eight known development/standalone checks. Merchant templates overlap: this is
+not an independent accuracy benchmark. No genuine reservation pair is assumed.
+Do not widen the cohort or run another batch without a new concrete scope.
 
 Default proposed cohort: **up to 30 current retained documents**, with up to
 **50 unique suggestions**, starting with actual order correspondence. Cover
