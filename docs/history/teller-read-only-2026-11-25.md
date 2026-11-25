@@ -74,6 +74,24 @@ loopback port 38613. Tests did not touch the walkthrough database or sources.
   and passed `codesign --verify --deep --strict`. Derived icon drift was restored
   in source. No dependencies or lock files changed.
 
+Prepared from committed implementation `5c6c161`, without changing running
+containers:
+
+| Local image | SHA-256 image ID |
+|---|---|
+| `localhost/hermione-teller-backend:5c6c161` | `88442be803842af658871c57cf11a330349175608c7ef5cf048c78d408d79486` |
+| `localhost/hermione-teller-web:5c6c161` | `d2d8b0904da9057168ccb8a5e67483beb3e9399953abaef32c378001d76900ad` |
+
+These linux/arm64 local images refresh source/migrations over the existing
+`hermione-privacy-money-backend:5ee25e5` runtime and built static assets over
+`hermione-privacy-web:66fcd97`. This was a source refresh, not another dependency
+installation or published release build. No pull, bank connection or credential
+mount occurred. Network-disabled backend smoke verified routes, source kind,
+migration head and safely unconfigured Teller startup; web `nginx -t` passed.
+The native app is built and signed. The preview tab, two fixture servers and
+verified task-owned tmpfs database container were removed after checks; existing
+walkthrough services were left running.
+
 ## Decision and remaining acceptance
 
 Before reading/copying live configuration, choose whether Hermione should reuse
