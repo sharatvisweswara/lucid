@@ -305,7 +305,9 @@ async def get_inbox_feed(
                 StreamTriageLedger,
                 StreamTriageLedger.document_id == Document.id,
             )
-            .outerjoin(Summary, Summary.document_id == Document.id)
+            .outerjoin(
+                Summary, (Summary.document_id == Document.id) & Summary.is_current.is_(True)
+            )
             .where(Document.stream_id.isnot(None))
             .where(Stream.mode == StreamMode.inbox)
             .where(*visibility)

@@ -136,10 +136,10 @@ as a topic without visa-specific extraction. Engineering, work issues and softwa
 releases are deferred. The named visa email is reanalyzed with this registry;
 other policy-stale results require explicit retry rather than a bulk backfill.
 
-The next proposed P1 sequence is **repair field roles/grouping and summaries →
+The approved P1 sequence is **repair field roles/grouping and summaries →
 persistent corrections → supervised document connections → Teller/Privacy**.
-The user approved the first repair slice on 2026-11-24; it is implemented and
-locally verified in source, awaiting installation/correction-flow review. The
+The user approved continuing on 2026-11-24. Quality repairs and persistent
+corrections are implemented in source; installation verification is underway. The
 plan replaces the older engineering/Tev pilot
 cohort with personal order/reservation correspondence and the installed D3 8K
 foundation. Source review identifies date-role, object-grouping and
@@ -153,7 +153,9 @@ mistakes remain observable; no universal quality claim or corpus rerun is made.
 All new pilot relationships, including exact-reference matches, require explicit
 confirmation before factual use; fuzzy matches remain suggestions. No new hosted
 data disclosure, source connection or automatic factual promotion is authorized.
-Persistent corrections and association implementation have not started.
+Persistent corrections include categories, grouped details/names, undo and
+summary refresh; see the [correction record](history/understanding-corrections-2026-11-24.md).
+Association implementation remains next.
 Deployment remains the active milestone focus.
 
 Walkthrough repair requested 2026-11-15: **P0 source connection setup** now
@@ -184,7 +186,7 @@ implementation, still needs product shaping, or should be retired.
 | `docs/plans/server-deployment.md` | Milestone 6 / Deployment & Operations | Active. Full arm64/M4 local acceptance and loopback SSH passed. Awaiting personal package-read secret and Mac GHCR login; nothing published. Release/pull, versioned upgrade and real desktop/separate-host acceptance remain open. |
 | `docs/plans/server-decision-models.md` | Milestone 5 / Intelligence | Optional shadow ensemble implemented and verified: single/multiple deciders, majority voting, explicit ties/unknowns and ledger evidence. S1 production selection NO-GO; personal observations, reviewed data, contention and optional runtime release acceptance remain open. |
 | `docs/plans/document-understanding-integration.md` | Milestone 5 / Generic knowledge | Shared foundation implemented, locally verified and installed: independent classification, NuExtract multi-object extraction, summaries, evidence, native jobs and UI/MCP inspection. Current D3 8K pipeline completed the authorized 105-document batch; source review identifies follow-up repairs and coverage limits. Broader human quality review remains. No compatibility work. |
-| `docs/plans/generic-knowledge-supervised-pilot.md` | Milestone 5 / Generic knowledge | Phase 1 approved and verified in source on 2026-11-24; installation/correction-flow review precedes slice 2. Repairs reuse D3/NuExtract, with finite source/role/summary checks and recorded limitations. Persistent corrections, builders, confirmation pilot and Teller/Privacy remain unimplemented. |
+| `docs/plans/generic-knowledge-supervised-pilot.md` | Milestone 5 / Generic knowledge | Phases 1–2 implemented in source on 2026-11-24; installation verification underway. Quality repairs reuse D3/NuExtract; corrections use immutable revisions, append-only user decisions and a shared effective view. Builders, confirmation pilot and Teller/Privacy remain next. |
 | `docs/future/native-local-desktop-scope.md` | Deferred platform research | Deferred by product decision on 2026-11-14; no Swift/Rust/SQLite rewrite scheduled. |
 | `docs/future/local-decision-models.md` | Decision-model research | Candidate/runtime research supporting the server evaluation plan; embedded paths remain future options. |
 | `docs/plans/agentic-chat-agno.md` | Milestone 5 / Intelligence | Conversation, streaming, opt-in Ollama smoke tests, and durable background turns implemented. Background strategy is resolved in `docs/history/agentic-chat-background-jobs.md`; reconcile older plan prose before archival. |

@@ -56,6 +56,16 @@ class QueryScopeModel(BaseModel):
     stream_id: uuid.UUID | None = None
     stream_kind: StreamKind | None = None
     origin: str | None = None
+    category: str | None = None
+
+    @field_validator("category")
+    @classmethod
+    def registered_category(cls, value):
+        from hermione.understanding.registry import definitions
+
+        if value is not None and value not in definitions():
+            raise ValueError("Unknown category")
+        return value
 
     def to_query_scope(self) -> QueryScope:
         """Convert the API shape to the retrieval service's typed scope."""
@@ -68,6 +78,7 @@ class QueryScopeModel(BaseModel):
             stream_id=self.stream_id,
             stream_kind=self.stream_kind,
             origin=self.origin,
+            category=self.category,
         )
 
 

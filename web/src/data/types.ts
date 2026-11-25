@@ -92,6 +92,8 @@ export interface SourceAnchor {
 }
 
 export interface ExtractedObject {
+  object_id?: string;
+  field_origins?: Record<string, string>;
   values: Record<string, string | null | Record<string, string | null>[]>;
   origin: string;
   trust: string;
@@ -107,7 +109,30 @@ export interface ExtractedObject {
   rejection_code?: string;
 }
 
+export interface CorrectionOperation {
+  kind: "categories" | "add" | "set" | "remove";
+  class_id: string;
+  target_id?: string;
+  values?: Record<string, unknown>;
+}
+export interface CorrectionRequest {
+  interpretation_id: string;
+  correction_version: number;
+  idempotency_key: string;
+  operations?: CorrectionOperation[];
+  undo_id?: string;
+  extract_added?: boolean;
+}
 export interface DocumentUnderstanding {
+  model_report?: DocumentUnderstanding["report"];
+  interpretation_id?: string;
+  correction_version?: number;
+  summary_stale?: boolean;
+  new_analysis_available?: string[];
+  needs_review?: string[];
+  classes?: { id: string; fields: string[]; children: string | null; child_fields: string[] }[];
+  edits?: { id: string; version: number; created_at: string; undone: boolean; undo_id: string | null; classes: string[]; changes?: { kind: string; class_id: string; values: Record<string, unknown>; original: Record<string, unknown> | null }[] }[];
+
   enabled: boolean;
   evidence_generation: string | null;
   run_id: string | null;
@@ -142,8 +167,8 @@ export interface DocumentUnderstanding {
       status: string;
       retained_previous?: boolean;
       coverage: { complete: boolean; candidate_limit_reached?: boolean };
-      mentions: { name: string; type: string; role: string | null; evidence: string;
-        identity: { status: string; entity_id?: number }; support?: SourceAnchor[] }[];
+      mentions: { object_id?: string; origin?: string; name: string; type: string; role: string | null; evidence: string;
+        identity?: { status: string; entity_id?: number }; support?: SourceAnchor[] }[];
       rejected: { name: string | null; reason: string }[];
     };
     summary?: { status: string; partial?: boolean; profiles?: string[] };
@@ -188,6 +213,7 @@ export interface InboxResponse {
 
 export interface LibraryFilters {
   source_type?: string;
+  category?: string;
   status?: DocumentStatus;
   entity?: string;
   from?: string;
@@ -202,7 +228,7 @@ export interface LibraryFilters {
 
 export type QueryScope = Pick<
   LibraryFilters,
-  "source_type" | "status" | "entity" | "from" | "to" | "stream_id" | "stream_kind" | "origin"
+  "source_type" | "category" | "status" | "entity" | "from" | "to" | "stream_id" | "stream_kind" | "origin"
 >;
 
 export interface LibraryResponse {

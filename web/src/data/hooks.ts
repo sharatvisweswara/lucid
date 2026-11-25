@@ -754,3 +754,20 @@ export function useActivity(filters: ActivityFilters = {}, enabled = true) {
     retry: 1,
   });
 }
+
+
+export function useCorrectUnderstanding(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (request: import("./types").CorrectionRequest) => dataClient.correctDocumentUnderstanding(id, request),
+    onSuccess: async () => {
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ["document", id] }),
+        qc.invalidateQueries({ queryKey: ["library"] }),
+        qc.invalidateQueries({ queryKey: ["inbox"] }),
+        qc.invalidateQueries({ queryKey: ["entities"] }),
+        qc.invalidateQueries({ queryKey: ["search"] }),
+      ]);
+    },
+  });
+}

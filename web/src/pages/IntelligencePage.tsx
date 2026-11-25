@@ -50,6 +50,7 @@ type IntelligenceSearch = QueryScope & {
 
 const SCOPE_KEYS: (keyof QueryScope)[] = [
   "source_type",
+  "category",
   "status",
   "entity",
   "from",
@@ -626,6 +627,7 @@ function ScopeIndicator({
     scope.stream_id && `Stream: ${streamName ?? scope.stream_id}`,
     scope.entity && `Entity: ${entityName ?? `#${scope.entity}`}`,
     scope.source_type && `Type: ${scope.source_type}`,
+    scope.category && `Category: ${scope.category}`,
     scope.status && `Status: ${scope.status}`,
     scope.stream_kind && `Kind: ${scope.stream_kind}`,
     scope.origin && `Origin: ${scope.origin}`,

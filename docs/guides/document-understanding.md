@@ -158,3 +158,29 @@ the same 8K per-call context. Activity retains its processing steps. Enabling th
 pipeline alone still does not start a corpus backfill.
 
 Local build/model/UI evidence: [2026-11-22 acceptance](../history/document-understanding-2026-11-22.md).
+
+
+## Correct categories, details and names
+
+Open **Document understanding** and choose **Edit categories**, **Edit order /
+travel reservation details**, or **Edit names**. Leave every category unchecked
+when none fits. Clear a field to leave it unspecified. Detail editors support
+adding/removing entries and moving a child to another parent or a new item.
+Read the original content alongside the edit, then save. Saving alone runs no
+inference. Adding an extractable category can explicitly **Save and extract
+details** for that category only.
+
+Saved edits take precedence over compatible reanalysis. When an edited object
+cannot be matched safely after a retry, the saved view stays visible; **Model
+results** exposes the new result separately. New source content or incompatible
+schemas require review. **Your edits** shows before/after values and **Undo edit**.
+If another save or analysis changes the document while the editor is open,
+Hermione rejects the old save and keeps the draft open.
+
+An edit makes the old summary outdated. **Refresh summary** uses the saved view;
+Hermione hides the old summary until a current refresh succeeds. Category filters
+in Library and scoped retrieval use the same saved categories. These controls do
+not confirm connections to other documents or start a library backfill.
+
+See [correction implementation and verification](../history/understanding-corrections-2026-11-24.md)
+for the current installation status.

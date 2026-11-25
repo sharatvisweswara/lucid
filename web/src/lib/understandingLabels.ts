@@ -1,0 +1,1 @@
+export const categoryLabel = (value: string) => ({ "@categories": "Categories", finance: "Finance", travel: "Travel", "commerce.order": "Order", "travel.reservation": "Travel reservation", "@names": "Names" } as Record<string, string>)[value] ?? value;

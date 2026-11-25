@@ -2,7 +2,7 @@
 
 from typing import Literal
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 
 from hermione.api.errors import APIError
 from hermione.api.routers._common import parse_uuid
@@ -71,6 +71,61 @@ async def retry_document_understanding(
     if run_id is None or updated is None:
         raise APIError("not_found", "Document not found", 404)
     return {"run_id": str(run_id), "status": updated["status"]}
+
+
+@router.post("/documents/{document_id}/understanding/corrections")
+async def correct_document_understanding(document_id: str, request: Request) -> dict:
+    from hermione.understanding.corrections import CorrectionError
+    from hermione.understanding.service import correct_understanding
+    from hermione.understanding.validation import strict_json
+
+    body = bytearray()
+    async for chunk in request.stream():
+        body.extend(chunk)
+        if len(body) > 200_000:
+            raise APIError("invalid_request", "This edit is too large", 413)
+    try:
+        payload = strict_json(body.decode())
+        if not isinstance(payload, dict):
+            raise ValueError()
+    except (ValueError, UnicodeDecodeError):
+        raise APIError("invalid_request", "This edit could not be read", 400) from None
+    try:
+        result = await correct_understanding(parse_uuid(document_id), payload)
+    except CorrectionError as exc:
+        code = str(exc)
+        messages = {
+            "edit_conflict": (
+                "This analysis changed. Reload it before saving; your draft is still open."
+            ),
+            "idempotency_conflict": (
+                "This save was already used for a different edit. Reload and try again."
+            ),
+            "source_changed": (
+                "The original content changed. Review your edit against the new source."
+            ),
+            "analysis_busy": (
+                "Analysis is running. Save categories first; extract details when it finishes."
+            ),
+            "queue_unavailable": (
+                "Details could not be queued. Your edit has not been saved; try again."
+            ),
+            "stage_inputs_unavailable": (
+                "Run analysis before extracting details for the added category."
+            ),
+        }
+        raise APIError(
+            code,
+            messages.get(code, "Check the edited fields and try again"),
+            409 if code in messages else 400,
+        ) from None
+    except ValueError:
+        raise APIError(
+            "stage_inputs_unavailable", "Run analysis before extracting added details", 409
+        ) from None
+    if result is None:
+        raise APIError("not_found", "Document not found", 404)
+    return result
 
 
 def _doc_model(doc) -> DocumentDetailModel:

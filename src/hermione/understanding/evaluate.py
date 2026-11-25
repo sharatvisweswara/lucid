@@ -105,7 +105,14 @@ def combine_assertions(
     return validate_rows(combined + annotate(remaining, spec, envelope), spec, envelope)
 
 
-async def evaluate(envelope: SourceEnvelope, runtime: LocalRuntime, on_progress=None) -> dict:
+async def evaluate(
+    envelope: SourceEnvelope,
+    runtime: LocalRuntime,
+    on_progress=None,
+    *,
+    routing_overrides=None,
+    only_classes=None,
+) -> dict:
     registry = definitions()
     specs = list(registry.values())
     from hermione.understanding.views import model_view
@@ -196,13 +203,16 @@ async def evaluate(envelope: SourceEnvelope, runtime: LocalRuntime, on_progress=
             "coverage_complete": class_complete[spec.id],
             "aggregation": "window_max_uncalibrated" if len(scores[spec.id]) > 1 else "native",
         }
-        if chosen:
+        routed = (routing_overrides or {}).get(spec.id, chosen)
+        if routed:
             selected.append(spec)
     report["classification"]["status"] = (
         "succeeded" if complete else "partial" if any(scores.values()) else "failed"
     )
     observe("classes", len(selected))
     report["selected_classes"] = [spec.id for spec in selected]
+    if routing_overrides:
+        report["routing_overrides"] = {"origin": "user", "classes": routing_overrides}
     report["extraction"] = {
         spec.id: {
             "status": "pending",
@@ -212,13 +222,13 @@ async def evaluate(envelope: SourceEnvelope, runtime: LocalRuntime, on_progress=
             "windows": [],
         }
         for spec in selected
-        if spec.extractable
+        if spec.extractable and (only_classes is None or spec.id in only_classes)
     }
     if on_progress:
         await on_progress(report)
 
     for spec in selected:
-        if not spec.extractable:
+        if not spec.extractable or (only_classes is not None and spec.id not in only_classes):
             continue
         result = {
             "status": "running",

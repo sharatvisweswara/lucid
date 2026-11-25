@@ -76,6 +76,7 @@ class QueryScope:
     stream_id: uuid.UUID | None = None
     stream_kind: StreamKind | None = None
     origin: str | None = None
+    category: str | None = None
 
 
 async def search(
@@ -386,6 +387,10 @@ async def _apply_scope(stmt, source_type: str | None, scope: QueryScope | None):
         stmt = stmt.where(Document.source.has(name=source_type))
     if scope is None:
         return stmt
+    if scope.category:
+        from hermione.understanding.corrections import category_condition
+
+        stmt = stmt.where(category_condition(scope.category))
     if scope.source_type:
         stmt = stmt.where(Document.source.has(name=scope.source_type))
     # Searchable chunks only exist for ready documents; retain that invariant

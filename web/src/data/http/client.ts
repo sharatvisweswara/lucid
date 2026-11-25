@@ -12,6 +12,7 @@ import type {
   ChatResponse,
   Document,
   DocumentUnderstanding,
+  CorrectionRequest,
   DocumentLink,
   EmailCaptureConfig,
   EmailCaptureUpdate,
@@ -317,6 +318,7 @@ export function createHttpDataClient(backendOrigin: string): DataClient {
       baseUrl,
       `/library${qs({
         source_type: filters.source_type,
+        category: filters.category,
         status: filters.status,
         entity: filters.entity,
         from: filters.from,
@@ -335,12 +337,16 @@ export function createHttpDataClient(backendOrigin: string): DataClient {
     return apiFetch<Document>(baseUrl, `/documents/${id}`);
   },
 
-  getDocumentUnderstanding(id: string): Promise<DocumentUnderstanding> {
-    return apiFetch<DocumentUnderstanding>(baseUrl, `/documents/${id}/understanding`);
+  getDocumentUnderstanding(id: string, includeRaw = false): Promise<DocumentUnderstanding> {
+    return apiFetch<DocumentUnderstanding>(baseUrl, `/documents/${id}/understanding${qs(includeRaw ? { include_raw: true } : {})}`);
   },
 
   retryDocumentUnderstanding(id: string, stage: "all" | "extraction" | "summary" | "entities" = "all"): Promise<{ run_id: string; status: string }> {
     return apiFetch(baseUrl, `/documents/${id}/understanding/retry${qs({ stage })}`, { method: "POST" });
+  },
+
+  correctDocumentUnderstanding(id: string, request: CorrectionRequest): Promise<Partial<DocumentUnderstanding>> {
+    return apiFetch(baseUrl, `/documents/${id}/understanding/corrections`, { method: "POST", body: JSON.stringify(request) });
   },
 
   getDocumentEntities(id: string): Promise<EntityResult[]> {

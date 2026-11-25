@@ -126,6 +126,7 @@ async def query_library(
     order: LibraryOrder = "desc",
     cursor_key: datetime | str | None = None,
     cursor_id: uuid.UUID | None = None,
+    category: str | None = None,
 ) -> list[LibraryRow]:
     """Return a stably ordered library page filtered by the given criteria.
 
@@ -151,11 +152,17 @@ async def query_library(
         stmt = (
             select(Document, Source.name, Summary.abstract, Summary.summary, Stream.kind)
             .join(Source, Source.id == Document.source_id)
-            .outerjoin(Summary, Summary.document_id == Document.id)
+            .outerjoin(
+                Summary, (Summary.document_id == Document.id) & Summary.is_current.is_(True)
+            )
             .outerjoin(Stream, Stream.id == Document.stream_id)
             .order_by(*order_by)
             .limit(limit)
         )
+        if category is not None:
+            from hermione.understanding.corrections import category_condition
+
+            stmt = stmt.where(category_condition(category))
         if source_type is not None:
             stmt = stmt.where(Source.name == source_type)
         if status is not None:
@@ -267,7 +274,11 @@ async def retitle_documents(
     async with async_session() as session:
         q = (
             select(Document.id, Document.title, Document.source_meta, Summary.abstract)
-            .join(Summary, Summary.document_id == Document.id, isouter=True)
+            .join(
+                Summary,
+                (Summary.document_id == Document.id) & Summary.is_current.is_(True),
+                isouter=True,
+            )
             .where(Document.status == DocumentStatus.ready)
             .order_by(Document.id)
         )
@@ -472,7 +483,9 @@ async def query_processing_queue(limit: int = 100) -> list[LibraryRow]:
         stmt = (
             select(Document, Source.name, Summary.abstract, Summary.summary)
             .join(Source, Source.id == Document.source_id)
-            .outerjoin(Summary, Summary.document_id == Document.id)
+            .outerjoin(
+                Summary, (Summary.document_id == Document.id) & Summary.is_current.is_(True)
+            )
             .where(Document.status.in_(active_statuses))
             .order_by(Document.created_at.desc(), Document.id.desc())
             .limit(limit)

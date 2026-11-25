@@ -80,7 +80,10 @@ async def publish_mentions(session, document_id, report, generation):
         mention["identity"] = {"status": status, "entity_id": target.id}
         groups.setdefault(target.id, []).append(mention)
     for entity_id, mentions in groups.items():
-        spans = {tuple(item["source_span"]) for item in mentions}
+        spans = {
+            tuple(item["source_span"]) if item.get("source_span") else item["object_id"]
+            for item in mentions
+        }
         session.add(
             DocumentEntity(
                 document_id=document_id,
@@ -89,7 +92,9 @@ async def publish_mentions(session, document_id, report, generation):
                 context=json.dumps(
                     {
                         "generation": generation,
-                        "origin": "validated_source_mentions",
+                        "origin": "user_and_source_mentions"
+                        if any(item.get("origin") == "user_assertion" for item in mentions)
+                        else "validated_source_mentions",
                         "mentions": mentions,
                     }
                 ),

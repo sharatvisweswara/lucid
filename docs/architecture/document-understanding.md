@@ -381,3 +381,29 @@ and a supervised rollout, not for returning to a single-object design.
 
 Implementation evidence and current limits are recorded in
 [local integration acceptance](../history/document-understanding-2026-11-22.md).
+
+
+## Immutable interpretations and corrections
+
+`understanding/corrections.py` owns immutable `UnderstandingRevision` /
+`UnderstandingObjectRevision` snapshots, append-only `CorrectionDecision` /
+`CorrectionOperation` records, `UnderstandingState`, and indexed
+`EffectiveCategory` projections. Model data and user assertions have distinct
+origins. Document-row locks serialize model publication and edits; expected
+interpretation/correction versions and unique idempotency keys guard retries.
+No inference runs inside those transactions.
+
+The effective service applies compatible, non-revoked decisions to the latest
+immutable model data. Cross-revision object mapping requires a unique, supported
+source identity, or an exact same-revision object UUID. A missing/ambiguous mapping
+retains the corrected class view and exposes the latest model separately. Source
+and per-class contracts govern applicability independently of unrelated classes.
+Undo appends an event. All private correction content cascades on document deletion.
+
+The same view supplies API/MCP detail, category filters, scoped retrieval and
+named-mention publication. Source replacement withdraws current projections.
+Summary rows have a current flag; corrections invalidate it and explicit refresh
+consumes the effective view with a correction-version publication fence. User-only
+values are separately attributed, never converted into manufactured source quotes.
+The [phase 2 record](../history/understanding-corrections-2026-11-24.md) documents
+verification and the still-separate association lifecycle.

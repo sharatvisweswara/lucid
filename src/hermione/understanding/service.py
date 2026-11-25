@@ -27,6 +27,7 @@ from hermione.models.knowledge import (
     Source,
     Summary,
     UnderstandingRun,
+    UnderstandingState,
 )
 from hermione.understanding.evaluate import evaluate
 from hermione.understanding.evidence import SourceEnvelope, fingerprint
@@ -96,10 +97,21 @@ def policy_generation() -> str:
 
 
 async def queue_understanding(
-    session, document_id: uuid.UUID, *, retry: bool = False, requested_stage: str = "all"
+    session,
+    document_id: uuid.UUID,
+    *,
+    retry: bool = False,
+    requested_stage: str = "all",
+    class_ids: list[str] | None = None,
 ):
     if requested_stage not in {"all", "extraction", "summary", "entities"}:
         raise ValueError("invalid_retry_stage")
+    if class_ids is not None and (
+        requested_stage != "extraction"
+        or not class_ids
+        or set(class_ids) - {key for key, spec in definitions().items() if spec.extractable}
+    ):
+        raise ValueError("invalid_classes")
     if not settings.understanding_enabled:
         return None
     from hermione.workers.pipeline import understand_document_by_id
@@ -191,6 +203,7 @@ async def queue_understanding(
                 document_id=str(document_id),
                 requested_stage=requested_stage,
                 request_generation=run.request_generation,
+                class_ids=class_ids,
             )
     except Exception as exc:
         if not _is_duplicate_queueing_lock(exc):
@@ -201,7 +214,7 @@ async def queue_understanding(
 
 async def get_understanding(document_id: uuid.UUID, *, include_raw: bool = False) -> dict | None:
     async with async_session() as session:
-        doc = await session.get(Document, document_id)
+        doc = await session.get(Document, document_id, with_for_update=True)
         if doc is None:
             return None
         evidence = await session.scalar(
@@ -232,6 +245,25 @@ async def get_understanding(document_id: uuid.UUID, *, include_raw: bool = False
             status = "interrupted"
         # A prior policy's classes/objects must not remain current UI results.
         report = deepcopy(run.report) if run and status != "stale" else None
+        from hermione.understanding.corrections import effective, project_categories, snapshot
+
+        prior_state = await session.get(UnderstandingState, doc.id)
+        prior_revision = prior_state.revision_id if prior_state else None
+        new_revision = None
+        if report and status not in {"queued", "running"}:
+            revision, _ = await snapshot(
+                session, doc, report, lineage={"run_id": str(run.id), "attempt": run.attempt}
+            )
+            new_revision = revision.id
+        view = await effective(session, doc)
+        if view:
+            if new_revision and new_revision != prior_revision:
+                await project_categories(session, doc, view)
+            report = view.pop("report")
+            if run:
+                report["summary"] = deepcopy(run.report.get("summary", {}))
+            if include_raw:
+                view["model_report"] = deepcopy(run.report) if run else None
         if report and not include_raw:
             groups = [report.get("classification", {}), report.get("entities", {})] + list(
                 report.get("extraction", {}).values()
@@ -240,7 +272,9 @@ async def get_understanding(document_id: uuid.UUID, *, include_raw: bool = False
                 for window in group.get("windows", []):
                     window.pop("raw", None)
                     window.pop("verification_raw", None)
+        await session.commit()
         return {
+            **(view or {}),
             "enabled": settings.understanding_enabled,
             "evidence_generation": doc.evidence_generation,
             "source": evidence.payload if evidence else None,
@@ -331,6 +365,7 @@ async def process_understanding(
     runtime: LocalRuntime | None = None,
     requested_stage: str = "all",
     request_generation: int | None = None,
+    class_ids: list[str] | None = None,
 ):
     async with async_session() as session:
         run = await session.get(UnderstandingRun, run_id, with_for_update=True)
@@ -383,6 +418,12 @@ async def process_understanding(
         generation = run.evidence_generation
         run.status, run.started_at = "running", datetime.now(UTC)
         run.attempt += 1
+        from hermione.understanding.corrections import effective
+
+        saved = await effective(session, doc)
+        routing = saved["report"].get("category_origins", {}) if saved else {}
+        routing = {key: key in saved["report"]["selected_classes"] for key in routing}
+        correction_version = saved["correction_version"] if saved else 0
         await session.commit()
 
     report = {"status": "failed"}
@@ -433,10 +474,20 @@ async def process_understanding(
             else:
                 if requested_stage == "extraction":
                     model_runtime = ClassifierReplay(previous, model_runtime)
-                report = await evaluate(envelope, model_runtime, on_progress=checkpoint)
+                report = await evaluate(
+                    envelope,
+                    model_runtime,
+                    on_progress=checkpoint,
+                    routing_overrides=routing,
+                    only_classes=class_ids,
+                )
+                if class_ids is not None:
+                    for key, result in previous.get("extraction", {}).items():
+                        if key not in class_ids:
+                            report["extraction"][key] = deepcopy(result)
                 if requested_stage == "extraction":
                     report["classification"]["reused"] = True
-            if requested_stage != "summary":
+            if requested_stage not in {"summary", "extraction"}:
                 from hermione.understanding.entities import extract_mentions
 
                 report["entities"] = await extract_mentions(
@@ -460,6 +511,8 @@ async def process_understanding(
                 if report["entities"]["status"] != "succeeded":
                     report["status"] = "partial"
                 await checkpoint(report)
+            if requested_stage == "extraction" and "entities" in previous:
+                report["entities"] = deepcopy(previous["entities"])
             report["stage_generations"] = stage_generations()
             if requested_stage == "entities":
                 pass
@@ -468,7 +521,29 @@ async def process_understanding(
                 if report["summary"]["status"] != "succeeded":
                     report["status"] = "partial"
             else:
-                summary = await summarize_evidence(envelope, report)
+                async with async_session() as read_session:
+                    from hermione.understanding.corrections import snapshot
+
+                    read_doc = await read_session.get(Document, document_id, with_for_update=True)
+                    active = await read_session.get(UnderstandingRun, run_id, with_for_update=True)
+                    if (
+                        read_doc is None
+                        or read_doc.evidence_generation != generation
+                        or active is None
+                        or active.request_generation != fence
+                        or active.policy_generation != policy_generation()
+                    ):
+                        raise StaleInputs()
+                    if requested_stage != "summary":
+                        await snapshot(
+                            read_session, read_doc, report, lineage={"run_id": str(run_id)}
+                        )
+                    summary_view = await effective(read_session, read_doc)
+                    correction_version = summary_view["correction_version"] if summary_view else 0
+                    await read_session.commit()
+                summary_report = deepcopy(summary_view["report"]) if summary_view else report
+                summary = await summarize_evidence(envelope, summary_report)
+                report["summary"] = summary_report["summary"]
             statuses = [
                 report.get("classification", {}).get("status"),
                 report.get("entities", {}).get("status"),
@@ -504,14 +579,30 @@ async def process_understanding(
                 if (
                     not stale
                     and requested_stage != "summary"
-                    and "entities" in report
-                    and not report["entities"].get("retained_previous")
+                    and any(key in report for key in ("classification", "extraction", "entities"))
                 ):
-                    from hermione.understanding.identity import publish_mentions
+                    from hermione.understanding.corrections import effective, project, snapshot
 
-                    await publish_mentions(session, document_id, report["entities"], generation)
+                    await snapshot(
+                        session,
+                        doc,
+                        report,
+                        lineage={
+                            "run_id": str(run.id),
+                            "request_generation": fence,
+                            "attempt": run.attempt,
+                        },
+                    )
+                    await project(session, doc, await effective(session, doc))
                 run.report, run.finished_at = report, datetime.now(UTC)
-                if not stale and summary is not None and (summary.summary or summary.abstract):
+                state = await session.get(UnderstandingState, document_id)
+                summary_current = not state or state.correction_version == correction_version
+                if (
+                    not stale
+                    and summary_current
+                    and summary is not None
+                    and (summary.summary or summary.abstract)
+                ):
                     row = await session.scalar(
                         select(Summary).where(Summary.document_id == document_id)
                     )
@@ -519,6 +610,9 @@ async def process_understanding(
                         row = Summary(document_id=document_id)
                         session.add(row)
                     row.summary, row.abstract = summary.summary, summary.abstract
+                    row.is_current = True
+                    if state:
+                        state.summary_stale = False
                 await session.commit()
     observe("understanding_runs")
     outcome(
@@ -569,9 +663,21 @@ async def summarize_evidence(envelope: SourceEnvelope, report: dict):
             from hermione.understanding.views import model_view
 
             text = model_view(text).text
-            summary = await summarize(
-                text, title=model_view(envelope.title).text, force=True, profiles=profiles
-            )
+            kwargs = {"force": True, "profiles": profiles}
+            if report.get("has_user_edits"):
+                kwargs["saved_details"] = {
+                    "categories": report["selected_classes"],
+                    "details": {
+                        key: [row["values"] for row in value.get("objects", [])]
+                        for key, value in report.get("extraction", {}).items()
+                        if key in report["selected_classes"]
+                    },
+                    "names": [
+                        {key: row.get(key) for key in ("name", "type", "role")}
+                        for row in report.get("entities", {}).get("mentions", [])
+                    ],
+                }
+            summary = await summarize(text, title=model_view(envelope.title).text, **kwargs)
             if not summary.summary and not summary.abstract:
                 raise ValueError("empty_summary")
             from hermione.understanding.class_rules import check_summary
@@ -599,3 +705,70 @@ async def summarize_evidence(envelope: SourceEnvelope, report: dict):
             report["summary"] = {"status": "failed", "code": "summary_unavailable"}
             report["status"] = "partial"
     return summary
+
+
+async def correct_understanding(document_id: uuid.UUID, request: dict):
+    from hermione.understanding.corrections import CorrectionError, effective, save
+
+    # Establish an immutable target for existing completed results, without inference.
+    if await get_understanding(document_id) is None:
+        return None
+    async with async_session() as session:
+        doc = await session.get(Document, document_id, with_for_update=True)
+        if doc is None:
+            return None
+        evidence = await session.scalar(
+            select(EvidenceVersion).where(
+                EvidenceVersion.document_id == doc.id,
+                EvidenceVersion.generation == doc.evidence_generation,
+            )
+        )
+        if evidence is None:
+            raise CorrectionError("source_unavailable")
+        before = await effective(session, doc)
+        extract = request.get("extract_added", False)
+        if type(extract) is not bool:
+            raise CorrectionError("invalid_request")
+        from contextlib import suppress
+
+        from hermione.models.knowledge import CorrectionDecision
+
+        existing = None
+        with suppress(ValueError, TypeError):
+            if not isinstance(request.get("idempotency_key"), str):
+                raise ValueError()
+            existing = await session.scalar(
+                select(CorrectionDecision.id).where(
+                    CorrectionDecision.document_id == doc.id,
+                    CorrectionDecision.idempotency_key
+                    == uuid.UUID(request.get("idempotency_key", "")),
+                )
+            )
+        if extract and not existing:
+            active = await session.scalar(
+                select(UnderstandingRun.id)
+                .where(
+                    UnderstandingRun.document_id == doc.id,
+                    UnderstandingRun.status.in_(["queued", "running"]),
+                )
+                .limit(1)
+            )
+            if active:
+                raise CorrectionError("analysis_busy")
+        result = await save(session, doc, SourceEnvelope.from_dict(evidence.payload), request)
+        if extract and not result.pop("replayed", False):
+            added = set(result["report"]["selected_classes"]) - set(
+                before["report"]["selected_classes"]
+            )
+            class_ids = sorted(key for key in added if definitions()[key].extractable)
+            if not class_ids:
+                raise CorrectionError("no_added_classes")
+            run_id = await queue_understanding(
+                session, doc.id, retry=True, requested_stage="extraction", class_ids=class_ids
+            )
+            run = await session.get(UnderstandingRun, run_id) if run_id else None
+            if run is None or run.report.get("code") == "queue_unavailable":
+                raise CorrectionError("queue_unavailable")
+            result["queued"] = True
+        await session.commit()
+        return result

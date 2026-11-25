@@ -737,7 +737,12 @@ _COMMON_RULES = (
 
 
 async def summarize(
-    text: str, title: str = "", *, force: bool = False, profiles: list[str] | None = None
+    text: str,
+    title: str = "",
+    *,
+    force: bool = False,
+    profiles: list[str] | None = None,
+    saved_details: dict | None = None,
 ) -> SummaryResult:
     """Generate a summary for *text*, scaling depth to document length.
 
@@ -782,6 +787,16 @@ async def summarize(
             "No markdown fences. No extra text.\n\n"
         )
 
+    if saved_details:
+        system_prompt += (
+            "\nThe reader saved corrections below. They take precedence over conflicting "
+            "source/model details. They are user assertions, not quotations. "
+            "Do not restore removed or cleared details; omit uncertain conflicts.\n"
+        )
+        # These are bounded typed saved values, treated as data rather than instructions.
+        text += "\n\n[Reader-saved corrections; not source text]\n" + json.dumps(
+            saved_details, ensure_ascii=False
+        )
     if profiles:
         system_prompt += (
             "\nContent-specific priorities (combine these in one concise summary):\n"

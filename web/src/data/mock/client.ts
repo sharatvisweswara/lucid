@@ -759,6 +759,10 @@ const baseMockDataClient: DataClient = {
       status: "not_requested", attempt: 0, source: null, report: null };
   },
 
+  async correctDocumentUnderstanding() {
+    throw new Error("Editing analysis requires a connected backend.");
+  },
+
   async retryDocumentUnderstanding() {
     throw new Error("Document understanding requires a connected backend.");
   },

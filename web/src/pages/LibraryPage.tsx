@@ -2,6 +2,7 @@ import { useNavigate, useSearch } from "@tanstack/react-router";
 import { usePatchSearch } from "@/lib/navigation";
 import { Icon } from "@/components/ui/icon";
 import { useCallback, useMemo, useState } from "react";
+import { categoryLabel } from "@/lib/understandingLabels";
 import { DocumentRow } from "@/components/shared/DocumentRow";
 import { AppShell } from "@/components/shell/AppShell";
 import { VirtualList } from "@/components/shared/VirtualList";
@@ -80,6 +81,7 @@ export function LibraryPage() {
   const filters: LibraryFilters = useMemo(
     () => ({
       source_type: search.source_type || undefined,
+      category: search.category || undefined,
       status: (search.status as DocumentStatus) || undefined,
       entity: search.entity || undefined,
       from: search.from || undefined,
@@ -94,7 +96,7 @@ export function LibraryPage() {
   );
 
   const hasActiveFilters = Boolean(
-    filters.source_type ||
+    filters.category || filters.source_type ||
       filters.status ||
       filters.stream_id ||
       filters.stream_kind ||
@@ -121,6 +123,7 @@ export function LibraryPage() {
     setEntityLookupError(null);
     patchSearch({
       source_type: undefined,
+      category: undefined,
       status: undefined,
       entity: undefined,
       from: undefined,
@@ -203,6 +206,7 @@ export function LibraryPage() {
   });
 
   const filterSummary = [
+    filters.category && categoryLabel(filters.category),
     filters.origin && `origin: ${filters.origin}`,
     filters.stream_kind && `kind: ${filters.stream_kind}`,
     filters.stream_id &&
@@ -249,6 +253,12 @@ export function LibraryPage() {
         </Tabs>
 
         <div className="flex items-center gap-2">
+          <Select value={filters.category ?? "all"} onValueChange={value => setFilter("category", value)}>
+            <SelectTrigger className="w-[160px]"><SelectValue placeholder="All categories" /></SelectTrigger>
+            <SelectContent><SelectItem value="all">All categories</SelectItem>
+              {["finance", "travel", "commerce.order", "travel.reservation"].map(value => <SelectItem key={value} value={value}>{categoryLabel(value)}</SelectItem>)}
+            </SelectContent>
+          </Select>
           <Select
             value={filters.source_type ?? "all"}
             onValueChange={(val) => setFilter("source_type", val)}

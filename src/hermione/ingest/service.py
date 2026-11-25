@@ -130,6 +130,10 @@ async def store_evidence(session, doc, envelope: SourceEnvelope) -> SourceEnvelo
         )
         .on_conflict_do_nothing(index_elements=["document_id", "generation"])
     )
+    if doc.evidence_generation and doc.evidence_generation != envelope.generation:
+        from hermione.understanding.corrections import invalidate_source
+
+        await invalidate_source(session, doc)
     doc.evidence_generation = envelope.generation
     return envelope
 

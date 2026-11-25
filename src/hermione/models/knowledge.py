@@ -146,7 +146,11 @@ class Document(Base):
     stream: Mapped["Stream | None"] = relationship(
         back_populates="documents", foreign_keys=[stream_id]
     )
-    summary: Mapped["Summary | None"] = relationship(back_populates="document", uselist=False)
+    summary: Mapped["Summary | None"] = relationship(
+        back_populates="document",
+        uselist=False,
+        primaryjoin="and_(Document.id == Summary.document_id, Summary.is_current == True)",
+    )
     chunks: Mapped[list["Chunk"]] = relationship(
         back_populates="document", order_by="Chunk.position"
     )
@@ -212,12 +216,108 @@ class UnderstandingRun(Base):
     __table_args__ = (UniqueConstraint("document_id", "evidence_generation", "policy_generation"),)
 
 
+class UnderstandingRevision(Base):
+    """Immutable interpretation, independent of a mutable worker checkpoint."""
+
+    __tablename__ = "understanding_revisions"
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    document_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("documents.id", ondelete="CASCADE"), index=True
+    )
+    evidence_generation: Mapped[str] = mapped_column(String(64))
+    payload_hash: Mapped[str] = mapped_column(String(64))
+    report: Mapped[dict] = mapped_column(JSONB)
+    contracts: Mapped[dict] = mapped_column(JSONB)
+    lineage: Mapped[dict] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(_ts, server_default=func.now())
+    __table_args__ = (UniqueConstraint("document_id", "payload_hash"),)
+
+
+class UnderstandingObjectRevision(Base):
+    __tablename__ = "understanding_object_revisions"
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    revision_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("understanding_revisions.id", ondelete="CASCADE"), index=True
+    )
+    class_id: Mapped[str] = mapped_column(String(80))
+    source_key: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    origin: Mapped[str] = mapped_column(String(20))
+    payload: Mapped[dict] = mapped_column(JSONB)
+
+
+class UnderstandingState(Base):
+    __tablename__ = "understanding_state"
+    document_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("documents.id", ondelete="CASCADE"), primary_key=True
+    )
+    revision_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("understanding_revisions.id", ondelete="CASCADE")
+    )
+    correction_version: Mapped[int] = mapped_column(Integer, default=0)
+    summary_stale: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class CorrectionDecision(Base):
+    __tablename__ = "understanding_corrections"
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    document_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("documents.id", ondelete="CASCADE"), index=True
+    )
+    revision_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("understanding_revisions.id", ondelete="CASCADE")
+    )
+    version: Mapped[int] = mapped_column(Integer)
+    idempotency_key: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    payload_hash: Mapped[str] = mapped_column(String(64))
+    undo_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("understanding_corrections.id", ondelete="CASCADE"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(_ts, server_default=func.now())
+    __table_args__ = (
+        UniqueConstraint("document_id", "version"),
+        UniqueConstraint("document_id", "idempotency_key"),
+    )
+
+
+class CorrectionOperation(Base):
+    __tablename__ = "understanding_correction_operations"
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    decision_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("understanding_corrections.id", ondelete="CASCADE"), index=True
+    )
+    target_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("understanding_object_revisions.id", ondelete="CASCADE"), nullable=True
+    )
+    before_values: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    position: Mapped[int] = mapped_column(Integer)
+    class_id: Mapped[str] = mapped_column(String(80))
+    kind: Mapped[str] = mapped_column(String(32))
+    payload: Mapped[dict] = mapped_column(JSONB)
+
+
+class EffectiveCategory(Base):
+    __tablename__ = "effective_categories"
+    document_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("documents.id", ondelete="CASCADE"), primary_key=True
+    )
+    class_id: Mapped[str] = mapped_column(String(80), primary_key=True)
+    evidence_generation: Mapped[str] = mapped_column(String(64))
+    contract: Mapped[str] = mapped_column(String(64))
+    classification_generation: Mapped[str] = mapped_column(String(64))
+    selected: Mapped[bool] = mapped_column(Boolean)
+    origin: Mapped[str] = mapped_column(String(20))
+    __table_args__ = (Index("ix_effective_categories_selected", "class_id", "selected"),)
+
+
 class Summary(Base):
     __tablename__ = "summaries"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     document_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("documents.id", ondelete="CASCADE"), unique=True, nullable=False
+    )
+    is_current: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default="true"
     )
     abstract: Mapped[str | None] = mapped_column(Text, nullable=True)
     summary: Mapped[str | None] = mapped_column(Text, nullable=True)

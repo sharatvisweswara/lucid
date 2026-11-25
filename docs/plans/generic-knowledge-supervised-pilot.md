@@ -1,14 +1,13 @@
 # Correctable understanding and supervised document connections
 
-Review draft: **2026-11-23**. Update **2026-11-24**: the user approved proceeding
-with the first slice; **phase 1 is implemented and locally verified in source**.
-Installation and the correction-flow review precede the next build slice. See
-[verification and remaining limits](../history/understanding-quality-2026-11-24.md).
-This replaces the 2026-11-20 pilot sequence. Its understanding foundation is now
-implemented, installed and backfilled; engineering is no longer an initial
-cohort. Initial authorization covered planning/source review; the later approval
-enabled phase 1 and bounded local acceptance. New sources, hosted inference and
-automatic links remain outside this authorization.
+Reviewed plan, updated **2026-11-24**. The user authorized continuing the approved
+sequence and stopping only for actual questions. **Phases 1 and 2 are implemented
+in source**, with installation verification underway. See the
+[quality evidence](../history/understanding-quality-2026-11-24.md) and
+[correction evidence](../history/understanding-corrections-2026-11-24.md).
+This replaces the 2026-11-20 pilot sequence; engineering is not an initial cohort.
+New sources, hosted inference and automatic links remain outside authorization.
+Explicit confirmation of each proposed factual connection remains required.
 
 ## What the user will get
 
@@ -169,6 +168,11 @@ other classes still run and partial stages do not hide the readable document.
 Any optional real-model acceptance is sequential, local and separately accounted.
 
 ## Phase 2 — Corrections that survive reanalysis
+
+**Implemented in source, installation verification underway**, 2026-11-24.
+The linked correction record describes immutable revisions, append-only edits,
+conservative retry mapping, grouped editors, shared category reads and stale-summary
+handling. The next implementation slice is suggested connections after installation.
 
 **Outcome:** fixing a result is easier than repeatedly retrying the same model.
 

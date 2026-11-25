@@ -1,4 +1,8 @@
+import { useQuery } from "@tanstack/react-query";
+import { dataClient } from "@/data";
 import { useState } from "react";
+import { UnderstandingEdits } from "./UnderstandingEdits";
+import { categoryLabel } from "@/lib/understandingLabels";
 import { useDocumentUnderstanding, useRetryUnderstanding } from "@/data/hooks";
 import type { DocumentUnderstanding, ExtractedObject, SourceAnchor } from "@/data/types";
 
@@ -73,8 +77,8 @@ function ObjectCard({ object, data }: { object: ExtractedObject; data: DocumentU
     .sort(([a], [b]) => order.indexOf(a) - order.indexOf(b));
   return <article className="space-y-3 rounded-lg border border-outline-variant p-4">
     <p className="text-caption text-on-surface-variant">
-      {object.origin === "provider" ? "Source fields" : object.origin === "provider_and_model" ? "Source fields and extracted information" : "Extracted from source"}
-      {object.unsupported_fields.length > 0 ? " · Some values need review" : ""}
+      {object.origin === "user_assertion" ? "Your saved details" : object.origin === "provider" ? "Source fields" : object.origin === "provider_and_model" ? "Source fields and extracted information" : "Extracted from source"}
+      {object.origin !== "user_assertion" && object.unsupported_fields.length > 0 ? " · Some values need review" : ""}
     </p>
     {!!object.missing_identity?.length && <p className="text-body-sm text-on-surface-variant">Missing information: {object.missing_identity.map(label).join(", ")}.</p>}
     <dl className="space-y-2">
@@ -114,13 +118,14 @@ function ObjectCard({ object, data }: { object: ExtractedObject; data: DocumentU
 export function UnderstandingContent({ documentId }: { documentId: string }) {
   const { data, isPending, isError } = useDocumentUnderstanding(documentId);
   const retry = useRetryUnderstanding(documentId);
+  const [showModel, setShowModel] = useState(false);
   const [openEntitySource, setOpenEntitySource] = useState<string | null>(null);
   if (isPending) return <p role="status">Loading analysis…</p>;
   if (isError || !data) return <p role="alert">Analysis could not be loaded. Try opening this section again.</p>;
   if (!data.enabled && !data.report) return <p>Document understanding is not enabled on this backend.</p>;
   const running = ["queued", "running"].includes(data.status);
   const labels = Object.entries(data.report?.classification?.labels ?? {});
-  const entries = Object.entries(data.report?.extraction ?? {});
+  const entries = Object.entries(data.report?.extraction ?? {}).filter(([key]) => !data.interpretation_id || data.report?.selected_classes?.includes(key));
   const classOrder = data.report?.selected_classes ?? entries.map(([key]) => key);
   entries.sort(([a, left], [b, right]) => Number(right.objects.length > 0) - Number(left.objects.length > 0)
     || classOrder.indexOf(a) - classOrder.indexOf(b));
@@ -130,11 +135,14 @@ export function UnderstandingContent({ documentId }: { documentId: string }) {
   return <div className="space-y-4 pt-4">
     <p role="status">{status}{running ? " — you can continue using the library." : ""}</p>
     {labels.length > 0 && <div className="flex flex-wrap gap-2">
-      {labels.filter(([, entry]) => entry.decision === "selected").map(([key]) =>
-        <span key={key} className="rounded-full bg-surface-container px-3 py-1 text-caption">{label(key)}</span>)}
+      {labels.filter(([key, entry]) => data.interpretation_id ? data.report?.selected_classes?.includes(key) : entry.decision === "selected").map(([key]) =>
+        <span key={key} className="rounded-full bg-surface-container px-3 py-1 text-caption">{categoryLabel(key)}</span>)}
     </div>}
+    <UnderstandingEdits data={data} documentId={documentId} />
+    {data.interpretation_id && <details onToggle={event => setShowModel(event.currentTarget.open)}><summary className="cursor-pointer text-body-sm">Model results</summary>{showModel && <ModelResults documentId={documentId} data={data} />}</details>}
+    {data.summary_stale && <p className="text-body-sm">The summary needs updating to include your changes. <button className="underline" disabled={running || retry.isPending} onClick={() => retry.mutate("summary")}>Refresh summary</button></p>}
     {entries.map(([name, result]) => <section key={name} className="space-y-3">
-      <h4 className="font-semibold">{label(name)}</h4>
+      <h4 className="font-semibold">{categoryLabel(name)}</h4>
       {result.empty && <p className="text-body-sm">No matching objects found in the captured content.</p>}
       {result.status !== "succeeded" && <p className="text-body-sm">{label(result.status)} — results may be incomplete.</p>}
       {result.objects.map((object, index) =>
@@ -157,7 +165,7 @@ export function UnderstandingContent({ documentId }: { documentId: string }) {
       {!data.report.entities.mentions.length && <p className="text-body-sm">{data.report.entities.status === "succeeded" ? "No validated named entities found." : "No validated entities are available yet."}</p>}
       {data.report.entities.mentions.map((mention, index) => <article key={`${mention.name}-${index}`} className="rounded-xl border border-outline-variant p-3">
         <p className="font-medium break-words">{mention.name} <span className="font-normal text-body-sm">· {label(mention.type)}{mention.role ? ` · ${label(mention.role)}` : ""}</span></p>
-        <p className="text-caption">{mention.identity.status === "curated" ? "Curated identity" : "Identity within this document"}</p>
+        <p className="text-caption">{mention.identity?.status === "curated" ? "Curated identity" : "Identity within this document"}</p>
         <blockquote className="mt-2 whitespace-pre-wrap break-words text-body-sm">{mention.evidence}</blockquote>
         {!!mention.support?.length && <details open={openEntitySource === `${documentId}:${index}`} onToggle={(event) => {
           const key = `${documentId}:${index}`;
@@ -194,4 +202,15 @@ export function UnderstandingPanel({ documentId }: { documentId: string }) {
     <summary className="cursor-pointer font-semibold">Document understanding</summary>
     {open && <UnderstandingContent documentId={documentId} />}
   </details>;
+}
+
+function ModelResults({ documentId, data }: { documentId: string; data: DocumentUnderstanding }) {
+  const query = useQuery({ queryKey: ["document", documentId, "model-results", data.interpretation_id], queryFn: () => dataClient.getDocumentUnderstanding(documentId, true) });
+  if (query.isPending) return <p>Loading model results…</p>;
+  if (query.isError) return <p role="alert">Model results could not be loaded.</p>;
+  const report = query.data.model_report;
+  return <div className="mt-3 space-y-3"><p className="text-body-sm">Categories: {report?.selected_classes?.map(categoryLabel).join(", ") || "None"}</p>
+    {Object.entries(report?.extraction ?? {}).map(([key, result]) => <section key={key} className="space-y-3"><h4>{categoryLabel(key)}</h4>{result.objects.map((object, index) => <ObjectCard key={index} data={data} object={object} />)}</section>)}
+    {report?.entities?.mentions.map((mention, index) => <p key={index}>{mention.name} · {label(mention.type)}</p>)}
+  </div>;
 }

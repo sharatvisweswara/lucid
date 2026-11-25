@@ -88,6 +88,7 @@ async def get_library(
     source_type: str | None = None,
     status: str | None = None,
     entity: int | None = None,
+    category: str | None = None,
     stream_id: str | None = None,
     stream_kind: str | None = None,
     origin: str | None = None,
@@ -106,6 +107,10 @@ async def get_library(
             400,
         )
 
+    from hermione.understanding.registry import definitions
+
+    if category and category not in definitions():
+        raise APIError("invalid_category", "Choose a registered category", 400)
     parsed_sort = _parse_sort(sort)
     parsed_order = _parse_order(order)
     cursor_key, cursor_id = _decode_cursor(cursor, parsed_sort, parsed_order)
@@ -113,6 +118,7 @@ async def get_library(
         source_type=source_type or None,
         status=parse_status(status),
         entity=entity,
+        category=category,
         stream_id=parse_uuid(stream_id, "stream_id") if stream_id else None,
         stream_kind=parse_stream_kind(stream_kind) if stream_kind else None,
         origin=origin or None,
