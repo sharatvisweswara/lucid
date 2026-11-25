@@ -31,4 +31,21 @@ legacy typed evidence and actual summary-service fallback/audit behavior.
 Tests use a task-owned tmpfs Postgres instance and fixture providers/models.
 Live inspection was limited to the reported transactions and aggregate work
 counts; no credential was read, provider request made or model run started.
-Deployment and correction results are recorded below once complete.
+The backend correction is installed from `5ee25e5`, using local image
+`sha256:f7bdb4583bd6964a7f71bd0949c1dffd5bff3084c5a85a4f0edc49d4faf2adf0`.
+The app/web assets did not change and the native window stayed open. The worker
+finished its current task gracefully; eight pending jobs were retained and
+resumed on the corrected backend. Liveness and readiness returned 200, and
+operator settings remained byte-for-byte unchanged.
+
+A bounded deterministic validation pass over 24 already-imported Privacy
+summaries corrected 22 outputs. It used their retained original evidence, not
+new provider requests or inference. Original rejected model outputs were retained
+in their run validation metadata; provider observations and source evidence were
+not changed. The specifically reported entry now reads **USD 22.99**, verified
+through the running document API. Normal sync can independently refresh outdated
+model projections via the new normalization revision; no wider corpus backfill
+was started. The disposable test database was removed.
+
+A subsequent read-only validation pass checked 26 current Privacy summaries and
+found zero remaining monetary-value mismatches, with zero model/provider calls.
