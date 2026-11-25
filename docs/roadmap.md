@@ -26,10 +26,10 @@ Next execution sequence:
 
 1. Settle typed provider observations and sanitized fixtures on the existing
    shared lifecycle; retain authoritative structured fields without model re-extraction.
-2. **Privacy read-only sync implemented and locally verified**: encrypted setup,
+2. **Privacy read-only sync implemented, locally verified and installed**: encrypted setup,
    immediate native poll, versioned provider observations, generic transaction
-   documents, Activity/history coverage and local-only processing. Install and
-   selected live-account acceptance remain open; no financial provider connected.
+   documents, Activity/history coverage and local-only processing. App/backend
+   restarted and healthy; selected live-account acceptance remains open. No financial provider connected.
    See [acceptance evidence](history/privacy-read-only-2026-11-25.md).
 3. Add **Teller read-only accounts, postings and balances**, with enrollment,
    account selection and pending/posted updates. Contract and fixture work for
@@ -244,7 +244,7 @@ implementation, still needs product shaping, or should be retired.
 | `docs/history/selective-email-capture.md` | Milestone 3 / Personal Streams | Shipped and verified on `origin/main` through `5aec5ff`: Starred / Flagged default, explicit Capture all opt-in, safe status/settings controls, deterministic backend coverage, and real-stack API/worker/web/Playwright coverage. Richer capture rules remain deferred. |
 | `docs/plans/calendar-integration.md` | Milestone 3 / Personal Streams | Deferred by product decision (2026-08-17). ICS-first planning and a provider assessment are complete; do not implement until the iCloud public-link versus authenticated CalDAV/Google OAuth decision is reopened. |
 | `docs/plans/dev-streams.md` | Milestone 3 / Personal Streams | GitHub/Jira mutable-item model and cross-source reference extraction shipped; broader developer-source scope remains deferred. |
-| `docs/plans/finance-sources-and-reconciliation.md` | Milestone 3 / Finance knowledge | Active P1: Privacy read-only adapter, setup, versioned facts, generic documents, worker/Activity and local-only policy implemented and locally verified. Install/live acceptance open. Next: Teller accounts/postings, then bounded cross-source matching and transfers using generic extraction/association/review. CSV excluded; fuzzy matches remain suggestions. |
+| `docs/plans/finance-sources-and-reconciliation.md` | Milestone 3 / Finance knowledge | Active P1: Privacy read-only adapter, setup, versioned facts, generic documents, worker/Activity and local-only policy implemented, verified and installed; native setup visible, backend healthy. Live acceptance open. Next: Teller accounts/postings, then bounded cross-source matching and transfers using generic extraction/association/review. CSV excluded; fuzzy matches remain suggestions. |
 | `docs/history/dev-streams-implementation.md` | Milestone 3 / Personal Streams | Completed as-built record for stages 1-5, including `7526d4a` cross-reference links. |
 | `docs/plans/stream-triage.md` | Milestone 3 / Personal Streams | Core ledger/quarantine/admit/reject flow and deterministic review e2e coverage shipped; feedback learning remains deferred. |
 | `docs/history/docling-integration.md` | Milestone 1 / Core Corpus | Shipped in `33217d8`: Docling canonical JSON, derived markdown, and structure-aware chunking. |
@@ -310,7 +310,7 @@ Expand the corpus beyond documents into ongoing activity.
   Teller account postings/balances and Privacy merchant/funding evidence, linked
   to existing order/receipt emails and documents, with reviewable cross-account
   transfers and no duplicate spending. Privacy read-only sync is implemented
-  and fixture-verified, with installation/live acceptance open. Next: Teller
+  and fixture-verified; installed app/backend healthy, live acceptance open. Next: Teller
   account/posting integration, then a bounded cross-source review pilot. CSV is
   out of scope; live enrollment/accounts/history remain an explicit gate. See
   `docs/plans/finance-sources-and-reconciliation.md`.

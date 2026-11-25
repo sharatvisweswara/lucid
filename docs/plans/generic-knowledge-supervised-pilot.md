@@ -11,8 +11,8 @@ priority, ahead of further email-only fuzzy experiments. See [the pilot record](
 [quality evidence](../history/understanding-quality-2026-11-24.md) and
 [correction evidence](../history/understanding-corrections-2026-11-24.md).
 This replaces the 2026-11-20 pilot sequence; engineering is not an initial cohort.
-Privacy read-only implementation was subsequently authorized and is verified in
-source; live connection/import and other new sources remain separately scoped.
+Privacy read-only implementation was subsequently authorized, verified and
+installed; live connection/import and other new sources remain separately scoped.
 Hosted inference remains outside authorization; automatic confirmation
 is limited to the explicitly approved exact-reference policy.
 Fuzzy and new financial connections still require explicit confirmation.
@@ -428,8 +428,8 @@ generic. Keep both transfer legs, status changes and evidence; do not double-cou
 Privacy activity plus its funding/bank posting as independent spending.
 
 Privacy read-only setup, encrypted credentials, versioned observations, generic
-transaction documents and bounded sync are implemented and locally verified;
-installation and selected live-account acceptance remain open. See
+transaction documents and bounded sync are implemented, locally verified and
+installed after the approved restart; selected live-account acceptance remains open. See
 [the Privacy guide](../guides/privacy-source.md). Teller setup, mTLS/enrollment
 and account selection remain unimplemented. No CSV, duplicate email connector,
 payment/card-control actions, direct Lucid DB access or credential copying.
@@ -457,7 +457,7 @@ promise. Deliver and verify one slice before expanding it.
 | 3. Builder registry and two types | Implemented/installed 2026-11-24 | Bounded, versioned suggestions; empty/ambiguous cases retained |
 | 4. Review, read boundary and timeline | Implemented/installed 2026-11-24 | Correction/confirm/reject/undo and API/Ask/MCP boundary verified |
 | 5. Supervised cohort | Local run complete; ten current pairs user-confirmed | Narrow Amazon policy installed; unmatched/quality review remains possible without blocking provider work |
-| 6. Privacy/Teller | Privacy implemented/locally verified; install/live acceptance open | Teller postings next, then reviewed cross-source pilot; live accounts/history/enrollment separately scoped |
+| 6. Privacy/Teller | Privacy implemented/locally verified and installed; live acceptance open | Teller postings next, then reviewed cross-source pilot; live accounts/history/enrollment separately scoped |
 
 The user authorized continuing without stopping for routine questions. Phases 1–4
 are installed and verified; the approved phase-5 run and ten confirmations are

@@ -56,3 +56,33 @@ All fixture services, browser tabs and disposable databases were removed after
 verification. Existing walkthrough containers, installed app and private data
 were left running unchanged. The production web build is ready; no installed
 app/backend restart, provider connection, GitHub push or publication was performed.
+
+## Installed after user-approved restart
+
+The user subsequently approved installing and restarting the app/backend.
+The local walkthrough now runs the Privacy build from `66fcd97`:
+
+- Backend image: `sha256:f8a395607af0effdb2abfc9a4f17a547d5d230c9287323ecd0238f18af03a29b`.
+- Web image: `sha256:b3122e4efa9beab11a5a0921112e423c969d7f5a1df6919cfbf14f30c69d3e6a`.
+- Installed native executable: `07e86588e3e04984dd74d829cf92ccb3f1de27c8867e485e000143831abd77b6`.
+
+The native release build passed after refreshing its local ad-hoc bundle
+signature; installed/source bundle executables match and signature verification
+passes. Local container images reuse the previous verified dependency layer:
+both `uv.lock` and `pyproject.toml` matched that image byte-for-byte. Backend
+source/migrations were replaced completely; the web image contains the freshly
+built static assets. These are local update images, not new GHCR release builds.
+
+The supported lifecycle wrapper applied migration `b4d7e1f8a2c5` before starting
+API/worker/web. Liveness and readiness returned 200, and bootstrap advertises
+`privacy`. The private operator file hash is unchanged, database/volumes were
+retained, and the new observation table has zero rows: no Privacy key was entered
+or source connected. Previous image selections and app bundle were retained for
+local recovery. An initial relative-interpreter path failed to change image
+selection; the absolute interpreter corrected it before final installation checks.
+
+Native background accessibility checks observed **New Entry → Privacy**, the
+masked API-key field, date selector and disabled **Connect Privacy** button.
+The app was left on this setup form for the user. No form was submitted, no
+model inference/backfill was started, and no operator credential was printed.
+Live selected-account acceptance remains open; installation is complete.
