@@ -135,7 +135,7 @@ async def test_bootstrap(client):
     body = resp.json()
     assert body["product_name"] == "Hermione"
     assert body["capabilities"]["dev_streams"] is True
-    assert body["supported_stream_kinds"] == ["rss", "email", "github", "jira", "slack"]
+    assert body["supported_stream_kinds"] == ["rss", "email", "github", "jira", "slack", "privacy"]
 
 
 async def test_slack_oauth_start_requires_local_client_configuration(client, monkeypatch):

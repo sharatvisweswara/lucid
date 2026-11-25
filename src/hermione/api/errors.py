@@ -28,6 +28,14 @@ def _error_body(code: str, message: str) -> dict:
 
 def register_error_handlers(app: FastAPI) -> None:
     """Attach handlers so all errors return the JSON error envelope, never HTML."""
+    from hermione.ingest.policy import ProcessingPolicyError
+
+    @app.exception_handler(ProcessingPolicyError)
+    async def _handle_processing_policy(_request: Request, exc: ProcessingPolicyError):
+        return JSONResponse(
+            status_code=409,
+            content=_error_body("local_model_required", str(exc)),
+        )
 
     @app.exception_handler(APIError)
     async def _handle_api_error(_request: Request, exc: APIError) -> JSONResponse:

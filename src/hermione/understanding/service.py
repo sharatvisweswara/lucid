@@ -407,6 +407,7 @@ async def process_understanding(
             outcome(failed=True)
             return
         envelope = SourceEnvelope.from_dict(evidence.payload)
+        processing_meta = dict(doc.source_meta or {})
         previous = deepcopy(run.report)
         fence = run.request_generation
         activity = current.get()
@@ -449,6 +450,9 @@ async def process_understanding(
             await session.commit()
 
     try:
+        from hermione.ingest.policy import require_processing_policy
+
+        require_processing_policy(processing_meta)
         async with asyncio.timeout(settings.understanding_run_timeout_seconds):
             model_runtime = runtime or LocalRuntime()
             if requested_stage == "entities":

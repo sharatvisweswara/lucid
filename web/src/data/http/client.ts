@@ -594,6 +594,13 @@ export function createHttpDataClient(backendOrigin: string): DataClient {
       });
     },
 
+  addPrivacyStream(data): Promise<Stream> {
+    return apiFetch<Stream>(baseUrl, "/streams/privacy", {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+  },
+
   startSlackOAuth(): Promise<{ authorize_url: string }> {
     return apiFetch<{ authorize_url: string }>(baseUrl, "/streams/slack/oauth/start", {
       method: "POST",

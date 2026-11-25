@@ -1,9 +1,12 @@
 # Finance sources, supporting documents, and money movement
 
 Status: **active next priority**, reprioritized by the user on 2026-11-25;
-requested 2026-11-16. Privacy/Teller adapters remain unimplemented. This planning
-update does not authorize a live provider connection, credential access/copying,
-or a personal financial-data import.
+requested 2026-11-16. The user subsequently authorized implementing Privacy first.
+The read-only Privacy slice is implemented and locally verified in source;
+installation and selected live-account acceptance remain open. Teller is
+unimplemented. No real provider connection, credential copying or financial-data
+import was performed. See [Privacy acceptance](../history/privacy-read-only-2026-11-25.md)
+and [setup/credential guide](../guides/privacy-source.md).
 
 Architecture constraint added 2026-11-16: acquisition and provider normalization
 belong in stream handlers. Classification, class-based information extraction,
@@ -318,12 +321,12 @@ split charges, refunds, batched funding and paired transfer legs. Report candida
 coverage, ranking quality and review load separately. Amount/date equality alone
 is insufficient; no further hidden-ID run is needed before this pilot.
 
-## Build order and acceptance gates — planning refreshed, not dispatched
+## Build order and acceptance gates
 
 | Slice | Deliverable | Acceptance before the next slice |
 |---|---|---|
 | F0 — Provider contracts and fixtures | Map provider/account identities, amount/date roles, observations and citations onto the installed shared lifecycle; sanitized fixtures for both providers | Deterministic mappings distinguish purchases, funding, duplicates and transfers; typed provider fields retained without LLM re-extraction; no domain branches in shared orchestration |
-| F1 — Privacy read-only source | GET-only card/activity sync, validation plus immediate bounded first poll, lifecycle updates and Activity | Authorization/settlement/void/return updates correct; replay idempotent; purchase/funding roles distinct; separate API/worker secret use; authorized bounded live check before rollout |
+| F1 — Privacy read-only source | Implemented and locally verified: GET-only card/activity sync, validated encrypted setup plus atomic native first poll, versioned observations, generic transaction documents, Activity/history coverage and local-only processing | Fixture lifecycle, replay/crash boundaries, native worker and generic policy checks passed; install and authorized selected-history live acceptance remain open. No real-provider/inference throughput claim. |
 | F2 — Teller read-only source | Enrollment and mTLS, selected-account observations/postings/balances, immediate bounded sync and basic account inspection | Retry/crash replay idempotent; checkpoints don't outrun writes; same-ID changes and pending replacements retained; repeated purchases distinct; partial account failure honest; selected-account live acceptance |
 | F3 — Cross-source association pilot | Registered builders reuse existing extraction/review services for email ↔ Privacy and Privacy ↔ Teller; bounded D3 assessment of ambiguous pairs | Naturally differing IDs supported; ordinary matches/nonmatches reviewed; amount/currency/date roles and merchant evidence explicit; splits/refunds/ambiguity handled; veto/undo survives reruns; suggestions stay separate from facts |
 | F4 — Money movement | Persistent paired/multi-leg movement records, review and reporting treatment | Savings transfer and card payment traced end to end; ambiguity/one-sided/FX/fees/batches stay explicit; no leg double-used under concurrency; account cash flow preserved and consolidated totals not doubled |
@@ -335,7 +338,11 @@ implementation judgment, not a claim that either provider's live setup is ready.
 F0 fixture/contract work can cover both without credentials. F3/F4 reuse the
 installed matching/decision infrastructure; they do not require another generic
 framework. Do not wait for a full finance dashboard before the cross-source pilot.
-No new implementation workers have been dispatched by this priority update.
+Privacy was implemented directly under the user's subsequent instruction; no
+new implementation workers were dispatched. Its F0 provider mappings and generic
+observation journal are in place; Teller mappings remain for F2. The full ledger,
+allocations and finance query surfaces are not prerequisites to the installed
+generic pipeline and have not been implemented by F1.
 
 Validation must cover out-of-order pages and arrivals, duplicate enrollments,
 same account in two feeds, stale async decisions, lost responses, restarts,

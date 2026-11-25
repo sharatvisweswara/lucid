@@ -310,6 +310,17 @@ async def answer(
     async with async_session() as session:
         confirmed = await answer_context(session, {chunk.document_id for chunk in chunks})
     kwargs = {"confirmed_connections": confirmed} if confirmed else {}
+    from hermione.config import settings
+    from hermione.ingest.policy import require_document_context
+
+    context_ids = {chunk.document_id for chunk in chunks}
+    if confirmed:
+        context_ids.update(
+            source["document_id"]
+            for connection in confirmed["connections"]
+            for source in connection["sources"]
+        )
+    await require_document_context(context_ids, settings.llm_provider_config)
     response = await llm_answer(question, context, **kwargs)
     from hermione.associations.indexing import enabled
     from hermione.understanding.evidence import fingerprint

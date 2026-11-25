@@ -66,6 +66,28 @@ async def validate_source(kind: StreamKind, url: str, config: dict, secret: str 
     """
     try:
         async with asyncio.timeout(VALIDATION_TIMEOUT_SECONDS):
+            if kind == StreamKind.privacy:
+                from hermione.ingest.policy import require_processing_policy
+                from hermione.ingest.streams.privacy import PrivacyClient, PrivacyError
+
+                try:
+                    require_processing_policy({"processing_policy": "local_only"})
+                    client = PrivacyClient(secret, config.get("environment"))
+                    await client.page("cards")
+                    await client.page("transactions", begin=config.get("history_start"))
+                except ValueError:
+                    raise SourceValidationError(
+                        "Privacy requires local model endpoints. Update backend model settings."
+                    ) from None
+                except PrivacyError as exc:
+                    message = (
+                        "Privacy access denied. Check the API key and selected environment."
+                        if exc.code == "authentication"
+                        else "Could not validate Privacy access. Check the API key and network, "
+                        "then retry."
+                    )
+                    raise SourceValidationError(message) from None
+                return None
             if kind == StreamKind.email:
                 from hermione.ingest.streams.imap import (
                     close_imap,

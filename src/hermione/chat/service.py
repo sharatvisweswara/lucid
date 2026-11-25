@@ -125,6 +125,17 @@ def _preview_from_text(content: str) -> str:
     return stripped[:160].strip()
 
 
+def _agent_message(row: ChatMessage) -> ChatAgentMessage:
+    """Retain source restrictions when a stored conversation changes model providers."""
+    ids = {str(item["document_id"]) for item in row.citations or [] if item.get("document_id")}
+    ids.update(
+        str(key) for item in row.tool_trace or [] for key in item.get("returned_document_ids", [])
+    )
+    return ChatAgentMessage(
+        role=row.role, content=row.content, source_document_ids=tuple(sorted(ids))
+    )
+
+
 def _hydrate_message(row: ChatMessage) -> StoredChatMessage:
     return StoredChatMessage(
         id=row.id,
@@ -243,9 +254,7 @@ async def get_conversation(conversation_id: uuid.UUID) -> StoredConversation | N
 async def list_recent_conversations(limit: int = 20) -> list[RecentConversation]:
     async with async_session() as session:
         result = await session.execute(
-            select(ChatConversation)
-            .order_by(ChatConversation.updated_at.desc())
-            .limit(limit)
+            select(ChatConversation).order_by(ChatConversation.updated_at.desc()).limit(limit)
         )
         rows = result.scalars().all()
         return [
@@ -297,9 +306,7 @@ async def _prepare_turn(
 
     stored = await _load_conversation(conversation.id)
     assert stored is not None
-    transcript = [
-        ChatAgentMessage(role=message.role, content=message.content) for message in stored.messages
-    ]
+    transcript = [_agent_message(message) for message in stored.messages]
     return PreparedTurn(
         conversation=stored,
         user_message=_hydrate_message(user_row),
@@ -531,8 +538,7 @@ async def retry_message(conversation_id: uuid.UUID, message_id: uuid.UUID) -> Se
             raise ChatMessageNotRetryable(str(message_id))
 
         transcript = [
-            ChatAgentMessage(role=message.role, content=message.content)
-            for message in conversation.messages[: target.position]
+            _agent_message(message) for message in conversation.messages[: target.position]
         ]
 
     assistant_status = "ready"
@@ -574,9 +580,7 @@ async def retry_message(conversation_id: uuid.UUID, message_id: uuid.UUID) -> Se
         await session.refresh(target)
 
         previous = next(
-            message
-            for message in conversation.messages
-            if message.position == target.position - 1
+            message for message in conversation.messages if message.position == target.position - 1
         )
 
     refreshed = await get_conversation(conversation_id)

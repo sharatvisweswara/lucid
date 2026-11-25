@@ -6,9 +6,10 @@ without any transformation layer.
 """
 
 import uuid
-from datetime import datetime
+from datetime import UTC, date, datetime
+from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator, model_validator
 
 from hermione.ingest.streams.email_capture import (
     EmailCaptureConfig,
@@ -620,6 +621,15 @@ class QuarantineResponse(BaseModel):
 # --- streams -----------------------------------------------------------------
 
 
+class StreamCoverageModel(BaseModel):
+    """Safe history scope; a successful poll is not necessarily a complete scan."""
+
+    history_start: date
+    checked_before: date | None = None
+    scan_in_progress: bool
+    next_page: int = Field(ge=1)
+
+
 class StreamModel(BaseModel):
     """A stream subscription (matches TypeScript ``Stream``)."""
 
@@ -638,6 +648,7 @@ class StreamModel(BaseModel):
     config: dict | None = None
     capture_status: "EmailCaptureStatusModel | None" = None
     sync_status: str | None = None
+    sync_coverage: StreamCoverageModel | None = None
 
 
 class EmailCaptureStatusModel(BaseModel):
@@ -704,6 +715,23 @@ class EmailCaptureUpdateRequest(BaseModel):
 
     strategy: EmailCaptureStrategy
     initial_backfill_count: int | None = Field(default=None, ge=0, le=500, strict=True)
+
+
+class PrivacyStreamCreateRequest(BaseModel):
+    """Dedicated secret-bearing setup; provider host is never user supplied."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    token: SecretStr = Field(min_length=1, max_length=512)
+    environment: Literal["live"] = "live"
+    history_start: date
+
+    @field_validator("history_start")
+    @classmethod
+    def validate_history(cls, value):
+        if value > datetime.now(UTC).date() or value < date(2014, 1, 1):
+            raise ValueError("Choose a history start date from 2014 through today.")
+        return value
 
 
 class GithubStreamCreateRequest(BaseModel):

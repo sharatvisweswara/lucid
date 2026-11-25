@@ -18,6 +18,12 @@ def can_sync(stream: Stream) -> bool:
     if not stream.enabled:
         return False
     config = stream.config or {}
+    if stream.kind == StreamKind.privacy:
+        return bool(
+            stream.secret_id
+            and config.get("environment") == "live"
+            and config.get("history_start")
+        )
     if stream.kind == StreamKind.slack:
         return bool(config.get("channel_ids") and stream.secret_id)
     if stream.kind == StreamKind.email:

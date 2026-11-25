@@ -7,6 +7,7 @@ import {
   useAddEmailStream,
   useAddGithubStream,
   useAddJiraStream,
+  useAddPrivacyStream,
   useAddStream,
   useSelectSlackChannels,
   useStartSlackOAuth,
@@ -465,6 +466,51 @@ function SlackConfig({ onIngested }: { onIngested: () => void }) {
   );
 }
 
+function PrivacyConfig({ onIngested }: { onIngested: () => void }) {
+  const [token, setToken] = useState("");
+  const [historyStart, setHistoryStart] = useState(() =>
+    new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10));
+  const [error, setError] = useState<string | null>(null);
+  const addPrivacy = useAddPrivacyStream();
+  const submission = useSubmissionGuard();
+  const submit = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!token.trim() || !historyStart || !submission.start()) return;
+    setError(null);
+    addPrivacy.mutate({ token: token.trim(), environment: "live", history_start: historyStart }, {
+      onSuccess: () => { setToken(""); onIngested(); },
+      onError: (failure) => setError(safeErrorMessage(failure, token.trim())),
+      onSettled: submission.finish,
+    });
+  };
+  return (
+    <form onSubmit={submit} className="space-y-4">
+      <p className="font-body text-body-sm text-on-surface-variant">
+        Import transaction history and keep status changes up to date. Hermione reads
+        your Privacy activity; it cannot create or change cards or make payments.
+      </p>
+      <label className="block space-y-1 font-label text-caption">
+        <span>API key</span>
+        <Input type="password" autoComplete="off" required value={token}
+          onChange={(event) => setToken(event.target.value)} disabled={addPrivacy.isPending} />
+      </label>
+      <label className="block space-y-1 font-label text-caption">
+        <span>Import transactions since</span>
+        <Input type="date" required value={historyStart} min="2014-01-01"
+          max={new Date().toISOString().slice(0, 10)} disabled={addPrivacy.isPending}
+          onChange={(event) => setHistoryStart(event.target.value)} />
+      </label>
+      {error && <FieldError error={{ code: "privacy-setup", message: error }} />}
+      {addPrivacy.isPending && <p role="status">Checking access and queueing the first sync…</p>}
+      <div className="flex justify-end">
+        <Button type="submit" disabled={!token.trim() || !historyStart || addPrivacy.isPending}>
+          {addPrivacy.isPending ? "Checking connection…" : "Connect Privacy"}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
 export function ConnectorConfigView({ kind, onBack, onIngested }: ConnectorConfigViewProps) {
   const connector = CONNECTORS.find((c) => c.kind === kind)!;
 
@@ -495,6 +541,7 @@ export function ConnectorConfigView({ kind, onBack, onIngested }: ConnectorConfi
         {kind === "github" && <GithubConfig onIngested={onIngested} />}
         {kind === "jira" && <JiraConfig onIngested={onIngested} />}
         {kind === "slack" && <SlackConfig onIngested={onIngested} />}
+        {kind === "privacy" && <PrivacyConfig onIngested={onIngested} />}
       </div>
     </div>
   );

@@ -37,9 +37,9 @@ import {
 
 type LibrarySearch = LibraryFilters & { selected?: string; entity_name?: string; cursor?: string };
 
-const SOURCE_TYPES = ["document", "url", "note", "email", "rss", "calendar", "github", "jira"];
+const SOURCE_TYPES = ["document", "url", "note", "email", "rss", "calendar", "github", "jira", "privacy"];
 const STATUSES: DocumentStatus[] = ["pending", "processing", "ready", "failed"];
-const STREAM_KINDS = ["rss", "email", "calendar", "github", "jira", "slack"];
+const STREAM_KINDS = ["rss", "email", "calendar", "github", "jira", "slack", "privacy"];
 const ORIGIN_FILTERS = [
   { value: "all", label: "All" },
   { value: "stream", label: "Streams" },

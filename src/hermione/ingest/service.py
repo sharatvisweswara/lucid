@@ -178,6 +178,9 @@ async def _run_pipeline(
             await run.emit("succeeded", "acquire")
 
     try:
+        from hermione.ingest.policy import require_processing_policy
+
+        require_processing_policy(acquired.meta)
         async with stage("normalize"):
             is_email = _should_clean_email(acquired, source_name)
             if is_email and acquired.content_type in (

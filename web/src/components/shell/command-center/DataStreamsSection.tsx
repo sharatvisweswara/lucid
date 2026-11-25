@@ -28,6 +28,14 @@ export function DataStreamsSection({ onSelectConnector }: DataStreamsSectionProp
         {streams.data?.filter((stream) => stream.sync_status).map((stream) => (
           <p key={stream.id} className="font-label text-caption text-on-surface-variant">
             {stream.title ?? stream.kind}: {SYNC_LABELS[stream.sync_status ?? "idle"]}
+            {stream.sync_coverage && <span className="block">
+              Transactions since {stream.sync_coverage.history_start}
+              {stream.sync_coverage.scan_in_progress
+                ? ` · Import continuing (page ${stream.sync_coverage.next_page})`
+                : stream.sync_coverage.checked_before
+                  ? ` · Checked before ${stream.sync_coverage.checked_before}`
+                  : " · Waiting for first scan"}
+            </span>}
           </p>
         ))}
       </div>

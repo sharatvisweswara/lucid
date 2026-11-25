@@ -49,6 +49,7 @@ class StreamKind(enum.Enum):
     github = "github"
     jira = "jira"
     slack = "slack"
+    privacy = "privacy"
 
 
 class StreamMode(enum.Enum):
@@ -101,6 +102,30 @@ class Stream(Base):
     secret: Mapped["EncryptedSecret | None"] = relationship()
 
     __table_args__ = (UniqueConstraint("kind", "url", name="uq_streams_kind_url"),)
+
+
+class SourceObservation(Base):
+    """Versioned adapter-allowlisted provider facts, independent of model output."""
+
+    __tablename__ = "source_observations"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    stream_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("streams.id", ondelete="CASCADE"), nullable=False
+    )
+    record_type: Mapped[str] = mapped_column(String(40), nullable=False)
+    external_id: Mapped[str] = mapped_column(Text, nullable=False)
+    fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
+    payload: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    document_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("documents.id", ondelete="SET NULL"), nullable=True
+    )
+    observed_at: Mapped[datetime] = mapped_column(_ts, server_default=func.now())
+
+    __table_args__ = (
+        Index("ix_source_observations_item", "stream_id", "record_type", "external_id", "id"),
+        Index("ix_source_observations_document", "document_id"),
+    )
 
 
 class Source(Base):

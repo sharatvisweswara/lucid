@@ -722,6 +722,18 @@ export function useAddJiraStream() {
   });
 }
 
+export function useAddPrivacyStream() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (data: { token: string; environment: "live"; history_start: string }) =>
+      dataClient.addPrivacyStream(data),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: queryKeys.streams });
+      invalidateAfterIngest(qc);
+    },
+  });
+}
+
 export function useStartSlackOAuth() {
   return useMutation({
     mutationFn: () => dataClient.startSlackOAuth(),

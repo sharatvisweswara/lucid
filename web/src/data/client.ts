@@ -120,6 +120,11 @@ export interface DataClient {
     jql?: string;
     mode?: StreamMode;
   }): Promise<Stream>;
+  addPrivacyStream(data: {
+    token: string;
+    environment: "live";
+    history_start: string;
+  }): Promise<Stream>;
   startSlackOAuth(): Promise<{ authorize_url: string }>;
   selectSlackChannels(
     id: string,

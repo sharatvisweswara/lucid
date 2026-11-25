@@ -11,6 +11,7 @@ from hermione.api.schemas import (
     EmailStreamCreateRequest,
     GithubStreamCreateRequest,
     JiraStreamCreateRequest,
+    PrivacyStreamCreateRequest,
     SlackChannelSelectionRequest,
     SlackOAuthStartResponse,
     StreamCreateRequest,
@@ -116,6 +117,7 @@ def _to_model(stream: Stream, capture_status=None, sync_status=None) -> StreamMo
         config=safe_config,
         capture_status=capture,
         sync_status=sync_status,
+        sync_coverage=(stream.cursor or {}).get("coverage"),
     )
 
 
@@ -217,6 +219,34 @@ async def update_email_capture(stream_id: str, body: EmailCaptureUpdateRequest) 
         raise APIError("not_email_stream", "capture policy applies only to email streams", 400)
     statuses = await get_email_capture_statuses([stream.id])
     return _to_model(stream, statuses.get(stream.id))
+
+
+@router.post("/streams/privacy", response_model=StreamModel)
+async def create_privacy(body: PrivacyStreamCreateRequest) -> StreamModel:
+    from hermione.ingest.streams.privacy import BASES
+
+    try:
+        stream = await connect_source(
+            kind=StreamKind.privacy,
+            url=BASES[body.environment],
+            title="Privacy",
+            config={
+                "environment": body.environment,
+                "history_start": body.history_start.isoformat(),
+            },
+            mode=StreamMode.capture,
+            poll_interval_seconds=300,
+            secret_value=body.token.get_secret_value(),
+        )
+    except SourceValidationError as exc:
+        raise APIError("source_validation_failed", str(exc), 400) from None
+    except SyncQueueError as exc:
+        raise APIError("sync_queue_unavailable", str(exc), 503) from None
+    except IntegrityError:
+        raise APIError(
+            "stream_exists", "Privacy is already connected for this environment.", 409
+        ) from None
+    return _to_model(stream, sync_status="queued")
 
 
 @router.post("/streams/github", response_model=StreamModel)

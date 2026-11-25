@@ -22,6 +22,7 @@ log = logging.getLogger(__name__)
 class ChatAgentMessage:
     role: str
     content: str
+    source_document_ids: tuple[str, ...] = ()
 
 
 @dataclass
@@ -161,6 +162,13 @@ async def _stream_chat_turn_unlocked(
 
     if not messages or messages[-1].role != "user":
         raise ValueError("The final transcript message must be a user message.")
+
+    from hermione.ingest.policy import require_document_context
+
+    await require_document_context(
+        (document_id for message in messages for document_id in message.source_document_ids),
+        settings.chat_llm_provider_config,
+    )
 
     collector = ToolEvidenceCollector()
     prompt = _build_run_prompt(

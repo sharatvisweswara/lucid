@@ -724,7 +724,7 @@ const baseMockDataClient: DataClient = {
         dev_streams: false,
         graph_viz: true,
       },
-      supported_stream_kinds: ["rss", "email", "github", "jira", "slack"],
+      supported_stream_kinds: ["rss", "email", "github", "jira", "slack", "privacy"],
     };
   },
 
@@ -1277,6 +1277,21 @@ const baseMockDataClient: DataClient = {
         email: data.email,
         ...(data.jql ? { jql: data.jql } : {}),
       },
+    };
+    store.streams.push(stream);
+    return stream;
+  },
+
+  async addPrivacyStream(data) {
+    await mockDelay();
+    const stream = {
+      id: crypto.randomUUID(), kind: "privacy", mode: "capture" as const,
+      url: "https://api.privacy.com/v1",
+      title: "Privacy", enabled: true,
+      poll_interval_seconds: 300, last_polled_at: null, last_success_at: null,
+      consecutive_failures: 0, last_error: null, created_at: new Date().toISOString(),
+      config: { environment: data.environment, history_start: data.history_start },
+      sync_status: "queued" as const,
     };
     store.streams.push(stream);
     return stream;

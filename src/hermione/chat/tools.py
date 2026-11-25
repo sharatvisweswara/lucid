@@ -55,6 +55,12 @@ class ToolEvidenceCollector:
 def build_tools(collector: ToolEvidenceCollector) -> list:
     """Create the safe read-only tool set for one agent run."""
 
+    async def check_context(document_ids):
+        from hermione.config import settings
+        from hermione.ingest.policy import require_document_context
+
+        await require_document_context(document_ids, settings.chat_llm_provider_config)
+
     async def retrieve_context(
         query: str,
         limit: int | None = _MAX_CONTEXT_RESULTS,
@@ -66,6 +72,7 @@ def build_tools(collector: ToolEvidenceCollector) -> list:
         cleaned_limit = max(1, min(requested_limit, _MAX_CONTEXT_RESULTS))
         log.info("chat tool retrieve_context start query=%r limit=%d", query, cleaned_limit)
         rows = await search_chunks(query, limit=cleaned_limit)
+        await check_context([row.document_id for row in rows])
         collector.record(
             "retrieve_context",
             {"query": query, "limit": cleaned_limit},
@@ -100,6 +107,7 @@ def build_tools(collector: ToolEvidenceCollector) -> list:
         cleaned_limit = max(1, min(requested_limit, _MAX_DOCUMENT_RESULTS))
         log.info("chat tool search_documents start query=%r limit=%d", query, cleaned_limit)
         rows = await search(query, limit=cleaned_limit, expand=True)
+        await check_context([row.document_id for row in rows])
         collector.record(
             "search_documents",
             {"query": query, "limit": cleaned_limit},
@@ -147,6 +155,7 @@ def build_tools(collector: ToolEvidenceCollector) -> list:
             )
             return {"ok": False, "error": f"Document not found: {document_id}"}
 
+        await check_context([parsed])
         collector.record("open_document", {"document_id": document_id}, [parsed])
         log.info(
             "chat tool open_document done title=%r elapsed=%.2fs",
@@ -182,6 +191,7 @@ def build_tools(collector: ToolEvidenceCollector) -> list:
 
         rows = await get_document_links(parsed)
         limited = rows[:_MAX_RELATED_RESULTS]
+        await check_context([parsed, *(row.other_document_id for row in limited)])
         collector.record(
             "related_documents",
             {"document_id": document_id},
@@ -222,6 +232,12 @@ def build_tools(collector: ToolEvidenceCollector) -> list:
             result = await list_connections(
                 session, document_id=parsed, confirmed_only=True, after=after
             )
+        await check_context(
+            [
+                parsed,
+                *(item["document_id"] for row in result["items"] for item in row["participants"]),
+            ]
+        )
         collector.record(
             "confirmed_connections",
             {"document_id": document_id},
