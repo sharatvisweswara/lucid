@@ -23,6 +23,7 @@ from hermione.api.routers import (
     quarantine,
     query,
     streams,
+    teller,
 )
 from hermione.logging import setup_logging
 
@@ -75,6 +76,7 @@ def create_app() -> FastAPI:
         intelligence,
         entities,
         streams,
+        teller,
         ingest,
         processing,
     ):

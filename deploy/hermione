@@ -8,7 +8,13 @@ cd "$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)"
 backend_image=$(sed -n 's/^HERMIONE_BACKEND_IMAGE=//p' release.env)
 platform=$(sed -n 's/^HERMIONE_PLATFORM=//p' release.env)
 [ -n "$backend_image" ] && [ -n "$platform" ] || exit 1
-compose() { docker compose --env-file release.env --env-file operator.env -f compose.yaml "$@"; }
+compose() {
+  if [ -f compose.teller.yaml ]; then
+    docker compose --env-file release.env --env-file operator.env -f compose.yaml -f compose.teller.yaml "$@"
+  else
+    docker compose --env-file release.env --env-file operator.env -f compose.yaml "$@"
+  fi
+}
 case "${1:-help}" in
   setup)
     if [ ! -e operator.env ]; then cp operator.env.example operator.env; fi

@@ -125,6 +125,11 @@ export interface DataClient {
     environment: "live";
     history_start: string;
   }): Promise<Stream>;
+  getTellerConfig(): Promise<{ configured: boolean }>;
+  startTellerSetup(data: { history_start: string; stream_id?: string }): Promise<{ id: string; url: string; expires_in_seconds: number }>;
+  getTellerSetup(id: string): Promise<import("./types").TellerSetup>;
+  activateTellerSetup(id: string, accountIds: string[]): Promise<Stream>;
+  cancelTellerSetup(id: string): Promise<void>;
   startSlackOAuth(): Promise<{ authorize_url: string }>;
   selectSlackChannels(
     id: string,

@@ -50,6 +50,7 @@ class StreamKind(enum.Enum):
     jira = "jira"
     slack = "slack"
     privacy = "privacy"
+    teller = "teller"
 
 
 class StreamMode(enum.Enum):

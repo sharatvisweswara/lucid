@@ -29,11 +29,14 @@ Next execution sequence:
 2. **Privacy read-only sync implemented, locally verified and installed**: encrypted setup,
    immediate native poll, versioned provider observations, generic transaction
    documents, Activity/history coverage and local-only processing. App/backend
-   restarted and healthy; selected live-account acceptance remains open. No financial provider connected.
+   restarted and healthy; selected live-account acceptance remains open.
    See [acceptance evidence](history/privacy-read-only-2026-11-25.md).
-3. Add **Teller read-only accounts, postings and balances**, with enrollment,
-   account selection and pending/posted updates. Contract and fixture work for
-   both providers can proceed without live credentials.
+3. **Teller read-only integration implemented and locally verified**: Lucid-adapted
+   external-browser enrollment, mTLS, explicit account selection, balances and
+   mutable postings use the same encrypted secrets, native queue and generic
+   pipeline. App build ready; installation and real enrollment await the user's
+   Teller application/certificate reuse decision. No Lucid credentials copied.
+   See [acceptance evidence](history/teller-read-only-2026-11-25.md).
 4. Run a bounded cross-source pilot: email ↔ Privacy purchases, Privacy ↔ Teller
    postings, then transfers between owned accounts. Narrow candidates with typed
    evidence; assess ambiguous pairs with D3 and require review before factual use.
@@ -244,7 +247,7 @@ implementation, still needs product shaping, or should be retired.
 | `docs/history/selective-email-capture.md` | Milestone 3 / Personal Streams | Shipped and verified on `origin/main` through `5aec5ff`: Starred / Flagged default, explicit Capture all opt-in, safe status/settings controls, deterministic backend coverage, and real-stack API/worker/web/Playwright coverage. Richer capture rules remain deferred. |
 | `docs/plans/calendar-integration.md` | Milestone 3 / Personal Streams | Deferred by product decision (2026-08-17). ICS-first planning and a provider assessment are complete; do not implement until the iCloud public-link versus authenticated CalDAV/Google OAuth decision is reopened. |
 | `docs/plans/dev-streams.md` | Milestone 3 / Personal Streams | GitHub/Jira mutable-item model and cross-source reference extraction shipped; broader developer-source scope remains deferred. |
-| `docs/plans/finance-sources-and-reconciliation.md` | Milestone 3 / Finance knowledge | Active P1: Privacy read-only adapter, setup, versioned facts, generic documents, worker/Activity and local-only policy implemented, verified and installed; native setup visible, backend healthy. Live acceptance open. Next: Teller accounts/postings, then bounded cross-source matching and transfers using generic extraction/association/review. CSV excluded; fuzzy matches remain suggestions. |
+| `docs/plans/finance-sources-and-reconciliation.md` | Milestone 3 / Finance knowledge | Active P1: Privacy installed; Teller implemented and locally verified with app build ready. Teller installation/enrollment awaits application/certificate reuse decision; live acceptance open. Next: bounded cross-source matching and transfers using generic extraction/association/review. CSV excluded; fuzzy matches remain suggestions. |
 | `docs/history/dev-streams-implementation.md` | Milestone 3 / Personal Streams | Completed as-built record for stages 1-5, including `7526d4a` cross-reference links. |
 | `docs/plans/stream-triage.md` | Milestone 3 / Personal Streams | Core ledger/quarantine/admit/reject flow and deterministic review e2e coverage shipped; feedback learning remains deferred. |
 | `docs/history/docling-integration.md` | Milestone 1 / Core Corpus | Shipped in `33217d8`: Docling canonical JSON, derived markdown, and structure-aware chunking. |
@@ -306,12 +309,13 @@ Expand the corpus beyond documents into ongoing activity.
 - Cross-source relationship discovery beyond the shipped GitHub PR ↔ Jira ticket
   reference extraction (e.g., an email references a document discussed in a
   meeting)
-- [ ] **[P1] Privacy/Teller sources and reconciliation — active priority; Privacy verified in source.**
+- [ ] **[P1] Privacy/Teller sources and reconciliation — read-only adapters locally verified.**
   Teller account postings/balances and Privacy merchant/funding evidence, linked
   to existing order/receipt emails and documents, with reviewable cross-account
   transfers and no duplicate spending. Privacy read-only sync is implemented
-  and fixture-verified; installed app/backend healthy, live acceptance open. Next: Teller
-  account/posting integration, then a bounded cross-source review pilot. CSV is
+  and fixture-verified; installed app/backend healthy. Teller is implemented,
+  tested and built, awaiting the application/certificate decision before install
+  and real enrollment. Next: selected-account acceptance, then a bounded cross-source review pilot. CSV is
   out of scope; live enrollment/accounts/history remain an explicit gate. See
   `docs/plans/finance-sources-and-reconciliation.md`.
 - [x] Selective email capture by user signal: Starred / Flagged is the default

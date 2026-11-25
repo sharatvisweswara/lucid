@@ -8,7 +8,8 @@ export type SourceKind =
   | "github"
   | "jira"
   | "slack"
-  | "privacy";
+  | "privacy"
+  | "teller";
 
 export type ColorRole =
   | "neutral-strong"
@@ -41,6 +42,7 @@ export const SOURCE_KIND_REGISTRY: Record<SourceKind, SourceKindConfig> = {
   jira: { icon: "view_kanban", colorRole: "blue-deep", label: "Jira" },
   slack: { icon: "forum", colorRole: "purple", label: "Slack" },
   privacy: { icon: "credit_card", colorRole: "green", label: "Privacy" },
+  teller: { icon: "account_balance", colorRole: "blue", label: "Teller" },
 };
 
 const COLOR_ROLE_CLASSES: Record<ColorRole, string> = {
@@ -73,6 +75,7 @@ const SOURCE_NAME_TO_KIND: Record<string, SourceKind> = {
   jira: "jira",
   slack: "slack",
   privacy: "privacy",
+  teller: "teller",
 };
 
 const STREAM_KIND_TO_SOURCE: Record<string, SourceKind> = {
@@ -83,6 +86,7 @@ const STREAM_KIND_TO_SOURCE: Record<string, SourceKind> = {
   jira: "jira",
   slack: "slack",
   privacy: "privacy",
+  teller: "teller",
 };
 
 export function resolveSourceKind(

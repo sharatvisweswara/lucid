@@ -430,8 +430,11 @@ Privacy activity plus its funding/bank posting as independent spending.
 Privacy read-only setup, encrypted credentials, versioned observations, generic
 transaction documents and bounded sync are implemented, locally verified and
 installed after the approved restart; selected live-account acceptance remains open. See
-[the Privacy guide](../guides/privacy-source.md). Teller setup, mTLS/enrollment
-and account selection remain unimplemented. No CSV, duplicate email connector,
+[the Privacy guide](../guides/privacy-source.md). Teller setup, mTLS/enrollment,
+account selection, observations and generic transaction documents are now
+implemented and locally verified. Its app build is ready; installation and real
+enrollment await the application/certificate reuse decision. See
+[the Teller guide](../guides/teller-source.md). No CSV, duplicate email connector,
 payment/card-control actions, direct Lucid DB access or credential copying.
 Reject/confirm/undo and confirmed-only reads are installed. Do not repeat that
 foundation work or require another email-only benchmark before source adapters.
@@ -457,7 +460,7 @@ promise. Deliver and verify one slice before expanding it.
 | 3. Builder registry and two types | Implemented/installed 2026-11-24 | Bounded, versioned suggestions; empty/ambiguous cases retained |
 | 4. Review, read boundary and timeline | Implemented/installed 2026-11-24 | Correction/confirm/reject/undo and API/Ask/MCP boundary verified |
 | 5. Supervised cohort | Local run complete; ten current pairs user-confirmed | Narrow Amazon policy installed; unmatched/quality review remains possible without blocking provider work |
-| 6. Privacy/Teller | Privacy implemented/locally verified and installed; live acceptance open | Teller postings next, then reviewed cross-source pilot; live accounts/history/enrollment separately scoped |
+| 6. Privacy/Teller | Privacy installed; Teller implemented/locally verified and built | Teller application/certificate decision, install/enrollment and live acceptance, then reviewed cross-source pilot |
 
 The user authorized continuing without stopping for routine questions. Phases 1–4
 are installed and verified; the approved phase-5 run and ten confirmations are

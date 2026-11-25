@@ -3,10 +3,13 @@
 Status: **active next priority**, reprioritized by the user on 2026-11-25;
 requested 2026-11-16. The user subsequently authorized implementing Privacy first.
 The read-only Privacy slice is implemented, locally verified and installed after
-the user-approved app/backend restart; selected live-account acceptance remains open. Teller is
-unimplemented. No real provider connection, credential copying or financial-data
-import was performed. See [Privacy acceptance](../history/privacy-read-only-2026-11-25.md)
-and [setup/credential guide](../guides/privacy-source.md).
+the user-approved app/backend restart; selected live-account acceptance remains open.
+Teller was subsequently authorized, implemented using Lucid source and locally
+verified; its app build is ready. Installation and real enrollment await the
+application/certificate reuse decision. This implementation did not read/copy
+Lucid credentials or call real banks. See [Privacy acceptance](../history/privacy-read-only-2026-11-25.md),
+[Teller acceptance](../history/teller-read-only-2026-11-25.md) and
+[Teller setup](../guides/teller-source.md).
 
 Architecture constraint added 2026-11-16: acquisition and provider normalization
 belong in stream handlers. Classification, class-based information extraction,
@@ -327,7 +330,7 @@ is insufficient; no further hidden-ID run is needed before this pilot.
 |---|---|---|
 | F0 — Provider contracts and fixtures | Map provider/account identities, amount/date roles, observations and citations onto the installed shared lifecycle; sanitized fixtures for both providers | Deterministic mappings distinguish purchases, funding, duplicates and transfers; typed provider fields retained without LLM re-extraction; no domain branches in shared orchestration |
 | F1 — Privacy read-only source | Implemented, locally verified and installed: GET-only card/activity sync, validated encrypted setup plus atomic native first poll, versioned observations, generic transaction documents, Activity/history coverage and local-only processing | Fixture lifecycle, replay/crash boundaries, native worker and generic policy checks passed. Installed backend ready and native setup visible; authorized selected-history live acceptance remains open. No real-provider/inference throughput claim. |
-| F2 — Teller read-only source | Enrollment and mTLS, selected-account observations/postings/balances, immediate bounded sync and basic account inspection | Retry/crash replay idempotent; checkpoints don't outrun writes; same-ID changes and pending replacements retained; repeated purchases distinct; partial account failure honest; selected-account live acceptance |
+| F2 — Teller read-only source | Implemented and locally verified: Lucid-adapted enrollment and mTLS, encrypted selected-account setup, observations/postings/balances, immediate bounded sync and account inspection; app built | Fixture queue/worker, real loopback mTLS, replay/update/partial-failure and desktop/narrow browser checks passed. Application/certificate reuse decision, installation and selected-account live acceptance remain open. |
 | F3 — Cross-source association pilot | Registered builders reuse existing extraction/review services for email ↔ Privacy and Privacy ↔ Teller; bounded D3 assessment of ambiguous pairs | Naturally differing IDs supported; ordinary matches/nonmatches reviewed; amount/currency/date roles and merchant evidence explicit; splits/refunds/ambiguity handled; veto/undo survives reruns; suggestions stay separate from facts |
 | F4 — Money movement | Persistent paired/multi-leg movement records, review and reporting treatment | Savings transfer and card payment traced end to end; ambiguity/one-sided/FX/fees/batches stay explicit; no leg double-used under concurrency; account cash flow preserved and consolidated totals not doubled |
 | F5 — Retrieval and operational release | Finance view/review, typed API/MCP queries and citations, backups, diagnostics and documentation | Exact totals with coverage semantics; citations resolve to source versions/documents; disconnect/reconnect/delete/restore checks; M4 workload and real-provider end-to-end walkthrough |
@@ -340,7 +343,8 @@ installed matching/decision infrastructure; they do not require another generic
 framework. Do not wait for a full finance dashboard before the cross-source pilot.
 Privacy was implemented directly under the user's subsequent instruction; no
 new implementation workers were dispatched. Its F0 provider mappings and generic
-observation journal are in place; Teller mappings remain for F2. The full ledger,
+observation journal are in place; F2 Teller mappings and setup are also implemented
+and locally verified. The full ledger,
 allocations and finance query surfaces are not prerequisites to the installed
 generic pipeline and have not been implemented by F1.
 

@@ -621,6 +621,17 @@ class QuarantineResponse(BaseModel):
 # --- streams -----------------------------------------------------------------
 
 
+class StreamAccountCoverageModel(BaseModel):
+    id: str
+    name: str
+    error: str | None = None
+    checked_before: date | None = None
+    ledger_balance: str | None = None
+    available_balance: str | None = None
+    currency: str | None = None
+    balance_checked_at: datetime | None = None
+
+
 class StreamCoverageModel(BaseModel):
     """Safe history scope; a successful poll is not necessarily a complete scan."""
 
@@ -628,6 +639,7 @@ class StreamCoverageModel(BaseModel):
     checked_before: date | None = None
     scan_in_progress: bool
     next_page: int = Field(ge=1)
+    accounts: list[StreamAccountCoverageModel] | None = None
 
 
 class StreamModel(BaseModel):

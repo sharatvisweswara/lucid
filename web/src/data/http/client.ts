@@ -601,6 +601,31 @@ export function createHttpDataClient(backendOrigin: string): DataClient {
     });
   },
 
+  getTellerConfig() {
+    return apiFetch(baseUrl, "/streams/teller/config");
+  },
+  async startTellerSetup(data) {
+    const result = await apiFetch<{ id: string; url: string; expires_in_seconds: number }>(baseUrl, "/streams/teller/connect", {
+      method: "POST", body: JSON.stringify(data),
+    });
+    const target = new URL(result.url, baseUrl);
+    if (target.origin !== new URL(baseUrl).origin || target.pathname !== "/api/streams/teller/browser/enroll" || target.search || target.username || !target.hash) {
+      throw new Error("Bank connection link is invalid. Start again.");
+    }
+    return { ...result, url: target.href };
+  },
+  getTellerSetup(id) {
+    return apiFetch(baseUrl, `/streams/teller/connect/${id}`);
+  },
+  activateTellerSetup(id, accountIds) {
+    return apiFetch(baseUrl, `/streams/teller/connect/${id}/activate`, {
+      method: "POST", body: JSON.stringify({ account_ids: accountIds }),
+    });
+  },
+  async cancelTellerSetup(id) {
+    await apiFetch(baseUrl, `/streams/teller/connect/${id}`, { method: "DELETE" });
+  },
+
   startSlackOAuth(): Promise<{ authorize_url: string }> {
     return apiFetch<{ authorize_url: string }>(baseUrl, "/streams/slack/oauth/start", {
       method: "POST",

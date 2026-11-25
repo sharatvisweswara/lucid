@@ -16,6 +16,7 @@ import {
 import type { DataClientError, EmailCaptureStrategy } from "@/data/types";
 import type { ConnectorKind } from "./connectors";
 import { CONNECTORS } from "./connectors";
+import { TellerConfig } from "./TellerConfig";
 
 interface ConnectorConfigViewProps {
   kind: ConnectorKind;
@@ -542,6 +543,7 @@ export function ConnectorConfigView({ kind, onBack, onIngested }: ConnectorConfi
         {kind === "jira" && <JiraConfig onIngested={onIngested} />}
         {kind === "slack" && <SlackConfig onIngested={onIngested} />}
         {kind === "privacy" && <PrivacyConfig onIngested={onIngested} />}
+        {kind === "teller" && <TellerConfig onIngested={onIngested} />}
       </div>
     </div>
   );

@@ -31,11 +31,17 @@ export function DataStreamsSection({ onSelectConnector }: DataStreamsSectionProp
             {stream.sync_coverage && <span className="block">
               Transactions since {stream.sync_coverage.history_start}
               {stream.sync_coverage.scan_in_progress
-                ? ` · Import continuing (page ${stream.sync_coverage.next_page})`
+                ? stream.sync_coverage.accounts ? " · Account sync continuing" : ` · Import continuing (page ${stream.sync_coverage.next_page})`
                 : stream.sync_coverage.checked_before
                   ? ` · Checked before ${stream.sync_coverage.checked_before}`
                   : " · Waiting for first scan"}
             </span>}
+            {stream.sync_coverage?.accounts?.map((account) => <span key={account.id} className="block">
+              {account.name}: {account.error ? "Needs attention" : account.checked_before ? `History checked before ${account.checked_before}` : "Waiting for sync"}
+              {account.currency && account.ledger_balance !== null && account.ledger_balance !== undefined && ` · Balance ${account.currency} ${account.ledger_balance}`}
+              {account.currency && account.available_balance !== null && account.available_balance !== undefined && ` · Available ${account.currency} ${account.available_balance}`}
+              {account.balance_checked_at && ` · Balance checked ${new Date(account.balance_checked_at).toLocaleString()}`}
+            </span>)}
           </p>
         ))}
       </div>

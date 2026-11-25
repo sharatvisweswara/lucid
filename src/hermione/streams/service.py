@@ -509,11 +509,14 @@ async def record_stream_failure(
     stream_id: uuid.UUID,
     error: str,
     threshold: int,
+    *,
+    disable_on_threshold: bool = True,
 ) -> None:
     """Increment consecutive_failures and store sanitized error.
 
-    At or above threshold, the stream is disabled.
-    Only call for transport-level errors, not per-entry content failures.
+    At or above threshold, the stream is disabled unless the caller reports a
+    partial failure: healthy scopes must keep polling while failed scopes retry.
+    Use for transport or scoped-provider failures, not per-entry content failures.
     """
     outcome(failed=True)
     sanitized = _sanitize_error(error)
@@ -526,7 +529,9 @@ async def record_stream_failure(
         stream.consecutive_failures += 1
         stream.last_error = sanitized
 
-        if stream.consecutive_failures >= threshold:
+        if not disable_on_threshold:
+            stream.last_polled_at = datetime.now(UTC)
+        if disable_on_threshold and stream.consecutive_failures >= threshold:
             stream.enabled = False
             log.warning(
                 "stream %s disabled after %d failures: %s",

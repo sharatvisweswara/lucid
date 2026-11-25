@@ -133,6 +133,10 @@ async def poll_stream(stream_id: str) -> None:
             from hermione.ingest.streams.jira import poll_jira_stream
 
             await poll_jira_stream(stream)
+        elif stream.kind == StreamKind.teller:
+            from hermione.ingest.streams.teller import poll_teller_stream
+
+            await poll_teller_stream(stream)
         elif stream.kind == StreamKind.privacy:
             from hermione.ingest.streams.privacy import poll_privacy_stream
 

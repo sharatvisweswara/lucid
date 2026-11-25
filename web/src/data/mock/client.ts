@@ -724,7 +724,7 @@ const baseMockDataClient: DataClient = {
         dev_streams: false,
         graph_viz: true,
       },
-      supported_stream_kinds: ["rss", "email", "github", "jira", "slack", "privacy"],
+      supported_stream_kinds: ["rss", "email", "github", "jira", "slack", "privacy", "teller"],
     };
   },
 
@@ -1296,6 +1296,12 @@ const baseMockDataClient: DataClient = {
     store.streams.push(stream);
     return stream;
   },
+
+  async getTellerConfig() { return { configured: false }; },
+  async startTellerSetup() { throw new Error("Teller connection requires a configured backend."); },
+  async getTellerSetup() { throw new Error("Teller connection requires a configured backend."); },
+  async activateTellerSetup() { throw new Error("Teller connection requires a configured backend."); },
+  async cancelTellerSetup() {},
 
   async startSlackOAuth() {
     await mockDelay();

@@ -566,7 +566,19 @@ export interface Stream {
     checked_before: string | null;
     scan_in_progress: boolean;
     next_page: number;
+    accounts?: { id: string; name: string; error: string | null; checked_before: string | null;
+      ledger_balance?: string | null; available_balance?: string | null;
+      currency?: string | null; balance_checked_at?: string | null }[] | null;
   } | null;
+}
+
+export interface TellerSetup {
+  id: string;
+  status: "pending" | "discovering" | "select_accounts" | "saving" | "completed" | "failed" | "cancelled" | "expired";
+  stream_id: string | null;
+  accounts: { id: string; name: string | null; type: string; subtype: string | null; status?: string | null;
+    last_four: string | null; currency: string;
+    capabilities: { transactions: boolean; balances: boolean } }[];
 }
 
 export interface DataClientError {
