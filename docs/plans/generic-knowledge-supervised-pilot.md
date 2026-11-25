@@ -1,7 +1,8 @@
 # Correctable understanding and supervised document connections
 
 Reviewed plan, updated **2026-11-24**. The user authorized continuing the approved
-sequence and stopping only for actual questions. **Phases 1–2 are merged into main and installed. Phases 3–4 are implemented and locally verified**, with their installation pending this verification pass.
+sequence and stopping only for actual questions. **Phases 1–4 are implemented, locally verified, merged into main and installed.**
+Hermione was relaunched with backend readiness verified and matching disabled.
 The private phase-5 cohort remains a separate explicit approval before any
 proposal generation or targeted reanalysis. See the
 [quality evidence](../history/understanding-quality-2026-11-24.md) and
@@ -254,7 +255,7 @@ deleted evidence indefinitely.
 
 ## Phase 3 — Suggested order and reservation connections
 
-**Implemented and locally verified 2026-11-24.** Both registrations share the bounded
+**Implemented, locally verified, merged and installed 2026-11-24.** Both registrations share the bounded
 engine, native queue, indexed effective-input projection and versioned proposal
 lifecycle. See [the verification record](../history/document-connections-2026-11-24.md).
 
@@ -306,7 +307,7 @@ fixture; do not invent a real match or expand capture to manufacture one.
 
 ## Phase 4 — Review, confirmed reads and a useful timeline
 
-**Implemented and locally verified 2026-11-24.** Detail-first cards, Suggestions,
+**Implemented, locally verified, merged and installed 2026-11-24.** Detail-first cards, Suggestions,
 individual review/undo, source updates, current API/Ask/MCP/chat reads and cache
 withdrawal passed the synthetic integration/browser/restore matrix. Actual local
 Ask behavior and its initial terminology failure are recorded; no universal model

@@ -112,4 +112,38 @@ and let the user adjudicate/correct/confirm. Do not broaden capture to find pair
 
 Verification logs, raw synthetic model responses and private manifest are retained
 locally; private document contents/identifiers are excluded from this repository.
-Installation identities and running-health receipt are recorded after build.
+Installation identities and running-health receipt follow.
+
+## Installed and merged
+
+Source **f38f437** is merged into local main and installed. The Tauri app was
+rebuilt offline, its ad-hoc deep signature verified, and Hermione relaunched.
+The executable hash matches the built bundle.
+
+- Backend arm64 image: `4fad31817d76c066560a1e3f86c3d321c5e986dbaec182d0a2925fd620006e7f`.
+- Web arm64 image: `7f079f9f2021ea503f1e09e78c65a4e51590c38d0ad71823dc1ae24578a22733`.
+- Schema: `f2b5c8d1e4a7`; migration, API/worker/web restart, liveness, readiness,
+  bootstrap and served production web passed. Served HTML exactly matches the
+  verified build. All 323 archived backend/migration/script files matched the
+  image; both registered builders import successfully.
+- Desktop executable SHA-256:
+  `87d0b165fb3e2a7f91afe317b9c62a0ca63cc5a5fb7ddbbae56df82d4c7c9747`.
+- Local source-layer backend/web builds reused cached verified dependencies via
+  Podman's native builder, with no pulls or dependency installation. The first
+  archive command named an absent directory and failed before building; corrected
+  context succeeded. This is not a clean released artifact or remote acceptance.
+- Active work drained before shutdown. A private **7,617,026-byte** database dump,
+  previous app and configuration are retained in the dated walkthrough backup.
+  Operator configuration/key are unchanged; no volume reset.
+- Pilot remains **disabled with an empty cohort**, capability is false, and actual
+  proposal/confirmed tables are empty. No private reanalysis, matching, backfill
+  or installation inference was started.
+- The 24-document proposed manifest is saved privately under Hermione's
+  Application Support `Pilots/document-connections-20261124` directory. All 24
+  originals are retained/ready and their old results are policy-stale; bounded
+  targeted reanalysis is part of the requested approval, not already running.
+
+The normal walkthrough app/services remain running. Temporary synthetic services
+and the task-owned database fixture are cleaned after evidence capture. No push,
+publication, new source enrollment or hosted disclosure occurred. Phase 5 awaits
+the user's cohort approval and later per-suggestion adjudication.
