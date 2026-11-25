@@ -8,11 +8,14 @@ router = APIRouter()
 
 
 def _capabilities() -> Capabilities:
+    from hermione.associations.indexing import enabled
+
     return Capabilities(
         triage=True,
         handled_state=True,
         dev_streams=True,
         graph_viz=False,
+        associations=enabled(),
     )
 
 

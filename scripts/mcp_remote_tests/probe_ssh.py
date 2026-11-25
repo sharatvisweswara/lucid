@@ -284,7 +284,7 @@ async def lifecycle(ssh, bundle, container, guarded):
             await finish(proc)
             await count(0)
             print(
-                "PASS: real released entrypoint, all 18 full schemas, empty lists, "
+                f"PASS: real released entrypoint, all {len(TOOL_NAMES)} schemas, empty lists, "
                 "three refusal envelopes, SDK error, idle EOF",
                 flush=True,
             )

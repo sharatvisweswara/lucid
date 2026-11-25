@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@/data/hooks", () => ({
+  useCapabilities: () => ({ data: { associations: false } }),
   useArchiveInboxItem: () => ({ mutate: mocks.archiveMutate }),
   useCancelInboxSnooze: () => ({ mutate: mocks.cancelSnoozeMutate, isPending: false }),
   useDeleteDocument: () => ({ mutate: mocks.deleteMutate, isPending: false }),

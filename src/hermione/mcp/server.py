@@ -31,6 +31,28 @@ async def document_understanding(document_id: str) -> str:
     return json.dumps(result, ensure_ascii=False) if result is not None else "Document not found"
 
 
+@mcp.tool()
+async def confirmed_document_connections(document_id: str, cursor: str = "") -> str:
+    """Read only current user-confirmed connections with lineage and source passages.
+
+    Suggestions, deferred/rejected connections and withdrawn confirmations are
+    excluded. A cursor requests the next bounded page. This tool makes no decision.
+    """
+    from hermione.associations.reads import list_connections
+    from hermione.db import async_session
+
+    try:
+        identifier = uuid.UUID(document_id)
+        after = uuid.UUID(cursor) if cursor else None
+    except ValueError:
+        return "Exact document and cursor UUIDs are required"
+    async with async_session() as session:
+        result = await list_connections(
+            session, document_id=identifier, confirmed_only=True, after=after
+        )
+    return json.dumps(result, ensure_ascii=False)
+
+
 def _exact_entity_id(value: object, label: str) -> str | None:
     """Return an actionable error unless an MCP caller supplied one exact entity ID."""
     if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
@@ -136,9 +158,13 @@ async def retrieve_chunks(query: str, limit: int = 20, source_type: str = "") ->
 @mcp.tool()
 async def answer(question: str, source_type: str = "") -> str:
     """Ask a question and get an answer grounded in the knowledge base."""
+    from hermione.associations.cache import ConnectionContextChanged
     from hermione.query.service import answer as _answer
 
-    result = await _answer(question, source_type=source_type or None)
+    try:
+        result = await _answer(question, source_type=source_type or None)
+    except ConnectionContextChanged as exc:
+        return str(exc)
 
     text = result.text
     if result.sources:

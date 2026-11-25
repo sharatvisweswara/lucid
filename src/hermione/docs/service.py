@@ -231,9 +231,12 @@ async def delete_document(document_id: uuid.UUID) -> bool:
     ``document_id`` set to NULL.
     """
     async with async_session() as session:
-        doc = await session.get(Document, document_id)
+        doc = await session.get(Document, document_id, with_for_update=True)
         if doc is None:
             return False
+        from hermione.associations.cache import invalidate_answers
+
+        await invalidate_answers(session, [document_id])
         await session.execute(sa_delete(Document).where(Document.id == document_id))
         await session.commit()
         return True

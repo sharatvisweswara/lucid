@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[2]
 FIXTURE = Path(__file__).with_name("stdio_fixture.py")
 TOOL_NAMES = {
     "document_understanding",
+    "confirmed_document_connections",
     "ingest_url",
     "ingest_note",
     "list_documents",
@@ -142,7 +143,7 @@ class StdioTests(unittest.IsolatedAsyncioTestCase):
         inventory = json.loads(stdout)
         tools = (await self.request("tools/list"))["result"]["tools"]
         self.assertEqual({t["name"] for t in tools}, TOOL_NAMES)
-        # Full schemas/metadata come from existing registrations, without 18 mirrored fixtures.
+        # Full schemas/metadata come from existing registrations, without mirrored fixtures.
         self.assertEqual(tools, inventory["tools"])
         for tool in tools:
             self.assertIn("inputSchema", tool)

@@ -13,6 +13,8 @@ import tempfile
 import uuid
 from pathlib import Path
 
+from test_stdio import TOOL_NAMES
+
 ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -115,7 +117,7 @@ async def lifecycle(bundle, compose, container):
         process, _ = await start(str(bundle / "mcp-stdio.sh"))
         await initialize(process)
         tools = (await request(process, "tools/list"))["result"]["tools"]
-        assert len(tools) == 18
+        assert {tool["name"] for tool in tools} == TOOL_NAMES
         refusal = (
             await request(
                 process,

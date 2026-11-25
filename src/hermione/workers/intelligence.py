@@ -41,6 +41,8 @@ async def _run_ask(query: str, scope: QueryScopeModel | None = None) -> tuple[di
         for s in result.sources
     ]
     payload = {"answer": result.text, "citations": citations}
+    if result.connection_context:
+        payload["connection_context"] = result.connection_context
     preview = first_sentence(result.text) or result.text[:120]
     return payload, preview
 

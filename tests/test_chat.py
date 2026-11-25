@@ -333,8 +333,8 @@ async def test_chat_tools_handle_invalid_document_id():
     from hermione.chat.tools import ToolEvidenceCollector, build_tools
 
     collector = ToolEvidenceCollector()
-    _retrieve_context, _search_documents, open_document, _related_documents = build_tools(
-        collector
+    _retrieve_context, _search_documents, open_document, _related_documents, _confirmed = (
+        build_tools(collector)
     )
 
     result = await open_document("not-a-uuid")
@@ -348,7 +348,9 @@ async def test_chat_tools_normalize_null_limits_to_defaults():
     from hermione.chat.tools import ToolEvidenceCollector, build_tools
 
     collector = ToolEvidenceCollector()
-    retrieve_context, search_documents, _open_document, _related_documents = build_tools(collector)
+    retrieve_context, search_documents, _open_document, _related_documents, _confirmed = (
+        build_tools(collector)
+    )
 
     with (
         patch("hermione.chat.tools.search_chunks", new_callable=AsyncMock) as search_chunks,

@@ -36,6 +36,7 @@ class SearchResult:
     source_name: str = ""
     content_type: str = ""
     source_meta: dict = field(default_factory=dict)
+    confirmed_connection_ids: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -154,7 +155,9 @@ async def search_page(
             )
 
     if expand and results and len(results) < safe_limit and safe_offset == 0:
-        results = await _expand_with_related(results, safe_limit)
+        results = await _expand_with_related(
+            results, safe_limit, scope=scope, source_type=source_type
+        )
         total_count = max(total_count, len(results))
 
     return SearchPage(
@@ -169,26 +172,41 @@ async def search_page(
 async def _expand_with_related(
     results: list[SearchResult],
     limit: int,
+    *,
+    scope: QueryScope | None = None,
+    source_type: str | None = None,
 ) -> list[SearchResult]:
-    """Append entity-linked documents not already in results."""
+    """Append scoped legacy hints and current explicitly confirmed neighbours."""
     from hermione.graph.service import get_related_document_ids
 
     existing_ids = {r.document_id for r in results}
     top_ids = [r.document_id for r in results[: min(5, len(results))]]
     related = await get_related_document_ids(top_ids, exclude_ids=existing_ids)
-    if not related:
-        return results
-
-    slots = limit - len(results)
-    to_add = related[:slots]
+    from hermione.associations.reads import confirmed_for_documents
 
     async with async_session() as session:
-        for doc_id, link_score in to_add:
-            row = await session.execute(
+        connections = await confirmed_for_documents(session, top_ids, both=False)
+        confirmed_ids = {}
+        for connection in connections:
+            for participant in connection["participants"]:
+                other = uuid.UUID(participant["document_id"])
+                if other not in existing_ids:
+                    confirmed_ids.setdefault(other, []).append(connection["id"])
+        combined = dict(related)
+        for doc_id in confirmed_ids:
+            combined[doc_id] = max(combined.get(doc_id, 0), 1.0)
+        for doc_id, link_score in sorted(
+            combined.items(), key=lambda item: (-item[1], str(item[0]))
+        ):
+            if len(results) >= limit:
+                break
+            stmt = (
                 select(Document)
                 .options(joinedload(Document.summary), joinedload(Document.source))
-                .where(Document.id == doc_id)
+                .where(Document.id == doc_id, Document.status == DocumentStatus.ready)
             )
+            stmt = await _apply_scope(stmt, source_type, scope)
+            row = await session.execute(stmt)
             doc = row.scalar_one_or_none()
             if doc is None:
                 continue
@@ -207,6 +225,7 @@ async def _expand_with_related(
                     source_name=doc.source.name if doc.source else "",
                     content_type=doc.content_type,
                     source_meta=doc.source_meta or {},
+                    confirmed_connection_ids=confirmed_ids.get(doc_id, []),
                 )
             )
     return results
@@ -269,6 +288,7 @@ class AnswerResult:
 
     text: str
     sources: list[DocumentSource]
+    connection_context: dict | None = None
 
 
 async def answer(
@@ -285,7 +305,26 @@ async def answer(
         return AnswerResult(text="No relevant content found in the knowledge base.", sources=[])
 
     context = [(c.title, c.content) for c in chunks]
-    response = await llm_answer(question, context)
+    from hermione.associations.context import answer_context
+
+    async with async_session() as session:
+        confirmed = await answer_context(session, {chunk.document_id for chunk in chunks})
+    kwargs = {"confirmed_connections": confirmed} if confirmed else {}
+    response = await llm_answer(question, context, **kwargs)
+    from hermione.associations.indexing import enabled
+    from hermione.understanding.evidence import fingerprint
+
+    metadata = None
+    if enabled() or confirmed:
+        metadata = {
+            "document_ids": [str(key) for key in sorted({chunk.document_id for chunk in chunks})],
+            "fingerprint": fingerprint(confirmed),
+        }
+        from hermione.associations.cache import ConnectionContextChanged, current
+
+        async with async_session() as session:
+            if not await current(session, metadata):
+                raise ConnectionContextChanged()
 
     # Deduplicate to one entry per document, keeping the first (highest-scoring)
     # chunk as the anchor for the citation jump.
@@ -320,7 +359,7 @@ async def answer(
                 )
             )
 
-    return AnswerResult(text=response, sources=sources)
+    return AnswerResult(text=response, sources=sources, connection_context=metadata)
 
 
 async def _ranked_chunks(

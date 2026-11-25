@@ -204,4 +204,39 @@ def build_tools(collector: ToolEvidenceCollector) -> list:
             for row in limited
         ]
 
-    return [retrieve_context, search_documents, open_document, related_documents]
+    async def confirmed_connections(document_id: str, cursor: str = "") -> dict[str, Any]:
+        """Read only current reader-confirmed connections and their source lineage.
+
+        Unreviewed suggestions, rejected pairs and withdrawn confirmations are excluded.
+        Use the returned cursor for another bounded page; no inference is performed.
+        """
+        from hermione.associations.reads import list_connections
+        from hermione.db import async_session
+
+        try:
+            parsed = uuid.UUID(document_id)
+            after = uuid.UUID(cursor) if cursor else None
+        except ValueError:
+            return {"ok": False, "error": "Exact document and cursor UUIDs are required"}
+        async with async_session() as session:
+            result = await list_connections(
+                session, document_id=parsed, confirmed_only=True, after=after
+            )
+        collector.record(
+            "confirmed_connections",
+            {"document_id": document_id},
+            [
+                uuid.UUID(item["document_id"])
+                for row in result["items"]
+                for item in row["participants"]
+            ],
+        )
+        return result
+
+    return [
+        retrieve_context,
+        search_documents,
+        open_document,
+        related_documents,
+        confirmed_connections,
+    ]

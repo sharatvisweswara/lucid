@@ -66,6 +66,7 @@ export interface Capabilities {
   handled_state: boolean;
   dev_streams: boolean;
   graph_viz: boolean;
+  associations?: boolean;
 }
 
 export interface Bootstrap {
@@ -603,4 +604,52 @@ export interface ActivityResponse {
   observed_at: string;
   history_started_at: string | null;
   worker_status: "online" | "offline" | "unknown";
+}
+
+export type ConnectionState = "suggested" | "confirmed" | "needs_review" | "rejected" | "deferred";
+export type ConnectionAction = "confirm" | "reject" | "defer" | "revoke" | "restore";
+export interface ConnectionReview {
+  action: ConnectionAction;
+  input_hash: string;
+  review_version: number;
+  idempotency_key: string;
+  defer_until?: string;
+}
+export interface ConnectionParticipant {
+  role: string;
+  document_id: string;
+  object_revision_id: string;
+  object_key: string;
+  source_title: string;
+  details: Record<string, string | null | Record<string, string | null>[]>;
+  event: { status: string | null; times: { role: string; value: string }[]; scope: string | null; reference: string | null };
+  observed_at: string;
+  passages: { field: string; text: string; anchor: SourceAnchor }[];
+  saved_fields: string[];
+  detail_limits?: Record<string, { shown: number; total: number }>;
+}
+export interface DocumentConnection {
+  id: string;
+  builder_id: string;
+  label: string;
+  predicate: string;
+  version: number;
+  input_hash: string;
+  review_version: number;
+  status: ConnectionState;
+  applicable: boolean;
+  comparison: { kind: "reference" | "similarity"; reasons: string[]; contradictions: string[]; missing: string[] };
+  created_at: string;
+  confirmation: { decision_id: string; origin: "user" } | null;
+  defer_until: string | null;
+  participants: ConnectionParticipant[];
+  previous_decision?: { action: string; at: string } | null;
+}
+export interface ConnectionPage {
+  enabled: boolean;
+  items: DocumentConnection[];
+  cursor: string | null;
+  in_cohort?: boolean;
+  visible_limit?: boolean;
+  coverage?: { status?: string; objects?: number; indexed_objects?: number; pending: number; candidate_limit: boolean; pilot_limit: boolean; missing: string[]; missing_scope?: number; ambiguous_identity?: number; stale_classes?: number };
 }

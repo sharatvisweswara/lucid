@@ -569,3 +569,29 @@ def test_offline_helper_rejects_different_valid_runtime_cors(cors_payload):
     result = run_offline_helper(cors_payload)
     assert result.returncode == 42
     assert result.stdout == result.stderr == b""
+
+
+def test_offline_helper_preserves_typed_pilot_document_ids(cors_payload):
+    identifiers = ["00000000-0000-4000-8000-000000000017"]
+    fields = {
+        "ASSOCIATIONS_ENABLED": "true",
+        "ASSOCIATION_PILOT_DOCUMENTS": json.dumps(identifiers),
+    }
+    cors_payload["env"] += "\n" + "\n".join(f"{key}={value}" for key, value in fields.items())
+    for runtime in cors_payload["runtime_envs"]:
+        runtime.update(fields)
+    result = run_offline_helper(cors_payload)
+    assert result.returncode == 0
+    validated = json.loads(result.stdout)
+    restored = validated["environment"]
+    assert json.loads(restored["ASSOCIATION_PILOT_DOCUMENTS"]) == identifiers
+    again = run_offline_helper(
+        {
+            "env": "\n".join(f"{key}={value}" for key, value in restored.items()),
+            "runtime_envs": [restored],
+            "checksums": cors_payload["checksums"],
+            "proof": validated["proof"],
+        }
+    )
+    assert again.returncode == 0
+    assert json.loads(again.stdout)["environment"] == restored

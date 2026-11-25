@@ -66,6 +66,11 @@ async def create_session(
     async with async_session() as session:
         existing = await _find_by_query(session, mode, cleaned, cleaned_scope)
         if existing is not None:
+            if existing.status == "ready" and (existing.result or {}).get("connection_context"):
+                from hermione.associations.cache import current
+
+                if not await current(session, existing.result["connection_context"]):
+                    existing.status = "failed"
             should_run = existing.status == "failed"
             if should_run:
                 existing.status = "pending"
@@ -111,7 +116,19 @@ async def _find_by_query(
 async def get_session(session_id: uuid.UUID) -> IntelligenceSession | None:
     """Return a single session by id, or ``None`` if it doesn't exist."""
     async with async_session() as session:
-        return await session.get(IntelligenceSession, session_id)
+        row = await session.get(IntelligenceSession, session_id)
+        if row and row.status == "ready" and (row.result or {}).get("connection_context"):
+            from hermione.associations.cache import CHANGED, current
+
+            if not await current(session, row.result["connection_context"]):
+                row.status, row.result, row.error, row.preview = (
+                    "failed",
+                    None,
+                    CHANGED,
+                    "Connections changed — ask again",
+                )
+                await session.commit()
+        return row
 
 
 async def mark_processing(session_id: uuid.UUID) -> None:
@@ -121,7 +138,31 @@ async def mark_processing(session_id: uuid.UUID) -> None:
 
 async def complete_session(session_id: uuid.UUID, result: dict, preview: str) -> None:
     """Mark a session ``ready`` with its computed *result* and *preview*."""
-    await _set_fields(session_id, status="ready", result=result, preview=preview, error=None)
+    async with async_session() as session:
+        if result.get("connection_context"):
+            from hermione.associations.cache import CHANGED, current
+
+            if not await current(session, result["connection_context"], lock=True):
+                await session.execute(
+                    update(IntelligenceSession)
+                    .where(IntelligenceSession.id == session_id)
+                    .values(
+                        status="failed",
+                        result=None,
+                        preview="Connections changed — ask again",
+                        error=CHANGED,
+                    )
+                )
+                await session.commit()
+                return
+        await session.execute(
+            update(IntelligenceSession)
+            .where(IntelligenceSession.id == session_id)
+            .values(
+                status="ready", result=result, preview=preview, error=None, updated_at=func.now()
+            )
+        )
+        await session.commit()
 
 
 async def fail_session(session_id: uuid.UUID, error: str) -> None:

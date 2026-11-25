@@ -48,7 +48,7 @@ try:
             if isinstance(value, str) and decoder.field_is_complex(field):
                 value = decoder.decode_complex_value(name, field, value)
             normalized[name] = value
-        return Settings(_env_file=None, **normalized).model_dump()
+        return Settings(_env_file=None, **normalized).model_dump(mode="json")
 
     expected = parse_settings(values)
     for runtime in data.get('runtime_envs', []):

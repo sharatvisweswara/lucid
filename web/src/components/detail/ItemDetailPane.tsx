@@ -2,6 +2,7 @@ import { Icon } from "@/components/ui/icon";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { MarkdownContent } from "@/components/shared/MarkdownContent";
+import { RelatedDocumentsCard } from "@/components/connections/RelatedDocumentsCard";
 import { UnderstandingPanel } from "./UnderstandingPanel";
 import { formatRelativeTime, originLabel, sectionAnchor } from "@/lib/utils";
 import { StatusMarker } from "@/components/shared/StatusMarker";
@@ -404,6 +405,7 @@ export function ItemDetailPane({
             )}
 
             <UnderstandingPanel key={doc.id} documentId={doc.id} />
+            <RelatedDocumentsCard key={`connections:${doc.id}`} documentId={doc.id} />
 
             {articleContent ? (
               <section ref={readerContentRef} data-article-body>

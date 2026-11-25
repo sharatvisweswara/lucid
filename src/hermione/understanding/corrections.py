@@ -658,6 +658,12 @@ async def project(session, doc, result):
     if "entities" in report:
         await publish_mentions(session, doc.id, report["entities"], doc.evidence_generation)
 
+    from hermione.associations.indexing import synchronize
+    from hermione.associations.queue import enqueue
+
+    if await synchronize(session, doc, result):
+        await enqueue(session, doc.id)
+
 
 def category_condition(class_id):
     """One applicability rule for library, retrieval and future matching consumers."""
@@ -698,3 +704,6 @@ async def invalidate_source(session, doc):
         from hermione.understanding.identity import publish_mentions
 
         await publish_mentions(session, doc.id, {"mentions": []}, doc.evidence_generation)
+        from hermione.associations.indexing import invalidate_document
+
+        await invalidate_document(session, doc.id)

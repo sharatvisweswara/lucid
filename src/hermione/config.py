@@ -6,6 +6,7 @@ deployment wants a non-default config file.
 """
 
 import os
+import uuid
 from dataclasses import dataclass, field
 from typing import Literal
 
@@ -106,6 +107,14 @@ class Settings(BaseSettings):
     understanding_timeout_seconds: float = Field(default=90, ge=1, le=300)
     understanding_run_timeout_seconds: float = Field(default=600, ge=30, le=1800)
     understanding_max_windows: int = Field(default=16, ge=1, le=64)
+
+    # Explicit, user-approved retained-document cohort; no implicit corpus scan.
+    associations_enabled: bool = False
+    association_pilot_documents: list[uuid.UUID] = Field(default_factory=list, max_length=30)
+    association_object_batch: int = Field(default=25, ge=1, le=25)
+    association_candidate_batch: int = Field(default=50, ge=1, le=50)
+    association_visible_per_object: int = Field(default=10, ge=1, le=10)
+    association_pilot_pair_limit: int = Field(default=50, ge=1, le=50)
 
     # IMAP defaults
     # Env vars: IMAP_PORT, IMAP_TLS, IMAP_DEFAULT_MAILBOX, IMAP_CONNECTION_TIMEOUT,

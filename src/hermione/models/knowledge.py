@@ -309,6 +309,134 @@ class EffectiveCategory(Base):
     __table_args__ = (Index("ix_effective_categories_selected", "class_id", "selected"),)
 
 
+class AssociationCoverage(Base):
+    __tablename__ = "association_coverage"
+    document_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("documents.id", ondelete="CASCADE"), primary_key=True
+    )
+    report: Mapped[dict] = mapped_column(JSONB, default=dict)
+
+
+class AssociationObservation(Base):
+    """Current effective, applicable builder input, not a factual relationship."""
+
+    __tablename__ = "association_observations"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    object_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("understanding_object_revisions.id", ondelete="CASCADE"), index=True
+    )
+    document_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("documents.id", ondelete="CASCADE"), index=True
+    )
+    builder_id: Mapped[str] = mapped_column(String(80))
+    builder_revision: Mapped[str] = mapped_column(String(64))
+    class_id: Mapped[str] = mapped_column(String(80))
+    class_contract: Mapped[str] = mapped_column(String(64))
+    evidence_generation: Mapped[str] = mapped_column(String(64))
+    logical_key: Mapped[str] = mapped_column(String(64), unique=True)
+    scope_key: Mapped[str] = mapped_column(String(64))
+    input_hash: Mapped[str] = mapped_column(String(64))
+    payload: Mapped[dict] = mapped_column(JSONB)
+    candidate_after: Mapped[int] = mapped_column(BigInteger, default=0)
+    dirty: Mapped[bool] = mapped_column(Boolean, default=True)
+    coverage: Mapped[dict] = mapped_column(JSONB, default=dict)
+    __table_args__ = (
+        Index("ix_association_candidates", "builder_id", "scope_key", "id"),
+        Index("ix_association_dirty", "dirty", "id"),
+    )
+
+
+class AssociationProposal(Base):
+    """Immutable comparison of two specific effective object observations."""
+
+    __tablename__ = "association_proposals"
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    builder_id: Mapped[str] = mapped_column(String(80))
+    builder_revision: Mapped[str] = mapped_column(String(64))
+    predicate: Mapped[str] = mapped_column(String(80))
+    semantic_key: Mapped[str] = mapped_column(String(64), index=True)
+    input_hash: Mapped[str] = mapped_column(String(64))
+    version: Mapped[int] = mapped_column(Integer)
+    left_document_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("documents.id", ondelete="CASCADE"), index=True
+    )
+    right_document_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("documents.id", ondelete="CASCADE"), index=True
+    )
+    comparison: Mapped[dict] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(_ts, server_default=func.now())
+    __table_args__ = (
+        UniqueConstraint("semantic_key", "input_hash"),
+        UniqueConstraint("semantic_key", "version"),
+    )
+
+
+class AssociationParticipant(Base):
+    __tablename__ = "association_participants"
+    proposal_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("association_proposals.id", ondelete="CASCADE"), primary_key=True
+    )
+    role: Mapped[str] = mapped_column(String(16), primary_key=True)
+    object_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("understanding_object_revisions.id", ondelete="CASCADE"), index=True
+    )
+    document_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("documents.id", ondelete="CASCADE"), index=True
+    )
+    logical_key: Mapped[str] = mapped_column(String(64), index=True)
+    input_hash: Mapped[str] = mapped_column(String(64))
+    payload: Mapped[dict] = mapped_column(JSONB)
+    __table_args__ = (CheckConstraint("role IN ('left', 'right')"),)
+
+
+class AssociationDecision(Base):
+    __tablename__ = "association_decisions"
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    proposal_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("association_proposals.id", ondelete="CASCADE"), index=True
+    )
+    version: Mapped[int] = mapped_column(Integer)
+    action: Mapped[str] = mapped_column(String(20))
+    idempotency_key: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), unique=True)
+    payload_hash: Mapped[str] = mapped_column(String(64))
+    defer_until: Mapped[datetime | None] = mapped_column(_ts, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(_ts, server_default=func.now())
+    __table_args__ = (
+        UniqueConstraint("proposal_id", "version"),
+        CheckConstraint("action IN ('confirm', 'reject', 'defer', 'revoke', 'restore')"),
+    )
+
+
+class AssociationReview(Base):
+    __tablename__ = "association_review"
+    proposal_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("association_proposals.id", ondelete="CASCADE"), primary_key=True
+    )
+    decision_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("association_decisions.id", ondelete="CASCADE")
+    )
+    version: Mapped[int] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(String(20))
+    defer_until: Mapped[datetime | None] = mapped_column(_ts, nullable=True)
+
+
+class ConfirmedAssociation(Base):
+    __tablename__ = "confirmed_associations"
+    semantic_key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    proposal_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("association_proposals.id", ondelete="CASCADE"), unique=True
+    )
+    decision_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("association_decisions.id", ondelete="CASCADE"), unique=True
+    )
+    left_document_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("documents.id", ondelete="CASCADE"), index=True
+    )
+    right_document_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("documents.id", ondelete="CASCADE"), index=True
+    )
+
+
 class Summary(Base):
     __tablename__ = "summaries"
 

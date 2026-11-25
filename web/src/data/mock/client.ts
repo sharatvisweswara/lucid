@@ -1503,6 +1503,11 @@ const baseMockDataClient: DataClient = {
     return { items: [], next_cursor: null, active: [], observed_at: new Date().toISOString(), history_started_at: null, worker_status: "online" };
   },
 
+  async getConnections() { return { enabled: false, items: [], cursor: null }; },
+  async getDocumentConnections() { return { enabled: false, items: [], cursor: null }; },
+  async refreshConnections() { throw new Error("Connection review requires a connected backend."); },
+  async reviewConnection() { throw new Error("Connection review requires a connected backend."); },
+
   async getProcessingQueue() {
     await mockDelay();
     return Object.values(store.documents).filter(

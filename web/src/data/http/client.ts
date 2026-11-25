@@ -12,6 +12,9 @@ import type {
   ChatResponse,
   Document,
   DocumentUnderstanding,
+  DocumentConnection,
+  ConnectionPage,
+  ConnectionReview,
   CorrectionRequest,
   DocumentLink,
   EmailCaptureConfig,
@@ -729,6 +732,19 @@ export function createHttpDataClient(backendOrigin: string): DataClient {
     return apiFetch<ActivityResponse>(baseUrl, `/activity${qs({ ...filters })}`, {
       signal: signal ? AbortSignal.any([signal, deadline]) : deadline,
     });
+  },
+
+  getConnections(state = "open", cursor?: string): Promise<ConnectionPage> {
+    return apiFetch(baseUrl, `/associations${qs({ state, cursor })}`);
+  },
+  getDocumentConnections(id: string, cursor?: string): Promise<ConnectionPage> {
+    return apiFetch(baseUrl, `/documents/${id}/associations${qs({ cursor })}`);
+  },
+  refreshConnections(id: string): Promise<{ queued: boolean }> {
+    return apiFetch(baseUrl, `/documents/${id}/associations/refresh`, { method: "POST" });
+  },
+  reviewConnection(id: string, request: ConnectionReview): Promise<DocumentConnection> {
+    return apiFetch(baseUrl, `/associations/${id}/review`, { method: "POST", body: JSON.stringify(request) });
   },
 
   getProcessingQueue(): Promise<Document[]> {

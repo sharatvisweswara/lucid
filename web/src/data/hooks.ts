@@ -101,6 +101,10 @@ export function useDocumentUnderstanding(id: string) {
       void qc.invalidateQueries({ queryKey: queryKeys.documentEntities(id) });
       void qc.invalidateQueries({ queryKey: queryKeys.documentLinks(id) });
       void qc.invalidateQueries({ queryKey: ["entities"] });
+      void qc.invalidateQueries({ queryKey: ["document-connections", id] });
+      void qc.invalidateQueries({ queryKey: ["connections"] });
+      void qc.invalidateQueries({ queryKey: ["intelligenceSession"] });
+      void qc.invalidateQueries({ queryKey: ["recentIntelligence"] });
     }
   }, [id, status, qc]);
   return result;
@@ -583,6 +587,10 @@ export function useDeleteDocument() {
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ["library"] });
       void qc.invalidateQueries({ queryKey: ["inbox"] });
+      void qc.invalidateQueries({ queryKey: ["connections"] });
+      void qc.invalidateQueries({ queryKey: ["document-connections"] });
+      void qc.invalidateQueries({ queryKey: ["intelligenceSession"] });
+      void qc.invalidateQueries({ queryKey: ["recentIntelligence"] });
     },
   });
 }
@@ -767,7 +775,34 @@ export function useCorrectUnderstanding(id: string) {
         qc.invalidateQueries({ queryKey: ["inbox"] }),
         qc.invalidateQueries({ queryKey: ["entities"] }),
         qc.invalidateQueries({ queryKey: ["search"] }),
+        qc.invalidateQueries({ queryKey: ["document-connections"] }),
+        qc.invalidateQueries({ queryKey: ["connections"] }),
+        qc.invalidateQueries({ queryKey: ["recentIntelligence"] }),
+        qc.invalidateQueries({ queryKey: ["intelligenceSession"] }),
       ]);
     },
   });
+}
+
+
+export function useConnections(state = "open", cursor?: string) {
+  return useQuery({ queryKey: ["connections", state, cursor], queryFn: () => dataClient.getConnections(state, cursor), refetchInterval: query => query.state.data?.enabled && state === "open" ? 10000 : false });
+}
+export function useDocumentConnections(id: string, cursor?: string) {
+  return useQuery({ queryKey: ["document-connections", id, cursor], queryFn: () => dataClient.getDocumentConnections(id, cursor),
+    refetchInterval: query => query.state.data?.coverage?.pending ? 3000 : false });
+}
+export function useReviewConnection() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: ({ id, request }: { id: string; request: import("./types").ConnectionReview }) => dataClient.reviewConnection(id, request),
+    onSuccess: async () => { await Promise.all([
+      qc.invalidateQueries({ queryKey: ["connections"] }), qc.invalidateQueries({ queryKey: ["document-connections"] }),
+      qc.invalidateQueries({ queryKey: ["search"] }), qc.invalidateQueries({ queryKey: ["recentIntelligence"] }),
+      qc.invalidateQueries({ queryKey: ["intelligenceSession"] }),
+    ]); } });
+}
+export function useRefreshConnections(id: string) {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: () => dataClient.refreshConnections(id),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["document-connections", id] }) });
 }

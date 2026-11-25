@@ -125,6 +125,7 @@ async def test_capabilities(client):
         "handled_state": True,
         "dev_streams": True,
         "graph_viz": False,
+        "associations": False,
     }
 
 

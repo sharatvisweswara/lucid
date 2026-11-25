@@ -121,6 +121,7 @@ export function LeftRail({
 
   const nav = [
     ...BASE_NAV,
+    ...(capabilities?.associations ? [{ to: "/suggestions" as const, label: "Suggestions", icon: "link" }] : []),
     ...(capabilities?.triage
       ? [{ to: "/quarantine" as const, label: "Quarantine", icon: "gpp_bad" }]
       : []),

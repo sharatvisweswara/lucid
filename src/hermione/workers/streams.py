@@ -83,6 +83,13 @@ async def scheduler_tick(timestamp: int) -> None:
             log.error("failed to enqueue poll job for stream %s", stream.id)
 
     try:
+        from hermione.associations.queue import catch_up
+
+        await catch_up()
+    except Exception:
+        log.error("Related-document queue catch-up is unavailable")
+
+    try:
         from hermione.activity.service import prune_activity
 
         await prune_activity()

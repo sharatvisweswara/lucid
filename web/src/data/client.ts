@@ -11,6 +11,9 @@ import type {
   ChatResponse,
   Document,
   DocumentUnderstanding,
+  DocumentConnection,
+  ConnectionPage,
+  ConnectionReview,
   CorrectionRequest,
   DocumentLink,
   EntityDetail,
@@ -143,5 +146,9 @@ export interface DataClient {
   admitQuarantined(ledgerId: number): Promise<void>;
   rejectQuarantined(ledgerId: number, reason: string): Promise<void>;
   unrejectQuarantined(ledgerId: number): Promise<void>;
+  getConnections(state?: string, cursor?: string): Promise<ConnectionPage>;
+  getDocumentConnections(id: string, cursor?: string): Promise<ConnectionPage>;
+  refreshConnections(id: string): Promise<{ queued: boolean }>;
+  reviewConnection(id: string, request: ConnectionReview): Promise<DocumentConnection>;
   getProcessingQueue(): Promise<Document[]>;
 }

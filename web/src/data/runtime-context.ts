@@ -109,7 +109,8 @@ export function validateBootstrap(value: unknown): Bootstrap {
     typeof capabilities.triage !== "boolean" ||
     typeof capabilities.handled_state !== "boolean" ||
     typeof capabilities.dev_streams !== "boolean" ||
-    typeof capabilities.graph_viz !== "boolean"
+    typeof capabilities.graph_viz !== "boolean" ||
+    (capabilities.associations !== undefined && typeof capabilities.associations !== "boolean")
   ) {
     throw incompatibleBootstrap("The backend response is missing capability flags.");
   }

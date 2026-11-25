@@ -30,6 +30,7 @@ class Capabilities(BaseModel):
     handled_state: bool
     dev_streams: bool
     graph_viz: bool
+    associations: bool = False
 
 
 class BootstrapModel(BaseModel):
@@ -102,6 +103,7 @@ class SearchResultModel(BaseModel):
     score: float
     best_chunk: str
     summary: str = ""
+    confirmed_connection_ids: list[str] = Field(default_factory=list)
     source_name: str = ""
     content_type: str = ""
     source_meta: dict = Field(default_factory=dict)

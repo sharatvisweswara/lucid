@@ -36,12 +36,19 @@ async def search(body: SearchRequest) -> SearchResponseModel:
 @router.post("/answer", response_model=AnswerResponse)
 async def answer(body: AnswerRequest) -> AnswerResponse:
     """Answer a question with retrieval-augmented generation and cite sources."""
-    result = await _answer(
-        body.question,
-        limit=body.limit,
-        source_type=body.source_type,
-        scope=body.scope.to_query_scope() if body.scope else None,
-    )
+    from hermione.associations.cache import ConnectionContextChanged
+
+    try:
+        result = await _answer(
+            body.question,
+            limit=body.limit,
+            source_type=body.source_type,
+            scope=body.scope.to_query_scope() if body.scope else None,
+        )
+    except ConnectionContextChanged as exc:
+        from hermione.api.errors import APIError
+
+        raise APIError("connections_changed", str(exc), 409) from None
     citations = [
         Citation(
             document_id=s.document_id,
