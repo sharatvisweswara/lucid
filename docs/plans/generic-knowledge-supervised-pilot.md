@@ -1,17 +1,19 @@
 # Correctable understanding and supervised document connections
 
-Reviewed plan, updated **2026-11-24**. The user authorized continuing the approved
+Reviewed plan, updated **2026-11-25**. The user authorized continuing the approved
 sequence and stopping only for actual questions. **Phases 1–4 are implemented, locally verified, merged into main and installed.**
 Hermione was relaunched with backend readiness verified. The user then approved
 the concrete phase-5 cohort: all 24 originals completed local analysis and ten
-suggestions are ready. Matching is enabled only for those IDs; individual user
-adjudication remains open. See [the pilot record](../history/document-connections-pilot-2026-11-24.md). See the
+suggestions were generated; the user confirmed all ten current Amazon exact-order
+pairs. Matching is enabled only for that cohort, with the narrow approved Amazon
+exact-reference policy. Privacy/Teller source integration is now the next
+priority, ahead of further email-only fuzzy experiments. See [the pilot record](../history/document-connections-pilot-2026-11-24.md). See the
 [quality evidence](../history/understanding-quality-2026-11-24.md) and
 [correction evidence](../history/understanding-corrections-2026-11-24.md).
 This replaces the 2026-11-20 pilot sequence; engineering is not an initial cohort.
 New sources and hosted inference remain outside authorization; automatic confirmation
 is limited to the explicitly approved exact-reference policy.
-Explicit confirmation of each proposed factual connection remains required.
+Fuzzy and new financial connections still require explicit confirmation.
 
 ## What the user will get
 
@@ -413,7 +415,7 @@ and no unconfirmed relationship projection exposed as factual data. It does not
 mean perfect automatic matching. If few genuine pairs exist, report that limit
 and stop the bounded batch; do not broaden capture or tune on manufactured pairs.
 
-## Phase 6 — Teller and Privacy after the review loop works
+## Phase 6 — Privacy and Teller: next priority
 
 Use the existing [finance source plan](finance-sources-and-reconciliation.md),
 updated to consume this effective-claim/proposal/decision lifecycle. Teller and
@@ -426,9 +428,15 @@ Privacy activity plus its funding/bank posting as independent spending.
 Provider setup, mTLS/enrollment, credentials, account selection and bounded sync
 remain a separately approved implementation. No CSV, duplicate email connector,
 payment/card-control actions, direct Lucid DB access or credential copying.
-Reject/confirm/undo must already work before real financial associations start.
-The source plan's old automatic exact-match allowances are superseded: this pilot
-requires confirmation for every new relation.
+Reject/confirm/undo and confirmed-only reads are installed. Do not repeat that
+foundation work or require another email-only benchmark before source adapters.
+The 2026-11-25 hidden-ID experiment is diagnostic, not a natural financial match
+benchmark. Start with Privacy purchase/lifecycle evidence, then Teller account
+postings, then a bounded cross-source pilot using amount roles, exact currencies,
+date roles and merchant/account context. Differing provider IDs are expected.
+Amount/date equality alone does not confirm a relation; D3 can assess ambiguous
+candidates as suggestions. The Amazon exact-reference permission does not expand
+to these financial relationships.
 
 ## Implementation sequence and review checkpoints
 
@@ -441,15 +449,16 @@ promise. Deliver and verify one slice before expanding it.
 | 0. Backfill accounting and sample | This planning pass | Coverage report and explicit evidence limitations |
 | 1A–1B. Evidence/role/group/summary repairs | Implemented 2026-11-24 | Full deterministic checks, local-model comparisons and responsive component checks pass; limits recorded; installed with phase 2 |
 | 2. Immutable interpretations and corrections | Implemented/installed 2026-11-24 | Edit → retry → reload/undo works through shared API/UI |
-| 3. Builder registry and two types | 2–4 days | Bounded, versioned suggestions with honest empty/ambiguous cases |
-| 4. Review, read boundary and timeline | 3–5 days | Full correction/confirm/reject/undo flow plus API/Ask/MCP boundary checks |
-| 5. Supervised cohort | 1–2 days plus user review | Evidence-based continue/adjust decision, not an automatic rollout |
-| 6. Teller/Privacy | Estimate after source-plan refresh | Independent provider review gate |
+| 3. Builder registry and two types | Implemented/installed 2026-11-24 | Bounded, versioned suggestions; empty/ambiguous cases retained |
+| 4. Review, read boundary and timeline | Implemented/installed 2026-11-24 | Correction/confirm/reject/undo and API/Ask/MCP boundary verified |
+| 5. Supervised cohort | Local run complete; ten current pairs user-confirmed | Narrow Amazon policy installed; unmatched/quality review remains possible without blocking provider work |
+| 6. Privacy/Teller | Next priority; adapters unimplemented | Privacy read-only source → Teller postings → reviewed cross-source pilot; live accounts/history/enrollment separately scoped |
 
-The user authorized continuing without stopping for routine questions. Phases 1–2
-are installed and verified; phase 3 proceeds next. The cohort freeze in phase 5
-still needs explicit user approval, and every factual connection needs confirmation.
-Deployment/private-release work and provider enrollment remain separately open.
+The user authorized continuing without stopping for routine questions. Phases 1–4
+are installed and verified; the approved phase-5 run and ten confirmations are
+complete. Phase 6 is next. New financial and fuzzy associations remain review-first;
+deployment/private-release credentials do not block offline source work. Provider
+enrollment and the scope of live financial-data access remain separately open.
 
 Proposed implementation touchpoints: `understanding/validation.py`,
 `understanding/evaluate.py`, `understanding/registry.py` and class modules for
@@ -481,11 +490,12 @@ separately. Documentation-only planning does not require rerunning model suites.
 
 ## Next review
 
-Phases 1–2 are complete and installed. Continue with bounded registered builders
-and the confirmation workflow. Before running proposals over a private pilot,
-show the concrete cohort and request its approval. Same-evidence edits persist,
-changed evidence needs review, suggestions are not facts, and no new provider or
-hosted disclosure is included. Teller/Privacy credentials can wait until phase 6.
+Use the refreshed [source plan](finance-sources-and-reconciliation.md) for the next
+execution slices: Privacy read-only activity, Teller accounts/postings and then
+natural cross-source suggestions. Keep acquisition in stream handlers and reuse
+generic extraction, builders, decisions and review. Establish live account/history
+scope and enrollment material before importing financial data. No expansion of
+the 24-document cohort or hosted disclosure is implied by this priority update.
 
 Background: [generic extraction/association research](../future/generic-knowledge-extraction-and-association.md),
 [installed understanding architecture](../architecture/document-understanding.md)

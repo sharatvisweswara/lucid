@@ -1,8 +1,9 @@
 # Finance sources, supporting documents, and money movement
 
-Status: proposed; planning only. Requested 2026-11-16. No implementation,
-provider connection, credential access, or personal financial-data import is
-authorized by this plan.
+Status: **active next priority**, reprioritized by the user on 2026-11-25;
+requested 2026-11-16. Privacy/Teller adapters remain unimplemented. This planning
+update does not authorize a live provider connection, credential access/copying,
+or a personal financial-data import.
 
 Architecture constraint added 2026-11-16: acquisition and provider normalization
 belong in stream handlers. Classification, class-based information extraction,
@@ -10,26 +11,24 @@ association proposals, provenance and review must be generic, extensible
 capabilities; no `if is_finance` branches in the shared pipeline. Domain schemas,
 extractors, association builders and exact-value constraints may be registered
 for content classes without making the orchestrator domain-specific. The finance
-model below describes required facts/invariants, not an approved specialized
-pipeline. Astra research and isolated, multi-domain proof-of-concept evaluation
-must precede choosing or changing Hermione core. No new core implementation is
-authorized until that evidence is reviewed.
+model below describes required facts/invariants, not a separate specialized
+pipeline. The Astra research, isolated multi-domain spikes and installed generic
+foundation satisfy the earlier architecture-research prerequisite; do not
+rebuild the shared framework to add these providers.
 
-2026-11-20 update: research and hosted synthetic extraction evaluation are
-complete enough to plan a supervised pilot. Its shared lifecycle is specified
-in [the generic supervised pilot](generic-knowledge-supervised-pilot.md).
-All new pilot associations, including exact-reference links, require explicit
-user confirmation before factual use; fuzzy links stay suggestions. This
-pilot policy supersedes any possible automatic-matching allowance below.
-Finance schemas and invariants remain class extensions, not shared-engine
-branches. No live finance adapter or pilot implementation has started.
+2026-11-25 reconciliation: source-role/grouping repairs, persistent corrections,
+registered builders, review and confirmed-only reads are installed. The approved
+24-document pilot completed and the user confirmed all ten current Amazon
+exact-order pairs. The separately approved scoped Amazon exact-reference policy
+is enabled; it does not authorize financial fuzzy matching. See
+[the generic supervised pilot](generic-knowledge-supervised-pilot.md).
+Order/reservation extraction is not a payment ledger.
 
-2026-11-23 planning update: the shared understanding foundation is installed;
-the [revised supervised plan](generic-knowledge-supervised-pilot.md) now sequences
-source-role/grouping repairs, persistent corrections and a document-only pilot
-before Teller/Privacy. Finance and Travel are currently topic-only definitions;
-order/reservation extraction is not a payment ledger. This source expansion
-remains unimplemented and requires its own reviewed execution step.
+The isolated D3 email-pair spike retained useful raw judgments, but hiding order
+IDs does not reproduce natural bank/card evidence. The next priority is real
+Privacy/Teller source coverage, followed by cross-source matching with amount,
+currency, date-role and merchant/account context. No additional email-only
+ablation is a prerequisite. New financial associations remain review-first.
 
 ## Outcome and scope
 
@@ -55,12 +54,13 @@ This is financial knowledge and reconciliation inside the existing
 Python/Postgres/API/Procrastinate architecture. It does not introduce a second
 database, daemon, general plugin marketplace, budgeting product, payment
 initiation, card creation, tax advice, trading, or a Lucid data migration.
-Deployment/operations remains the active milestone; this is a proposed P1
-source expansion, not permission to start it.
+This is the next P1 source expansion. Outstanding private-release credentials
+and unrelated email-only experiments do not block offline adapter development;
+live provider access remains a separate enrollment and data-scope gate.
 
 ## What Lucid actually provides
 
-Read-only source audit: `/Users/sharat/Projects/lucid`, HEAD `050e41b`.
+Historical read-only source audit (2026-11-16): `/Users/sharat/Projects/lucid`, HEAD `050e41b`.
 The following conclusions come from the checked-out implementation, not just
 its older architecture descriptions.
 
@@ -204,17 +204,20 @@ tables, encrypted tokens and separately mounted certificate/key recovery policy.
    Merchant normalization keeps the raw name; generic entity extraction and
    URL/tracking tokens must not invent a merchant/order identity.
 3. Apply hard contradictions before ranking. Different currencies, incompatible
-   accounts, already allocated amounts or conflicting order IDs prevent automatic
-   attachment. Time windows vary by authorization, shipment, posting and refund;
+   accounts and already allocated amounts constrain the proposed relation.
+   Identifier contradictions are namespace- and relation-specific: different
+   Privacy/Teller IDs are normal, not evidence of different purchases; conflicting
+   complete merchant-scoped order IDs matter for a same-order proposal. Time
+   windows vary by authorization, shipment, posting and refund;
    do not use one arbitrary universal window or same-day equality.
 4. Rank with explicit reasons. Validated transaction references and multi-field
    evidence support suggestions, not automatic attachment. Amount/date alone
    cannot establish a match. Multiple close candidates stay ambiguous; never
    pick the first/earliest tie silently.
 5. Store suggestions separately from confirmed relationships. Require explicit
-   confirmation for every new pilot relation, including exact-reference rules.
-   Automatic publication is outside this plan and would need a separate user
-   decision supported by fresh representative evidence.
+   confirmation for new financial pilot relations. The existing Amazon policy
+   remains narrowly scoped; cross-source fuzzy or amount/date-based automatic
+   confirmation needs a separate user decision and representative evidence.
 6. Re-run when either side arrives/changes: email before charge, charge before
    invoice, later Privacy details, pending→posted transition, attachment ready,
    or corrected extraction. Version jobs and reject stale results. Reviewed
@@ -241,7 +244,7 @@ Distinguish three concepts: duplicate observations of one posting, supporting
 Privacy/receipt evidence for a purchase, and two distinct postings representing
 a movement. The last case must never be deduplicated into one account posting.
 
-First automatic-pair candidate scope: same currency, opposite equal amounts,
+First reviewable transfer-candidate scope: same currency, opposite equal amounts,
 distinct confirmed-owned accounts, plausible dates, and a reliable shared
 reference or strong account/counterparty evidence. Build a candidate graph and
 enforce one accepted use per leg atomically; repeated $500 movements must not
@@ -294,21 +297,45 @@ payloads, receipts or transaction histories externally. Any future cloud use
 needs an explicit finance-specific opt-in and bounded disclosure. Account IDs,
 tokens and tracking links do not belong in embeddings or routine logs.
 
-## Build order and acceptance gates — not dispatched
+## Next cross-source assessment
+
+Use real, authorized records whose identifiers naturally differ or are absent,
+rather than treating hidden-ID email interventions as financial accuracy evidence.
+Preserve provider amounts and dates with their roles: authorization versus settled
+charge, purchase versus funding, and occurrence versus posting date. Keep exact
+currency and amount comparisons deterministic. Models assess ambiguous evidence;
+they do not calculate ledger totals or replace structured provider facts.
+
+After candidate narrowing, use a bounded local D3 assessment through the shared
+association seam. Retain independent same/different/sufficient-evidence judgments,
+both input orders and raw outputs for analysis; do not collapse them into an
+unvalidated automatic-confirmation threshold. Strong disagreement, missing
+evidence or several plausible candidates stays unresolved for review.
+
+Evaluate ordinary purchases and nonmatches as well as repeated same-price
+purchases, merchant descriptor differences, authorization/settlement delays,
+split charges, refunds, batched funding and paired transfer legs. Report candidate
+coverage, ranking quality and review load separately. Amount/date equality alone
+is insufficient; no further hidden-ID run is needed before this pilot.
+
+## Build order and acceptance gates — planning refreshed, not dispatched
 
 | Slice | Deliverable | Acceptance before the next slice |
 |---|---|---|
-| F0 — Research gate, contract and fixtures | Astra evaluation of generic classification/extraction/association architectures and isolated multi-domain spikes; then confirm ownership boundary, account/sign/currency mappings, evidence schema, reporting semantics and sanitized fixtures | Reviewed spike evidence demonstrates adding a non-finance class without core branches; written examples distinguish duplicates/purchases/transfers; provider capabilities and credentials assessed without assuming universal account coverage |
-| F1 — Teller foundation | Additive schema; enrollment and immediate bounded sync; observations/postings/balances; basic account list/detail and Activity | Retry/crash replay idempotent; checkpoints don't outrun writes; same-ID changes and pending replacements retained; repeated purchases not collapsed; partial account failure honest; real selected-account acceptance before release |
-| F2 — Privacy evidence | GET-only card/activity sync, lifecycle updates and explicit source-role tagging | Authorization/settlement/void/return updates correct; no duplicate Teller+Privacy spending; unmatched/batched funding stays reviewable; separate API/worker secret use verified |
-| F3 — Order/document associations | Structured extraction from existing captured emails/PDFs, candidate/review service, bidirectional cards | Both arrival orders and no-total delivery updates work; merchant/currency contradictions rejected; splits/refunds and repeated purchases correct; manual reject/unlink survives reruns |
+| F0 — Provider contracts and fixtures | Map provider/account identities, amount/date roles, observations and citations onto the installed shared lifecycle; sanitized fixtures for both providers | Deterministic mappings distinguish purchases, funding, duplicates and transfers; typed provider fields retained without LLM re-extraction; no domain branches in shared orchestration |
+| F1 — Privacy read-only source | GET-only card/activity sync, validation plus immediate bounded first poll, lifecycle updates and Activity | Authorization/settlement/void/return updates correct; replay idempotent; purchase/funding roles distinct; separate API/worker secret use; authorized bounded live check before rollout |
+| F2 — Teller read-only source | Enrollment and mTLS, selected-account observations/postings/balances, immediate bounded sync and basic account inspection | Retry/crash replay idempotent; checkpoints don't outrun writes; same-ID changes and pending replacements retained; repeated purchases distinct; partial account failure honest; selected-account live acceptance |
+| F3 — Cross-source association pilot | Registered builders reuse existing extraction/review services for email ↔ Privacy and Privacy ↔ Teller; bounded D3 assessment of ambiguous pairs | Naturally differing IDs supported; ordinary matches/nonmatches reviewed; amount/currency/date roles and merchant evidence explicit; splits/refunds/ambiguity handled; veto/undo survives reruns; suggestions stay separate from facts |
 | F4 — Money movement | Persistent paired/multi-leg movement records, review and reporting treatment | Savings transfer and card payment traced end to end; ambiguity/one-sided/FX/fees/batches stay explicit; no leg double-used under concurrency; account cash flow preserved and consolidated totals not doubled |
 | F5 — Retrieval and operational release | Finance view/review, typed API/MCP queries and citations, backups, diagnostics and documentation | Exact totals with coverage semantics; citations resolve to source versions/documents; disconnect/reconnect/delete/restore checks; M4 workload and real-provider end-to-end walkthrough |
 
-F3 and F4 share the matching/decision infrastructure and can be scoped as
-independent tasks after F1/F2 contracts settle. No implementation workers for
-this initiative are authorized yet. The already-running email-summary/body/entity
-bug workers remain separate; incorporate their settled contracts before F3.
+Privacy is sequenced first as a small route to purchase/merchant evidence;
+Teller adds account postings and transfer counterparts next. This ordering is an
+implementation judgment, not a claim that either provider's live setup is ready.
+F0 fixture/contract work can cover both without credentials. F3/F4 reuse the
+installed matching/decision infrastructure; they do not require another generic
+framework. Do not wait for a full finance dashboard before the cross-source pilot.
+No new implementation workers have been dispatched by this priority update.
 
 Validation must cover out-of-order pages and arrivals, duplicate enrollments,
 same account in two feeds, stale async decisions, lost responses, restarts,
@@ -336,12 +363,13 @@ before held-out evaluation; deployment starts review-first.
 | Sensitive data crosses model/log/backup boundaries | Local finance inference, encrypted tokens, private mounted key material, minimal embeddings/logs, tested recovery and explicit deletion semantics |
 | A second full finance app takes over Hermione | Limit scope to source facts, evidence, reconciliation and retrieval; no budget engine, payment controls, CSV or multi-aggregator platform |
 
-Defaults proposed for review: Hermione owns independent read-only connections;
+Settled planning defaults: Hermione owns independent read-only connections;
 Teller is the account-posting source; Privacy is attribution/funding evidence;
 same-currency owned-account transfers first; broader matches review-first;
-existing email capture remains unchanged. Before F0/F1 execution, confirm these
-defaults, the selected accounts/history window and Teller app/enrollment reuse
-policy. These are implementation decisions, not prerequisites to this plan.
+existing email capture remains unchanged. Offline contracts/fixtures do not need
+provider secrets. Before live enrollment/import, establish the selected accounts,
+history window and connection material; ask explicitly before reusing Lucid's
+Teller app/enrollment. Enter secrets through the secure setup flow, never chat.
 
 ## Source notes
 

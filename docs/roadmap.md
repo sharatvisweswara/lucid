@@ -1,6 +1,6 @@
 # Roadmap
 
-Last PM review: 2026-11-24 (first quality-repair slice verified in source)
+Last PM review: 2026-11-25 (Privacy/Teller prioritized after the email association pilot)
 Repository audit: `4ff88df` baseline plus the 2026-11-23 documentation-only backfill review
 Status reconciliation commit: `7a93637`
 
@@ -15,9 +15,30 @@ The maintenance process is documented in `docs/guides/roadmap-management.md`.
 
 ### Current Focus
 
-Active product focus: **Milestone 6: Deployment & Operations**, with the activity-visibility walkthrough repair installed and verified on
-2026-11-16: source checks, syncs, document stages and outcomes are visible without
-reading logs. See [Activity stream](history/activity-stream-2026-11-16.md).
+Active product focus: **Milestone 3: Privacy and Teller source integration**, using
+the installed generic understanding and association foundation. The user
+prioritized real cross-source evidence on 2026-11-25: order IDs often will not
+carry across email, card activity and bank postings, so matching must also use
+amounts, currencies, date roles, merchants and account/instrument evidence.
+Fuzzy matches remain suggestions for review.
+
+Next execution sequence:
+
+1. Settle typed provider observations and sanitized fixtures on the existing
+   shared lifecycle; retain authoritative structured fields without model re-extraction.
+2. Add **Privacy read-only sync** first, preserving purchase/lifecycle/funding roles.
+3. Add **Teller read-only accounts, postings and balances**, with enrollment,
+   account selection and pending/posted updates. Contract and fixture work for
+   both providers can proceed without live credentials.
+4. Run a bounded cross-source pilot: email ↔ Privacy purchases, Privacy ↔ Teller
+   postings, then transfers between owned accounts. Narrow candidates with typed
+   evidence; assess ambiguous pairs with D3 and require review before factual use.
+
+See the [source integration plan](plans/finance-sources-and-reconciliation.md).
+Further email-only hidden-ID experiments are deferred in favor of these natural
+cross-source cases. This priority update does not connect providers or authorize
+credential copying or a live financial-data import. Deployment remains an
+operational foundation and release backlog, not a prerequisite to this work.
 
 Product decision (2026-11-14): keep the Python/Postgres client-server
 architecture and independent web/Tauri/CLI clients. Prioritize an easier private
@@ -39,7 +60,7 @@ integration, 516 backend tests passed (2 opt-in tests skipped) and all five
 existing browser workflows passed. Broader manual onboarding acceptance remains
 separate. See `docs/history/server-configuration-2026-11-14.md`.
 
-Execution order:
+Deployment and model foundations (retained status):
 
 1. **Readiness and diagnostics (D2) complete** (`494c5e1`). Independent
    liveness/readiness, durable worker heartbeats, bounded dependency probes and
@@ -92,7 +113,7 @@ Execution order:
 Existing feature closure remains bounded: snooze needs DST and reminder-loop
 coverage; reader/onboarding need remaining acceptance checks; Slack needs
 real-workspace verification and its original triage/capacity release gate.
-Complete these workflows before expanding source coverage. Calendar,
+Keep their remaining checks visible alongside the prioritized source work. Calendar,
 synthesized reports, graph visualization, and the native rewrite remain deferred.
 
 P1 initiative (updated 2026-11-22): **generic document understanding**
@@ -137,7 +158,8 @@ releases are deferred. The named visa email is reanalyzed with this registry;
 other policy-stale results require explicit retry rather than a bulk backfill.
 
 The approved P1 sequence is **repair field roles/grouping and summaries →
-persistent corrections → supervised document connections → Teller/Privacy**.
+persistent corrections → supervised document connections → Privacy/Teller**.
+The first three foundations are installed; Privacy/Teller are now the next priority.
 The user approved continuing on 2026-11-24. Quality repairs and persistent
 corrections are merged into main and installed; Hermione has been relaunched. The
 plan replaces the older engineering/Tev pilot
@@ -168,7 +190,9 @@ A user-approved local fuzzy-assessment spike is complete: 31 real email-pair
 families, 57 views, 342 native D3 judgments. Hidden-ID scores show overlapping
 ranking signal; results stay in a private review packet, with no production
 association or policy changes. See the [spike record](history/association-fuzzy-d3-spike-2026-11-25.md).
-Deployment remains the active milestone focus.
+The hidden-ID intervention is a diagnostic, not a benchmark of naturally missing
+financial references. Prioritize real Privacy/Teller records before further
+email-only fuzzy experiments; no automatic fuzzy-confirmation policy is enabled.
 
 Walkthrough repair requested 2026-11-15: **P0 source connection setup** now
 validates supported source connections before persistence and atomically queues
@@ -195,10 +219,10 @@ implementation, still needs product shaping, or should be retired.
 |---|---|---|
 | `docs/history/activity-stream-2026-11-16.md` | Milestone 6 / Operations UX | Installed after approved restart. Durable Activity history/current work, filters and global status verified; private configuration/data preserved. |
 | `docs/plans/source-connection-startup.md` | Milestone 5 / Source setup | Implemented and deterministically verified, including standalone Orca browser/native-worker coverage; live-provider acceptance remains open. |
-| `docs/plans/server-deployment.md` | Milestone 6 / Deployment & Operations | Active. Full arm64/M4 local acceptance and loopback SSH passed. Awaiting personal package-read secret and Mac GHCR login; nothing published. Release/pull, versioned upgrade and real desktop/separate-host acceptance remain open. |
+| `docs/plans/server-deployment.md` | Milestone 6 / Deployment & Operations | Operational baseline; release backlog pending credentials. Full arm64/M4 local acceptance and loopback SSH passed. Awaiting personal package-read secret and Mac GHCR login; nothing published. Release/pull, versioned upgrade and real desktop/separate-host acceptance remain open; these do not gate offline source work. |
 | `docs/plans/server-decision-models.md` | Milestone 5 / Intelligence | Optional shadow ensemble implemented and verified: single/multiple deciders, majority voting, explicit ties/unknowns and ledger evidence. S1 production selection NO-GO; personal observations, reviewed data, contention and optional runtime release acceptance remain open. |
 | `docs/plans/document-understanding-integration.md` | Milestone 5 / Generic knowledge | Shared foundation implemented, locally verified and installed: independent classification, NuExtract multi-object extraction, summaries, evidence, native jobs and UI/MCP inspection. Current D3 8K pipeline completed the authorized 105-document batch; source review identifies follow-up repairs and coverage limits. Broader human quality review remains. No compatibility work. |
-| `docs/plans/generic-knowledge-supervised-pilot.md` | Milestone 5 / Generic knowledge | Phases 1–4 merged, locally verified and installed on 2026-11-24; app relaunched, backend healthy; matching enabled only for the approved cohort. Registered builders, durable individual review, confirmed-only reads and source updates verified with synthetic fixtures. Approved 24-document local pilot completed; all ten current Amazon exact-order pairs confirmed by the user. Generic exact-reference permission layer installed/enabled for Amazon.com; personal vetoes and provenance preserved. Unmatched/quality review and Teller/Privacy remain next. |
+| `docs/plans/generic-knowledge-supervised-pilot.md` | Milestone 5 / Generic knowledge | Phases 1–4 merged, locally verified and installed on 2026-11-24; matching enabled only for the approved cohort. Approved 24-document pilot completed; all ten current Amazon exact-order pairs user-confirmed. Generic exact-reference policy enabled for Amazon.com, preserving personal vetoes/provenance. Phase 6 Privacy/Teller is next; further email-only fuzzy experiments deferred. |
 | `docs/future/native-local-desktop-scope.md` | Deferred platform research | Deferred by product decision on 2026-11-14; no Swift/Rust/SQLite rewrite scheduled. |
 | `docs/future/local-decision-models.md` | Decision-model research | Candidate/runtime research supporting the server evaluation plan; embedded paths remain future options. |
 | `docs/plans/agentic-chat-agno.md` | Milestone 5 / Intelligence | Conversation, streaming, opt-in Ollama smoke tests, and durable background turns implemented. Background strategy is resolved in `docs/history/agentic-chat-background-jobs.md`; reconcile older plan prose before archival. |
@@ -216,7 +240,7 @@ implementation, still needs product shaping, or should be retired.
 | `docs/history/selective-email-capture.md` | Milestone 3 / Personal Streams | Shipped and verified on `origin/main` through `5aec5ff`: Starred / Flagged default, explicit Capture all opt-in, safe status/settings controls, deterministic backend coverage, and real-stack API/worker/web/Playwright coverage. Richer capture rules remain deferred. |
 | `docs/plans/calendar-integration.md` | Milestone 3 / Personal Streams | Deferred by product decision (2026-08-17). ICS-first planning and a provider assessment are complete; do not implement until the iCloud public-link versus authenticated CalDAV/Google OAuth decision is reopened. |
 | `docs/plans/dev-streams.md` | Milestone 3 / Personal Streams | GitHub/Jira mutable-item model and cross-source reference extraction shipped; broader developer-source scope remains deferred. |
-| `docs/plans/finance-sources-and-reconciliation.md` | Milestone 3 / Finance knowledge | Proposed P1. Teller + Privacy, existing email/document evidence and cross-account movements; CSV excluded. Generic supervised pilot supplies extraction/association lifecycle; live adapters and rollout remain unstarted. |
+| `docs/plans/finance-sources-and-reconciliation.md` | Milestone 3 / Finance knowledge | Active next P1: typed provider contracts/fixtures → Privacy read-only activity → Teller accounts/postings → bounded cross-source matching and transfers. Reuse installed generic extraction/association/review. Adapters unimplemented; live account/history/enrollment access separately scoped. CSV excluded; fuzzy matches remain suggestions. |
 | `docs/history/dev-streams-implementation.md` | Milestone 3 / Personal Streams | Completed as-built record for stages 1-5, including `7526d4a` cross-reference links. |
 | `docs/plans/stream-triage.md` | Milestone 3 / Personal Streams | Core ledger/quarantine/admit/reject flow and deterministic review e2e coverage shipped; feedback learning remains deferred. |
 | `docs/history/docling-integration.md` | Milestone 1 / Core Corpus | Shipped in `33217d8`: Docling canonical JSON, derived markdown, and structure-aware chunking. |
@@ -278,11 +302,12 @@ Expand the corpus beyond documents into ongoing activity.
 - Cross-source relationship discovery beyond the shipped GitHub PR ↔ Jira ticket
   reference extraction (e.g., an email references a document discussed in a
   meeting)
-- [ ] **[P1] Finance sources and reconciliation — proposed, not started.**
+- [ ] **[P1] Privacy/Teller sources and reconciliation — active next priority; adapters not started.**
   Teller account postings/balances and Privacy merchant/funding evidence, linked
   to existing order/receipt emails and documents, with reviewable cross-account
-  transfers and no duplicate spending. CSV is out of scope. Planning only;
-  deployment remains the active focus. See
+  transfers and no duplicate spending. Privacy read-only sync precedes Teller
+  account/posting integration, then a bounded cross-source review pilot. CSV is
+  out of scope; live enrollment/accounts/history remain an explicit gate. See
   `docs/plans/finance-sources-and-reconciliation.md`.
 - [x] Selective email capture by user signal: Starred / Flagged is the default
   for new and existing email streams without `email_capture`; Capture all is an
