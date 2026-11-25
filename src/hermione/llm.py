@@ -789,7 +789,16 @@ async def summarize(
             + "\nDo not invent facts to fill these priorities. An empty extraction does not "
             "mean the source has nothing useful to summarize. Keep distinct events separate.\n"
         )
-    system_prompt += "\nThe summary field must contain no URLs or Markdown links.\n"
+    system_prompt += (
+        "\nPreserve the source's actors, direction, negation and uncertainty. "
+        "Keep who acts and who receives distinct. Conditional, possible, pending and negated "
+        "events must retain that meaning. "
+        "Keep amounts, statuses, dates and children attached to their respective objects. "
+        "Do not imply a combined total for independent objects unless the source states it. "
+        "An observation timestamp is not the event date unless explicitly stated. "
+        "Do not infer current status from navigation listing several possible statuses. "
+        "The summary field must contain no URLs or Markdown links.\n"
+    )
     user_prompt = ""
     if title:
         user_prompt += f"Title: {title}\n\n"

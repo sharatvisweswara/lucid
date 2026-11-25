@@ -141,3 +141,40 @@ describe("Document understanding", () => {
   });
 
 });
+
+it("retains excluded dates for inspection without presenting them as an order date", async () => {
+  const value = data();
+  const object = value.report!.extraction!["commerce.order"].objects[0];
+  object.values.order_date = null;
+  object.excluded_fields = { order_date: { value: "November 24", code: "event_date_not_stated", support: [] } };
+  mocks.query.mockReturnValue({ data: value });
+  await act(async () => root.render(<UnderstandingContent documentId="doc" />));
+  const details = Array.from(container.querySelectorAll("details")).find(item => item.querySelector("summary")?.textContent === "Details left out")!;
+  expect(details).toBeDefined();
+  expect(details.textContent).toContain("Order date: November 24");
+  expect(details.textContent).toContain("does not identify when this event happened");
+  expect(container.querySelector("dl")!.textContent).not.toContain("Order date");
+});
+
+it("highlights the exact Unicode name inside a structured source field", async () => {
+  const value = data();
+  value.source!.structured = { from: '"東京 Shop" <orders@example.test>' };
+  value.report!.extraction!["commerce.order"].objects[0].support.order_id = [{ pointer: "/structured/from", start: 1, end: 8 }];
+  mocks.query.mockReturnValue({ data: value });
+  await act(async () => root.render(<UnderstandingContent documentId="doc" />));
+  await act(async () => Array.from(container.querySelectorAll("button")).find(button => button.textContent === "View source")!.click());
+  expect(container.querySelector("mark")?.textContent).toBe("東京 Shop");
+  expect(container.querySelector('[aria-live="polite"]')?.textContent).toContain("orders@example.test");
+});
+
+it("keeps a rejected hold separate from the actual order cards", async () => {
+  const value = data();
+  const result = value.report!.extraction!["commerce.order"];
+  result.rejected_objects = [{ ...result.objects[1], values: { authorization_hold: "$15.00" }, rejection_code: "hold_is_not_order" }];
+  mocks.query.mockReturnValue({ data: value });
+  await act(async () => root.render(<UnderstandingContent documentId="doc" />));
+  const details = Array.from(container.querySelectorAll("details")).find(item => item.querySelector("summary")?.textContent?.startsWith("Other details left out"))!;
+  expect(details.textContent).toContain("temporary hold is not a separate order");
+  expect(details.textContent).toContain("$15.00");
+  expect(result.objects).toHaveLength(2);
+});

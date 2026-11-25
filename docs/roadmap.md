@@ -1,6 +1,6 @@
 # Roadmap
 
-Last PM review: 2026-11-23 (backfill review and correctable-understanding pilot plan)
+Last PM review: 2026-11-24 (first quality-repair slice verified in source)
 Repository audit: `4ff88df` baseline plus the 2026-11-23 documentation-only backfill review
 Status reconciliation commit: `7a93637`
 
@@ -138,17 +138,23 @@ other policy-stale results require explicit retry rather than a bulk backfill.
 
 The next proposed P1 sequence is **repair field roles/grouping and summaries →
 persistent corrections → supervised document connections → Teller/Privacy**.
-The user authorized overnight planning and a review of the existing backfill,
-not implementation. The current draft replaces the older engineering/Tev pilot
+The user approved the first repair slice on 2026-11-24; it is implemented and
+locally verified in source, awaiting installation/correction-flow review. The
+plan replaces the older engineering/Tev pilot
 cohort with personal order/reservation correspondence and the installed D3 8K
 foundation. Source review identifies date-role, object-grouping and
 summary-direction defects to repair before matching. See the
 [quality review](history/library-backfill-review-2026-11-23.md) and
-[phase plan](plans/generic-knowledge-supervised-pilot.md), awaiting morning review.
+[phase plan](plans/generic-knowledge-supervised-pilot.md). The
+[implementation record](history/understanding-quality-2026-11-24.md) covers
+registered source/role validators, held/estimated amounts, non-travel appointment
+classification, summary rejection/fallback and entity consistency checks. Model
+mistakes remain observable; no universal quality claim or corpus rerun is made.
 All new pilot relationships, including exact-reference matches, require explicit
 confirmation before factual use; fuzzy matches remain suggestions. No new hosted
-data disclosure, source connection, automatic factual promotion or implementation
-is authorized by that plan. Deployment remains the active milestone focus.
+data disclosure, source connection or automatic factual promotion is authorized.
+Persistent corrections and association implementation have not started.
+Deployment remains the active milestone focus.
 
 Walkthrough repair requested 2026-11-15: **P0 source connection setup** now
 validates supported source connections before persistence and atomically queues
@@ -178,7 +184,7 @@ implementation, still needs product shaping, or should be retired.
 | `docs/plans/server-deployment.md` | Milestone 6 / Deployment & Operations | Active. Full arm64/M4 local acceptance and loopback SSH passed. Awaiting personal package-read secret and Mac GHCR login; nothing published. Release/pull, versioned upgrade and real desktop/separate-host acceptance remain open. |
 | `docs/plans/server-decision-models.md` | Milestone 5 / Intelligence | Optional shadow ensemble implemented and verified: single/multiple deciders, majority voting, explicit ties/unknowns and ledger evidence. S1 production selection NO-GO; personal observations, reviewed data, contention and optional runtime release acceptance remain open. |
 | `docs/plans/document-understanding-integration.md` | Milestone 5 / Generic knowledge | Shared foundation implemented, locally verified and installed: independent classification, NuExtract multi-object extraction, summaries, evidence, native jobs and UI/MCP inspection. Current D3 8K pipeline completed the authorized 105-document batch; source review identifies follow-up repairs and coverage limits. Broader human quality review remains. No compatibility work. |
-| `docs/plans/generic-knowledge-supervised-pilot.md` | Milestone 5 / Generic knowledge | 2026-11-23 morning-review draft: evidence/role/group/summary repairs, persistent corrections, two registered personal-domain builders, review/confirmed reads, then bounded pilot and Teller/Privacy. Reuses installed D3/NuExtract pipeline. Planning authorized; implementation unstarted. |
+| `docs/plans/generic-knowledge-supervised-pilot.md` | Milestone 5 / Generic knowledge | Phase 1 approved and verified in source on 2026-11-24; installation/correction-flow review precedes slice 2. Repairs reuse D3/NuExtract, with finite source/role/summary checks and recorded limitations. Persistent corrections, builders, confirmation pilot and Teller/Privacy remain unimplemented. |
 | `docs/future/native-local-desktop-scope.md` | Deferred platform research | Deferred by product decision on 2026-11-14; no Swift/Rust/SQLite rewrite scheduled. |
 | `docs/future/local-decision-models.md` | Decision-model research | Candidate/runtime research supporting the server evaluation plan; embedded paths remain future options. |
 | `docs/plans/agentic-chat-agno.md` | Milestone 5 / Intelligence | Conversation, streaming, opt-in Ollama smoke tests, and durable background turns implemented. Background strategy is resolved in `docs/history/agentic-chat-background-jobs.md`; reconcile older plan prose before archival. |

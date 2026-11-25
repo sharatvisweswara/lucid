@@ -137,6 +137,17 @@ Cross-document association suggestions and their confirmation workflow are a
 separate [supervised pilot](../plans/generic-knowledge-supervised-pilot.md).
 Nothing in this feature automatically publishes new associations as facts.
 
+The [2026-11-24 quality slice](../history/understanding-quality-2026-11-24.md)
+adds registered role checks and source-field substring support in source; it
+has not been installed into the walkthrough yet. Orders expose estimated totals
+and authorization holds separately. Excluded dates/amounts/items and rejected
+objects remain inspectable under **Details left out**, and source-field highlights
+show the exact supported substring. A recognized summary contradiction uses
+source-backed fallback wording and retains rejected prose in report metadata.
+These bounded checks do not certify every fact or resolve cross-document identity.
+Installation changes policy generations; coordinate targeted retries explicitly,
+without automatically repeating the completed corpus backfill.
+
 The explicitly authorized [2026-11-23 library backfill](../history/library-backfill-2026-11-23.md)
 completed all 105 runs through normal analysis jobs, including two summary-only
 recoveries. The [coverage/source review](../history/library-backfill-review-2026-11-23.md)

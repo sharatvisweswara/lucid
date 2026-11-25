@@ -2,7 +2,9 @@
 
 import json
 import math
+import re
 from decimal import Decimal
+from itertools import islice
 
 from hermione.understanding.evidence import SourceEnvelope
 from hermione.understanding.registry import ClassSpec
@@ -87,17 +89,43 @@ def objects(data: dict, spec: ClassSpec) -> list[dict]:
     return parsed
 
 
-def anchors(value: str, envelope: SourceEnvelope, quote: str | None = None) -> list[dict]:
+def anchors(
+    value: str, envelope: SourceEnvelope, quote: str | None = None, *, views=None
+) -> list[dict]:
     """Literal support is evidence of occurrence, not proof of entity or role."""
     result = []
+    if not value:
+        return result
+    from hermione.understanding.views import model_view
+
     for part in envelope.parts:
+        visible = views[part.id] if views is not None else set(model_view(part.text).offsets)
         quote_start = part.text.find(quote) if quote else -1
-        start = (
+        first = (
             quote_start + quote.find(value)
             if quote_start >= 0 and value in quote
             else part.text.find(value)
         )
-        if start >= 0:
+        starts = [m.start() for m in islice(re.finditer(re.escape(value), part.text), 64)]
+        if first >= 0 and first not in starts:
+            starts = [first, *starts[:63]]
+        starts.sort(key=lambda start: start != first)
+        for start in starts:
+            if not all(i in visible for i in range(start, start + len(value))):
+                continue
+            if (
+                value[0].isalnum()
+                and start
+                and (part.text[start - 1].isalnum() or part.text[start - 1] in "_-")
+            ) or (
+                value[-1].isalnum()
+                and start + len(value) < len(part.text)
+                and (
+                    part.text[start + len(value)].isalnum()
+                    or part.text[start + len(value)] in "_-"
+                )
+            ):
+                continue
             location = next(
                 (
                     item
@@ -118,30 +146,54 @@ def anchors(value: str, envelope: SourceEnvelope, quote: str | None = None) -> l
                 }
             )
     for key, field in envelope.structured.items():
-        if (
-            isinstance(field, (str, int, float))
-            and not isinstance(field, bool)
-            and value == str(field)
-        ):
+        if isinstance(field, (str, int, float)) and not isinstance(field, bool):
             escaped = key.replace("~", "~0").replace("/", "~1")
-            result.append({"pointer": f"/structured/{escaped}"})
+            scalar = str(field)
+            visible = set(model_view(scalar).offsets)
+            for match in islice(re.finditer(re.escape(value), scalar), 64):
+                if not all(i in visible for i in range(match.start(), match.end())):
+                    continue
+                if (
+                    value[0].isalnum()
+                    and match.start()
+                    and (scalar[match.start() - 1].isalnum() or scalar[match.start() - 1] in "_-")
+                ) or (
+                    value[-1].isalnum()
+                    and match.end() < len(scalar)
+                    and (scalar[match.end()].isalnum() or scalar[match.end()] in "_-")
+                ):
+                    continue
+                result.append(
+                    {
+                        "pointer": f"/structured/{escaped}",
+                        "start": match.start(),
+                        "end": match.end(),
+                        "representation": "structured_scalar",
+                        "transformation": envelope.coverage.get(
+                            "structured_transformations", {}
+                        ).get(key, "identity"),
+                    }
+                )
     return result
 
 
 def annotate(items: list[dict], spec: ClassSpec, envelope: SourceEnvelope) -> list[dict]:
+    from hermione.understanding.views import model_view
+
+    views = {part.id: frozenset(model_view(part.text).offsets) for part in envelope.parts}
     results = []
     for item in items:
         support = {}
         for key in spec.fields:
             value = item[key]
             if value:
-                support[key] = anchors(value, envelope, item.get("evidence"))
+                support[key] = anchors(value, envelope, item.get("evidence"), views=views)
         if spec.children:
             for index, child in enumerate(item[spec.children]):
                 for key, value in child.items():
                     if value:
                         support[f"{spec.children}/{index}/{key}"] = anchors(
-                            value, envelope, item.get("evidence")
+                            value, envelope, item.get("evidence"), views=views
                         )
         quote = item.get("evidence")
         results.append(
@@ -151,7 +203,7 @@ def annotate(items: list[dict], spec: ClassSpec, envelope: SourceEnvelope) -> li
                 "trust": "source_claim_unconfirmed",
                 "support": support,
                 "unsupported_fields": [k for k, v in support.items() if not v],
-                "quote_supported": bool(quote and anchors(quote, envelope)),
+                "quote_supported": bool(quote and anchors(quote, envelope, views=views)),
                 "binding_verified": False,
                 "missing_identity": [key for key in spec.identity if not item[key]],
                 "field_order": [*spec.fields, *([spec.children] if spec.children else [])],

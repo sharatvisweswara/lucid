@@ -225,6 +225,27 @@ document availability remains independent of optional understanding outcomes.
 
 ### Multi-object extraction and validation
 
+Class specs register extraction instructions, field descriptions, semantic
+validators and summary checks. Shared services dispatch through the reviewed
+registry; domain rules live in `understanding/class_rules.py`, not provider/topic
+branches in orchestration. Order schema revision 2 distinguishes `total`,
+`estimated_total` and `authorization_hold`, retaining lexical amounts/currency.
+
+Structured scalar support includes escaped pointers, code-point offsets and
+representation/decoding metadata. Literal support and field role are distinct:
+message timestamps are not event dates, progress navigation is not a current
+status, and an amount in another order section is not this order's total.
+Excluded values/children and rejected objects stay in the report; only accepted
+objects occupy `objects[]`. `identity_supported` checks literal field support,
+not globally resolved identity; `binding_verified` remains false.
+
+Class-specific summary predicates can reject a recognized contradiction and use
+a source sentence or conservative scope-only summary. Rejected output and reason
+codes are retained. `not_flagged` is not a truth verdict. Entity validation also
+withholds navigation-only labels and incompatible type/role interpretations
+without inventing names or retyping them. These checks trade some recall for
+precision and preserve unresolved cases for later correction.
+
 The public shape is `class_id -> objects[]`, with per-class status and provenance
 outside the object schema. An order owns its own `items[]`; a reservation owns
 its segments/passengers. Do not flatten IDs and children into parallel arrays.

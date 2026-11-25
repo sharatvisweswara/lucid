@@ -106,6 +106,8 @@ class LocalRuntime:
             "of one scoped object are not separate objects. Evidence is a short literal passage "
             "supporting this particular object, or null. Return only the requested class key.\n"
             + spec.definition
+            + "\n"
+            + spec.extraction_instructions
         )
         messages = [
             {"role": "template", "content": json.dumps(spec.template())},

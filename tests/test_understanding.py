@@ -71,6 +71,8 @@ def order(reference="001", item="Mug"):
         "status": None,
         "order_date": None,
         "total": None,
+        "estimated_total": None,
+        "authorization_hold": None,
         "currency": None,
         "items": [
             {"name": item, "sku": None, "quantity": None, "unit_price": None, "line_total": None}

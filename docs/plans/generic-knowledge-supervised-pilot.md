@@ -1,10 +1,14 @@
 # Correctable understanding and supervised document connections
 
-Review draft: **2026-11-23**. Status: **planning only; awaiting morning review**.
+Review draft: **2026-11-23**. Update **2026-11-24**: the user approved proceeding
+with the first slice; **phase 1 is implemented and locally verified in source**.
+Installation and the correction-flow review precede the next build slice. See
+[verification and remaining limits](../history/understanding-quality-2026-11-24.md).
 This replaces the 2026-11-20 pilot sequence. Its understanding foundation is now
 implemented, installed and backfilled; engineering is no longer an initial
-cohort. The user authorized this plan and a read-only review of the current
-library, not implementation, new sources, hosted inference or automatic links.
+cohort. Initial authorization covered planning/source review; the later approval
+enabled phase 1 and bounded local acceptance. New sources, hosted inference and
+automatic links remain outside this authorization.
 
 ## What the user will get
 
@@ -90,6 +94,12 @@ semantic quality; representative human adjudication remains open.
 following repair priorities are grounded in actual source comparisons.
 
 ## Phase 1 — Make existing results suitable for correction and matching
+
+**Implemented and verified, not installed**, 2026-11-24. Registered validation,
+schema/prompt changes, source highlighting and excluded-detail inspection are
+complete. Local model evidence retains the remaining summary and school-type
+mistakes: finite checks reject known contradictions; they do not establish
+universal model quality. See the linked implementation record above.
 
 **Outcome:** source-backed fields keep the correct roles and grouping before
 connections amplify their mistakes. No automatic rerun of the whole library.
@@ -395,14 +405,14 @@ promise. Deliver and verify one slice before expanding it.
 | Slice | Proposed effort | Reviewable exit |
 |---|---:|---|
 | 0. Backfill accounting and sample | This planning pass | Coverage report and explicit evidence limitations |
-| 1A–1B. Evidence/role/group/summary repairs | 2–4 focused days | Regressions fixed, current-model samples compared, no bulk reprocessing |
+| 1A–1B. Evidence/role/group/summary repairs | Implemented 2026-11-24 | Full deterministic checks, local-model comparisons and responsive component checks pass; limits recorded; not installed |
 | 2. Immutable interpretations and corrections | 3–5 days | Edit → retry → reload/undo works through shared API/UI |
 | 3. Builder registry and two types | 2–4 days | Bounded, versioned suggestions with honest empty/ambiguous cases |
 | 4. Review, read boundary and timeline | 3–5 days | Full correction/confirm/reject/undo flow plus API/Ask/MCP boundary checks |
 | 5. Supervised cohort | 1–2 days plus user review | Evidence-based continue/adjust decision, not an automatic rollout |
 | 6. Teller/Privacy | Estimate after source-plan refresh | Independent provider review gate |
 
-The proposed first authorization is **slice 1 only**, followed by a small UX
+The user approved **slice 1**, now verified in source, followed by a small UX
 review of the correction flow before the larger persistence/UI build. Deployment
 and private-release work remains separately open; it is not prerequisite to this
 local pilot and is not marked complete here. No implementation is dispatched by
@@ -436,11 +446,11 @@ separately. Documentation-only planning does not require rerunning model suites.
 | Heavy models affect normal use or VM stability | Keep existing sequential runtime and budgets; monitor host plus VM; no per-pair model calls |
 | Generic engine turns into a finance workflow | Two builder registrations, thin adapters and explicit ownership/contract tests |
 
-## Decisions for the morning
+## Next review
 
-The recommendation is ready to review without another research/model-selection
-round. Confirm whether to proceed with slice 1, then review the proposed correction
-interaction. Remaining behavior has explicit defaults: corrections apply across
+Slice 1 is complete in source without another model-selection round. Review
+installation and the proposed correction interaction before the persistence/UI
+build. Remaining behavior has explicit defaults: corrections apply across
 same-evidence retries, changed evidence needs renewed review, suggestions are not
 facts, all confirmations are reversible, and no new provider/data disclosure is
 included. Teller/Privacy scope and credentials can wait until their phase.

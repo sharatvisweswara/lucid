@@ -4,6 +4,7 @@ import time
 
 from hermione.activity.recording import mark_stage_failed, observe, stage
 from hermione.config import settings
+from hermione.understanding.class_rules import validate_rows
 from hermione.understanding.evidence import SourceEnvelope, fingerprint
 from hermione.understanding.registry import definitions
 from hermione.understanding.runtime import LocalRuntime, RuntimeFailure
@@ -99,8 +100,9 @@ def combine_assertions(
                     key=lambda anchor: not anchor["pointer"].startswith("/structured/"),
                 )
         row.update(origin="provider_and_model" if matches else "provider", conflicts=conflicts)
+        row["provider_fields"] = [key for key in spec.fields if original[key] is not None]
         combined.append(row)
-    return combined + annotate(remaining, spec, envelope)
+    return validate_rows(combined + annotate(remaining, spec, envelope), spec, envelope)
 
 
 async def evaluate(envelope: SourceEnvelope, runtime: LocalRuntime, on_progress=None) -> dict:
@@ -258,10 +260,14 @@ async def evaluate(envelope: SourceEnvelope, runtime: LocalRuntime, on_progress=
         result["objects"] = combine_assertions(
             source_objects, _merge(candidates, spec), spec, envelope
         )
+        result["rejected_objects"] = [
+            row for row in result["objects"] if row.get("rejection_code")
+        ]
+        result["objects"] = [row for row in result["objects"] if not row.get("rejection_code")]
         result["status"] = (
             "succeeded" if extraction_complete else "partial" if candidates else "failed"
         )
-        result["empty"] = extraction_complete and not candidates and not source_objects
+        result["empty"] = extraction_complete and not result["objects"]
         report["extraction"][spec.id] = result
         observe("objects", len(result["objects"]))
         if on_progress:

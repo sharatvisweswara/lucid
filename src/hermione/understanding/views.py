@@ -1,7 +1,7 @@
 """Isolated model views; retained source and display content are never edited."""
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 URL = re.compile(r"(?i)\b(?:https?://|ftp://|mailto:|www\.)[^\s<>\"\[\]]+")
 MARKDOWN = re.compile(r"!?\[([^\]\n]{1,1024})\]\(")
@@ -17,6 +17,7 @@ class View:
     source_chars: int
     complete: bool
     removed_urls: int = 0
+    incidental_ranges: tuple[tuple[int, int], ...] = ()
 
 
 def bounded_view(text: str, budget: int = 16000) -> View:
@@ -161,7 +162,17 @@ def source_segments(view: View, value: str):
 
 def model_view(text: str) -> View:
     """Complete URL-free inference view; never change retained/display source."""
-    return without_urls(View(text, tuple(range(len(text))), len(text), True))
+    link = re.compile(r"!?\[[^\]\n]+\]\([^\n)]+\)")
+    incidental = []
+    for line in re.finditer(r"[^\n]+", text):
+        if len(link.findall(line[0])) >= 2 and not re.sub(
+            r"[\s|·—,<>-]+", "", link.sub("", line[0])
+        ):
+            incidental.append((line.start(), line.end()))
+    return replace(
+        without_urls(View(text, tuple(range(len(text))), len(text), True)),
+        incidental_ranges=tuple(incidental),
+    )
 
 
 def view_windows(view: View, budget: int = 6000, overlap: int = 200):
@@ -171,7 +182,13 @@ def view_windows(view: View, budget: int = 6000, overlap: int = 200):
         end = min(len(view.text), start + budget)
         while len(view.text[start:end].encode()) > budget:
             end = start + max(1, (end - start) // 2)
-        yield View(view.text[start:end], view.offsets[start:end], view.source_chars, True)
+        yield View(
+            view.text[start:end],
+            view.offsets[start:end],
+            view.source_chars,
+            True,
+            incidental_ranges=view.incidental_ranges,
+        )
         if end == len(view.text):
             break
         start = max(start + 1, end - overlap)

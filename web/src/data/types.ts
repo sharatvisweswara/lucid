@@ -87,6 +87,8 @@ export interface SourceAnchor {
   end?: number;
   pointer: string;
   pages?: number[];
+  representation?: string;
+  transformation?: string;
 }
 
 export interface ExtractedObject {
@@ -100,6 +102,9 @@ export interface ExtractedObject {
   conflicts?: Record<string, { provider: string | null; model: string | null }>;
   missing_identity?: string[];
   field_order?: string[];
+  excluded_fields?: Record<string, { value: string; code: string; support: SourceAnchor[] }>;
+  excluded_children?: { values: Record<string, string | null>; code: string }[];
+  rejection_code?: string;
 }
 
 export interface DocumentUnderstanding {
@@ -131,6 +136,7 @@ export interface DocumentUnderstanding {
       empty: boolean;
       objects: ExtractedObject[];
       source_objects: ExtractedObject[];
+      rejected_objects?: ExtractedObject[];
     }>;
     entities?: {
       status: string;

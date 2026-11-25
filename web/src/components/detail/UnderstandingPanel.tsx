@@ -29,11 +29,27 @@ function retryError(error: unknown): string {
   }
 }
 
+function exclusionReason(code: string): string {
+  return ({
+    event_date_not_stated: "This date does not identify when this event happened.",
+    amount_role_not_stated: "This amount is not identified as this kind of total.",
+    amount_belongs_to_other_object: "This amount belongs to a different item.",
+    source_identity_not_object_identity: "This identifies the source message, not the order.",
+    status_not_asserted: "The source does not say this stage has happened.",
+    hold_is_not_order: "A temporary hold is not a separate order.",
+    non_travel_appointment: "This appointment is not a travel booking.",
+    unspecified_items: "The source does not name these items.",
+  } as Record<string, string>)[code] ?? "This detail was left out of the result.";
+}
+
 function Support({ anchor, data }: { anchor: SourceAnchor; data: DocumentUnderstanding }) {
   if (!anchor.part_id) {
     if (anchor.pointer === "/title") return <p className="text-body-sm">Source title: {data.source?.title}</p>;
     const key = anchor.pointer.split("/").at(-1)?.replaceAll("~1", "/").replaceAll("~0", "~") ?? "";
-    return <p className="text-body-sm">Source field: {label(key)} — {String(data.source?.structured[key] ?? "")}</p>;
+    const points = Array.from(String(data.source?.structured[key] ?? ""));
+    return <p className="text-body-sm break-words">Source field: {label(key)} — {anchor.start !== undefined && anchor.end !== undefined
+      ? <>{points.slice(0, anchor.start).join("")}<mark>{points.slice(anchor.start, anchor.end).join("")}</mark>{points.slice(anchor.end).join("")}</>
+      : points.join("")}</p>;
   }
   const part = data.source?.parts.find((candidate) => candidate.id === anchor.part_id);
   if (!part) return <p>Source passage is unavailable.</p>;
@@ -53,7 +69,7 @@ function ObjectCard({ object, data }: { object: ExtractedObject; data: DocumentU
   const [anchor, setAnchor] = useState<SourceAnchor | null>(null);
   const order = object.field_order ?? Object.keys(object.values);
   const fields = Object.entries(object.values)
-    .filter(([key, value]) => key !== "evidence" && value !== null)
+    .filter(([key, value]) => key !== "evidence" && value !== null && (!Array.isArray(value) || value.length > 0))
     .sort(([a], [b]) => order.indexOf(a) - order.indexOf(b));
   return <article className="space-y-3 rounded-lg border border-outline-variant p-4">
     <p className="text-caption text-on-surface-variant">
@@ -76,6 +92,18 @@ function ObjectCard({ object, data }: { object: ExtractedObject; data: DocumentU
           </dd>
         </div>)}
     </dl>
+    {(!!Object.keys(object.excluded_fields ?? {}).length || !!object.excluded_children?.length) && <details>
+      <summary className="cursor-pointer text-body-sm">Details left out</summary>
+      <ul className="mt-2 space-y-3 text-body-sm">
+        {Object.entries(object.excluded_fields ?? {}).map(([field, entry]) => <li key={field} className="break-words">
+          <p>{label(field)}: {entry.value}</p><p>{exclusionReason(entry.code)}</p>
+          {entry.support[0] && <button type="button" className="underline" onClick={() => setAnchor(entry.support[0])}>View source</button>}
+        </li>)}
+        {object.excluded_children?.map((entry, index) => <li key={index} className="break-words">
+          <p>{Object.values(entry.values).filter(value => value !== null).join(" · ")}</p><p>{exclusionReason(entry.code)}</p>
+        </li>)}
+      </ul>
+    </details>}
     {Object.entries(object.conflicts ?? {}).map(([key, conflict]) => <p key={key} className="text-body-sm">
       {label(key)} differs: source says {conflict.provider ?? "unspecified"}; extracted text says {conflict.model ?? "unspecified"}. Needs review.
     </p>)}
@@ -111,6 +139,14 @@ export function UnderstandingContent({ documentId }: { documentId: string }) {
       {result.status !== "succeeded" && <p className="text-body-sm">{label(result.status)} — results may be incomplete.</p>}
       {result.objects.map((object, index) =>
         <ObjectCard key={`${data.evidence_generation}:${data.attempt}:${name}:${index}`} object={object} data={data} />)}
+      {!!result.rejected_objects?.length && <details>
+        <summary className="cursor-pointer text-body-sm">Other details left out ({result.rejected_objects.length})</summary>
+        <div className="mt-3 space-y-3">{result.rejected_objects.map((object, index) => <div key={index}>
+          <p className="mb-2 text-body-sm">{exclusionReason(object.rejection_code ?? "")}</p>
+          {typeof object.values.evidence === "string" && <p className="mb-2 break-words text-body-sm">Extracted note: {object.values.evidence}</p>}
+          <ObjectCard object={object} data={data} />
+        </div>)}</div>
+      </details>}
     </section>)}
     {data.report?.summary?.partial && <p className="text-body-sm">The summary covers only part of the source.</p>}
     {data.report?.entities && <section aria-label="Named entities" className="space-y-3">

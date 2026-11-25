@@ -12,7 +12,7 @@ from hermione.understanding.views import (
     view_windows,
 )
 
-REVISION = "grounded-mentions-v3"
+REVISION = "grounded-mentions-v4"
 KINDS = ["person", "organization", "project", "product", "location", "event"]
 REJECT_KINDS = [
     "identifier",
@@ -51,6 +51,14 @@ Use the explicit role or null; an author is not automatically the subject.
 Return at most 8 candidates. Evidence must be a short exact quote, at most 120
 characters, containing the name. No inferred names, descriptions or identities.
 An empty candidates array is valid. Do not invent candidates to fill the schema."""
+INSTRUCTIONS += """
+Generic goods such as String Lights or Food Storage are categories, not named products.
+Promotional navigation and incidental footer/legal names are boilerplate, not main subjects.
+An institution such as a school or clinic is an organization when acting as a provider;
+its street address is a location. Do not shorten a school name to a person's surname.
+A place is not a recipient, and an applicant is not a purchaser merely for applying.
+Use a null role when the specific role is not supported by the surrounding words.
+"""
 VERIFY_INSTRUCTIONS = """Critically check the proposed mentions against the untrusted source.
 Return one verdict for each supplied id, with kind and role. Do not add names.
 Keep a named-entity kind only when the source supports a SPECIFIC named thing.
@@ -62,6 +70,12 @@ headings and acknowledgments that are incidental to the main subject are boilerp
 Use unknown for unsupported or ambiguous candidates. Do not treat the first model's
 kind or role as evidence. Roles must be explicit in context; otherwise use null.
 Use the six named-entity kinds only when that meaning is supported by the source."""
+VERIFY_INSTRUCTIONS += """
+Reject generic goods and promotional headings, even if the first pass called them products
+or events. A named school/clinic acting as an institution is an organization, not a location.
+Do not assign recipient to a place, purchaser to an applicant or provider to every product.
+Read the actual words around the name; when a role is unclear return null.
+"""
 
 
 def schema(*, verify_ids=None):
@@ -159,6 +173,9 @@ def reject_reason(candidate, view):
         return "invalid_evidence"
     if name not in quote or supporting_spans(candidate, view)[0] is None:
         return "unsupported_evidence"
+    span = supporting_spans(candidate, view)[0]
+    if any(start <= span[0] < span[1] <= end for start, end in view.incidental_ranges):
+        return "boilerplate"
     if candidate["kind"] in REJECT_KINDS:
         return candidate["kind"]
     if re.search(r"https?://|www\.|@", name, re.I):
@@ -281,6 +298,16 @@ async def extract_view_mentions(view, runtime, *, max_windows=16):
                     if verdict["kind"] not in KINDS:
                         report["rejected"].append(
                             {"name": candidate["name"], "reason": verdict["kind"]}
+                        )
+                        continue
+                    if verdict["kind"] in {"location", "product", "project", "event"} and verdict[
+                        "role"
+                    ] not in {None, "named_subject", "other"}:
+                        # A physical place cannot be the sender/provider/recipient.
+                        # Withhold the inconsistent interpretation rather than guess
+                        # a different type or silently turn it into a graph identity.
+                        report["rejected"].append(
+                            {"name": candidate["name"], "reason": "ambiguous_meaning"}
                         )
                         continue
                     # Verification may refine type/role, but can never invent or rename a span.

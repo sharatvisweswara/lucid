@@ -63,10 +63,14 @@ def stage_generations() -> dict:
         ),
         "extraction": fingerprint(
             {
-                "version": 2,
+                "version": 3,
                 "model_view": "url-free-v1",
                 "schemas": [
-                    {key: value for key, value in asdict(spec).items() if key != "summary_focus"}
+                    {
+                        key: value
+                        for key, value in asdict(spec).items()
+                        if key not in {"summary_focus", "summary_validator"}
+                    }
                     for spec in REGISTRY
                 ],
                 "extractor": settings.understanding_extractor_model,
@@ -76,9 +80,10 @@ def stage_generations() -> dict:
         ),
         "summary": fingerprint(
             {
-                "version": 2,
+                "version": 3,
                 "model_view": "url-free-v1",
                 "profiles": [(spec.id, spec.summary_focus) for spec in REGISTRY],
+                "validators": [(spec.id, spec.summary_validator) for spec in REGISTRY],
                 "summary_model": settings.llm_provider_config.model,
                 "summary_endpoint": settings.llm_provider_config.base_url,
             }
@@ -569,11 +574,25 @@ async def summarize_evidence(envelope: SourceEnvelope, report: dict):
             )
             if not summary.summary and not summary.abstract:
                 raise ValueError("empty_summary")
+            from hermione.understanding.class_rules import check_summary
+
+            corrections = check_summary(envelope, report, summary, registry)
+            validation = {"status": "not_flagged"}
+            if corrections:
+                from hermione.llm import SummaryResult
+
+                validation = {
+                    "status": "source_fallback",
+                    "codes": [code for code, _ in corrections],
+                    "rejected_output": {"summary": summary.summary, "abstract": summary.abstract},
+                }
+                summary = SummaryResult(" ".join(text for _, text in corrections), None)
             report["summary"] = {
                 "status": "succeeded",
                 "profiles": report["selected_classes"],
                 "coverage": coverage,
                 "partial": coverage["partial"],
+                "validation": validation,
             }
         except Exception:
             mark_stage_failed()

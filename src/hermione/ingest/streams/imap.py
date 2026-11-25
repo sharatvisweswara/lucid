@@ -871,7 +871,7 @@ def retained_email_content(raw: bytes, content_type: str, meta: dict):
     else:
         raise ValueError("source_unavailable")
     structured = {
-        key: meta[key]
+        key: decode_mail_header(meta[key]) if key in {"subject", "from"} else meta[key]
         for key in ("subject", "from", "date", "external_id")
         if isinstance(meta.get(key), str)
     }
@@ -882,7 +882,14 @@ def retained_email_content(raw: bytes, content_type: str, meta: dict):
         meta={},
         structured=structured,
         text_parts=(TextPart(id="body", text=text, pointer="/selected_mime_body"),),
-        coverage={"body": "retained_selected_mime_part", "other_mime_parts": "not_analyzed"},
+        coverage={
+            "body": "retained_selected_mime_part",
+            "other_mime_parts": "not_analyzed",
+            "structured_transformations": {
+                "subject": "rfc2047_decoded",
+                "from": "rfc2047_decoded",
+            },
+        },
     ), normalized
 
 
@@ -939,7 +946,14 @@ async def acquire_email_message(
             if content_type == "text/plain"
             else None
         ),
-        coverage={"body": "selected_mime_part", "other_mime_parts": "not_analyzed"},
+        coverage={
+            "body": "selected_mime_part",
+            "other_mime_parts": "not_analyzed",
+            "structured_transformations": {
+                "subject": "rfc2047_decoded",
+                "from": "rfc2047_decoded",
+            },
+        },
     )
 
 
