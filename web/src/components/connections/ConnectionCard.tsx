@@ -51,10 +51,12 @@ export function ConnectionCard({ connection }: { connection: DocumentConnection 
     }
     mutation.mutate({ id: connection.id, request: retry.current.request });
   };
-  const status = ({ suggested: "Suggested", confirmed: "Confirmed", needs_review: "Needs review", rejected: "Not related", deferred: "Later" } as const)[connection.status];
+  const automatic = connection.status === "confirmed" && connection.confirmation?.origin === "rule";
+  const status = automatic ? "Confirmed automatically" : ({ suggested: "Suggested", confirmed: "Confirmed", needs_review: "Needs review", rejected: "Not related", deferred: "Later" } as const)[connection.status];
   const open = ["suggested", "needs_review"].includes(connection.status);
   return <article className="min-w-0 space-y-4 rounded-2xl border border-outline-variant bg-surface-container-low p-4 sm:p-5">
     <header className="flex flex-wrap items-center justify-between gap-3"><h3 className="font-semibold">{connection.label}</h3><span className="rounded-full bg-surface-container px-3 py-1 text-caption">{status}</span></header>
+    {automatic && connection.confirmation?.origin === "rule" && <p className="text-body-sm">Matched by your rule: {connection.confirmation.policy.label}.</p>}
     <ul className="flex flex-wrap gap-x-5 gap-y-2 text-body-sm">{connection.comparison.reasons.map(reason => <li key={reason}>{reasons[reason] ?? fieldLabel(reason)}</li>)}</ul>
     {connection.comparison.kind === "similarity" && <p className="text-body-sm">Suggested from matching details; there is no shared reference.</p>}
     {connection.comparison.missing.map(reason => <p key={reason} className="text-body-sm">{reasons[reason] ?? fieldLabel(reason)}</p>)}

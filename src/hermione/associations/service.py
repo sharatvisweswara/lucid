@@ -3,8 +3,9 @@
 import uuid
 from datetime import UTC, datetime
 
-from sqlalchemy import delete, select
+from sqlalchemy import select
 
+from hermione.associations.decisions import record
 from hermione.associations.engine import pilot_lock
 from hermione.associations.indexing import enabled, synchronize
 from hermione.associations.queue import enqueue
@@ -93,65 +94,9 @@ async def review(proposal_id, request):
                 raise ReviewError("not_confirmed")
         if action == "restore" and (state is None or state.status not in {"rejected", "deferred"}):
             raise ReviewError("nothing_to_restore")
-        version = (state.version if state else 0) + 1
-        decision = AssociationDecision(
-            id=uuid.uuid4(),
-            proposal_id=proposal_id,
-            version=version,
-            action=action,
-            idempotency_key=key,
-            payload_hash=digest,
-            defer_until=until,
+        await record(
+            session, proposal, state, action=action, key=key, digest=digest, defer_until=until
         )
-        session.add(decision)
-        await session.flush()
-        status = {
-            "confirm": "confirmed",
-            "reject": "rejected",
-            "defer": "deferred",
-            "revoke": "revoked",
-            "restore": "restored",
-        }[action]
-        if state is None:
-            state = AssociationReview(
-                proposal_id=proposal_id,
-                decision_id=decision.id,
-                version=version,
-                status=status,
-                defer_until=until,
-            )
-            session.add(state)
-        else:
-            state.version, state.status, state.decision_id, state.defer_until = (
-                version,
-                status,
-                decision.id,
-                until,
-            )
-        withdrawn = (
-            await session.execute(
-                delete(ConfirmedAssociation)
-                .where(ConfirmedAssociation.semantic_key == proposal.semantic_key)
-                .returning(ConfirmedAssociation.proposal_id)
-            )
-        ).all()
-        if action == "confirm":
-            session.add(
-                ConfirmedAssociation(
-                    semantic_key=proposal.semantic_key,
-                    proposal_id=proposal_id,
-                    decision_id=decision.id,
-                    left_document_id=proposal.left_document_id,
-                    right_document_id=proposal.right_document_id,
-                )
-            )
-        if action == "confirm" or withdrawn:
-            from hermione.associations.cache import invalidate_answers
-
-            await invalidate_answers(
-                session, [proposal.left_document_id, proposal.right_document_id]
-            )
-        await session.flush()
         result = await get(session, proposal_id)
         await session.commit()
         return result

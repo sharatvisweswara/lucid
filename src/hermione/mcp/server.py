@@ -33,7 +33,7 @@ async def document_understanding(document_id: str) -> str:
 
 @mcp.tool()
 async def confirmed_document_connections(document_id: str, cursor: str = "") -> str:
-    """Read only current user-confirmed connections with lineage and source passages.
+    """Read confirmed connections with personal/rule lineage and source passages.
 
     Suggestions, deferred/rejected connections and withdrawn confirmations are
     excluded. A cursor requests the next bounded page. This tool makes no decision.

@@ -60,7 +60,7 @@ RESULT_MESSAGES = {
     "document_missing": "Document no longer exists; no content was processed.",
     "optional_skipped": "This optional step was not needed for this content.",
     "fallback": "Model output was unusable; fallback preserved. Check model settings.",
-    "connections_complete": "Related-document check completed. Suggestions need review.",
+    "connections_complete": "Related-document check completed.",
     "connections_limited": "Related-document check reached the pilot limit. Review the coverage.",
     "understanding_complete": "Document analysis completed.",
     "understanding_stale": (
@@ -76,6 +76,7 @@ COUNT_KEYS = {
     "understanding_runs",
     "comparisons",
     "suggestions",
+    "confirmed_connections",
     "discovered",
     "processed",
     "failed",

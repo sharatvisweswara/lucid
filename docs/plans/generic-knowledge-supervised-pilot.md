@@ -9,7 +9,8 @@ adjudication remains open. See [the pilot record](../history/document-connection
 [quality evidence](../history/understanding-quality-2026-11-24.md) and
 [correction evidence](../history/understanding-corrections-2026-11-24.md).
 This replaces the 2026-11-20 pilot sequence; engineering is not an initial cohort.
-New sources, hosted inference and automatic links remain outside authorization.
+New sources and hosted inference remain outside authorization; automatic confirmation
+is limited to the explicitly approved exact-reference policy.
 Explicit confirmation of each proposed factual connection remains required.
 
 ## What the user will get
@@ -46,8 +47,11 @@ the stages returned, not that every date, identity, category or summary is right
 - Use retained originals and explicit structured fields. Generated summaries and
   old generated display titles are not evidence for exact values or connections.
   URL-free model views retain the original source and link rendering unchanged.
-- Every new pilot connection needs confirmation, including exact-reference
-  matches. Fuzzy matches remain suggestions. No automatic entity merge follows
+- Personal review is the default. After the first pilot the user approved all
+  remaining Amazon exact-order matches and authorized a standing permission for
+  supported exact Amazon order IDs. Generic configured policies can confirm that
+  narrow case with distinct rule provenance; personal vetoes take precedence.
+  Fuzzy matches remain suggestions. No automatic entity merge follows
   from equal names, an order match or a confirmed connection.
 - Zero external users: no compatibility layer, migration of old experiment
   formats or legacy-data preservation project. Protect the user's existing
@@ -488,3 +492,16 @@ Background: [generic extraction/association research](../future/generic-knowledg
 and [original-email extraction evaluation](../future/original-email-extraction-rerun-2026-11-22.md).
 These support the design; historical synthetic/reference-model results do not
 certify today's library or authorize another personal-data upload.
+
+
+## Follow-up — Approved exact-reference permissions
+
+After the initial run, the user personally confirmed five suggestions and explicitly
+authorized confirmation of the remaining five Amazon order-ID pairs. All ten
+current suggestions are confirmed with personal lineage. The user then approved
+building the separate association-policy layer described in
+[the architecture](../architecture/document-connections.md). The initial rule is
+Amazon.com + the order builder + supported exact order ID, within the same approved
+cohort and caps. Similarity, ambiguity/contradictions and personal vetoes stay
+manual. Rule decisions have separate provenance and undo. This supersedes the
+original blanket per-pair-review requirement only for approved configured rules.

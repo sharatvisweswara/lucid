@@ -640,7 +640,9 @@ export interface DocumentConnection {
   applicable: boolean;
   comparison: { kind: "reference" | "similarity"; reasons: string[]; contradictions: string[]; missing: string[] };
   created_at: string;
-  confirmation: { decision_id: string; origin: "user" } | null;
+  confirmation: { decision_id: string; origin: "user"; policy?: null }
+    | { decision_id: string; origin: "rule"; policy: { id: string; label: string; revision: number; fingerprint: string } }
+    | null;
   defer_until: string | null;
   participants: ConnectionParticipant[];
   previous_decision?: { action: string; at: string } | null;

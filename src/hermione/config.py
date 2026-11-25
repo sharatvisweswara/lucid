@@ -115,6 +115,7 @@ class Settings(BaseSettings):
     association_candidate_batch: int = Field(default=50, ge=1, le=50)
     association_visible_per_object: int = Field(default=10, ge=1, le=10)
     association_pilot_pair_limit: int = Field(default=50, ge=1, le=50)
+    association_policies: list[dict] = Field(default_factory=list, max_length=16)
 
     # IMAP defaults
     # Env vars: IMAP_PORT, IMAP_TLS, IMAP_DEFAULT_MAILBOX, IMAP_CONNECTION_TIMEOUT,
@@ -152,6 +153,18 @@ class Settings(BaseSettings):
         "extra": "ignore",
         "hide_input_in_errors": True,
     }
+
+    @model_validator(mode="after")
+    def validate_association_policies(self):
+        from hermione.associations.policies import validate_rules
+
+        try:
+            self.association_policies = validate_rules(self.association_policies)
+        except ValueError:
+            raise PydanticCustomError(
+                "association_policy_config", "ASSOCIATION_POLICIES is invalid."
+            ) from None
+        return self
 
     @model_validator(mode="after")
     def validate_shadow_configuration(self):

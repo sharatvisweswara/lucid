@@ -41,6 +41,7 @@ from hermione.understanding.validation import annotate
 
 @pytest.fixture(autouse=True)
 def isolated_pilot(monkeypatch):
+    monkeypatch.setattr(settings, "association_policies", [])
     monkeypatch.setattr(settings, "associations_enabled", False)
     monkeypatch.setattr(settings, "association_pilot_documents", [])
     monkeypatch.setattr(settings, "understanding_enabled", True)
@@ -558,3 +559,280 @@ async def test_native_worker_commits_suggestions_and_activity_without_models(mon
         ).all()
         assert any(item.stage == "relationships" for item in journal)
         assert any(item.stage == "result" and item.status == "succeeded" for item in journal)
+
+
+# Permission policies operate after comparison, independently of both builders.
+def policy(builder_id="order-correspondence", scopes=None, **extra):
+    return {
+        "id": "exact-reference",
+        "label": "Exact reference matches",
+        "revision": 1,
+        "builder_id": builder_id,
+        "scopes": scopes or ["Example shop"],
+        **extra,
+    }
+
+
+@pytest.mark.parametrize("class_id", ["commerce.order", "travel.reservation"])
+async def test_registered_policy_confirms_through_shared_writer_and_retains_lineage(
+    monkeypatch, class_id
+):
+    from hermione.associations.context import answer_context
+    from hermione.associations.policies import apply_policies, validate_rules
+
+    builder = next(value for value in builders().values() if value.class_id == class_id)
+    a, b = await document(class_id), await document(class_id)
+    await approve(monkeypatch, a, b)
+    monkeypatch.setattr(settings, "association_policies", validate_rules([policy(builder.id)]))
+    await run(a)
+    assert (await cards())[0]["status"] == "suggested"  # Comparison grants no permission.
+    assert await apply_policies(a) == 1
+    assert await apply_policies(b) == 0
+    card = (await cards())[0]
+    assert card["status"] == "confirmed"
+    assert card["confirmation"]["origin"] == "rule"
+    assert card["confirmation"]["policy"]["id"] == "exact-reference"
+    assert len(card["confirmation"]["policy"]["fingerprint"]) == 64
+    async with async_session() as session:
+        assert await session.scalar(select(func.count()).select_from(AssociationDecision)) == 1
+        saved = await session.scalar(select(AssociationDecision))
+        assert saved.policy["definition"]["scopes"] == ["example shop"]
+        context = await answer_context(session, [a, b])
+        assert context["connections"][0]["confirmation"]["origin"] == "rule"
+    # A current fact is withdrawn immediately on an edit; a fresh valid match can
+    # be granted by the standing permission, with a new immutable decision.
+    await change(
+        a, **({"total": "$15.00"} if class_id == "commerce.order" else {"status": "changed"})
+    )
+    async with async_session() as session:
+        assert await confirmed_for_documents(session, [a, b]) == []
+    await run(a)
+    assert await apply_policies(a) == 1
+    assert (await cards())[0]["confirmation"]["origin"] == "rule"
+
+
+@pytest.mark.parametrize("action", ["reject", "defer", "revoke"])
+async def test_personal_veto_survives_restore_material_versions_and_policy_edits(
+    monkeypatch, action
+):
+    from hermione.associations.policies import apply_policies, validate_rules
+
+    a, b = await document(), await document()
+    await approve(monkeypatch, a, b)
+    monkeypatch.setattr(settings, "association_policies", validate_rules([policy()]))
+    await run(a)
+    card = (await cards())[0]
+    if action == "revoke":
+        assert await apply_policies(a) == 1
+        card = (await cards())[0]
+        await review(uuid.UUID(card["id"]), decision(card, "revoke"))
+    else:
+        extra = (
+            {"defer_until": (datetime.now(UTC) + timedelta(days=7)).isoformat()}
+            if action == "defer"
+            else {}
+        )
+        saved = await review(uuid.UUID(card["id"]), decision(card, action, **extra))
+        await review(uuid.UUID(saved["id"]), decision(saved, "restore"))
+    assert await apply_policies(a) == 0
+    await change(a, total="$25.00")
+    await run(a)
+    monkeypatch.setattr(
+        settings,
+        "association_policies",
+        validate_rules([policy(revision=2, label="Edited permission")]),
+    )
+    assert await apply_policies(a) == 0
+    async with async_session() as session:
+        assert await confirmed_for_documents(session, [a, b]) == []
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "different_scope",
+        "different_reference",
+        "contradiction",
+        "fuzzy",
+        "disabled",
+        "outside_cohort",
+        "stale",
+    ],
+)
+async def test_policy_refuses_nonqualifying_or_inactive_matches(monkeypatch, case):
+    from hermione.associations.policies import apply_policies, validate_rules
+
+    args = (
+        {
+            "reference": None,
+            "items": [
+                {
+                    "name": "Identical",
+                    "sku": None,
+                    "quantity": None,
+                    "unit_price": None,
+                    "line_total": None,
+                }
+            ],
+            "order_date": "2026-11-10",
+        }
+        if case == "fuzzy"
+        else {}
+    )
+    a = await document(**args, **({"status": "delivered"} if case == "contradiction" else {}))
+    b = await document(
+        **args,
+        **(
+            {"status": "cancelled"}
+            if case == "contradiction"
+            else {"reference": "B-2"}
+            if case == "different_reference"
+            else {}
+        ),
+    )
+    if case == "contradiction":
+        await change(a, status="delivered")
+        await change(b, status="cancelled")
+    if case == "fuzzy":
+        await change(a, order_date="2026-11-10")
+        await change(b, order_date="2026-11-10")
+    await approve(monkeypatch, a, b)
+    monkeypatch.setattr(
+        settings,
+        "association_policies",
+        validate_rules(
+            [
+                policy(
+                    scopes=["Other shop"] if case == "different_scope" else None,
+                    enabled=case != "disabled",
+                )
+            ]
+        ),
+    )
+    await run(a)
+    if case == "fuzzy":
+        assert (await cards())[0]["comparison"]["kind"] == "similarity"
+    if case == "contradiction":
+        assert (await cards())[0]["comparison"]["contradictions"]
+    if case == "outside_cohort":
+        monkeypatch.setattr(settings, "association_pilot_documents", [b])
+    if case == "stale":
+        await change(a, merchant="Other shop")
+    assert await apply_policies(a) == 0
+    async with async_session() as session:
+        assert await session.scalar(select(func.count()).select_from(ConfirmedAssociation)) == 0
+
+
+async def test_policy_and_personal_decision_serialize_without_duplicate_confirmation(monkeypatch):
+    from hermione.associations.policies import apply_policies, validate_rules
+
+    a, b = await document(), await document()
+    await approve(monkeypatch, a, b)
+    monkeypatch.setattr(settings, "association_policies", validate_rules([policy()]))
+    await run(a)
+    card = (await cards())[0]
+    results = await asyncio.gather(
+        apply_policies(a),
+        review(uuid.UUID(card["id"]), decision(card, "reject")),
+        return_exceptions=True,
+    )
+    async with async_session() as session:
+        decisions = (await session.scalars(select(AssociationDecision))).all()
+        facts = (await session.scalars(select(ConfirmedAssociation))).all()
+        assert len(decisions) == 1
+        assert len(facts) == int(decisions[0].action == "confirm")
+    assert not any(
+        isinstance(result, Exception) and not isinstance(result, ReviewError) for result in results
+    )
+
+
+async def test_native_refresh_applies_policy_and_reports_count_without_inference(monkeypatch):
+    from hermione.associations.policies import validate_rules
+    from hermione.models.knowledge import ActivityEvent
+    from hermione.workers.associations import refresh_associations
+
+    a, b = await document(), await document()
+    await approve(monkeypatch, a, b)
+    monkeypatch.setattr(settings, "association_policies", validate_rules([policy()]))
+    await refresh_associations(document_id=str(a))
+    assert (await cards())[0]["confirmation"]["origin"] == "rule"
+    async with async_session() as session:
+        events = (
+            await session.scalars(select(ActivityEvent).where(ActivityEvent.stage == "result"))
+        ).all()
+        assert any(event.counts.get("confirmed_connections") == 1 for event in events)
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        [
+            {
+                "id": "unknown",
+                "label": "Rule",
+                "revision": 1,
+                "builder_id": "not-registered",
+                "scopes": ["Shop"],
+            }
+        ],
+        [policy(revision=True)],
+        [policy(scopes=[" "])],
+        [policy(scopes=["x" * 201])],
+        [policy(), policy()],
+        [policy(arbitrary_code="not allowed")],
+        [policy(kind="similarity")],
+        [policy(label="line\nbreak")],
+    ],
+)
+def test_invalid_permission_settings_fail_closed_without_input_disclosure(value):
+    from hermione.config import Settings
+
+    with pytest.raises(ValueError, match="ASSOCIATION_POLICIES is invalid") as error:
+        Settings(_env_file=None, association_policies=value)
+    assert "arbitrary_code" not in str(error.value)
+
+
+async def test_review_request_cannot_impersonate_policy_or_grant_new_permission(monkeypatch):
+    a, b = await document(), await document()
+    await approve(monkeypatch, a, b)
+    await run(a)
+    card = (await cards())[0]
+    with pytest.raises(ReviewError, match="invalid_review"):
+        await review(
+            uuid.UUID(card["id"]), {**decision(card), "policy": policy(), "origin": "rule"}
+        )
+    async with async_session() as session:
+        assert await session.scalar(select(func.count()).select_from(AssociationDecision)) == 0
+
+
+async def test_policy_reconfirmation_after_source_revert_creates_new_audit_decision(monkeypatch):
+    from hermione.associations.policies import apply_policies, validate_rules
+
+    a, b = await document(), await document()
+    await approve(monkeypatch, a, b)
+    monkeypatch.setattr(settings, "association_policies", validate_rules([policy()]))
+    await run(a)
+    original = (await cards())[0]
+    assert await apply_policies(a) == 1
+    edited = await change(a, total="$15.00")
+    await run(a)
+    assert await apply_policies(a) == 1
+    view = await get_understanding(a)
+    await correct_understanding(
+        a,
+        {
+            "interpretation_id": view["interpretation_id"],
+            "correction_version": view["correction_version"],
+            "idempotency_key": str(uuid.uuid4()),
+            "undo_id": edited["edits"][-1]["id"],
+        },
+    )
+    await run(a)
+    assert (await cards())[0]["id"] == original["id"]
+    assert (await cards())[0]["status"] == "needs_review"
+    assert await apply_policies(a) == 1
+    assert (await cards())[0]["review_version"] == 2
+    assert await apply_policies(b) == 0
+    async with async_session() as session:
+        assert await session.scalar(select(func.count()).select_from(AssociationDecision)) == 3
+        assert len(await confirmed_for_documents(session, [a, b])) == 1

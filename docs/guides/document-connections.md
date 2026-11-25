@@ -66,3 +66,45 @@ Back up using the existing backup/restore guide. Its inert Settings helper now
 serializes typed cohort UUIDs to JSON and retains the approved configuration in
 archives. The phase 3–4 evidence includes a synthetic same-schema transactional
 restore, not released-version upgrade or private-pilot acceptance.
+
+
+## Automatic exact-reference confirmation
+
+The user approved the narrow Amazon order-ID permission after reviewing the
+first pilot. Matching and permission are separate: registered builders identify
+candidate relationships; configured policies decide which supported matches can
+be confirmed automatically. Default configuration grants no automation.
+
+For the approved cohort, add this single line to the shared backend operator file:
+
+```
+ASSOCIATION_POLICIES=[{"id":"amazon-order-id","label":"Amazon order IDs","revision":1,"builder_id":"order-correspondence","scopes":["Amazon.com"]}]
+```
+
+Restart API/worker. Use **Check for connections** to evaluate already indexed
+candidates; normal subsequent matching evaluates new observations automatically.
+This performs no classification, extraction or other model call. It does not
+admit another document into the cohort, fetch source content or expand the pilot.
+
+Automatic decisions require a current supported exact scoped reference, without
+missing identity evidence, ambiguity or an asserted contradiction. Similarity
+matches remain reviewable. Scope normalization handles case/spacing, without
+inferring merchant aliases or changing reference case/punctuation.
+
+Cards say **Confirmed automatically** and name the rule. **Undo connection**
+withdraws it immediately, and that pair stays manual on retries, later versions
+and rule edits. A prior Not related, Later or restored review also prevents a
+rule from overriding your choice. Personal confirmations keep their personal
+origin even after a matching rule is enabled. Ask/MCP/chat distinguish these two
+origins; neither grants blanket confirmation to source amounts or outcomes.
+
+Change a rule's `enabled` field to `false`, or remove it from the list, to stop
+new automatic decisions. Restart API/worker after edits; existing confirmations
+retain their historical lineage and can be undone individually. IDs, revisions,
+labels and the full normalized rule definition/fingerprint are saved with each
+automatic decision. There is no rule-management UI in this first slice; permission
+configuration is operator-owned and source/model text cannot create it.
+
+Back up before an upgrade. Migration `a3c6d9e2f5b8` preserves existing decisions
+as personal. Downgrade refuses to discard rule provenance once rule decisions
+exist; use a pre-policy backup for a full rollback rather than relabeling them.

@@ -57,3 +57,15 @@ it("opens the complete original inline without leaving the review", async () => 
   expect(container.textContent).toContain("The complete original body.");
   expect(mocks.mutate).not.toHaveBeenCalled();
 });
+
+
+it("labels rule confirmations distinctly and keeps undo a personal action", async () => {
+  const value=card(); value.status="confirmed";value.review_version=1;
+  value.confirmation={decision_id:"decision",origin:"rule",policy:{id:"exact",label:"Amazon order IDs",revision:1,fingerprint:"hash"}};
+  await act(async () => root.render(<ConnectionCard connection={value} />));
+  expect(container.textContent).toContain("Confirmed automatically");
+  expect(container.textContent).toContain("Matched by your rule: Amazon order IDs.");
+  expect(mocks.mutate).not.toHaveBeenCalled();
+  await click("Undo connection");
+  expect(mocks.mutate.mock.calls[0][0].request.action).toBe("revoke");
+});

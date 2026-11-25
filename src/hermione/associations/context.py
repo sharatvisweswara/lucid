@@ -39,7 +39,7 @@ async def answer_context(session, document_ids):
             }
         )
     return {
-        "origin": "current_user_confirmed_connections",
+        "origin": "current_confirmed_connections",
         "connections": values,
         "coverage": {
             "included": len(values),

@@ -400,10 +400,18 @@ class AssociationDecision(Base):
     idempotency_key: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), unique=True)
     payload_hash: Mapped[str] = mapped_column(String(64))
     defer_until: Mapped[datetime | None] = mapped_column(_ts, nullable=True)
+    origin: Mapped[str] = mapped_column(String(16), default="user", server_default="user")
+    policy: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(_ts, server_default=func.now())
     __table_args__ = (
         UniqueConstraint("proposal_id", "version"),
         CheckConstraint("action IN ('confirm', 'reject', 'defer', 'revoke', 'restore')"),
+        CheckConstraint(
+            "(origin = 'user' AND policy IS NULL) OR "
+            "(origin = 'rule' AND action = 'confirm' AND policy IS NOT NULL "
+            "AND jsonb_typeof(policy) = 'object')",
+            name="ck_association_decision_origin",
+        ),
     )
 
 

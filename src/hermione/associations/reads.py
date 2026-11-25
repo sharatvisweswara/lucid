@@ -69,6 +69,16 @@ async def load(session, proposals):
             )
         ).all()
     }
+    decisions = {
+        row.id: row
+        for row in (
+            await session.scalars(
+                select(AssociationDecision).where(
+                    AssociationDecision.id.in_({value.decision_id for value in confirmed.values()})
+                )
+            )
+        ).all()
+    }
     evidence_keys = {
         (row.document_id, row.payload.get("evidence_generation", "")) for row in participants
     }
@@ -157,7 +167,15 @@ async def load(session, proposals):
             "created_at": proposal.created_at.isoformat(),
             "confirmation": {
                 "decision_id": str(confirmed[proposal.id].decision_id),
-                "origin": "user",
+                "origin": decisions[confirmed[proposal.id].decision_id].origin,
+                "policy": {
+                    key: value
+                    for key, value in (
+                        decisions[confirmed[proposal.id].decision_id].policy or {}
+                    ).items()
+                    if key in {"id", "label", "revision", "fingerprint"}
+                }
+                or None,
             }
             if status == "confirmed"
             else None,

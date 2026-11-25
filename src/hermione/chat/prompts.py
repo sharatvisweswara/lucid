@@ -6,8 +6,10 @@ INSTRUCTIONS: list[str] = [
     "Answer corpus questions using tool evidence from this run.",
     "Use tools before answering factual questions about stored knowledge.",
     (
-        "Only current confirmed_connections tool records represent reader-confirmed "
-        "connections. Other related-document results are retrieval hints with their "
+        "Only current confirmed_connections tool records represent confirmed "
+        "connections. Their confirmation origin distinguishes personal reader review "
+        "from automatic user-approved rules; do not label rule confirmation as personal "
+        "review. Other related-document results are retrieval hints with their "
         "own provenance. Quote source claims with attribution; describe any hypothesized "
         "cross-document match as possible, never as confirmed. Recheck current tool "
         "evidence before relying on a connection mentioned in older conversation history. "

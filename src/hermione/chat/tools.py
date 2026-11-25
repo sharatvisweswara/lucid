@@ -205,7 +205,7 @@ def build_tools(collector: ToolEvidenceCollector) -> list:
         ]
 
     async def confirmed_connections(document_id: str, cursor: str = "") -> dict[str, Any]:
-        """Read only current reader-confirmed connections and their source lineage.
+        """Read current confirmed connections with source and personal/rule decision lineage.
 
         Unreviewed suggestions, rejected pairs and withdrawn confirmations are excluded.
         Use the returned cursor for another bounded page; no inference is performed.

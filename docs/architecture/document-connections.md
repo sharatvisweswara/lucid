@@ -1,7 +1,8 @@
 # Supervised document connections
 
 Hermione suggests connections between effective, source-supported objects. A
-separate explicit user decision establishes each factual connection. The shared
+separate personal decision or an explicitly user-approved rule decision establishes
+each factual connection. The shared
 engine has no input-mode, provider or finance-specific branch. Stream adapters
 acquire evidence; registered class validators and association builders own
 semantic rules.
@@ -61,11 +62,50 @@ scheduler catches up at most three eligible dirty documents per tick, excluding
 cohort-cap holds. Coverage is a read projection, not another queue. Activity
 records native queued/running/outcome evidence and bounded counts.
 
+## Association permissions
+
+`associations/policies.py` runs after comparison and before factual promotion.
+Builders describe matching evidence; policies grant permission to act on it.
+The evaluator is generic: a rule selects a registered builder, normalized scopes
+and the supported exact-reference match kind. There is no merchant/source branch,
+model probability threshold, fuzzy auto-approval or new model call.
+
+`ASSOCIATION_POLICIES` is an explicitly configured list, empty by default. Rules
+have stable IDs, labels and revisions; unknown builders, unsupported kinds,
+malformed/duplicate permissions and extra code/conditions are rejected at startup.
+The initial operator rule permits the order builder for Amazon.com only. It does
+not expand the approved document cohort or any matching/job/pair budget.
+
+A current, applicable exact match must have equal supported scope and reference,
+with no missing comparison evidence or asserted contradiction. Ambiguous objects
+are withheld upstream. Existing confirmations retain their original provenance.
+A personal rejection, deferral, undo or restored review makes that semantic pair
+manual, including future material versions and rule edits. A source-detail revert
+can receive a fresh rule decision only when no personal veto exists; no old
+confirmation is silently resurrected.
+
+`associations/decisions.py` is the common transactional writer for personal and
+rule actions. Both paths use the same global/ordered-document locks, current-input
+read boundary, append-only versioning, confirmed projection and answer-cache
+withdrawal. Rule decisions record origin `rule`, the complete normalized rule
+snapshot, its revision and fingerprint. Current API/AI context exposes bounded
+rule provenance without copying the full settings definition into every prompt.
+Reader actions retain origin `user`. Rule provenance is not personal pair review.
+
+The native matching worker applies permissions after committing bounded matching.
+It scans at most the existing 50-pair pilot bound, with a ten-second policy-phase
+deadline and three native attempts for transient failures. Committed decisions
+are idempotent on retries. No second queue is created. Policy edits require a
+backend restart and explicit bounded refresh of existing candidates; subsequent
+source/effective-input publication invokes matching and permission evaluation
+normally. Disabling/removing a rule stops new grants, while saved decisions keep
+their audit lineage and individual undo remains available.
+
 ## One factual read boundary
 
 `associations/reads.py` checks both participants against current effective inputs,
 builder revision and cohort. Confirmed reads additionally require the current
-review's exact user-confirm decision and a separate confirmed projection. Stale,
+review's exact confirm decision (personal or approved-rule origin) and a separate confirmed projection. Stale,
 revoked, rejected, deferred and unreviewed proposals cannot pass that boundary.
 API, fresh Ask context, MCP, chat and confirmed-neighbor expansion share it.
 Existing manual/attachment/entity links retain their own provenance.
@@ -73,7 +113,7 @@ Existing manual/attachment/entity links retain their own provenance.
 Fresh Ask receives at most three confirmed edges whose two documents are both in
 retrieved scope. The context includes the predicate, source observations/anchors
 and confirmation lineage. The prompt distinguishes source claims, possible
-matches and saved reader confirmations; reader and user mean the same person.
+matches and saved confirmations with personal/rule lineage; reader and user mean the same person.
 Confirmation establishes only that connection, not every amount, date or outcome
 reported by either source. Raw text can still lead a generative model to
 hypothesize a match: database filtering is not a universal language-model safety
@@ -91,7 +131,9 @@ claims. Suggestions remain separately reviewable.
 Document detail shows related-document cards with both originals, observed
 fields, missing evidence and contradictions. A separate Suggestions page supports
 pending, rejected, deferred and confirmed work. Confirm/reject/later/undo are
-individual actions; no preselected or bulk confirmation exists.
+individual actions; approved automatic decisions are labeled Confirmed automatically
+with the matching rule and the same Undo connection action. There is no bulk
+confirmation control.
 
 Source updates list only observations joined through explicit confirmed edges.
 Reported date strings retain their roles. Ordering uses the separately labeled
