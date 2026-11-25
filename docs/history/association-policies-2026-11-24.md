@@ -82,9 +82,52 @@ inference or model download was used to build/verify this permission layer.
 
 ## Installation and remaining scope
 
-Build/install identities are appended after the frozen-source update. Enable only
+The frozen-source update is installed (identities below). Enable only
 the approved Amazon rule in the current cohort; no library-wide activation,
 source enrollment or analysis backfill is implied. Existing manual approvals must
 keep their personal origin. Rule editing currently lives in operator
 configuration, with complete semantics in the guide. Other merchants, fuzzy
 permissions and cohort expansion remain separate product choices.
+
+
+## Installed build
+
+Source **0efc292** is merged into local main and installed. The offline Tauri
+bundle was deep-signature verified and Hermione relaunched; the installed
+executable matches its build hash. Backend liveness/readiness/bootstrap and
+served web returned 200 after ordered migration/restart.
+
+- Backend linux/arm64 image:
+  `cd1746bada940b4fde307649d27a2b225fb860a42cedc58f39b08e8d3c57a644`.
+- Web linux/arm64 image:
+  `34e83a0854a4b7c2269119ee0a6dee8f7cb9e840562325fb058b81da4bd63092`.
+- Desktop executable SHA-256:
+  `93034fd05769d784f24fb3b16fc5f4c9808cc0d248f4ab16094f9c67b46afe01`.
+- Schema `a3c6d9e2f5b8`; all **326** archived backend/migration/script files matched
+  the built source. Images reused cached local dependencies with Podman's native
+  builder and no pulls; this is a local source-layer build, not a clean remote
+  release. No dependency/lock changed.
+- A private **7,765,374-byte** pre-update database dump, previous app and operator/
+  release files are retained in the dated walkthrough backup. Active jobs drained
+  before shutdown; no volume was reset.
+- Provenance-aware code was first started with no automatic permission. Only
+  after readiness passed was `amazon-order-id` enabled for order correspondence
+  scoped to `amazon.com`. API and worker resolve the identical normalized rule.
+  The only operator change is that permission; key/other settings, 24-document
+  cohort and 50-pair cap are unchanged.
+- Existing **ten personal decisions** retained every field and their personal
+  origin. No historical approval was relabeled as automatic. Current native
+  bounded refreshes drained, with ten personal and zero new rule decisions in the
+  private pilot, since its matching pairs were already confirmed. Synthetic tests
+  establish actual automatic creation, provenance and undo behavior.
+- No private reanalysis, model load, new source or backfill was started. No push,
+  publication, credential/registry action or external data disclosure occurred.
+- Same-schema restore proof preserved all seven association tables byte-for-byte
+  by content hash, including a rule snapshot plus personal undo. The restored rule
+  refused to reconfirm that pair. Synthetic dump size: **177,052 bytes**.
+
+Private evidence is retained under Hermione Application Support
+`Experiments/association-policies-20261124`; temporary fixture API/database and
+browser processes are cleaned. The normal app/backend remain running. Native
+window UI interaction remains outside the rendered browser checks. Cohort
+expansion and permissions for other scopes remain explicit future choices.

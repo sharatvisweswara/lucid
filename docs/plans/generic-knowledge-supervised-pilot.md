@@ -505,3 +505,10 @@ Amazon.com + the order builder + supported exact order ID, within the same appro
 cohort and caps. Similarity, ambiguity/contradictions and personal vetoes stay
 manual. Rule decisions have separate provenance and undo. This supersedes the
 original blanket per-pair-review requirement only for approved configured rules.
+
+
+The policy follow-up is now merged and installed as `0efc292`. Only the approved
+Amazon.com exact-order rule is enabled for the existing 24 IDs; no reanalysis or
+cohort expansion occurred. The ten existing personal approvals were preserved,
+with no retroactive automatic relabeling. See the
+[implementation/installation record](../history/association-policies-2026-11-24.md).
