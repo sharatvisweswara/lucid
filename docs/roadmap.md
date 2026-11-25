@@ -164,6 +164,10 @@ user-approved private 24-document cohort, which has completed local analysis and
 generation without stage failures. The user confirmed all ten current Amazon
 exact-order pairs (five personally, five through an explicit instruction). The
 approved generic policy layer is installed and enabled for the unchanged cohort; see the [pilot record](history/document-connections-pilot-2026-11-24.md).
+A user-approved local fuzzy-assessment spike is complete: 31 real email-pair
+families, 57 views, 342 native D3 judgments. Hidden-ID scores show overlapping
+ranking signal; results stay in a private review packet, with no production
+association or policy changes. See the [spike record](history/association-fuzzy-d3-spike-2026-11-25.md).
 Deployment remains the active milestone focus.
 
 Walkthrough repair requested 2026-11-15: **P0 source connection setup** now
