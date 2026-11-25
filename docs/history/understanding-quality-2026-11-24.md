@@ -122,3 +122,9 @@ renewed review. No suggested or confirmed relationship is introduced by slice 1.
 Installing this source changes policy generations, so older results may display
 as needing updating. Installation and any targeted retry should be coordinated;
 this work does not silently repeat the completed library backfill.
+
+
+Installation follow-through: this slice was included in the **a98cfa5** correction
+build installed and relaunched on 2026-11-24. See the
+[installed correction build](understanding-corrections-2026-11-24.md#installed-build).
+The prior completed corpus backfill was not repeated.

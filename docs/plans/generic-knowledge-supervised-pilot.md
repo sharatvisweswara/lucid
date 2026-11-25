@@ -1,8 +1,8 @@
 # Correctable understanding and supervised document connections
 
 Reviewed plan, updated **2026-11-24**. The user authorized continuing the approved
-sequence and stopping only for actual questions. **Phases 1 and 2 are implemented
-in source**, with installation verification underway. See the
+sequence and stopping only for actual questions. **Phases 1 and 2 are implemented, merged into main and installed**; Hermione
+was relaunched and backend readiness verified. See the
 [quality evidence](../history/understanding-quality-2026-11-24.md) and
 [correction evidence](../history/understanding-corrections-2026-11-24.md).
 This replaces the 2026-11-20 pilot sequence; engineering is not an initial cohort.
@@ -94,7 +94,7 @@ following repair priorities are grounded in actual source comparisons.
 
 ## Phase 1 — Make existing results suitable for correction and matching
 
-**Implemented and verified, not installed**, 2026-11-24. Registered validation,
+**Implemented, verified and installed**, 2026-11-24. Registered validation,
 schema/prompt changes, source highlighting and excluded-detail inspection are
 complete. Local model evidence retains the remaining summary and school-type
 mistakes: finite checks reject known contradictions; they do not establish
@@ -169,10 +169,10 @@ Any optional real-model acceptance is sequential, local and separately accounted
 
 ## Phase 2 — Corrections that survive reanalysis
 
-**Implemented in source, installation verification underway**, 2026-11-24.
+**Implemented, verified and installed**, 2026-11-24.
 The linked correction record describes immutable revisions, append-only edits,
 conservative retry mapping, grouped editors, shared category reads and stale-summary
-handling. The next implementation slice is suggested connections after installation.
+handling. The next implementation slice is suggested connections.
 
 **Outcome:** fixing a result is easier than repeatedly retrying the same model.
 
@@ -409,18 +409,17 @@ promise. Deliver and verify one slice before expanding it.
 | Slice | Proposed effort | Reviewable exit |
 |---|---:|---|
 | 0. Backfill accounting and sample | This planning pass | Coverage report and explicit evidence limitations |
-| 1A–1B. Evidence/role/group/summary repairs | Implemented 2026-11-24 | Full deterministic checks, local-model comparisons and responsive component checks pass; limits recorded; not installed |
-| 2. Immutable interpretations and corrections | 3–5 days | Edit → retry → reload/undo works through shared API/UI |
+| 1A–1B. Evidence/role/group/summary repairs | Implemented 2026-11-24 | Full deterministic checks, local-model comparisons and responsive component checks pass; limits recorded; installed with phase 2 |
+| 2. Immutable interpretations and corrections | Implemented/installed 2026-11-24 | Edit → retry → reload/undo works through shared API/UI |
 | 3. Builder registry and two types | 2–4 days | Bounded, versioned suggestions with honest empty/ambiguous cases |
 | 4. Review, read boundary and timeline | 3–5 days | Full correction/confirm/reject/undo flow plus API/Ask/MCP boundary checks |
 | 5. Supervised cohort | 1–2 days plus user review | Evidence-based continue/adjust decision, not an automatic rollout |
 | 6. Teller/Privacy | Estimate after source-plan refresh | Independent provider review gate |
 
-The user approved **slice 1**, now verified in source, followed by a small UX
-review of the correction flow before the larger persistence/UI build. Deployment
-and private-release work remains separately open; it is not prerequisite to this
-local pilot and is not marked complete here. No implementation is dispatched by
-this document.
+The user authorized continuing without stopping for routine questions. Phases 1–2
+are installed and verified; phase 3 proceeds next. The cohort freeze in phase 5
+still needs explicit user approval, and every factual connection needs confirmation.
+Deployment/private-release work and provider enrollment remain separately open.
 
 Proposed implementation touchpoints: `understanding/validation.py`,
 `understanding/evaluate.py`, `understanding/registry.py` and class modules for
@@ -452,12 +451,11 @@ separately. Documentation-only planning does not require rerunning model suites.
 
 ## Next review
 
-Slice 1 is complete in source without another model-selection round. Review
-installation and the proposed correction interaction before the persistence/UI
-build. Remaining behavior has explicit defaults: corrections apply across
-same-evidence retries, changed evidence needs renewed review, suggestions are not
-facts, all confirmations are reversible, and no new provider/data disclosure is
-included. Teller/Privacy scope and credentials can wait until their phase.
+Phases 1–2 are complete and installed. Continue with bounded registered builders
+and the confirmation workflow. Before running proposals over a private pilot,
+show the concrete cohort and request its approval. Same-evidence edits persist,
+changed evidence needs review, suggestions are not facts, and no new provider or
+hosted disclosure is included. Teller/Privacy credentials can wait until phase 6.
 
 Background: [generic extraction/association research](../future/generic-knowledge-extraction-and-association.md),
 [installed understanding architecture](../architecture/document-understanding.md)

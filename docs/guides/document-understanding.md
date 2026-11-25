@@ -138,8 +138,8 @@ separate [supervised pilot](../plans/generic-knowledge-supervised-pilot.md).
 Nothing in this feature automatically publishes new associations as facts.
 
 The [2026-11-24 quality slice](../history/understanding-quality-2026-11-24.md)
-adds registered role checks and source-field substring support in source; it
-has not been installed into the walkthrough yet. Orders expose estimated totals
+adds registered role checks and source-field substring support. It is installed
+in the walkthrough together with the correction workflow. Orders expose estimated totals
 and authorization holds separately. Excluded dates/amounts/items and rejected
 objects remain inspectable under **Details left out**, and source-field highlights
 show the exact supported substring. A recognized summary contradiction uses
