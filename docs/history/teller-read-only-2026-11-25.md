@@ -133,8 +133,11 @@ Teller config reports configured true. No Teller/bank request or enrollment was
 performed during installation.
 
 The verified signed native app replaced the installed bundle after the previous
-process exited. Native relaunch/visual verification is currently pending: Orca
-reported screen_locked, and the user was asked to wake/unlock the Mac. This does
-not affect the healthy backend. After unlock, finish relaunch and inspect New
-Entry → Teller before claiming native walkthrough acceptance. The user still
-needs to complete bank authorization and explicitly select accounts/history.
+process exited. Initial relaunch was blocked by the locked screen. After the user
+woke the Mac, the updated app launched successfully in the background (PID
+81194). Native accessibility checks verified New Entry → Teller with an enabled
+Connect a bank button and the history-date selector. Backend readiness and
+Teller configuration still returned 200/configured true. The app was left on
+that setup screen; no bank authorization was started. The user still needs to
+complete bank authorization and explicitly select accounts/history. This closes
+installation/relaunch, not real-provider enrollment or sync acceptance.
