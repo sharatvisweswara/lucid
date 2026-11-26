@@ -1,8 +1,8 @@
 # Teller read-only integration — 2026-11-25
 
 Implemented on `codex/teller-read-only` from `59ea163`, subsequently merged into
-local `main`. No remote push or publication. Native app build is ready, but this
-change has not replaced the running app/backend or migrated its database.
+local `main`. No remote push or publication. Installed after explicit user
+authorization on 2026-11-26; see the installation record below.
 
 ## Scope and reuse
 
@@ -92,7 +92,7 @@ The native app is built and signed. The preview tab, two fixture servers and
 verified task-owned tmpfs database container were removed after checks; existing
 walkthrough services were left running.
 
-## Decision and remaining acceptance
+## Original activation gate (resolved by the installation below)
 
 Before reading/copying live configuration, choose whether Hermione should reuse
 Lucid's Teller application and matching mTLS certificate/key, with independent
@@ -110,3 +110,31 @@ an implementation of Teller signed-nonce verification or public multiuser auth.
 
 See [operator guide](../guides/teller-source.md) and the still-active
 [finance integration plan](../plans/finance-sources-and-reconciliation.md).
+
+## Authorized installation — 2026-11-26
+
+The user chose reuse of Lucid's application/certificate and **development mode
+for real bank accounts**, then explicitly requested configuration, update and
+restart. The implementation read only Lucid's relevant application/certificate
+settings, not its enrollment tokens, ledger or keychain. The matching PEM pair
+is current through 2029-04-21; copied into Hermione's private server-side
+directory (0700; files 0600) and mounted read-only. Lucid's files/settings were
+left unchanged. Existing Hermione secrets and unrelated operator/release settings
+were verified unchanged. Private rollback copies of configuration and the prior
+app were retained outside Git.
+
+The idle worker stopped gracefully. The installed wrapper/optional override now
+load the prepared `5c6c161` backend/web images listed above. Migration reached
+`c5e8f2a9b3d6`; API/worker/web restarted with the existing Postgres and parser
+volumes. Container-side certificate/key loading passed before startup and in
+the restarted worker; API and worker mounts both report read-write false.
+Liveness, readiness, bootstrap, Teller configuration and web all returned 200;
+Teller config reports configured true. No Teller/bank request or enrollment was
+performed during installation.
+
+The verified signed native app replaced the installed bundle after the previous
+process exited. Native relaunch/visual verification is currently pending: Orca
+reported screen_locked, and the user was asked to wake/unlock the Mac. This does
+not affect the healthy backend. After unlock, finish relaunch and inspect New
+Entry → Teller before claiming native walkthrough acceptance. The user still
+needs to complete bank authorization and explicitly select accounts/history.
