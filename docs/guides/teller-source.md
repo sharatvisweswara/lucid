@@ -127,6 +127,15 @@ is introduced.
 
 ## Limits and recovery
 
+If the browser says **Could not load Teller**, the external Connect script did
+not load; bank sign-in/token validation has not started. Check the documented
+`https://cdn.teller.io/connect/connect.js` and its DNS/TLS/network availability.
+On 2026-11-26 its public DNS returned a CloudFront alias without an IP address,
+blocking enrollment on this installation. Do not replace it with an unverified
+mirror or disable TLS. Once reachable, start a fresh connection from Hermione:
+the setup expires after five minutes and the one-use capability is removed from
+the browser URL, so reloading the bare enrollment URL cannot restart setup.
+
 This is ingestion and source inspection. Teller ↔ Privacy ↔ email association,
 transfer pairing, duplicate-account resolution and consolidated totals are
 separate review-first work. The existing association cohort is not widened.

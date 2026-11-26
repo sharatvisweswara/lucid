@@ -141,3 +141,27 @@ Teller configuration still returned 200/configured true. The app was left on
 that setup screen; no bank authorization was started. The user still needs to
 complete bank authorization and explicitly select accounts/history. This closes
 installation/relaunch, not real-provider enrollment or sync acceptance.
+
+## Enrollment loader blocked — 2026-11-26
+
+The user's first bank-connection attempt displayed "Could not load Teller".
+This is the external script load-error branch, before TellerConnect setup or
+the bank/token callback. Teller's current official Connect guide still specifies
+`https://cdn.teller.io/connect/connect.js`, which is exactly the configured URL.
+
+Bounded credential-free checks found `curl` cannot resolve `cdn.teller.io`.
+The Mac resolver, Cloudflare 1.1.1.1, Google 8.8.8.8 and Google's DNS-over-HTTPS
+answer all point to `d8in2sxmevsqc.cloudfront.net` without an A address; the AAAA
+lookup also has no address. Google's HTTPS response has DNS status NOERROR,
+the CNAME and CloudFront SOA, not an address. This is observed public DNS
+unavailability, not proof of a published outage or a permanent service shutdown.
+The main Teller website loads; its `/connect/connect.js` returns 404 and is not
+a verified replacement. No DNS settings, hosts overrides, certificate checks,
+environments or script-provider fallback were changed.
+
+Live enrollment remains externally blocked until the documented script becomes
+reachable or Teller documents a working replacement. No bank token was sent in
+these checks. When available, start a fresh connection from Hermione; the
+five-minute capability is removed from the browser URL and a bare-page refresh
+cannot recreate it. Backend/application installation remains healthy, but this
+does not close the real-provider acceptance gate.
