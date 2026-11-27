@@ -1,5 +1,12 @@
 # Finance sources, supporting documents, and money movement
 
+Provider update, 2026-11-26: customer-posted July 2026 withdrawal notices mean
+Teller cannot serve as the live account-posting provider. The isolated
+[Plaid Sandbox spike](../history/plaid-sandbox-spike-2026-11-26.md) passed browser
+OAuth/MFA, selected-account reads, encrypted restart and replay. The user deferred
+free Trial/public-repository preparation until the project name is resolved.
+Do not publish the private repository or treat Sandbox evidence as live coverage.
+
 Status: **active next priority**, reprioritized by the user on 2026-11-25;
 requested 2026-11-16. The user subsequently authorized implementing Privacy first.
 The read-only Privacy slice is implemented, locally verified and installed after

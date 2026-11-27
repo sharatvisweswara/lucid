@@ -40,6 +40,13 @@ Next execution sequence:
    authorization/account selection and live acceptance remain open; no Lucid
    enrollment tokens copied.
    See [acceptance evidence](history/teller-read-only-2026-11-25.md).
+   Subsequent provider research found customer-posted July 2026 API-withdrawal
+   notices; Teller is not an available live path. The replacement **Plaid spike
+   passed real Sandbox OAuth/MFA, selected-account transaction reads, encrypted
+   restart and replay checks** on 2026-11-26. Real-bank Trial preparation is
+   deferred until the user's public naming/repository requirement is resolved;
+   no current private repository publication is authorized. See
+   [spike results](history/plaid-sandbox-spike-2026-11-26.md).
 4. Run a bounded cross-source pilot: email ↔ Privacy purchases, Privacy ↔ Teller
    postings, then transfers between owned accounts. Narrow candidates with typed
    evidence; assess ambiguous pairs with D3 and require review before factual use.

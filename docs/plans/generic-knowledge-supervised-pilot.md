@@ -1,5 +1,11 @@
 # Correctable understanding and supervised document connections
 
+Provider update, 2026-11-26: Teller's API withdrawal blocks its live integration.
+The isolated [Plaid Sandbox spike](../history/plaid-sandbox-spike-2026-11-26.md)
+passed; real-bank Trial preparation waits for the user to resolve public project
+naming/repository requirements. The generic understanding/association lifecycle
+remains the integration target; no new matching or confirmation policy is enabled.
+
 Reviewed plan, updated **2026-11-25**. The user authorized continuing the approved
 sequence and stopping only for actual questions. **Phases 1–4 are implemented, locally verified, merged into main and installed.**
 Hermione was relaunched with backend readiness verified. The user then approved

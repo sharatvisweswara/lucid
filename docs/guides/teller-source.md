@@ -1,5 +1,13 @@
 # Teller read-only source
 
+**Provider availability:** customers reproduced a July 9, 2026 email withdrawing
+Teller's API product in the [official repository's issue tracker](https://github.com/tellerhq/examples/issues/6)
+and on [Hacker News](https://news.ycombinator.com/item?id=48841633). This was found
+after local implementation/installation. Treat this adapter as an unavailable
+experimental integration, not a supported way to connect real accounts. The
+2026-11-26 [Plaid Sandbox spike](../history/plaid-sandbox-spike-2026-11-26.md)
+evaluates a replacement; real-bank Trial setup is deferred pending public naming.
+
 Teller uses Hermione's ordinary source setup, encrypted-secret store, native poll
 queue, Activity journal and generic document-understanding pipeline. Its client,
 browser handoff, account fields and sign mapping are adapted from Lucid's Teller
