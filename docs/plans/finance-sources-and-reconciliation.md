@@ -23,8 +23,9 @@ responses. [Sandbox spike](../history/plaid-sandbox-spike-2026-11-26.md).
 - At this checkpoint the worker still held ordinary queues. Cleanup cancelled
   687 superseded periodic jobs, preserving their history and the newest tick
   of each kind. None of the superseded jobs had been attempted.
-- The installed desktop window check returned `screen_locked` and remains
-  open. Before live Sandbox enrollment, rotate the previously used secret,
+- The first desktop launch returned `screen_locked`. After unlock, the signed
+  installed app opened **New Entry → Plaid**, displayed the unconfigured state
+  and disabled **Connect a bank**. Before live Sandbox enrollment, rotate the previously used secret,
   configure the private server settings and choose accounts in Link. Production
   requires its own credentials, product access and consent. Confirm the effect
   on all enabled sources before resuming ordinary background processing.
@@ -334,7 +335,7 @@ is insufficient; no further hidden-ID run is needed before this pilot.
 |---|---|---|
 | F0 — Provider contracts and fixtures | Map provider/account identities, amount/date roles, observations and citations onto the installed shared lifecycle; sanitized fixtures for both providers | Deterministic mappings distinguish purchases, funding, duplicates and transfers; typed provider fields retained without LLM re-extraction; no domain branches in shared orchestration |
 | F1 — Privacy read-only source | Implemented, locally verified and installed: GET-only card/activity sync, validated encrypted setup plus atomic native first poll, versioned observations, generic transaction documents, Activity/history coverage and local-only processing | Fixture lifecycle, replay/crash boundaries, native worker and generic policy checks passed. Installed backend ready and native setup visible; authorized selected-history live acceptance remains open. No real-provider/inference throughput claim. |
-| F2 — Plaid read-only source | Browser consent and selected-account sync using the existing encrypted storage, queue and generic pipeline | Synthetic lifecycle and replay, installed runtime and verified restore passed in `c54fcc1`. Native window check and user-consented bank connection remain open. |
+| F2 — Plaid read-only source | Browser consent and selected-account sync using the existing encrypted storage, queue and generic pipeline | Synthetic lifecycle and replay, installed runtime and verified restore passed in `c54fcc1`. Installed native setup was verified after unlock. User-consented bank connection remains open. |
 | F3 — Cross-source association pilot | Registered builders reuse existing extraction/review services for email ↔ Privacy and Privacy ↔ Plaid; bounded D3 assessment of ambiguous pairs | Naturally differing IDs supported; ordinary matches/nonmatches reviewed; amount/currency/date roles and merchant evidence explicit; splits/refunds/ambiguity handled; veto/undo survives reruns; suggestions stay separate from facts |
 | F4 — Money movement | Persistent paired/multi-leg movement records, review and reporting treatment | Savings transfer and card payment traced end to end; ambiguity/one-sided/FX/fees/batches stay explicit; no leg double-used under concurrency; account cash flow preserved and consolidated totals not doubled |
 | F5 — Retrieval and operational release | Finance view/review, typed API/MCP queries and citations, backups, diagnostics and documentation | Exact totals with coverage semantics; citations resolve to source versions/documents; disconnect/reconnect/delete/restore checks; M4 workload and real-provider end-to-end walkthrough |

@@ -25,7 +25,8 @@ connection requires current provider credentials and the user's consent.
 The private repository, checkout and installed app use Lucid. The old runtime
 was retired and its verified backups were retained. At the Plaid installation
 checkpoint, API, web, MCP and isolated backup restore passed. Ordinary queues
-were still held. A locked Mac deferred the new native window check.
+were still held. After the Mac was unlocked, the signed app opened and showed
+the Plaid setup instructions with **Connect a bank** disabled.
 [Archived rename plan](history/lucid-rename.md).
 
 Retained product context: **Milestone 3: Privacy and financial source integration**, using
