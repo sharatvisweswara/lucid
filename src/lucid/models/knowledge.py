@@ -50,7 +50,8 @@ class StreamKind(enum.Enum):
     jira = "jira"
     slack = "slack"
     privacy = "privacy"
-    teller = "teller"
+    teller = "teller"  # Historical source attribution only.
+    plaid = "plaid"
 
 
 class StreamMode(enum.Enum):
@@ -103,6 +104,26 @@ class Stream(Base):
     secret: Mapped["EncryptedSecret | None"] = relationship()
 
     __table_args__ = (UniqueConstraint("kind", "url", name="uq_streams_kind_url"),)
+
+
+class PlaidSetup(Base):
+    """Durable one-use Link exchange and encrypted pre-activation credentials."""
+
+    __tablename__ = "plaid_setups"
+
+    id: Mapped[str] = mapped_column(String(48), primary_key=True)
+    capability_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    profile: Mapped[str] = mapped_column(String(64))
+    expires_at: Mapped[datetime] = mapped_column(_ts)
+    status: Mapped[str] = mapped_column(String(32))
+    repair_stream_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("streams.id", ondelete="CASCADE")
+    )
+    stream_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    item_id: Mapped[str | None] = mapped_column(Text)
+    token_ciphertext: Mapped[str | None] = mapped_column(Text)
+    link_ciphertext: Mapped[str | None] = mapped_column(Text)
+    accounts: Mapped[list] = mapped_column(JSONB, default=list)
 
 
 class SourceObservation(Base):

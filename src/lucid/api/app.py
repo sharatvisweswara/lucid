@@ -19,11 +19,11 @@ from lucid.api.routers import (
     ingest,
     intelligence,
     library,
+    plaid,
     processing,
     quarantine,
     query,
     streams,
-    teller,
 )
 from lucid.logging import setup_logging
 
@@ -78,7 +78,7 @@ def create_app() -> FastAPI:
         intelligence,
         entities,
         streams,
-        teller,
+        plaid,
         ingest,
         processing,
     ):

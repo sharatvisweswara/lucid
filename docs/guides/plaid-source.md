@@ -1,0 +1,39 @@
+# Connecting a bank with Plaid
+
+Lucid imports transactions from accounts you select. Plaid Link opens in your browser for bank consent. The Lucid server handles the token exchange, and the API and worker share the existing encrypted credential store. Your bank password stays in the bank or Plaid flow.
+
+## Configure the server
+
+In the source-free installation, set these values in the private `operator.env`. In a source checkout, use the private settings file selected by `LUCID_ENV_FILE`. The web build and desktop package need no provider credentials. Keep the existing `LUCID_ENCRYPTION_KEY` with your database backups.
+
+| Setting | Value |
+| --- | --- |
+| `LUCID_PLAID_ENVIRONMENT` | `sandbox` for simulated institutions (default), or `production` for a separately authorized real-bank connection. |
+| `LUCID_PLAID_CLIENT_ID` | Your Plaid application's client ID. |
+| `LUCID_PLAID_SECRET` | The server secret for that environment. |
+| `LUCID_PLAID_REDIRECT_URI` | Optional registered HTTPS URL for an OAuth institution. It must return to the same browser origin and path `/api/streams/plaid/browser/enroll`. |
+
+Use the same settings for API and worker. Recreate both services with the updated environment using your deployment's lifecycle procedure. Keep an installation in maintenance mode on its existing maintenance procedure. The library can start and serve existing content with the Plaid credentials empty.
+
+Plaid Sandbox credentials from the standalone spike use different setting names. Obtain current credentials for your application and environment. A configured status confirms local settings are present. Bank access and product entitlement are confirmed during connection.
+
+## Connect or reconnect
+
+1. Open **New Entry → Plaid** and start a bank connection. Continue in your system browser. Use a fictional institution for Sandbox.
+2. Complete Link and any bank authentication. Return to Lucid to select between one and twenty eligible depository, credit or loan accounts, then start sync. Lucid requests 90 days of US Transactions history. Availability depends on the institution and the Item's sync status.
+3. Inspect the stream's sync progress and account balances. A balance can reflect cached account data. The regular poll interval is four hours. Repeat sync reads transaction changes using saved cursors.
+4. Use **Reconnect** on the original stream after the institution requests login again. This repairs the existing connection. The handoff expires after 30 minutes. If an attempt expires, start a fresh attempt from Lucid.
+
+Deleting a stream disconnects it locally and removes its stored credential. To revoke upstream access, use Plaid Portal or your bank's connected-app controls. Paid Production Transactions billing can continue until you revoke upstream access, including when you cancel setup after authorizing the bank. If Plaid cannot confirm an exchange, check Plaid Portal and your Plaid Dashboard before creating another Item. Keep the historical source if you want its stream-level activity and observations. [Plaid Item removal and billing](https://plaid.com/docs/api/items/#itemremove)
+
+If Plaid reports that the Item was removed, open **New Entry → Plaid**, choose **Connect another bank** and grant fresh access. An institution asking for a new login on an existing Item uses **Reconnect**.
+
+For OAuth institutions, first arrange a trusted HTTPS origin that your browser can reach and register the exact redirect URI with Plaid. Lucid's default loopback HTTP deployment does not provide this HTTPS endpoint. Keep the API private. The deployment guide covers loopback access and SSH forwarding.
+
+## Reading source data
+
+Sync tracks transaction additions, changes and removals on selected accounts. Lucid preserves provider amounts and derives the account-holder amount by reversing Plaid's sign. Currency, original description, merchant enrichment and pending-to-posted lineage remain distinct. The existing document pipeline handles search and local-only processing. Cross-source matching has its own review workflow.
+
+A former Teller stream remains a historical source. The upgrade disables its polling, removes its dedicated enrollment token and preserves the stored library. Earlier private backups retain the original encrypted state. To connect an account through Plaid, grant fresh consent. Teller enrollment tokens cannot authorize a Plaid Item.
+
+For troubleshooting, check the configured environment on the source setup screen and ensure both services use it. Start a new attempt if the browser handoff expired. When a bank asks for renewed consent, reconnect from the existing stream. Never paste setup links, tokens, operator files or bank data into logs or support messages.

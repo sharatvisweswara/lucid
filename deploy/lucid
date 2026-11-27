@@ -9,11 +9,7 @@ backend_image=$(sed -n 's/^LUCID_BACKEND_IMAGE=//p' release.env)
 platform=$(sed -n 's/^LUCID_PLATFORM=//p' release.env)
 [ -n "$backend_image" ] && [ -n "$platform" ] || exit 1
 compose() {
-  if [ -f compose.teller.yaml ]; then
-    docker compose --env-file release.env --env-file operator.env -f compose.yaml -f compose.teller.yaml "$@"
-  else
-    docker compose --env-file release.env --env-file operator.env -f compose.yaml "$@"
-  fi
+  docker compose --env-file release.env --env-file operator.env -f compose.yaml "$@"
 }
 case "${1:-help}" in
   setup)

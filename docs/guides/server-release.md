@@ -24,6 +24,7 @@ The source definitions live in `deploy/`; the isolated install artifact contains
 | `operator.env.example` | Small private configuration template; setup creates `operator.env` beside it. |
 | `configuration-inventory.env.example` | Full backend inventory copied from the source version's `.env.example`. Add optional settings to `operator.env` as needed. |
 | `backup_restore.py`, `backup-restore.md` | Unmodified D4 backup/isolated restore baseline; requires host Python 3.11+ without pip packages. |
+| `plaid-source.md` | Optional bank-connection settings, account selection and recovery. |
 | `server-release.md`, `SHA256SUMS` | This guide and payload integrity checks. |
 
 Backend and web images are separate. The web runtime is nginx serving compiled

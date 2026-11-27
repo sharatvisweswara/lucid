@@ -92,13 +92,13 @@ class Settings(BaseSettings):
     stream_failure_threshold: int = 5
     stream_http_timeout: float = 30.0
 
-    # Teller application credentials stay on the server. Enrollment tokens use
-    # the same encrypted database store as other source credentials.
-    teller_application_id: str = ""
-    teller_environment: Literal["sandbox", "development", "production"] = "development"
-    teller_cert_path: str = Field(default="", repr=False)
-    teller_key_path: str = Field(default="", repr=False)
-    teller_accounts_per_poll: int = Field(default=2, ge=1, le=10)
+    # Use explicit aliases: old experimental dotenv keys must not enable production.
+    plaid_client_id: str = Field(default="", validation_alias="LUCID_PLAID_CLIENT_ID", repr=False)
+    plaid_secret: str = Field(default="", validation_alias="LUCID_PLAID_SECRET", repr=False)
+    plaid_environment: Literal["sandbox", "production"] = Field(
+        default="sandbox", validation_alias="LUCID_PLAID_ENVIRONMENT"
+    )
+    plaid_redirect_uri: str = Field(default="", validation_alias="LUCID_PLAID_REDIRECT_URI")
 
     # Experimental, observation-only email decisions; never controls admission.
     decision_shadow_enabled: bool = False

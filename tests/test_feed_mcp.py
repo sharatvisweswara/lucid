@@ -103,3 +103,11 @@ async def test_remove_feed_removes_stream():
 async def test_remove_feed_not_found():
     result = await _get_tool("remove_feed")(stream_id=str(uuid.uuid4()))
     assert "not found" in result.lower() or "no feed" in result.lower()
+
+
+@pytest.mark.asyncio
+async def test_rss_tools_do_not_expose_or_disconnect_bank_stream():
+    bank = await create_stream(kind=StreamKind.plaid, url="plaid:fixture", title="Private bank")
+    assert await _get_tool("list_feeds")() == "No feeds subscribed."
+    assert "No feed found" in await _get_tool("remove_feed")(stream_id=str(bank.id))
+    assert [stream.id for stream in await get_streams(kind=StreamKind.plaid)] == [bank.id]

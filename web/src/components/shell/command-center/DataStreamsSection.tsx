@@ -15,6 +15,13 @@ const SYNC_LABELS: Record<string, string> = {
   idle: "Waiting for sync",
 };
 
+const plaidAccountStatus: Record<string, string> = {
+  NOT_READY: "Waiting for bank data",
+  TRANSACTIONS_UPDATE_STATUS_UNKNOWN: "Waiting for bank data",
+  INITIAL_UPDATE_COMPLETE: "Recent transactions available",
+  HISTORICAL_UPDATE_COMPLETE: "Transaction history available",
+};
+
 export function DataStreamsSection({ onSelectConnector }: DataStreamsSectionProps) {
   const streams = useStreams();
   return (
@@ -25,19 +32,25 @@ export function DataStreamsSection({ onSelectConnector }: DataStreamsSectionProp
       </div>
 
       <div className="mb-3 space-y-2" aria-live="polite">
-        {streams.data?.filter((stream) => stream.sync_status).map((stream) => (
+        {streams.data?.filter((stream) => stream.sync_status && stream.kind !== "teller").map((stream) => (
           <p key={stream.id} className="font-label text-caption text-on-surface-variant">
             {stream.title ?? stream.kind}: {SYNC_LABELS[stream.sync_status ?? "idle"]}
-            {stream.sync_coverage && <span className="block">
+            {stream.sync_coverage && (stream.kind === "plaid" ? (
+              <span className="block">{stream.sync_coverage.scan_in_progress
+                ? "Bank transaction history is updating"
+                : stream.last_success_at ? "Bank transactions checked" : "Waiting for first bank sync"}</span>
+            ) : <span className="block">
               Transactions since {stream.sync_coverage.history_start}
               {stream.sync_coverage.scan_in_progress
-                ? stream.sync_coverage.accounts ? " · Account sync continuing" : ` · Import continuing (page ${stream.sync_coverage.next_page})`
+                ? ` · Import continuing (page ${stream.sync_coverage.next_page})`
                 : stream.sync_coverage.checked_before
                   ? ` · Checked before ${stream.sync_coverage.checked_before}`
                   : " · Waiting for first scan"}
-            </span>}
+            </span>)}
             {stream.sync_coverage?.accounts?.map((account) => <span key={account.id} className="block">
-              {account.name}: {account.error ? "Needs attention" : account.checked_before ? `History checked before ${account.checked_before}` : "Waiting for sync"}
+              {account.name}{account.error ? " · Needs attention"
+                : account.update_status && plaidAccountStatus[account.update_status]
+                  ? ` · ${plaidAccountStatus[account.update_status]}` : ""}
               {account.currency && account.ledger_balance !== null && account.ledger_balance !== undefined && ` · Balance ${account.currency} ${account.ledger_balance}`}
               {account.currency && account.available_balance !== null && account.available_balance !== undefined && ` · Available ${account.currency} ${account.available_balance}`}
               {account.balance_checked_at && ` · Balance checked ${new Date(account.balance_checked_at).toLocaleString()}`}

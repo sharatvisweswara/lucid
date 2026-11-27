@@ -1,7 +1,7 @@
 # Privacy read-only source
 
 Privacy is a source adapter on the ordinary stream worker and document pipeline.
-It imports payment evidence, not a bank ledger. Teller ingestion, transaction ↔
+It imports payment evidence, not a bank ledger. Plaid ingestion, transaction ↔
 email matching, transfers, totals and automatic financial confirmation are
 separate work.
 
@@ -130,6 +130,6 @@ provider changes. A refusal returns a fixed local-model-required message.
 Ordinary source/search/document APIs still expose the user's own records without
 calling a model; external MCP clients control their own downstream use.
 
-No association is created or confirmed by this adapter. Next, Teller and the
+No association is created or confirmed by this adapter. Plaid and the
 bounded cross-source pilot can consume the typed facts through registered
 builders and the existing proposal/decision/review services.

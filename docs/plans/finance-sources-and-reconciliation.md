@@ -1,33 +1,35 @@
 # Finance sources, supporting documents, and money movement
 
-Provider update, 2026-11-26: customer-posted July 2026 withdrawal notices mean
-Teller cannot serve as the live account-posting provider. The isolated
-[Plaid Sandbox spike](../history/plaid-sandbox-spike-2026-11-26.md) passed browser
-OAuth/MFA, selected-account reads, encrypted restart and replay. The user deferred
-free Trial/public-repository preparation until the project name is resolved.
-Do not publish the private repository or treat Sandbox evidence as live coverage.
+**Active slice: replace the unavailable Teller integration with Plaid Transactions.**
+The rename and old-runtime retirement are complete. Privacy read-only ingestion
+is installed. The [Sandbox spike](../history/plaid-sandbox-spike-2026-11-26.md)
+verified external browser OAuth/MFA, consent to selected accounts, exact money,
+encrypted restart and replay. The first app integration uses synthetic provider
+fixtures. Live enrollment and user-selected data access require separate consent.
 
-Queue update, 2026-11-26: the Lucid rename is the sole current implementation
-focus. Immediately after it settles, the user requests removing Teller.io and
-integrating the proven Plaid spike into the app, because Teller's API is shut
-down (user-provided context). Reconcile this existing plan into that bounded
-replacement before implementation; do not build another standalone spike or
-attempt live Teller calls. License selection is deferred and the repository
-stays private; the separate live Plaid credential-rotation action remains open.
-See [current sequencing](../roadmap.md#current-focus).
+### Delivery and acceptance
 
-Status: **queued next after the Lucid rename**, reprioritized by the user on 2026-11-26;
-requested 2026-11-16. The user subsequently authorized implementing Privacy first.
-The read-only Privacy slice is implemented, locally verified and installed after
-the user-approved app/backend restart; selected live-account acceptance remains open.
-Teller was subsequently authorized, implemented using Lucid Archive source and locally
-verified. On 2026-11-26 the user approved Lucid Archive application/certificate reuse in
-development mode for real accounts; backend installed/healthy and signed app
-relaunched with native Teller setup verified. No Lucid Archive enrollment tokens
-were copied or real banks called; user authorization/account selection and live
-acceptance remain open. See [Privacy acceptance](../history/privacy-read-only-2026-11-25.md),
-[Teller acceptance](../history/teller-read-only-2026-11-25.md) and
-[Teller setup](../guides/teller-source.md).
+1. Replace the setup and credential path. The server creates a short-lived
+   browser handoff, exchanges the Link result server-side, exposes masked
+   account choices and stores the Item access token encrypted. Verify expiry,
+   duplicate submission, wrong origin, uncertain exchange and update-mode repair.
+2. Integrate selected-account sync with the registered stream handler, source
+   observation journal and local-only document pipeline. Test exact amounts,
+   cursor replay, pagination mutation, changed/removed records, interrupted
+   processing, unsupported accounts, rate limiting and login-required states.
+3. Deliver the web and signed-app setup, selection, source status and reconnect
+   paths. Retire active Teller routes, controls, environment settings, certificate
+   mounts and package instructions. Keep old source IDs and documents readable.
+4. Rehearse upgrade from the previous schema with saved Teller and unrelated
+   streams, then repeat it. Verify that old streams cannot be scheduled or
+   resumed and unrelated queues, encrypted data and library reads still work.
+5. Verify the source-free bundle and installed app while the maintenance worker
+   holds normal queues. Classify the hold's pending periodic jobs before resuming
+   processing. Preserve original backups. Record offline coverage separately
+   from user-authorized bank consent, which is still pending.
+
+See the [Plaid setup guide](../guides/plaid-source.md), [Privacy acceptance](../history/privacy-read-only-2026-11-25.md)
+and [retired Teller acceptance](../history/teller-read-only-2026-11-25.md).
 
 Architecture constraint added 2026-11-16: acquisition and provider normalization
 belong in stream handlers. Classification, class-based information extraction,
@@ -50,7 +52,7 @@ Order/reservation extraction is not a payment ledger.
 
 The isolated D3 email-pair spike retained useful raw judgments, but hiding order
 IDs does not reproduce natural bank/card evidence. The next priority is real
-Privacy/Teller source coverage, followed by cross-source matching with amount,
+Privacy/Plaid source coverage, followed by cross-source matching with amount,
 currency, date-role and merchant/account context. No additional email-only
 ablation is a prerequisite. New financial associations remain review-first.
 
@@ -58,7 +60,7 @@ ablation is a prerequisite. New financial associations remain review-first.
 
 Lucid should explain a financial transaction with its source record, related
 order/receipt/invoice emails and documents, and any corresponding movement in
-another owned account. Support **Teller and Privacy.com**, reusing Lucid's
+another owned account. Support **Plaid and Privacy.com**, reusing Lucid's
 existing email and document ingestion. CSV is explicitly out of scope for now.
 
 Example outcomes:
@@ -90,7 +92,7 @@ its older architecture descriptions.
 
 | Source/capability | Observed Lucid Archive behavior | Lucid plan |
 |---|---|---|
-| Teller | `plugin_teller/client.py`, `poller.py`, and `plugins.py`: certificate/key plus enrollment token; accounts, transactions, balances; per-account state and scheduled polling | Port the small provider adapter and identity/state concepts into Lucid's server conventions |
+| Teller | `plugin_teller/client.py`, `poller.py`, and `plugins.py`: certificate/key plus enrollment token; accounts, transactions, balances; per-account state and scheduled polling | Retired adapter. Preserve source identity and historical records |
 | Privacy.com | `plugin_privacy/client.py` and `poller.py`: card/transaction reads become attribution events, not an independent bank ledger | Preserve card activity and merchant/funding evidence; attach it to account postings without creating duplicate spending |
 | Email | `plugin_email/poller.py`, `lucid-parsers/extractor.py`: extract orders and receipt fields from emails | Reuse Lucid's admitted emails/attachments; add structured financial evidence extraction, not another IMAP connector |
 | Receipt matching | `core/services/receipt_sync.py`: amount tolerance and date window, closest candidate; unmatched events retained | Reuse the unmatched/rematch flow, but require currency, merchant/identifier evidence and ambiguity handling |
@@ -106,13 +108,10 @@ status. No Lucid Archive database, CSV export, credentials or runtime was read.
 
 ### Ownership boundary
 
-Recommended: independent, read-only Teller/Privacy adapters in Lucid, reusing
-reviewed code and fixtures where suitable. No runtime dependency on Lucid Archive and no
-direct reading of its SQLite database, Keychain entries, or internal event tables.
-If both applications later run, each owns its connections and derived opinions;
-there is no implicit bidirectional sync. Confirm whether the existing Teller app
-configuration/enrollments may be reused before enrollment work; never silently
-copy a token or certificate out of Lucid Archive.
+Lucid owns its read-only Plaid and Privacy connections and derived records.
+The Plaid Item is created through Lucid's own browser consent and account
+selection. Other apps' databases, provider credentials and certificate stores
+are outside this enrollment.
 
 An alternative Lucid Archive read API could avoid duplicate provider polling, but makes
 Lucid depend on Lucid Archive availability, API coverage and lifecycle. Defer it unless
@@ -126,7 +125,7 @@ Proposed names are design targets, not migrations created by this plan.
 
 | Record | Responsibility and key constraints |
 |---|---|
-| Finance connection | Existing `Stream` with new explicit Teller/Privacy kinds; selected scope, environment, encrypted secret reference and lifecycle. One Teller enrollment may expose many accounts. Preserve sandbox/production separation. |
+| Finance connection | Existing `Stream` with new explicit Plaid/Privacy kinds; selected scope, environment, encrypted secret reference and lifecycle. One Plaid Item may expose many accounts. Preserve sandbox/production separation. |
 | Financial account + provider identity | Canonical owned account, institution, type, currency and masked display identifier. Provider identities scoped to connection/environment. Reconnecting or importing an overlapping account needs explicit identity mapping; matching institution/last-four is insufficient. |
 | Payment instrument | Privacy card/funding-source references and masked display facts. A virtual card is not automatically another cash account or another purchase. No PAN/CVV collection. |
 | Source observation | Append-only versioned provider payload/fingerprint, provider object/account identity, fetched time and source status. Repeated identical payloads are idempotent; changed payloads append a version. Protect raw payload access; exclude it from prompts and routine logs. |
@@ -154,33 +153,20 @@ attachments and any derived document views.
 
 ## Provider lifecycle and operations
 
-### Teller
+### Plaid
 
-Connect flow: configured server credentials → bounded read-only validation →
-Teller Connect in a browser → selected accounts → persist connection/secret and
-queue first sync atomically → visible progress and results. A successful browser
-enrollment is not proof that the API and worker can use the certificate and token.
-Use a one-use server-bound handoff/nonce; Tauri and a remote server need a
-reviewed browser-return path, not a certificate embedded in the app.
+The application creates a short-lived browser setup, obtains user consent via
+Plaid Link and exchanges the public token on the server. Account selection scopes
+subsequent transaction sync. Persist the access token encrypted and protect it
+under the same key as other connections. An update-mode reconnect repairs the
+existing Item. The [operator guide](../guides/plaid-source.md) covers credentials
+and OAuth return configuration.
 
-The official [authentication contract](https://teller.io/docs/api/authentication/)
-requires mTLS for real account data. Mount certificate/private-key material
-read-only into API/worker as needed, outside images and frontend bundles, with
-rotation/expiry diagnostics. Store enrollment tokens through Lucid's existing
-encrypted-secret service, not Lucid Archive's desktop Keychain convention.
-
-Discover capabilities and accounts, then track checkpoints independently per
-account. Commit observations, normalized changes and checkpoint in short local
-transactions; no transaction spans provider HTTP. Pagination/failure/cancellation
-must not advance past unpersisted work. Bound pages, bytes, time and backfill;
-expose continuation state and retry/backoff for rate limits.
-
-Revisit a rolling interval and unresolved pending objects instead of stopping at
-the newest previously seen ID. Teller's current [transaction documentation](https://teller.io/docs/api/account/transactions/)
-describes changing pending/posting dates and occasional replacement IDs. Treat
-replacement matching as a separate evidence-based operation; retain ambiguity
-and history. Disappeared pending activity is not a posted debit, refund or proof
-of cancellation. Do not erase a posted record just because a later page omits it.
+Reuse the [spike's](../history/plaid-sandbox-spike-2026-11-26.md) cursor and amount
+contract. Commit complete batches only after successful processing. Preserve
+pending-to-posted evidence and removals while retaining historical observations
+and stable document references. Read cached balances separately from transaction
+amounts. Old Teller streams retain their original IDs and cannot create new polls.
 
 ### Privacy.com
 
@@ -190,7 +176,7 @@ settlement, return/void and funding observations; distinguish declines and voids
 from completed spending. The current [transaction schema](https://developers.privacy.com/docs/transactions)
 contains distinct authorization/settlement amounts, card and funding references.
 
-The first release treats Privacy as payment/merchant evidence. A matching Teller
+The first release treats Privacy as payment/merchant evidence. A matching Plaid
 bank debit plus Privacy charge is one purchase/funding chain, not two expenses.
 If no account posting matches, show unmatched Privacy activity with its own
 coverage label; do not silently add it to a combined account-spend total.
@@ -213,7 +199,7 @@ used as the transaction commit/checkpoint correctness mechanism.
 
 Disable pauses future polls without deleting history. Disconnect/revoke and
 delete-with-data are separate explicit actions. Backup/restore must cover the new
-tables, encrypted tokens and separately mounted certificate/key recovery policy.
+tables, encrypted tokens and the matching backup encryption key.
 
 ## Associating transactions with emails and other documents
 
@@ -230,7 +216,7 @@ tables, encrypted tokens and separately mounted certificate/key recovery policy.
 3. Apply hard contradictions before ranking. Different currencies, incompatible
    accounts and already allocated amounts constrain the proposed relation.
    Identifier contradictions are namespace- and relation-specific: different
-   Privacy/Teller IDs are normal, not evidence of different purchases; conflicting
+   Privacy/Plaid IDs are normal, not evidence of different purchases; conflicting
    complete merchant-scoped order IDs matter for a same-order proposal. Time
    windows vary by authorization, shipment, posting and refund;
    do not use one arbitrary universal window or same-day equality.
@@ -293,7 +279,7 @@ finding. Unknown/one-sided transfers remain a separate reporting bucket.
 
 ## Product and query surfaces
 
-- **Sources:** add Teller/Privacy, select accounts, validate, sync immediately,
+- **Sources:** add Plaid/Privacy, select accounts, validate, sync immediately,
   repair credentials, inspect per-account freshness and backfill coverage.
 - **Finance view:** filter account/date/currency/status; inspect exact postings,
   Privacy attribution, orders, document evidence, transfer legs and match reasons.
@@ -348,23 +334,14 @@ is insufficient; no further hidden-ID run is needed before this pilot.
 |---|---|---|
 | F0 — Provider contracts and fixtures | Map provider/account identities, amount/date roles, observations and citations onto the installed shared lifecycle; sanitized fixtures for both providers | Deterministic mappings distinguish purchases, funding, duplicates and transfers; typed provider fields retained without LLM re-extraction; no domain branches in shared orchestration |
 | F1 — Privacy read-only source | Implemented, locally verified and installed: GET-only card/activity sync, validated encrypted setup plus atomic native first poll, versioned observations, generic transaction documents, Activity/history coverage and local-only processing | Fixture lifecycle, replay/crash boundaries, native worker and generic policy checks passed. Installed backend ready and native setup visible; authorized selected-history live acceptance remains open. No real-provider/inference throughput claim. |
-| F2 — Teller read-only source | Implemented and locally verified: Lucid Archive-adapted enrollment and mTLS, encrypted selected-account setup, observations/postings/balances, immediate bounded sync and account inspection; installed in development mode with approved certificate reuse | Fixture queue/worker, real loopback mTLS, replay/update/partial-failure and desktop/narrow browser checks passed. Backend healthy; native Teller setup verified after relaunch. Bank enrollment and selected-account live acceptance remain open. |
-| F3 — Cross-source association pilot | Registered builders reuse existing extraction/review services for email ↔ Privacy and Privacy ↔ Teller; bounded D3 assessment of ambiguous pairs | Naturally differing IDs supported; ordinary matches/nonmatches reviewed; amount/currency/date roles and merchant evidence explicit; splits/refunds/ambiguity handled; veto/undo survives reruns; suggestions stay separate from facts |
+| F2 — Plaid read-only source | Browser consent and selected-account sync using the existing encrypted storage, queue and generic pipeline | Prove fixture lifecycle, replay, restart, historical preservation and installed entrypoints. Live consent remains separate. |
+| F3 — Cross-source association pilot | Registered builders reuse existing extraction/review services for email ↔ Privacy and Privacy ↔ Plaid; bounded D3 assessment of ambiguous pairs | Naturally differing IDs supported; ordinary matches/nonmatches reviewed; amount/currency/date roles and merchant evidence explicit; splits/refunds/ambiguity handled; veto/undo survives reruns; suggestions stay separate from facts |
 | F4 — Money movement | Persistent paired/multi-leg movement records, review and reporting treatment | Savings transfer and card payment traced end to end; ambiguity/one-sided/FX/fees/batches stay explicit; no leg double-used under concurrency; account cash flow preserved and consolidated totals not doubled |
 | F5 — Retrieval and operational release | Finance view/review, typed API/MCP queries and citations, backups, diagnostics and documentation | Exact totals with coverage semantics; citations resolve to source versions/documents; disconnect/reconnect/delete/restore checks; M4 workload and real-provider end-to-end walkthrough |
 
-Privacy is sequenced first as a small route to purchase/merchant evidence;
-Teller adds account postings and transfer counterparts next. This ordering is an
-implementation judgment, not a claim that either provider's live setup is ready.
-F0 fixture/contract work can cover both without credentials. F3/F4 reuse the
-installed matching/decision infrastructure; they do not require another generic
-framework. Do not wait for a full finance dashboard before the cross-source pilot.
-Privacy was implemented directly under the user's subsequent instruction; no
-new implementation workers were dispatched. Its F0 provider mappings and generic
-observation journal are in place; F2 Teller mappings and setup are also implemented
-and locally verified. The full ledger,
-allocations and finance query surfaces are not prerequisites to the installed
-generic pipeline and have not been implemented by F1.
+Privacy supplies merchant and purchase evidence. Plaid supplies account postings.
+The subsequent reconciliation pilot reuses the installed association and review
+services. Ledger allocations and a dedicated finance dashboard remain later work.
 
 Validation must cover out-of-order pages and arrivals, duplicate enrollments,
 same account in two feeds, stale async decisions, lost responses, restarts,
@@ -388,17 +365,16 @@ before held-out evaluation; deployment starts review-first.
 | Duplicate financial representations or missing lifecycle updates | Provider observations separated from postings/evidence, versioned replay, pending reconciliation and explicit source accounting roles |
 | Transfers distort totals | Separate posting legs, confirmed ownership, exact currency, no greedy pair consumption, explicit unresolved bucket |
 | Lost evidence from selective capture/OCR/long emails | Preserve capture policy; show scope/truncation limitations and let the user add missing documents |
-| Provider gaps, stale balances or disconnected certificates | Capability discovery, bounded polling/backfill, per-account freshness, visible repair/expiry diagnostics and live acceptance |
-| Sensitive data crosses model/log/backup boundaries | Local finance inference, encrypted tokens, private mounted key material, minimal embeddings/logs, tested recovery and explicit deletion semantics |
+| Provider gaps, stale balances or expired consents | Capability discovery, bounded polling/backfill, per-account freshness, visible repair/expiry diagnostics and live acceptance |
+| Sensitive data crosses model/log/backup boundaries | Local finance inference, encrypted tokens, private operator settings, minimal embeddings/logs, tested recovery and explicit deletion semantics |
 | A second full finance app takes over Lucid | Limit scope to source facts, evidence, reconciliation and retrieval; no budget engine, payment controls, CSV or multi-aggregator platform |
 
 Settled planning defaults: Lucid owns independent read-only connections;
-Teller is the account-posting source; Privacy is attribution/funding evidence;
+Plaid is the account-posting source; Privacy is attribution/funding evidence;
 same-currency owned-account transfers first; broader matches review-first;
 existing email capture remains unchanged. Offline contracts/fixtures do not need
-provider secrets. Before live enrollment/import, establish the selected accounts,
-history window and connection material; ask explicitly before reusing Lucid Archive's
-Teller app/enrollment. Enter secrets through the secure setup flow, never chat.
+provider secrets. Before live enrollment, verify the environment and product
+access, then obtain the user's selected-account consent through Link.
 
 ## Source notes
 
@@ -416,8 +392,4 @@ Lucid anchors: `src/lucid/models/knowledge.py`, `streams/{setup,queue}.py`,
 and `docs/history/selective-email-capture.md`. Older stream architecture prose
 mentions Keychain; current server code uses shared encrypted secrets.
 
-Official provider contracts checked 2026-11-16: the linked Teller authentication,
-transaction and [Connect](https://teller.io/docs/guides/connect/) documentation,
-and Privacy transaction documentation. Provider eligibility, account capabilities
-and credential permissions still require setup-time verification; no access or
-feature entitlement is inferred from the documentation.
+The [Plaid spike](../history/plaid-sandbox-spike-2026-11-26.md) records the provider evidence for the active implementation. Live institution coverage and consent are verified per connection.

@@ -16,7 +16,7 @@ cp "$repo"/deploy/compose.yaml "$repo"/deploy/lucid "$repo"/deploy/provision.py 
 sed -e 's@postgres:5432/lucid@postgres:5432/lucid_bundle_test@g' \
     -e 's@POSTGRES_DB: lucid$@POSTGRES_DB: lucid_bundle_test@' \
     -e 's@-d lucid]@-d lucid_bundle_test]@' \
-    "$repo/deploy/compose.yaml" > "$fixture/compose.yaml"
+    "$repo/deploy/compose.yaml" > "$fixture/base.yaml"
 cat > "$fixture/release.env" <<ENV
 LUCID_PROJECT=$project
 LUCID_PLATFORM=$platform
@@ -27,7 +27,7 @@ LUCID_API_PORT=0
 LUCID_WEB_PORT=0
 ENV
 cd "$fixture"
-compose() { docker compose --env-file release.env --env-file operator.env -f compose.yaml -f fixture.yaml "$@"; }
+compose() { docker compose --env-file release.env --env-file operator.env -f compose.yaml "$@"; }
 cleanup() {
     compose down --volumes --remove-orphans >/dev/null 2>&1 || true
     rm -rf "$fixture"
@@ -96,9 +96,13 @@ services:
     volumes:
       - $repo/scripts/docker/deployment_fixture.py:/fixture.py:ro
 ENV
-cp fixture.yaml compose.teller.yaml
-# The operator wrapper uses its supported override filename; keep it identical
-# to the explicit developer compose view so provider doubles are always applied.
+# Give the release launcher and backup tool the same isolated fixture model.
+# Compose merges the fixture-only overrides before importing its services.
+cat > compose.yaml <<'YAML'
+name: ${LUCID_PROJECT:?}
+include:
+  - path: [base.yaml, fixture.yaml]
+YAML
 ./lucid setup
 sed 's@http://host.docker.internal:11434/v1@http://fixture:8080/v1@g' operator.env > models.env
 mv models.env operator.env
@@ -121,6 +125,8 @@ for name in ('api', 'web'):
 assert 'env_file' not in s['web']
 assert not s['web'].get('environment')
 for name in ('api','worker','migrate'):
+    assert s[name]['environment']['LUCID_PLAID_ENVIRONMENT'] == 'sandbox'
+    assert s[name]['environment']['LUCID_PLAID_SECRET'] == ''
     assert s[name]['environment']['HF_HOME'] == '/var/cache/lucid/huggingface'
     assert s[name]['environment']['DOCLING_CACHE_DIR'] == '/var/cache/lucid/docling'
 assert s['api']['depends_on']['migrate']['condition'] == 'service_completed_successfully'
@@ -169,8 +175,8 @@ if [ -n "${LUCID_BUNDLE_TEST_BACKUP_SCRIPT:-}" ]; then
     check_backup
 fi
 # Force real migration failure AFTER an earlier success; stop applications before it.
-cp compose.yaml successful.yaml
-sed 's@command: \[sh, /app/scripts/docker/migrate.sh\]@command: [sh, -c, "exit 73"]@' successful.yaml > compose.yaml
+cp base.yaml successful.yaml
+sed 's@command: \[sh, /app/scripts/docker/migrate.sh\]@command: [sh, -c, "exit 73"]@' successful.yaml > base.yaml
 if ./lucid start > failure.log 2>&1; then
     echo 'Failed migration unexpectedly allowed start' >&2
     exit 1
@@ -178,7 +184,7 @@ fi
 for service in api worker web; do
     [ -z "$(compose ps --status running -q "$service")" ] || { echo "$service running after migration failure" >&2; exit 1; }
 done
-mv successful.yaml compose.yaml
+mv successful.yaml base.yaml
 ./lucid start
 compose exec -T worker /app/.venv/bin/python - use < "$repo/scripts/docker/deployment_fixture.py"
 # Check parser libraries respect configured paths without downloading any assets.

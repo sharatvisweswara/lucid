@@ -1,10 +1,8 @@
 # Correctable understanding and supervised document connections
 
-Provider update, 2026-11-26: Teller's API withdrawal blocks its live integration.
-The isolated [Plaid Sandbox spike](../history/plaid-sandbox-spike-2026-11-26.md)
-passed; real-bank Trial preparation waits for the user to resolve public project
-naming/repository requirements. The generic understanding/association lifecycle
-remains the integration target; no new matching or confirmation policy is enabled.
+The [finance-source plan](finance-sources-and-reconciliation.md) replaces the
+retired bank source with Plaid. The existing review and association lifecycle
+applies to the subsequent cross-source pilot.
 
 Reviewed plan, updated **2026-11-25**. The user authorized continuing the approved
 sequence and stopping only for actual questions. **Phases 1–4 are implemented, locally verified, merged into main and installed.**
@@ -12,7 +10,7 @@ Lucid was relaunched with backend readiness verified. The user then approved
 the concrete phase-5 cohort: all 24 originals completed local analysis and ten
 suggestions were generated; the user confirmed all ten current Amazon exact-order
 pairs. Matching is enabled only for that cohort, with the narrow approved Amazon
-exact-reference policy. Privacy/Teller source integration is now the next
+exact-reference policy. Privacy/Plaid source integration is now the next
 priority, ahead of further email-only fuzzy experiments. See [the pilot record](../history/document-connections-pilot-2026-11-24.md). See the
 [quality evidence](../history/understanding-quality-2026-11-24.md) and
 [correction evidence](../history/understanding-corrections-2026-11-24.md).
@@ -31,7 +29,7 @@ reject, defer or undo a connection. See the events in order without losing the
 individual documents or pretending a suggestion is an established relationship.
 
 First deliverable: **correct existing results**. Second: **a small, useful
-suggested-connections experience**. Teller and Privacy follow these foundations;
+suggested-connections experience**. Plaid and Privacy follow these foundations;
 they are not prerequisites for proving document-to-document connections.
 
 The initial quality review is recorded in
@@ -400,7 +398,7 @@ Default proposed cohort: **up to 30 current retained documents**, with up to
 **50 unique suggestions**, starting with actual order correspondence. Cover
 multi-object examples and unrelated/no-counterpart documents, not only easy
 positive pairs. Include real reservation examples only if they exist. No live
-Teller/Privacy connection, archive fetch, skipped-email body retrieval or hosted
+Plaid/Privacy connection, archive fetch, skipped-email body retrieval or hosted
 upload is implied. Freeze the cohort after user approval and before generation.
 
 Keep the development regressions and the fresh evaluation subset separate by
@@ -423,10 +421,10 @@ and no unconfirmed relationship projection exposed as factual data. It does not
 mean perfect automatic matching. If few genuine pairs exist, report that limit
 and stop the bounded batch; do not broaden capture or tune on manufactured pairs.
 
-## Phase 6 — Privacy and Teller: next priority
+## Phase 6 — Privacy and Plaid: next priority
 
 Use the existing [finance source plan](finance-sources-and-reconciliation.md),
-updated to consume this effective-claim/proposal/decision lifecycle. Teller and
+updated to consume this effective-claim/proposal/decision lifecycle. Plaid and
 Privacy live in stream adapters; provider observations become typed versioned
 inputs. Registered classes/builders own monetary roles, exact amount/currency,
 account-scoped identity, allocations and transfer constraints. Shared code stays
@@ -436,17 +434,13 @@ Privacy activity plus its funding/bank posting as independent spending.
 Privacy read-only setup, encrypted credentials, versioned observations, generic
 transaction documents and bounded sync are implemented, locally verified and
 installed after the approved restart; selected live-account acceptance remains open. See
-[the Privacy guide](../guides/privacy-source.md). Teller setup, mTLS/enrollment,
-account selection, observations and generic transaction documents are now
-implemented and locally verified, then installed with approved Lucid Archive
-application/certificate reuse in development mode on 2026-11-26. Backend healthy;
-native app relaunched with Teller setup verified; bank enrollment/live acceptance remain open. See
-[the Teller guide](../guides/teller-source.md). No CSV, duplicate email connector,
-payment/card-control actions, direct Lucid Archive DB access or credential copying.
+[the Privacy guide](../guides/privacy-source.md). Plaid bank setup and selected-account sync
+are the active implementation. See the [Plaid guide](../guides/plaid-source.md).
+
 Reject/confirm/undo and confirmed-only reads are installed. Do not repeat that
 foundation work or require another email-only benchmark before source adapters.
 The 2026-11-25 hidden-ID experiment is diagnostic, not a natural financial match
-benchmark. Start with Privacy purchase/lifecycle evidence, then Teller account
+benchmark. Start with Privacy purchase/lifecycle evidence, then Plaid account
 postings, then a bounded cross-source pilot using amount roles, exact currencies,
 date roles and merchant/account context. Differing provider IDs are expected.
 Amount/date equality alone does not confirm a relation; D3 can assess ambiguous
@@ -467,7 +461,7 @@ promise. Deliver and verify one slice before expanding it.
 | 3. Builder registry and two types | Implemented/installed 2026-11-24 | Bounded, versioned suggestions; empty/ambiguous cases retained |
 | 4. Review, read boundary and timeline | Implemented/installed 2026-11-24 | Correction/confirm/reject/undo and API/Ask/MCP boundary verified |
 | 5. Supervised cohort | Local run complete; ten current pairs user-confirmed | Narrow Amazon policy installed; unmatched/quality review remains possible without blocking provider work |
-| 6. Privacy/Teller | Privacy installed; Teller installed and relaunched with approved application/certificate reuse in development mode | Bank enrollment/live acceptance, then reviewed cross-source pilot |
+| 6. Privacy/Plaid | Privacy installed. Plaid bank integration in progress. | Bank enrollment/live acceptance, then reviewed cross-source pilot |
 
 The user authorized continuing without stopping for routine questions. Phases 1–4
 are installed and verified; the approved phase-5 run and ten confirmations are
@@ -506,7 +500,7 @@ separately. Documentation-only planning does not require rerunning model suites.
 ## Next review
 
 Use the refreshed [source plan](finance-sources-and-reconciliation.md) for the next
-execution slices: Privacy read-only activity, Teller accounts/postings and then
+execution slices: Privacy read-only activity, Plaid accounts/postings and then
 natural cross-source suggestions. Keep acquisition in stream handlers and reuse
 generic extraction, builders, decisions and review. Establish live account/history
 scope and enrollment material before importing financial data. No expansion of

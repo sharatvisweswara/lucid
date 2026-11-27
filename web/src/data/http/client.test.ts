@@ -320,3 +320,26 @@ describe("HTTP activity contract", () => {
   });
 
 });
+
+
+describe("Plaid browser handoff", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each([
+    "https://another.test/api/streams/plaid/browser/enroll#fixture",
+    "/api/streams/plaid/browser/enroll?redirect=other#fixture",
+    "/api/streams/plaid/browser/enroll",
+    "/somewhere-else#fixture",
+    "http://:bad@localhost:8000/api/streams/plaid/browser/enroll#fixture",
+  ])("rejects unsafe handoff %s", async (url) => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ url, id: "fixture", expires_in_seconds: 300 })));
+    await expect(createHttpDataClient("http://localhost:8000").startPlaidSetup({})).rejects.toThrow("link is invalid");
+  });
+
+  it("resolves the relative fragment against the configured backend origin", async () => {
+    const url = "/api/streams/plaid/browser/enroll#test-capability";
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ url, id: "fixture", expires_in_seconds: 300 })));
+    const handoff = await createHttpDataClient("http://localhost:8000").startPlaidSetup({});
+    expect(handoff.url).toBe(`http://localhost:8000${url}`);
+  });
+});

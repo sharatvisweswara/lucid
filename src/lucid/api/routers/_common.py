@@ -36,6 +36,6 @@ def parse_stream_kind(value: str) -> StreamKind:
         raise APIError(
             "invalid_kind",
             f"unknown stream kind {value!r}; valid: "
-            "rss, email, calendar, github, jira, slack, privacy, teller",
+            "rss, email, calendar, github, jira, slack, privacy, plaid",
             400,
         ) from None

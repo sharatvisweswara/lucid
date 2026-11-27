@@ -1,0 +1,505 @@
+"""Plaid bank lifecycle with isolated PostgreSQL, mocked transport and synthetic models."""
+
+import json
+import os
+from decimal import Decimal
+from unittest.mock import AsyncMock, patch
+from uuid import UUID
+
+import httpx
+import procrastinate
+import pytest
+from cryptography.fernet import Fernet
+from sqlalchemy import func, select, text
+
+from lucid.api.app import app
+from lucid.config import settings
+from lucid.db import async_session
+from lucid.ingest.streams import plaid, plaid_client
+from lucid.llm import SummaryResult
+from lucid.models.knowledge import Document, EncryptedSecret, PlaidSetup, SourceObservation, Stream
+from lucid.secrets import reveal_encrypted_secret
+from lucid.workers.streams import poll_stream
+
+BASE = "/api/streams/plaid"
+TOKEN = "fixture-access-token"
+ACCOUNT = "account-checking"
+ITEM = "fixture-item"
+
+
+def account(key=ACCOUNT):
+    return {
+        "account_id": key,
+        "name": "Checking",
+        "type": "depository",
+        "subtype": "checking",
+        "mask": "0000",
+        "balances": {"current": 51.75, "available": 30, "iso_currency_code": "USD"},
+        "account_number": "never-store-fixture",
+    }
+
+
+def transaction(**updates):
+    return {
+        "transaction_id": "txn-pending",
+        "account_id": ACCOUNT,
+        "amount": 12.34,
+        "pending": True,
+        "date": "2026-11-01",
+        "name": "Book",
+        "original_description": "Book #123",
+        "merchant_name": "Fixture Merchant",
+        "iso_currency_code": "USD",
+        **updates,
+    }
+
+
+def page(**updates):
+    return {
+        "added": [],
+        "modified": [],
+        "removed": [],
+        "has_more": False,
+        "next_cursor": "next",
+        "transactions_update_status": "HISTORICAL_UPDATE_COMPLETE",
+        **updates,
+    }
+
+
+@pytest.fixture
+def bank(monkeypatch):
+    monkeypatch.setenv("LUCID_ENCRYPTION_KEY", Fernet.generate_key().decode())
+    for key, val in {
+        "plaid_environment": "sandbox",
+        "plaid_client_id": "fixture-client",
+        "plaid_secret": "fixture-operator-secret",
+        "plaid_redirect_uri": "",
+        "understanding_enabled": False,
+        "associations_enabled": False,
+    }.items():
+        monkeypatch.setattr(settings, key, val)
+    calls, replies = [], {}
+
+    def handler(request):
+        assert request.url.host == "sandbox.plaid.com" and request.method == "POST"
+        path, body = request.url.path, json.loads(request.content)
+        calls.append((path, body))
+        if path in replies:
+            return replies[path](body)
+        return httpx.Response(
+            200,
+            json={
+                "/link/token/create": {"link_token": "link-fixture"},
+                "/item/public_token/exchange": {"item_id": ITEM, "access_token": TOKEN},
+                "/accounts/get": {
+                    "accounts": [account(), account("savings")],
+                    "item": {"item_id": ITEM},
+                },
+                "/transactions/sync": page(added=[transaction()]),
+            }[path],
+        )
+
+    original = httpx.AsyncClient
+
+    class FixtureClient(original):
+        def __init__(self, **kwargs):
+            super().__init__(transport=httpx.MockTransport(handler), **kwargs)
+
+    monkeypatch.setattr(plaid_client.httpx, "AsyncClient", FixtureClient)
+    with (
+        patch("lucid.ingest.service.embed_texts", new_callable=AsyncMock) as embed,
+        patch(
+            "lucid.ingest.service.summarize",
+            new_callable=AsyncMock,
+            return_value=SummaryResult(summary="A fixture transaction.", abstract=None),
+        ),
+        patch("lucid.ingest.service.derive_title", new_callable=AsyncMock, return_value=None),
+        patch("lucid.ingest.service.extract_entities", new_callable=AsyncMock, return_value=[]),
+    ):
+        embed.side_effect = lambda values: [[0.1] * 768 for _ in values]
+        yield calls, replies
+
+
+@pytest.fixture
+async def client():
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://test"
+    ) as http:
+        yield http
+
+
+async def start(client, stream_id=None):
+    result = await client.post(BASE + "/connect", json={"stream_id": stream_id})
+    assert result.status_code == 200, result.text
+    setup = result.json()
+    cap = {"capability": setup["url"].split("#")[1]}
+    result = await client.post(BASE + "/browser/config", json=cap)
+    assert result.json() == {"link_token": "link-fixture"}
+    return setup["id"], cap
+
+
+async def complete(client, cap):
+    return await client.post(
+        BASE + "/browser/complete", json={**cap, "public_token": "public-fixture"}
+    )
+
+
+async def activate(client, sid, accounts=None):
+    return await client.post(
+        f"{BASE}/connect/{sid}/activate", json={"account_ids": accounts or [ACCOUNT]}
+    )
+
+
+async def connect(client):
+    sid, cap = await start(client)
+    assert (await complete(client, cap)).is_success
+    result = await activate(client, sid)
+    assert result.is_success, result.text
+    return result.json()["id"]
+
+
+async def test_native_poll_and_update_mode_preserve_scoped_cursor_and_secret(client, bank):
+    calls, _ = bank
+    sid = await connect(client)
+    async with async_session() as session:
+        stream = await session.get(Stream, UUID(sid))
+        assert await reveal_encrypted_secret(stream.secret_id) == TOKEN
+        assert stream.config["account_ids"] == [ACCOUNT]
+        assert await session.scalar(text("SELECT args FROM procrastinate_jobs")) == {
+            "stream_id": sid
+        }
+    queue = procrastinate.App(
+        connector=procrastinate.PsycopgConnector(
+            conninfo=os.environ["TEST_DATABASE_URL"].replace(
+                "postgresql+psycopg://", "postgresql://"
+            )
+        )
+    )
+    queue.task(name="poll_stream", queue="poll")(poll_stream.func)
+    async with queue.open_async():
+        await queue.run_worker_async(
+            queues=["poll"], wait=False, concurrency=1, delete_jobs="always"
+        )
+    result = await client.get("/api/streams")
+    assert TOKEN not in result.text and "never-store-fixture" not in result.text
+    scope = result.json()[0]["sync_coverage"]
+    assert scope["accounts"][0]["ledger_balance"] == "51.75" and not scope["scan_in_progress"]
+    assert scope["accounts"][0]["update_status"] == "HISTORICAL_UPDATE_COMPLETE"
+    sid2, cap = await start(client, sid)
+    assert (await client.post(BASE + "/browser/complete", json=cap)).is_success
+    assert (await activate(client, sid2)).json()["id"] == sid
+    assert sum(path == "/item/public_token/exchange" for path, _ in calls) == 1
+    link = [body for path, body in calls if path == "/link/token/create"][-1]
+    assert link["access_token"] == TOKEN and "products" not in link
+    async with async_session() as session:
+        stream = await session.get(Stream, UUID(sid))
+        assert stream.cursor["accounts"][ACCOUNT]["cursor"] == "next"
+        assert await session.scalar(select(func.count()).select_from(EncryptedSecret)) == 1
+        assert all(
+            not row.token_ciphertext for row in (await session.scalars(select(PlaidSetup))).all()
+        )
+
+
+async def test_partial_setup_recovers_after_account_or_queue_failure_without_new_item(
+    client, bank, monkeypatch
+):
+    from lucid.streams import plaid_setup
+    from lucid.streams.queue import SyncQueueError
+
+    calls, replies = bank
+    sid, cap = await start(client)
+    replies["/accounts/get"] = lambda _: httpx.Response(503, json={"error_message": TOKEN})
+    result = await complete(client, cap)
+    assert result.status_code == 400 and TOKEN not in result.text
+    async with async_session() as session:
+        row = await session.get(PlaidSetup, sid)
+        assert row.status == "discovering" and TOKEN not in row.token_ciphertext
+    del replies["/accounts/get"]
+    reopened = (await client.post(BASE + "/connect", json={})).json()
+    assert reopened["id"] == sid
+    assert (await complete(client, cap)).status_code == 409
+    cap = {"capability": reopened["url"].split("#")[1]}
+    assert (await client.post(BASE + "/browser/config", json=cap)).json()[
+        "status"
+    ] == "select_accounts"
+    assert (await activate(client, sid, ["unrelated"])).status_code == 400
+    with monkeypatch.context() as m:
+        m.setattr(
+            plaid_setup,
+            "enqueue_stream_poll",
+            AsyncMock(side_effect=SyncQueueError("Unavailable")),
+        )
+        assert (await activate(client, sid)).status_code == 503
+    first = await activate(client, sid)
+    assert first.is_success and (await activate(client, sid)).json()["id"] == first.json()["id"]
+    assert sum(path == "/item/public_token/exchange" for path, _ in calls) == 1
+
+
+async def test_modified_removed_and_repeat_keep_stable_document_and_lineage(client, bank):
+    _, replies = bank
+    sid = await connect(client)
+    async with async_session() as s:
+        stream = await s.get(Stream, UUID(sid))
+    await plaid.poll_plaid_stream(stream)
+    async with async_session() as s:
+        doc = (await s.scalars(select(Document))).one()
+        original = doc.id
+        obs = (
+            await s.scalars(
+                select(SourceObservation).where(SourceObservation.record_type == "transaction")
+            )
+        ).one()
+        assert obs.payload["account_holder_amount"] == "-12.34"
+        assert obs.payload["description"] != obs.payload["merchant"]
+    replies["/transactions/sync"] = lambda _: httpx.Response(
+        200, json=page(modified=[transaction(amount=-0.12)], next_cursor="v2")
+    )
+    await plaid.poll_plaid_stream(stream)
+    replies["/transactions/sync"] = lambda _: httpx.Response(
+        200,
+        json=page(
+            added=[
+                transaction(
+                    pending=False, transaction_id="posted", pending_transaction_id="txn-pending"
+                )
+            ],
+            removed=[{"transaction_id": "txn-pending"}],
+            next_cursor="v3",
+        ),
+    )
+    await plaid.poll_plaid_stream(stream)
+    replies["/transactions/sync"] = lambda _: httpx.Response(200, json=page(next_cursor="v3"))
+    await plaid.poll_plaid_stream(stream)
+    async with async_session() as s:
+        docs = (await s.scalars(select(Document))).all()
+        assert len(docs) == 2
+        assert (await s.get(Document, original)).source_meta["status"] == "removed"
+        obs = (
+            await s.scalars(
+                select(SourceObservation)
+                .where(SourceObservation.record_type == "transaction")
+                .order_by(SourceObservation.id)
+            )
+        ).all()
+        assert len(obs) == 4
+        assert obs[1].payload["account_holder_amount"] == "0.12"
+        assert obs[2].payload["pending_transaction_id"] == "txn-pending"
+        assert obs[3].document_id == original
+
+
+async def test_mutation_replays_entire_batch_from_original_cursor(bank):
+    _, replies = bank
+    results = iter(
+        [
+            httpx.Response(
+                200, json=page(added=[transaction()], has_more=True, next_cursor="page2")
+            ),
+            httpx.Response(
+                400, json={"error_code": "TRANSACTIONS_SYNC_MUTATION_DURING_PAGINATION"}
+            ),
+            httpx.Response(200, json=page(added=[transaction(transaction_id="replay")])),
+        ]
+    )
+    visited = []
+
+    def next_page(body):
+        visited.append(body["cursor"])
+        assert body["options"] == {"account_id": ACCOUNT, "include_original_description": True}
+        return next(results)
+
+    replies["/transactions/sync"] = next_page
+    changes, _, _ = await plaid_client.sync_batch(TOKEN, ACCOUNT, "initial")
+    assert [row["transaction_id"] for row in changes] == ["replay"]
+    assert visited == ["initial", "page2", "initial"]
+
+
+async def test_foreign_scope_refused_and_failed_followup_does_not_advance(client, bank):
+    _, replies = bank
+    sid = await connect(client)
+    async with async_session() as s:
+        stream = await s.get(Stream, UUID(sid))
+    await plaid.poll_plaid_stream(stream)
+    replies["/transactions/sync"] = lambda _: httpx.Response(
+        200, json=page(added=[transaction(account_id="unselected")], next_cursor="bad")
+    )
+    await plaid.poll_plaid_stream(stream)
+    async with async_session() as s:
+        stream = await s.get(Stream, UUID(sid))
+        assert stream.cursor["accounts"][ACCOUNT]["cursor"] == "next" and stream.last_error
+        assert await s.scalar(select(func.count()).select_from(Document)) == 1
+
+
+async def test_uncertain_exchange_fenced_and_missing_config_or_capability_is_safe(
+    client, bank, monkeypatch
+):
+    calls, replies = bank
+    sid, cap = await start(client)
+    replies["/item/public_token/exchange"] = lambda _: httpx.Response(
+        500, json={"error_message": TOKEN}
+    )
+    assert (await complete(client, cap)).status_code == 409
+    assert (await complete(client, cap)).status_code == 409
+    assert sum(path == "/item/public_token/exchange" for path, _ in calls) == 1
+    assert (await client.get(f"{BASE}/connect/{sid}")).json()["status"] == "failed"
+    assert (
+        await client.post(BASE + "/browser/config", json={"capability": "x" * 44})
+    ).status_code == 409
+    assert (await client.delete(f"{BASE}/connect/{sid}")).status_code == 204
+    monkeypatch.setattr(settings, "plaid_secret", "")
+    assert (await client.get(BASE + "/config")).json() == {
+        "configured": False,
+        "environment": "sandbox",
+    }
+    assert (await client.post(BASE + "/connect", json={})).status_code == 503
+
+
+def test_currency_and_precise_sign_stay_distinct_from_merchant():
+    facts = plaid_client.transaction(
+        transaction(
+            amount=Decimal("0.0100"), iso_currency_code=None, unofficial_currency_code="XYZ"
+        ),
+        ACCOUNT,
+    )
+    assert facts["account_holder_amount"] == "-0.0100" and facts["currency"] is None
+    assert facts["unofficial_currency"] == "XYZ"
+
+
+def test_retirement_migration_preserves_other_secret_and_historical_source():
+    import uuid
+
+    import psycopg
+    from alembic import command
+
+    from tests.test_entity_merge_migration import _alembic_database, _migration_database
+
+    with _migration_database() as (url, sync_url), _alembic_database(url) as config:
+        command.upgrade(config, "d6f9a2c5e8b1")
+        legacy, other, legacy_secret, other_secret = [uuid.uuid4() for _ in range(4)]
+        with psycopg.connect(sync_url) as conn:
+            for sid, kind, secret in [
+                (legacy, "teller", legacy_secret),
+                (other, "privacy", other_secret),
+            ]:
+                conn.execute(
+                    "INSERT INTO encrypted_secrets(id,ciphertext) VALUES(%s,'fixture')", (secret,)
+                )
+                conn.execute(
+                    """INSERT INTO streams(id, kind, mode, url, enabled, poll_interval_seconds,
+                    consecutive_failures, secret_id) VALUES (%s,%s,'capture',%s,true,3600,0,%s)""",
+                    (sid, kind, kind + ":fixture", secret),
+                )
+        command.upgrade(config, "head")
+        with psycopg.connect(sync_url) as conn:
+            assert conn.execute(
+                "SELECT kind,enabled,secret_id FROM streams WHERE id=%s", (legacy,)
+            ).fetchone() == ("teller", False, None)
+            assert conn.execute(
+                "SELECT enabled,secret_id FROM streams WHERE id=%s", (other,)
+            ).fetchone() == (True, other_secret)
+            assert conn.execute("SELECT id FROM encrypted_secrets").fetchall() == [(other_secret,)]
+
+
+async def test_oauth_handoff_origin_is_bound_and_link_sdk_has_page_nonce(
+    client, bank, monkeypatch
+):
+    import re
+
+    first = await client.get(BASE + "/browser/enroll")
+    again = await client.get(BASE + "/browser/enroll")
+    nonce = re.search("nonce='([^']+)'", first.text).group(1)
+    assert nonce not in again.text
+    assert f"'nonce-{nonce}'" in first.headers["content-security-policy"]
+    assert first.headers["referrer-policy"] == "no-referrer"
+    assert first.headers["cache-control"] == "no-store"
+    assert "sdk.nonce = nonce" in (await client.get(BASE + "/browser/app.js")).text
+    monkeypatch.setattr(
+        settings, "plaid_redirect_uri", "https://other.example" + BASE + "/browser/enroll"
+    )
+    record = (await client.post(BASE + "/connect", json={})).json()
+    cap = {"capability": record["url"].split("#")[1]}
+    assert (await client.post(BASE + "/browser/config", json=cap)).status_code == 503
+    assert bank[0] == []
+
+
+async def test_not_ready_then_expired_auth_shows_correct_status(client, bank):
+    _, replies = bank
+    sid = await connect(client)
+    async with async_session() as session:
+        stream = await session.get(Stream, UUID(sid))
+    replies["/transactions/sync"] = lambda _: httpx.Response(
+        400, json={"error_code": "PRODUCT_NOT_READY"}
+    )
+    await plaid.poll_plaid_stream(stream)
+    result = (await client.get("/api/streams")).json()[0]
+    assert result["enabled"] and result["sync_coverage"]["scan_in_progress"]
+    assert result["sync_coverage"]["accounts"][0]["update_status"] == "NOT_READY"
+    replies["/transactions/sync"] = lambda _: httpx.Response(
+        400, json={"error_code": "ITEM_LOGIN_REQUIRED", "display_message": TOKEN}
+    )
+    await plaid.poll_plaid_stream(stream)
+    result = (await client.get("/api/streams")).json()[0]
+    assert not result["enabled"] and "Reconnect" in result["last_error"]
+    assert TOKEN not in result["last_error"]
+
+
+async def test_resuming_pending_setup_reuses_issued_link_token(client, bank):
+    calls, _ = bank
+    first, cap = await start(client)
+    second, replacement = await start(client)
+    assert first == second and cap != replacement
+    assert [url for url, _ in calls].count("/link/token/create") == 1
+    assert (await complete(client, cap)).status_code == 409
+    assert (await complete(client, replacement)).is_success
+
+
+async def test_disconnect_and_reset_wait_for_active_poll(client, bank):
+    from lucid.streams.service import stream_poll_lock
+
+    sid = await connect(client)
+    path = f"/api/streams/{sid}"
+    async with stream_poll_lock(UUID(sid)) as acquired:
+        assert acquired
+        for response in (await client.delete(path), await client.post(path + "/reset-cursor")):
+            assert response.status_code == 409
+            assert response.json()["error"]["code"] == "poll_running"
+        async with async_session() as session:
+            assert (await session.get(Stream, UUID(sid))).secret_id is not None
+    assert (await client.post(path + "/reset-cursor")).is_success
+    assert (await client.delete(path)).is_success
+    async with async_session() as session:
+        assert await session.get(Stream, UUID(sid)) is None
+        assert await session.scalar(select(func.count()).select_from(EncryptedSecret)) == 0
+
+
+async def test_removed_item_requires_new_link_and_disabled_stream_retains_history(client, bank):
+    _, replies = bank
+    sid = await connect(client)
+    async with async_session() as session:
+        stream = await session.get(Stream, UUID(sid))
+    await plaid.poll_plaid_stream(stream)
+    replies["/transactions/sync"] = lambda _: httpx.Response(
+        400, json={"error_code": "ITEM_NOT_FOUND", "error_message": TOKEN}
+    )
+    await plaid.poll_plaid_stream(stream)
+    saved = (await client.get("/api/streams")).json()[0]
+    assert not saved["enabled"] and "Connect another bank" in saved["last_error"]
+    assert TOKEN not in saved["last_error"]
+    async with async_session() as session:
+        assert await session.scalar(select(func.count()).select_from(Document)) == 1
+
+
+async def test_no_eligible_accounts_can_be_reviewed_and_cancelled(client, bank):
+    _, replies = bank
+    sid, cap = await start(client)
+    replies["/accounts/get"] = lambda _: httpx.Response(
+        200, json={"accounts": [{**account(), "type": "investment"}], "item": {"item_id": ITEM}}
+    )
+    assert (await complete(client, cap)).is_success
+    status = (await client.get(f"{BASE}/connect/{sid}")).json()
+    assert status["status"] == "select_accounts" and status["accounts"] == []
+    assert (await activate(client, sid)).status_code == 400
+    assert (await client.delete(f"{BASE}/connect/{sid}")).is_success
+    async with async_session() as session:
+        setup = await session.get(PlaidSetup, sid)
+        assert setup.status == "cancelled" and setup.token_ciphertext is None
+        assert await session.scalar(select(func.count()).select_from(Stream)) == 0

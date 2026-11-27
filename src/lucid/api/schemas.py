@@ -630,12 +630,13 @@ class StreamAccountCoverageModel(BaseModel):
     available_balance: str | None = None
     currency: str | None = None
     balance_checked_at: datetime | None = None
+    update_status: str | None = None
 
 
 class StreamCoverageModel(BaseModel):
     """Safe history scope; a successful poll is not necessarily a complete scan."""
 
-    history_start: date
+    history_start: date | None = None
     checked_before: date | None = None
     scan_in_progress: bool
     next_page: int = Field(ge=1)

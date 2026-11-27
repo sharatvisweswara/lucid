@@ -35,5 +35,5 @@ async def get_bootstrap() -> BootstrapModel:
         backend_version=__version__,
         api_version="2026-06-16",
         capabilities=_capabilities(),
-        supported_stream_kinds=["rss", "email", "github", "jira", "slack", "privacy", "teller"],
+        supported_stream_kinds=["rss", "email", "github", "jira", "slack", "privacy", "plaid"],
     )

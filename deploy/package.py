@@ -51,12 +51,11 @@ def main():
             "lucid",
             "provision.py",
             "operator.env.example",
-            "teller.compose.example.yaml",
         ):
             shutil.copy2(ROOT / "deploy" / filename, folder / filename)
         shutil.copy2(ROOT / ".env.example", folder / "configuration-inventory.env.example")
         shutil.copy2(ROOT / "docs/guides/server-release.md", folder / "server-release.md")
-        shutil.copy2(ROOT / "docs/guides/teller-source.md", folder / "teller-source.md")
+        shutil.copy2(ROOT / "docs/guides/plaid-source.md", folder / "plaid-source.md")
         shutil.copy2(args.backup_script, folder / "backup_restore.py")
         shutil.copy2(args.backup_guide, folder / "backup-restore.md")
         shutil.copy2(args.mcp_launcher, folder / "mcp-stdio.sh")

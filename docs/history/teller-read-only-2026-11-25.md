@@ -108,7 +108,7 @@ The certificate directory is outside generic database backups and must be
 recovered separately. The handoff is Lucid Archive's bounded capability pattern, not
 an implementation of Teller signed-nonce verification or public multiuser auth.
 
-See [operator guide](../guides/teller-source.md) and the still-active
+See [operator guide](teller-source.md) and the still-active
 [finance integration plan](../plans/finance-sources-and-reconciliation.md).
 
 ## Authorized installation — 2026-11-26

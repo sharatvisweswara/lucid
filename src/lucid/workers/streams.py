@@ -133,10 +133,10 @@ async def poll_stream(stream_id: str) -> None:
             from lucid.ingest.streams.jira import poll_jira_stream
 
             await poll_jira_stream(stream)
-        elif stream.kind == StreamKind.teller:
-            from lucid.ingest.streams.teller import poll_teller_stream
+        elif stream.kind == StreamKind.plaid:
+            from lucid.ingest.streams.plaid import poll_plaid_stream
 
-            await poll_teller_stream(stream)
+            await poll_plaid_stream(stream)
         elif stream.kind == StreamKind.privacy:
             from lucid.ingest.streams.privacy import poll_privacy_stream
 

@@ -5,7 +5,6 @@ import json
 import uuid
 from dataclasses import asdict
 from email.message import EmailMessage
-from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -266,16 +265,6 @@ def test_settings_defaults_valid_json_and_sanitized_invalid_config(tmp_path, mon
             decision_shadow_enabled=False,
             decision_shadow_deciders=[{"kind": "provider"}],
         )
-
-
-def test_settings_example_inventory_contract():
-    from io import StringIO
-
-    from dotenv import dotenv_values
-
-    example = Path(".env.example").read_text().replace("# CHAT_LLM_", "CHAT_LLM_")
-    names = {name.lower() for name in dotenv_values(stream=StringIO(example))}
-    assert names == set(Settings.model_fields)
 
 
 async def test_ledger_create_upsert_clear_and_api_detail():

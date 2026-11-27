@@ -32,6 +32,10 @@ import { ReaderSettings } from "@/components/settings/ReaderSettings";
 function streamConfigSummary(stream: Stream): string {
   const cfg = stream.config ?? {};
   switch (stream.kind) {
+    case "plaid":
+      return cfg.environment === "sandbox" ? "Plaid Sandbox" : "Plaid";
+    case "teller":
+      return "Archived bank source";
     case "github": {
       const repos = cfg.repos as string[] | undefined;
       return repos?.join(", ") ?? stream.url;
@@ -62,6 +66,7 @@ export function SettingsPage() {
   const pollStream = usePollStream();
   const updateStream = useUpdateStream();
   const deleteStream = useDeleteStream();
+  const [disconnectId, setDisconnectId] = useState<string | null>(null);
   const reprocess = useReprocessDocument();
 
   const [mockErrors, setMockErrors] = useState(getMockErrorInjection());
@@ -273,7 +278,7 @@ export function SettingsPage() {
                                 {stream.kind === "email" && <EmailCaptureEditor stream={stream} />}
                               </div>
                             </div>
-                            <div className="flex shrink-0 flex-wrap items-center gap-2">
+                            {stream.kind !== "teller" && <div className="flex shrink-0 flex-wrap items-center gap-2">
                               <div className="flex flex-col items-end gap-1">
                                 <div className="flex items-center gap-1.5">
                                   <span className="text-micro text-muted-foreground">Inbox</span>
@@ -308,7 +313,26 @@ export function SettingsPage() {
                                 <Icon name="refresh" className="text-sm" />
                                 Poll
                               </Button>
-                              <Button
+                              {stream.kind === "plaid" ? (
+                                disconnectId === stream.id ? (
+                                  <div className="w-full space-y-2 text-caption">
+                                    <p>Disconnect this bank from Lucid? Imported records stay in your library.
+                                      Revoke access in Plaid Portal or with your bank.
+                                      {stream.config?.environment === "production" && " Paid Transactions billing can continue until access is revoked."}</p>
+                                    <Button size="sm" variant="destructive" disabled={deleteStream.isPending}
+                                      onClick={() => deleteStream.mutate(stream.id, { onSuccess: () => setDisconnectId(null) })}>
+                                      Disconnect from Lucid
+                                    </Button>
+                                    <Button size="sm" variant="ghost" disabled={deleteStream.isPending} onClick={() => setDisconnectId(null)}>
+                                      Cancel
+                                    </Button>
+                                    {deleteStream.isError && <p role="alert">Could not disconnect this bank. Try again.</p>}
+                                  </div>
+                                ) : <Button size="sm" variant="outline" onClick={() => {
+                                  deleteStream.reset();
+                                  setDisconnectId(stream.id);
+                                }}>Disconnect bank</Button>
+                              ) : <Button
                                 size="sm"
                                 variant="ghost"
                                 onClick={() => deleteStream.mutate(stream.id)}
@@ -316,8 +340,8 @@ export function SettingsPage() {
                                 aria-label="Remove stream"
                               >
                                 <Icon name="delete" className="text-sm text-muted-foreground" />
-                              </Button>
-                            </div>
+                              </Button>}
+                            </div>}
                           </div>
                         </li>
                       ))}

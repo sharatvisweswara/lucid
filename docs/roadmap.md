@@ -1,6 +1,6 @@
 # Roadmap
 
-Last PM review: 2026-11-26 (Lucid rename active; Plaid replacement queued next)
+Last PM review: 2026-11-26 (Lucid rename complete, Plaid bank-source replacement active)
 Repository audit: `4ff88df` baseline plus the 2026-11-23 documentation-only backfill review
 Status reconciliation commit: `7a93637`
 
@@ -15,23 +15,16 @@ The maintenance process is documented in `docs/guides/roadmap-management.md`.
 
 ### Current Focus
 
-Current implementation focus: **complete the Lucid rename**, including approved
-logo integration, independent review, instance cutover and final validation.
-Source implementation is in progress; no completed rollout is claimed. See the
-[rename plan](plans/lucid-rename.md).
+**Current implementation focus: replace the retired Teller bank source with Plaid.**
+Integrate browser consent, selected-account sync and existing library views using the
+[verified Sandbox spike](history/plaid-sandbox-spike-2026-11-26.md). Retain historical
+bank records. The [finance-source plan](plans/finance-sources-and-reconciliation.md)
+defines implementation checks and the remaining live-consent gate.
 
-**Queued next, after the rename settles:** remove Teller.io integration and
-integrate Plaid into the app using the successful
-[Sandbox spike](history/plaid-sandbox-spike-2026-11-26.md). The user confirms
-Teller's API is shut down; do not attempt live Teller enrollment, reconnect or
-polling to validate this transition. The outcome is one supported Plaid financial
-source, with Teller setup/acquisition/configuration removed while preserving the
-generic ingestion architecture and unrelated sources. First reconcile the
-[finance-source plan](plans/finance-sources-and-reconciliation.md) with this
-replacement scope and define app-level acceptance; this is queued intake, not a
-new implementation-ready plan or completed integration. License selection is
-deferred; repository visibility remains private and live Plaid credentials
-require the separately outstanding rotation before reuse.
+The private repository, checkout and installed app now use Lucid. The personal
+library passed native, MCP and restore verification. The old runtime was retired
+and verified backups retained. Scheduled processing is held for the provider
+cutover. [Archived rename plan](history/lucid-rename.md).
 
 Retained product context: **Milestone 3: Privacy and financial source integration**, using
 the installed generic understanding and association foundation. The user
@@ -49,22 +42,11 @@ Next execution sequence:
    documents, Activity/history coverage and local-only processing. App/backend
    restarted and healthy; selected live-account acceptance remains open.
    See [acceptance evidence](history/privacy-read-only-2026-11-25.md).
-3. **Teller read-only integration implemented and locally verified**: Lucid Archive-adapted
-   external-browser enrollment, mTLS, explicit account selection, balances and
-   mutable postings use the same encrypted secrets, native queue and generic
-   pipeline. User authorized reuse of Lucid Archive's application/certificate in
-   development mode for real accounts on 2026-11-26. Backend update installed
-   and healthy; signed app relaunched and native Teller setup verified. Bank
-   authorization/account selection and live acceptance remain open; no Lucid Archive
-   enrollment tokens copied.
-   See [acceptance evidence](history/teller-read-only-2026-11-25.md).
-   Subsequent provider research found customer-posted July 2026 API-withdrawal
-   notices; Teller is not an available live path. The replacement **Plaid spike
-   passed real Sandbox OAuth/MFA, selected-account transaction reads, encrypted
-   restart and replay checks** on 2026-11-26. Real-bank Trial preparation is
-   deferred until the user's public naming/repository requirement is resolved;
-   no current private repository publication is authorized. See
-   [spike results](history/plaid-sandbox-spike-2026-11-26.md).
+3. **Integrate Plaid Transactions.** Reuse the verified Sandbox contract for browser
+   Link, encrypted persistence and replay. Verify the installed software with synthetic
+   input and the retained library before enabling normal background processing.
+   Connecting a bank requires the user's consent and valid provider credentials.
+
 4. After Plaid replaces Teller, run a bounded cross-source pilot: email ↔ Privacy
    purchases, Privacy ↔ Plaid postings, then transfers between owned accounts. Narrow candidates with typed
    evidence; assess ambiguous pairs with D3 and require review before factual use.
@@ -193,8 +175,8 @@ releases are deferred. The named visa email is reanalyzed with this registry;
 other policy-stale results require explicit retry rather than a bulk backfill.
 
 The approved P1 sequence is **repair field roles/grouping and summaries →
-persistent corrections → supervised document connections → Privacy/Teller**.
-The first three foundations are installed; Privacy/Teller are now the next priority.
+persistent corrections → supervised document connections → Privacy/Plaid**.
+The first three foundations are installed; Privacy/Plaid are now the next priority.
 The user approved continuing on 2026-11-24. Quality repairs and persistent
 corrections are merged into main and installed; Lucid has been relaunched. The
 plan replaces the older engineering/Tev pilot
@@ -226,7 +208,7 @@ families, 57 views, 342 native D3 judgments. Hidden-ID scores show overlapping
 ranking signal; results stay in a private review packet, with no production
 association or policy changes. See the [spike record](history/association-fuzzy-d3-spike-2026-11-25.md).
 The hidden-ID intervention is a diagnostic, not a benchmark of naturally missing
-financial references. Prioritize real Privacy/Teller records before further
+financial references. Prioritize real Privacy/Plaid records before further
 email-only fuzzy experiments; no automatic fuzzy-confirmation policy is enabled.
 
 Walkthrough repair requested 2026-11-15: **P0 source connection setup** now
@@ -257,7 +239,7 @@ implementation, still needs product shaping, or should be retired.
 | `docs/plans/server-deployment.md` | Milestone 6 / Deployment & Operations | Operational baseline; release backlog pending credentials. Full arm64/M4 local acceptance and loopback SSH passed. Awaiting personal package-read secret and Mac GHCR login; nothing published. Release/pull, versioned upgrade and real desktop/separate-host acceptance remain open; these do not gate offline source work. |
 | `docs/plans/server-decision-models.md` | Milestone 5 / Intelligence | Optional shadow ensemble implemented and verified: single/multiple deciders, majority voting, explicit ties/unknowns and ledger evidence. S1 production selection NO-GO; personal observations, reviewed data, contention and optional runtime release acceptance remain open. |
 | `docs/plans/document-understanding-integration.md` | Milestone 5 / Generic knowledge | Shared foundation implemented, locally verified and installed: independent classification, NuExtract multi-object extraction, summaries, evidence, native jobs and UI/MCP inspection. Current D3 8K pipeline completed the authorized 105-document batch; source review identifies follow-up repairs and coverage limits. Broader human quality review remains. No compatibility work. |
-| `docs/plans/generic-knowledge-supervised-pilot.md` | Milestone 5 / Generic knowledge | Phases 1–4 merged, locally verified and installed on 2026-11-24; matching enabled only for the approved cohort. Approved 24-document pilot completed; all ten current Amazon exact-order pairs user-confirmed. Generic exact-reference policy enabled for Amazon.com, preserving personal vetoes/provenance. Phase 6 Privacy/Teller is next; further email-only fuzzy experiments deferred. |
+| `docs/plans/generic-knowledge-supervised-pilot.md` | Milestone 5 / Generic knowledge | Phases 1–4 merged, locally verified and installed on 2026-11-24; matching enabled only for the approved cohort. Approved 24-document pilot completed; all ten current Amazon exact-order pairs user-confirmed. Generic exact-reference policy enabled for Amazon.com, preserving personal vetoes/provenance. Phase 6 Privacy/Plaid is next; further email-only fuzzy experiments deferred. |
 | `docs/future/native-local-desktop-scope.md` | Deferred platform research | Deferred by product decision on 2026-11-14; no Swift/Rust/SQLite rewrite scheduled. |
 | `docs/future/local-decision-models.md` | Decision-model research | Candidate/runtime research supporting the server evaluation plan; embedded paths remain future options. |
 | `docs/plans/agentic-chat-agno.md` | Milestone 5 / Intelligence | Conversation, streaming, opt-in Ollama smoke tests, and durable background turns implemented. Background strategy is resolved in `docs/history/agentic-chat-background-jobs.md`; reconcile older plan prose before archival. |
@@ -275,7 +257,7 @@ implementation, still needs product shaping, or should be retired.
 | `docs/history/selective-email-capture.md` | Milestone 3 / Personal Streams | Shipped and verified on `origin/main` through `5aec5ff`: Starred / Flagged default, explicit Capture all opt-in, safe status/settings controls, deterministic backend coverage, and real-stack API/worker/web/Playwright coverage. Richer capture rules remain deferred. |
 | `docs/plans/calendar-integration.md` | Milestone 3 / Personal Streams | Deferred by product decision (2026-08-17). ICS-first planning and a provider assessment are complete; do not implement until the iCloud public-link versus authenticated CalDAV/Google OAuth decision is reopened. |
 | `docs/plans/dev-streams.md` | Milestone 3 / Personal Streams | GitHub/Jira mutable-item model and cross-source reference extraction shipped; broader developer-source scope remains deferred. |
-| `docs/plans/finance-sources-and-reconciliation.md` | Milestone 3 / Finance knowledge | Active P1: Privacy installed; Teller implemented, locally verified and installed in development mode with approved Lucid Archive application/certificate reuse. Backend healthy and native setup verified after relaunch; bank enrollment/live acceptance open. Next: bounded cross-source matching and transfers using generic extraction/association/review. CSV excluded; fuzzy matches remain suggestions. |
+| `docs/plans/finance-sources-and-reconciliation.md` | Milestone 3 / Finance knowledge | Active P1. Privacy is installed. Implement Plaid bank setup and incremental selected-account sync, then pilot cross-source matching and transfers with the existing review workflow. |
 | `docs/history/dev-streams-implementation.md` | Milestone 3 / Personal Streams | Completed as-built record for stages 1-5, including `7526d4a` cross-reference links. |
 | `docs/plans/stream-triage.md` | Milestone 3 / Personal Streams | Core ledger/quarantine/admit/reject flow and deterministic review e2e coverage shipped; feedback learning remains deferred. |
 | `docs/history/docling-integration.md` | Milestone 1 / Core Corpus | Shipped in `33217d8`: Docling canonical JSON, derived markdown, and structure-aware chunking. |
@@ -337,16 +319,12 @@ Expand the corpus beyond documents into ongoing activity.
 - Cross-source relationship discovery beyond the shipped GitHub PR ↔ Jira ticket
   reference extraction (e.g., an email references a document discussed in a
   meeting)
-- [ ] **[P1] Privacy/Teller sources and reconciliation — read-only adapters locally verified.**
-  Teller account postings/balances and Privacy merchant/funding evidence, linked
-  to existing order/receipt emails and documents, with reviewable cross-account
-  transfers and no duplicate spending. Privacy read-only sync is implemented
-  and fixture-verified; installed app/backend healthy. Teller is implemented,
-  tested and installed with approved Lucid Archive application/certificate reuse in
-  development mode; native app relaunched with setup verified. Next: real enrollment and
-  selected-account acceptance, then a bounded cross-source review pilot. CSV is
-  out of scope; live enrollment/accounts/history remain an explicit gate. See
-  `docs/plans/finance-sources-and-reconciliation.md`.
+- [ ] **[P1] Privacy/Plaid sources and reconciliation.** Privacy provides merchant
+  and funding evidence. Plaid adds account postings and balance observations.
+  Verify setup, sync, source retirement and preservation of existing documents.
+  Selected real-bank acceptance and the bounded cross-source review pilot follow.
+  [Finance-source plan](plans/finance-sources-and-reconciliation.md).
+
 - [x] Selective email capture by user signal: Starred / Flagged is the default
   for new and existing email streams without `email_capture`; Capture all is an
   explicit opt-in. The shipped v1 records skipped/pending/indexed states,

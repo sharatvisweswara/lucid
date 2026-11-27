@@ -601,29 +601,29 @@ export function createHttpDataClient(backendOrigin: string): DataClient {
     });
   },
 
-  getTellerConfig() {
-    return apiFetch(baseUrl, "/streams/teller/config");
+  getPlaidConfig() {
+    return apiFetch(baseUrl, "/streams/plaid/config");
   },
-  async startTellerSetup(data) {
-    const result = await apiFetch<{ id: string; url: string; expires_in_seconds: number }>(baseUrl, "/streams/teller/connect", {
+  async startPlaidSetup(data) {
+    const result = await apiFetch<{ id: string; url: string; expires_in_seconds: number }>(baseUrl, "/streams/plaid/connect", {
       method: "POST", body: JSON.stringify(data),
     });
     const target = new URL(result.url, baseUrl);
-    if (target.origin !== new URL(baseUrl).origin || target.pathname !== "/api/streams/teller/browser/enroll" || target.search || target.username || !target.hash) {
+    if (target.origin !== new URL(baseUrl).origin || target.pathname !== "/api/streams/plaid/browser/enroll" || target.search || target.username || target.password || !target.hash) {
       throw new Error("Bank connection link is invalid. Start again.");
     }
     return { ...result, url: target.href };
   },
-  getTellerSetup(id) {
-    return apiFetch(baseUrl, `/streams/teller/connect/${id}`);
+  getPlaidSetup(id) {
+    return apiFetch(baseUrl, `/streams/plaid/connect/${id}`);
   },
-  activateTellerSetup(id, accountIds) {
-    return apiFetch(baseUrl, `/streams/teller/connect/${id}/activate`, {
+  activatePlaidSetup(id, accountIds) {
+    return apiFetch(baseUrl, `/streams/plaid/connect/${id}/activate`, {
       method: "POST", body: JSON.stringify({ account_ids: accountIds }),
     });
   },
-  async cancelTellerSetup(id) {
-    await apiFetch(baseUrl, `/streams/teller/connect/${id}`, { method: "DELETE" });
+  async cancelPlaidSetup(id) {
+    await apiFetch(baseUrl, `/streams/plaid/connect/${id}`, { method: "DELETE" });
   },
 
   startSlackOAuth(): Promise<{ authorize_url: string }> {

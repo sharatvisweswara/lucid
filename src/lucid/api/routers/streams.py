@@ -1,5 +1,7 @@
 """Stream endpoints — list, create, update, delete, and force-poll subscriptions."""
 
+from contextlib import asynccontextmanager
+
 from fastapi import APIRouter
 from sqlalchemy.exc import IntegrityError
 
@@ -31,6 +33,7 @@ from lucid.streams.service import (
     get_streams,
     poll_rss_stream,
     reset_stream_cursor,
+    stream_poll_lock,
     update_email_capture_config,
     update_stream,
 )
@@ -386,10 +389,16 @@ async def update(stream_id: str, body: StreamUpdateRequest) -> StreamModel:
     """Enable/disable a stream, change its poll interval, or change its mode."""
     mode = _parse_mode(body.mode)
     stream_id_parsed = parse_uuid(stream_id)
-    if body.poll_interval_seconds is not None:
+    if body.poll_interval_seconds is not None or body.enabled is True:
         streams = await get_streams()
         existing = next((item for item in streams if item.id == stream_id_parsed), None)
-        if existing is not None and existing.kind == StreamKind.slack:
+        if existing is not None and existing.kind == StreamKind.teller and body.enabled:
+            raise APIError("source_retired", "This historical source cannot be enabled.", 409)
+        if (
+            existing is not None
+            and existing.kind == StreamKind.slack
+            and body.poll_interval_seconds is not None
+        ):
             from lucid.config import settings
 
             if body.poll_interval_seconds < settings.slack_snapshot_interval_seconds:
@@ -409,14 +418,27 @@ async def update(stream_id: str, body: StreamUpdateRequest) -> StreamModel:
     return _to_model(stream)
 
 
+@asynccontextmanager
+async def _idle_for_mutation(sid):
+    stream = next((stream for stream in await get_streams() if stream.id == sid), None)
+    if stream is None:
+        raise APIError("not_found", f"stream {sid} not found", 404)
+    if stream.kind == StreamKind.plaid:
+        # A live poll has the Item token and can still write observations or cursors.
+        async with stream_poll_lock(sid) as acquired:
+            if not acquired:
+                raise APIError("poll_running", "A sync is running. Retry after it finishes.", 409)
+            yield
+    else:
+        yield
+
+
 @router.delete("/streams/{stream_id}")
 async def delete(stream_id: str) -> dict:
     """Unsubscribe from a stream. Existing documents are retained but unlinked."""
     sid = parse_uuid(stream_id)
-    streams = await get_streams()
-    if not any(s.id == sid for s in streams):
-        raise APIError("not_found", f"stream {stream_id} not found", 404)
-    await delete_stream(sid)
+    async with _idle_for_mutation(sid):
+        await delete_stream(sid)
     return {"deleted": True}
 
 
@@ -448,8 +470,6 @@ async def poll(stream_id: str) -> StreamModel:
 async def reset_cursor(stream_id: str) -> dict:
     """Clear the stored stream cursor so the next poll re-fetches from the source."""
     sid = parse_uuid(stream_id)
-    streams = await get_streams()
-    if not any(s.id == sid for s in streams):
-        raise APIError("not_found", f"stream {stream_id} not found", 404)
-    await reset_stream_cursor(sid)
+    async with _idle_for_mutation(sid):
+        await reset_stream_cursor(sid)
     return {"cursor_reset": True}

@@ -1,4 +1,4 @@
-export type ConnectorKind = "rss" | "email" | "github" | "jira" | "slack" | "privacy" | "teller";
+export type ConnectorKind = "rss" | "email" | "github" | "jira" | "slack" | "privacy" | "plaid";
 
 interface Connector {
   kind: ConnectorKind;
@@ -14,5 +14,5 @@ export const CONNECTORS: Connector[] = [
   { kind: "jira", label: "Jira", blurb: "Track project issues", icon: "assignment" },
   { kind: "slack", label: "Slack", blurb: "Snapshot selected channel conversations", icon: "forum" },
   { kind: "privacy", label: "Privacy", blurb: "Read card transactions and updates", icon: "credit_card" },
-  { kind: "teller", label: "Teller", blurb: "Read bank transactions and balances", icon: "account_balance" },
+  { kind: "plaid", label: "Plaid", blurb: "Read bank transactions and balances", icon: "account_balance" },
 ];

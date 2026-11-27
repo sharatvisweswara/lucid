@@ -5,7 +5,7 @@ integration. It imports no Lucid services, uses no database, invokes no
 models and does not change the running app/backend. Existing `httpx`,
 `cryptography` and `python-dotenv` dependencies are sufficient.
 
-Current approved phase: **Sandbox only**. The user created a Plaid account and
+For the application connector, use the [Plaid source guide](plaid-source.md). These instructions describe the historical standalone Sandbox experiment. The user created a Plaid account and
 provided Sandbox keys on 2026-11-26. They deferred the free Trial application
 until a new public project name/repository is ready. Do not publish the current
 private repository, rename the app or connect real banks as part of this spike.

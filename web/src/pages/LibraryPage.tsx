@@ -37,9 +37,9 @@ import {
 
 type LibrarySearch = LibraryFilters & { selected?: string; entity_name?: string; cursor?: string };
 
-const SOURCE_TYPES = ["document", "url", "note", "email", "rss", "calendar", "github", "jira", "privacy", "teller"];
+const SOURCE_TYPES = ["document", "url", "note", "email", "rss", "calendar", "github", "jira", "privacy", "plaid", "teller"];
 const STATUSES: DocumentStatus[] = ["pending", "processing", "ready", "failed"];
-const STREAM_KINDS = ["rss", "email", "calendar", "github", "jira", "slack", "privacy", "teller"];
+const STREAM_KINDS = ["rss", "email", "calendar", "github", "jira", "slack", "privacy", "plaid", "teller"];
 const ORIGIN_FILTERS = [
   { value: "all", label: "All" },
   { value: "stream", label: "Streams" },
@@ -270,7 +270,7 @@ export function LibraryPage() {
               <SelectItem value="all">All types</SelectItem>
               {SOURCE_TYPES.map((t) => (
                 <SelectItem key={t} value={t}>
-                  {t}
+                  {t === "teller" ? "Teller (archived)" : t}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -287,7 +287,7 @@ export function LibraryPage() {
               <SelectItem value="all">All kinds</SelectItem>
               {STREAM_KINDS.map((kind) => (
                 <SelectItem key={kind} value={kind}>
-                  {kind} streams
+                  {kind === "teller" ? "Teller (archived)" : kind} streams
                 </SelectItem>
               ))}
             </SelectContent>

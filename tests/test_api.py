@@ -142,7 +142,7 @@ async def test_bootstrap(client):
         "jira",
         "slack",
         "privacy",
-        "teller",
+        "plaid",
     ]
 
 

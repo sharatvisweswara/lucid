@@ -724,7 +724,7 @@ const baseMockDataClient: DataClient = {
         dev_streams: false,
         graph_viz: true,
       },
-      supported_stream_kinds: ["rss", "email", "github", "jira", "slack", "privacy", "teller"],
+      supported_stream_kinds: ["rss", "email", "github", "jira", "slack", "privacy", "plaid"],
     };
   },
 
@@ -1297,11 +1297,11 @@ const baseMockDataClient: DataClient = {
     return stream;
   },
 
-  async getTellerConfig() { return { configured: false }; },
-  async startTellerSetup() { throw new Error("Teller connection requires a configured backend."); },
-  async getTellerSetup() { throw new Error("Teller connection requires a configured backend."); },
-  async activateTellerSetup() { throw new Error("Teller connection requires a configured backend."); },
-  async cancelTellerSetup() {},
+  async getPlaidConfig() { return { configured: false, environment: "sandbox" }; },
+  async startPlaidSetup() { throw new Error("Plaid connection requires a configured backend."); },
+  async getPlaidSetup() { throw new Error("Plaid connection requires a configured backend."); },
+  async activatePlaidSetup() { throw new Error("Plaid connection requires a configured backend."); },
+  async cancelPlaidSetup() {},
 
   async startSlackOAuth() {
     await mockDelay();

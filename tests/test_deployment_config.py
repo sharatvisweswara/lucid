@@ -25,7 +25,10 @@ def test_example_inventory_matches_settings():
     from io import StringIO
 
     names = {name.lower() for name in dotenv_values(stream=StringIO(example))}
-    assert names == set(Settings.model_fields)
+    expected = {
+        (field.validation_alias or name).lower() for name, field in Settings.model_fields.items()
+    }
+    assert names == expected
 
 
 def test_example_works_after_key_provisioning(tmp_path, monkeypatch):
@@ -78,7 +81,10 @@ def test_optional_slack_and_private_endpoint_overrides():
 
 def test_sensitive_settings_are_not_in_repr():
     settings = configured(
-        embedding_api_key="sensitive-embedding", slack_oauth_client_secret="sensitive-slack"
+        embedding_api_key="sensitive-embedding",
+        slack_oauth_client_secret="sensitive-slack",
+        LUCID_PLAID_SECRET="sensitive-plaid",
+        LUCID_PLAID_CLIENT_ID="sensitive-client",
     )
     assert "sensitive" not in repr(settings)
     assert settings.lucid_encryption_key not in repr(settings)
@@ -165,7 +171,7 @@ def test_compose_bootstraps_without_operator_file_and_shares_config(tmp_path):
     if not shutil.which("docker"):
         pytest.skip("Docker Compose is not installed")
     missing = tmp_path / "missing.env"
-    env = dict(os.environ, LUCID_ENV_FILE=str(missing))
+    env = dict(os.environ, LUCID_ENV_FILE=str(missing), COMPOSE_DISABLE_ENV_FILE="1")
     result = subprocess.run(
         ["docker", "compose", "config", "--format", "json"],
         env=env,
@@ -182,6 +188,7 @@ def test_compose_bootstraps_without_operator_file_and_shares_config(tmp_path):
         "EMBEDDING_BASE_URL=http://private-model:11434/v1\n"
         "LLM_OLLAMA_MODEL=fixture-model\n"
         "SLACK_OAUTH_CLIENT_ID=fixture-id\nSLACK_OAUTH_CLIENT_SECRET=fixture-secret\n"
+        "LUCID_PLAID_CLIENT_ID=fixture-client\nLUCID_PLAID_SECRET=fixture-plaid\n"
     )
     result = subprocess.run(
         ["docker", "compose", "config", "--format", "json"],
@@ -197,4 +204,6 @@ def test_compose_bootstraps_without_operator_file_and_shares_config(tmp_path):
         assert config["EMBEDDING_BASE_URL"] == "http://private-model:11434/v1"
         assert config["LLM_OLLAMA_MODEL"] == "fixture-model"
         assert config["SLACK_OAUTH_CLIENT_SECRET"] == "fixture-secret"
+        assert config["LUCID_PLAID_SECRET"] == "fixture-plaid"
+    assert "LUCID_PLAID_SECRET" not in str(services["web"])
     assert "LUCID_ENCRYPTION_KEY" not in str(services["web"])

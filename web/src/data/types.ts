@@ -562,23 +562,28 @@ export interface Stream {
   capture_status?: EmailCaptureStatus | null;
   sync_status?: "idle" | "queued" | "running" | "completed" | "failed" | "disabled" | null;
   sync_coverage?: {
-    history_start: string;
-    checked_before: string | null;
+    history_start?: string | null;
+    checked_before?: string | null;
     scan_in_progress: boolean;
-    next_page: number;
-    accounts?: { id: string; name: string; error: string | null; checked_before: string | null;
+    next_page?: number;
+    accounts?: { id: string; name: string; error?: string | null; checked_before?: string | null; update_status?: string | null;
       ledger_balance?: string | null; available_balance?: string | null;
       currency?: string | null; balance_checked_at?: string | null }[] | null;
   } | null;
 }
 
-export interface TellerSetup {
+export interface PlaidSetup {
   id: string;
   status: "pending" | "discovering" | "select_accounts" | "saving" | "completed" | "failed" | "cancelled" | "expired";
   stream_id: string | null;
-  accounts: { id: string; name: string | null; type: string; subtype: string | null; status?: string | null;
-    last_four: string | null; currency: string;
-    capabilities: { transactions: boolean; balances: boolean } }[];
+  accounts: {
+    id: string;
+    name: string | null;
+    type: string;
+    subtype: string | null;
+    last_four: string | null;
+    currency: string | null;
+  }[];
 }
 
 export interface DataClientError {

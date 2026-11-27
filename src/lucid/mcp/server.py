@@ -441,9 +441,10 @@ async def add_feed(url: str, title: str = "") -> str:
 @mcp.tool()
 async def list_feeds() -> str:
     """List all RSS feed subscriptions."""
+    from lucid.models.knowledge import StreamKind
     from lucid.streams.service import get_streams
 
-    streams = await get_streams()
+    streams = await get_streams(kind=StreamKind.rss)
     if not streams:
         return "No feeds subscribed."
 
@@ -489,6 +490,7 @@ async def remove_feed(stream_id: str) -> str:
     """Remove an RSS feed subscription. Existing documents are retained but unlinked."""
     import uuid as _uuid
 
+    from lucid.models.knowledge import StreamKind
     from lucid.streams.service import delete_stream, get_streams
 
     try:
@@ -496,7 +498,7 @@ async def remove_feed(stream_id: str) -> str:
     except ValueError:
         return f"Invalid stream ID: {stream_id}"
 
-    streams = await get_streams()
+    streams = await get_streams(kind=StreamKind.rss)
     if not any(s.id == sid for s in streams):
         return f"No feed found with ID {stream_id}."
 

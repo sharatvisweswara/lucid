@@ -132,7 +132,7 @@ not claim byte-for-byte equivalence with the original.
 | Parsed files | Filename/type and canonical structure where available | Page/section/table text, including OCR where the parser actually produced it. |
 
 The same contract can later accept structured transaction records or timestamped
-transcripts. It does not add Teller, Privacy, calendar or media acquisition in
+transcripts. It does not add Plaid, Privacy, calendar or media acquisition in
 this initiative. Do not fetch skipped email bodies, new comment pages,
 attachments or archives merely to fill an envelope.
 

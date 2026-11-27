@@ -18,14 +18,13 @@ def can_sync(stream: Stream) -> bool:
     if not stream.enabled:
         return False
     config = stream.config or {}
-    if stream.kind == StreamKind.teller:
+    if stream.kind == StreamKind.plaid:
         return bool(
             stream.secret_id
             and config.get("account_ids")
-            and config.get("history_start")
-            and config.get("enrollment_id")
-            and config.get("application_id")
-            and config.get("environment") in {"sandbox", "development", "production"}
+            and config.get("item_id")
+            and config.get("profile")
+            and config.get("environment") in {"sandbox", "production"}
         )
     if stream.kind == StreamKind.privacy:
         return bool(

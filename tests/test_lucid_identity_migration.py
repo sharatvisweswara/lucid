@@ -168,7 +168,7 @@ def test_conflicting_periodic_identity_rolls_back_instead_of_discarding_state(di
     ):
         _make_old_install(config, sync_url)
         if direction == "downgrade":
-            command.upgrade(config, "head")
+            command.upgrade(config, "d6f9a2c5e8b1")
         initial_task = _OLD_TASK if direction == "upgrade" else _NEW_TASK
         initial_prefix = initial_task.split(".")[0]
         absent_prefix = "lucid" if direction == "upgrade" else "hermione"
