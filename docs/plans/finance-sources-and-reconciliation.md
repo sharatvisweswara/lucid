@@ -1,35 +1,35 @@
 # Finance sources, supporting documents, and money movement
 
-**Active slice: replace the unavailable Teller integration with Plaid Transactions.**
-The rename and old-runtime retirement are complete. Privacy read-only ingestion
-is installed. The [Sandbox spike](../history/plaid-sandbox-spike-2026-11-26.md)
-verified external browser OAuth/MFA, consent to selected accounts, exact money,
-encrypted restart and replay. The first app integration uses synthetic provider
-fixtures. Live enrollment and user-selected data access require separate consent.
+**Plaid Transactions is installed in Lucid `c54fcc1`.** The next finance
+milestone is an authorized sample of selected accounts for the supervised
+reconciliation pilot. The original Sandbox spike exercised the provider flow
+with simulated accounts. The integrated app was tested against synthetic
+responses. [Sandbox spike](../history/plaid-sandbox-spike-2026-11-26.md).
 
-### Delivery and acceptance
+### Installed source and acceptance
 
-1. Replace the setup and credential path. The server creates a short-lived
-   browser handoff, exchanges the Link result server-side, exposes masked
-   account choices and stores the Item access token encrypted. Verify expiry,
-   duplicate submission, wrong origin, uncertain exchange and update-mode repair.
-2. Integrate selected-account sync with the registered stream handler, source
-   observation journal and local-only document pipeline. Test exact amounts,
-   cursor replay, pagination mutation, changed/removed records, interrupted
-   processing, unsupported accounts, rate limiting and login-required states.
-3. Deliver the web and signed-app setup, selection, source status and reconnect
-   paths. Retire active Teller routes, controls, environment settings, certificate
-   mounts and package instructions. Keep old source IDs and documents readable.
-4. Rehearse upgrade from the previous schema with saved Teller and unrelated
-   streams, then repeat it. Verify that old streams cannot be scheduled or
-   resumed and unrelated queues, encrypted data and library reads still work.
-5. Verify the source-free bundle and installed app while the maintenance worker
-   holds normal queues. Classify the hold's pending periodic jobs before resuming
-   processing. Preserve original backups. Record offline coverage separately
-   from user-authorized bank consent, which is still pending.
+- Browser handoff, encrypted Item token persistence, account selection,
+  update-mode reconnect and cursor-based sync passed fixture tests. Replay,
+  changes, removals and per-account failures were covered. A synthetic browser
+  OAuth round trip completed against the app's bridge.
+- The migration disables legacy Teller streams and removes their dedicated
+  unreferenced enrollment credentials. It retains historical stream,
+  document and observation identities. The live upgrade preserved all 37
+  previously fingerprinted data groups. The Plaid setup table was empty.
+- The source-free runtime and signed desktop app were installed at the same
+  revision. Loopback API, web and read-only MCP checks passed. An isolated
+  restore of the new backup matched all 38 checked data groups. The three
+  previously verified archives were retained.
+- At this checkpoint the worker still held ordinary queues. Cleanup cancelled
+  687 superseded periodic jobs, preserving their history and the newest tick
+  of each kind. None of the superseded jobs had been attempted.
+- The installed desktop window check returned `screen_locked` and remains
+  open. Before live Sandbox enrollment, rotate the previously used secret,
+  configure the private server settings and choose accounts in Link. Production
+  requires its own credentials, product access and consent. Confirm the effect
+  on all enabled sources before resuming ordinary background processing.
 
-See the [Plaid setup guide](../guides/plaid-source.md), [Privacy acceptance](../history/privacy-read-only-2026-11-25.md)
-and [retired Teller acceptance](../history/teller-read-only-2026-11-25.md).
+[Plaid setup guide](../guides/plaid-source.md) · [Privacy acceptance](../history/privacy-read-only-2026-11-25.md) · [Retired Teller acceptance](../history/teller-read-only-2026-11-25.md).
 
 Architecture constraint added 2026-11-16: acquisition and provider normalization
 belong in stream handlers. Classification, class-based information extraction,
@@ -334,7 +334,7 @@ is insufficient; no further hidden-ID run is needed before this pilot.
 |---|---|---|
 | F0 — Provider contracts and fixtures | Map provider/account identities, amount/date roles, observations and citations onto the installed shared lifecycle; sanitized fixtures for both providers | Deterministic mappings distinguish purchases, funding, duplicates and transfers; typed provider fields retained without LLM re-extraction; no domain branches in shared orchestration |
 | F1 — Privacy read-only source | Implemented, locally verified and installed: GET-only card/activity sync, validated encrypted setup plus atomic native first poll, versioned observations, generic transaction documents, Activity/history coverage and local-only processing | Fixture lifecycle, replay/crash boundaries, native worker and generic policy checks passed. Installed backend ready and native setup visible; authorized selected-history live acceptance remains open. No real-provider/inference throughput claim. |
-| F2 — Plaid read-only source | Browser consent and selected-account sync using the existing encrypted storage, queue and generic pipeline | Prove fixture lifecycle, replay, restart, historical preservation and installed entrypoints. Live consent remains separate. |
+| F2 — Plaid read-only source | Browser consent and selected-account sync using the existing encrypted storage, queue and generic pipeline | Synthetic lifecycle and replay, installed runtime and verified restore passed in `c54fcc1`. Native window check and user-consented bank connection remain open. |
 | F3 — Cross-source association pilot | Registered builders reuse existing extraction/review services for email ↔ Privacy and Privacy ↔ Plaid; bounded D3 assessment of ambiguous pairs | Naturally differing IDs supported; ordinary matches/nonmatches reviewed; amount/currency/date roles and merchant evidence explicit; splits/refunds/ambiguity handled; veto/undo survives reruns; suggestions stay separate from facts |
 | F4 — Money movement | Persistent paired/multi-leg movement records, review and reporting treatment | Savings transfer and card payment traced end to end; ambiguity/one-sided/FX/fees/batches stay explicit; no leg double-used under concurrency; account cash flow preserved and consolidated totals not doubled |
 | F5 — Retrieval and operational release | Finance view/review, typed API/MCP queries and citations, backups, diagnostics and documentation | Exact totals with coverage semantics; citations resolve to source versions/documents; disconnect/reconnect/delete/restore checks; M4 workload and real-provider end-to-end walkthrough |

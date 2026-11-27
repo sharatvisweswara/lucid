@@ -1,6 +1,6 @@
 # Roadmap
 
-Last PM review: 2026-11-26 (Lucid rename complete, Plaid bank-source replacement active)
+Last PM review: 2026-11-26 (Plaid bank source installed, selected-account acceptance pending)
 Repository audit: `4ff88df` baseline plus the 2026-11-23 documentation-only backfill review
 Status reconciliation commit: `7a93637`
 
@@ -15,16 +15,18 @@ The maintenance process is documented in `docs/guides/roadmap-management.md`.
 
 ### Current Focus
 
-**Current implementation focus: replace the retired Teller bank source with Plaid.**
-Integrate browser consent, selected-account sync and existing library views using the
-[verified Sandbox spike](history/plaid-sandbox-spike-2026-11-26.md). Retain historical
-bank records. The [finance-source plan](plans/finance-sources-and-reconciliation.md)
-defines implementation checks and the remaining live-consent gate.
+**Current focus is selected-account acceptance for Privacy and Plaid.** Lucid
+`c54fcc1` includes Plaid bank setup and incremental transaction sync. Users
+choose which accounts to import through Link. Existing Teller records remain
+readable. The signed app and source-free runtime are installed. The next bank
+connection requires current provider credentials and the user's consent.
+[Finance-source plan](plans/finance-sources-and-reconciliation.md).
 
-The private repository, checkout and installed app now use Lucid. The personal
-library passed native, MCP and restore verification. The old runtime was retired
-and verified backups retained. Scheduled processing is held for the provider
-cutover. [Archived rename plan](history/lucid-rename.md).
+The private repository, checkout and installed app use Lucid. The old runtime
+was retired and its verified backups were retained. At the Plaid installation
+checkpoint, API, web, MCP and isolated backup restore passed. Ordinary queues
+were still held. A locked Mac deferred the new native window check.
+[Archived rename plan](history/lucid-rename.md).
 
 Retained product context: **Milestone 3: Privacy and financial source integration**, using
 the installed generic understanding and association foundation. The user
@@ -42,12 +44,12 @@ Next execution sequence:
    documents, Activity/history coverage and local-only processing. App/backend
    restarted and healthy; selected live-account acceptance remains open.
    See [acceptance evidence](history/privacy-read-only-2026-11-25.md).
-3. **Integrate Plaid Transactions.** Reuse the verified Sandbox contract for browser
-   Link, encrypted persistence and replay. Verify the installed software with synthetic
-   input and the retained library before enabling normal background processing.
-   Connecting a bank requires the user's consent and valid provider credentials.
-
-4. After Plaid replaces Teller, run a bounded cross-source pilot: email ↔ Privacy
+3. **Plaid Transactions is installed.** The integrated source passed synthetic
+   browser, account-selection, sync, replay and retirement tests. For a live
+   Sandbox run, rotate the previously used Sandbox secret, configure the
+   private operator settings and authorize the selected accounts.
+   [Setup guide](guides/plaid-source.md).
+4. Once selected source records are available, run a bounded cross-source pilot: email ↔ Privacy
    purchases, Privacy ↔ Plaid postings, then transfers between owned accounts. Narrow candidates with typed
    evidence; assess ambiguous pairs with D3 and require review before factual use.
 
@@ -176,7 +178,7 @@ other policy-stale results require explicit retry rather than a bulk backfill.
 
 The approved P1 sequence is **repair field roles/grouping and summaries →
 persistent corrections → supervised document connections → Privacy/Plaid**.
-The first three foundations are installed; Privacy/Plaid are now the next priority.
+The first three foundations and both finance adapters are installed. The next priority is a consented source sample for the supervised pilot.
 The user approved continuing on 2026-11-24. Quality repairs and persistent
 corrections are merged into main and installed; Lucid has been relaunched. The
 plan replaces the older engineering/Tev pilot
@@ -257,7 +259,7 @@ implementation, still needs product shaping, or should be retired.
 | `docs/history/selective-email-capture.md` | Milestone 3 / Personal Streams | Shipped and verified on `origin/main` through `5aec5ff`: Starred / Flagged default, explicit Capture all opt-in, safe status/settings controls, deterministic backend coverage, and real-stack API/worker/web/Playwright coverage. Richer capture rules remain deferred. |
 | `docs/plans/calendar-integration.md` | Milestone 3 / Personal Streams | Deferred by product decision (2026-08-17). ICS-first planning and a provider assessment are complete; do not implement until the iCloud public-link versus authenticated CalDAV/Google OAuth decision is reopened. |
 | `docs/plans/dev-streams.md` | Milestone 3 / Personal Streams | GitHub/Jira mutable-item model and cross-source reference extraction shipped; broader developer-source scope remains deferred. |
-| `docs/plans/finance-sources-and-reconciliation.md` | Milestone 3 / Finance knowledge | Active P1. Privacy is installed. Implement Plaid bank setup and incremental selected-account sync, then pilot cross-source matching and transfers with the existing review workflow. |
+| `docs/plans/finance-sources-and-reconciliation.md` | Milestone 3 / Finance knowledge | Active P1. Privacy and Plaid are installed. Verify selected-account imports with consent, then pilot cross-source matching and transfers with the existing review workflow. |
 | `docs/history/dev-streams-implementation.md` | Milestone 3 / Personal Streams | Completed as-built record for stages 1-5, including `7526d4a` cross-reference links. |
 | `docs/plans/stream-triage.md` | Milestone 3 / Personal Streams | Core ledger/quarantine/admit/reject flow and deterministic review e2e coverage shipped; feedback learning remains deferred. |
 | `docs/history/docling-integration.md` | Milestone 1 / Core Corpus | Shipped in `33217d8`: Docling canonical JSON, derived markdown, and structure-aware chunking. |
@@ -321,8 +323,9 @@ Expand the corpus beyond documents into ongoing activity.
   meeting)
 - [ ] **[P1] Privacy/Plaid sources and reconciliation.** Privacy provides merchant
   and funding evidence. Plaid adds account postings and balance observations.
-  Verify setup, sync, source retirement and preservation of existing documents.
-  Selected real-bank acceptance and the bounded cross-source review pilot follow.
+  Both adapters are installed. The Plaid upgrade preserved existing documents and
+  disabled Teller polling. Selected real-bank acceptance and the bounded
+  cross-source review pilot remain open.
   [Finance-source plan](plans/finance-sources-and-reconciliation.md).
 
 - [x] Selective email capture by user signal: Starred / Flagged is the default

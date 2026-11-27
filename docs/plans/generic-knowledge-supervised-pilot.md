@@ -1,8 +1,8 @@
 # Correctable understanding and supervised document connections
 
-The [finance-source plan](finance-sources-and-reconciliation.md) replaces the
-retired bank source with Plaid. The existing review and association lifecycle
-applies to the subsequent cross-source pilot.
+Plaid has replaced the retired bank source. The supervised pilot will use
+selected Privacy and Plaid records once the user authorizes their import.
+[Finance-source plan](finance-sources-and-reconciliation.md).
 
 Reviewed plan, updated **2026-11-25**. The user authorized continuing the approved
 sequence and stopping only for actual questions. **Phases 1–4 are implemented, locally verified, merged into main and installed.**
@@ -10,8 +10,8 @@ Lucid was relaunched with backend readiness verified. The user then approved
 the concrete phase-5 cohort: all 24 originals completed local analysis and ten
 suggestions were generated; the user confirmed all ten current Amazon exact-order
 pairs. Matching is enabled only for that cohort, with the narrow approved Amazon
-exact-reference policy. Privacy/Plaid source integration is now the next
-priority, ahead of further email-only fuzzy experiments. See [the pilot record](../history/document-connections-pilot-2026-11-24.md). See the
+exact-reference policy. The priority is now a consented Privacy/Plaid sample
+for the cross-source pilot. See [the pilot record](../history/document-connections-pilot-2026-11-24.md). See the
 [quality evidence](../history/understanding-quality-2026-11-24.md) and
 [correction evidence](../history/understanding-corrections-2026-11-24.md).
 This replaces the 2026-11-20 pilot sequence; engineering is not an initial cohort.
@@ -434,8 +434,9 @@ Privacy activity plus its funding/bank posting as independent spending.
 Privacy read-only setup, encrypted credentials, versioned observations, generic
 transaction documents and bounded sync are implemented, locally verified and
 installed after the approved restart; selected live-account acceptance remains open. See
-[the Privacy guide](../guides/privacy-source.md). Plaid bank setup and selected-account sync
-are the active implementation. See the [Plaid guide](../guides/plaid-source.md).
+[the Privacy guide](../guides/privacy-source.md). Plaid setup and selected-account sync
+are installed at `c54fcc1`. Synthetic tests passed, and bank enrollment remains
+open. [Plaid guide](../guides/plaid-source.md).
 
 Reject/confirm/undo and confirmed-only reads are installed. Do not repeat that
 foundation work or require another email-only benchmark before source adapters.
@@ -461,7 +462,7 @@ promise. Deliver and verify one slice before expanding it.
 | 3. Builder registry and two types | Implemented/installed 2026-11-24 | Bounded, versioned suggestions; empty/ambiguous cases retained |
 | 4. Review, read boundary and timeline | Implemented/installed 2026-11-24 | Correction/confirm/reject/undo and API/Ask/MCP boundary verified |
 | 5. Supervised cohort | Local run complete; ten current pairs user-confirmed | Narrow Amazon policy installed; unmatched/quality review remains possible without blocking provider work |
-| 6. Privacy/Plaid | Privacy installed. Plaid bank integration in progress. | Bank enrollment/live acceptance, then reviewed cross-source pilot |
+| 6. Privacy/Plaid | Both source adapters installed. Historical Teller data retained. | User-consented bank enrollment and selected-account acceptance, then the supervised cross-source pilot |
 
 The user authorized continuing without stopping for routine questions. Phases 1–4
 are installed and verified; the approved phase-5 run and ten confirmations are
