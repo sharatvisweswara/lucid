@@ -19,15 +19,15 @@ sys.addaudithook(forbid_network)
 class NoBusinessImports(importlib.abc.MetaPathFinder):
     def find_spec(self, fullname, path=None, target=None):
         if fullname in {
-            "hermione.db",
-            "hermione.graph.service",
-            "hermione.docs.service",
-            "hermione.query.service",
-            "hermione.ingest.service",
-            "hermione.streams.service",
-            "hermione.llm",
-            "hermione.embed",
-            "hermione.workers",
+            "lucid.db",
+            "lucid.graph.service",
+            "lucid.docs.service",
+            "lucid.query.service",
+            "lucid.ingest.service",
+            "lucid.streams.service",
+            "lucid.llm",
+            "lucid.embed",
+            "lucid.workers",
         }:
             raise RuntimeError(f"unexpected real service import in fixture: {fullname}")
         return None
@@ -35,7 +35,7 @@ class NoBusinessImports(importlib.abc.MetaPathFinder):
 
 sys.meta_path.insert(0, NoBusinessImports())
 
-from hermione.mcp.server import main, mcp  # noqa: E402
+from lucid.mcp.server import main, mcp  # noqa: E402
 
 if sys.argv[1:] == ["inventory"]:
 
@@ -51,7 +51,7 @@ if sys.argv[1:] == ["inventory"]:
 
     print(json.dumps(asyncio.run(inventory())))
 else:
-    ingest = ModuleType("hermione.ingest.service")
+    ingest = ModuleType("lucid.ingest.service")
 
     async def ingest_note(text, title=None):
         # Check that the existing adapter, rather than a mirrored tool, normalizes defaults.
@@ -61,7 +61,7 @@ else:
 
     ingest.ingest_note = ingest_note
     sys.modules[ingest.__name__] = ingest
-    query = ModuleType("hermione.query.service")
+    query = ModuleType("lucid.query.service")
 
     async def search(*args, **kwargs):
         print("MCP_TEST_ENTERED", file=sys.stderr, flush=True)

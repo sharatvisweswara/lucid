@@ -13,27 +13,27 @@
       "id": "EC-1",
       "title": "Stream dedup NULL-url wildcard match if OR clause placed outside url guard",
       "severity": "CRITICAL",
-      "file": "src/hermione/streams/service.py",
+      "file": "src/lucid/streams/service.py",
       "lines": "87-95",
       "description": "If the `OR Document.url == url` clause is added outside the `if url:` guard, `url=None` compiles to `url IS NULL` which matches every null-url document. The pre-flight check returns a random existing doc and the real item is silently skipped.",
       "fix": "Keep the OR clause strictly inside the `if url:` block. Add an explicit test for the no-url case.",
-      "test_stub": "async def test_ingest_stream_item_no_url_in_meta():\n    stream = await _make_stream(url='https://no-url.example.com/rss')\n    no_url_acquired = AcquiredContent(\n        raw_bytes=b'content',\n        content_type='text/plain',\n        title='No URL',\n        meta={},  # no url key\n    )\n    doc_uuid = uuid.uuid4()\n    with patch(\n        'hermione.streams.service.ingest_and_process',\n        new=AsyncMock(return_value=(doc_uuid, DocumentStatus.ready)),\n    ) as mock_ingest:\n        returned = await ingest_stream_item(no_url_acquired, 'rss', stream.id, 'entry-no-url')\n    mock_ingest.assert_called_once()  # must not be skipped\n    assert returned == doc_uuid"
+      "test_stub": "async def test_ingest_stream_item_no_url_in_meta():\n    stream = await _make_stream(url='https://no-url.example.com/rss')\n    no_url_acquired = AcquiredContent(\n        raw_bytes=b'content',\n        content_type='text/plain',\n        title='No URL',\n        meta={},  # no url key\n    )\n    doc_uuid = uuid.uuid4()\n    with patch(\n        'lucid.streams.service.ingest_and_process',\n        new=AsyncMock(return_value=(doc_uuid, DocumentStatus.ready)),\n    ) as mock_ingest:\n        returned = await ingest_stream_item(no_url_acquired, 'rss', stream.id, 'entry-no-url')\n    mock_ingest.assert_called_once()  # must not be skipped\n    assert returned == doc_uuid"
     },
     {
       "id": "EC-2",
       "title": "process_url_document does not set doc.url",
       "severity": "CRITICAL",
-      "file": "src/hermione/ingest/service.py",
+      "file": "src/lucid/ingest/service.py",
       "lines": "420-451",
       "description": "create_pending_url_document will gain url=url (Phase 1), but process_url_document never sets doc.url. Documents ingested via the async background worker path (POST /api/ingest/url → worker) end up with doc.url = NULL after the worker runs.",
       "fix": "Add `doc.url = url` in process_url_document after reading url from source_meta (line ~443).",
-      "test_stub": "async def test_process_url_document_sets_url(_mock_ai):\n    doc_id = await create_pending_url_document('https://example.com/article')\n    fake_acquired = AcquiredContent(\n        raw_bytes=b'<html>content</html>',\n        content_type='text/html',\n        title='Article',\n        meta={'url': 'https://example.com/article'},\n    )\n    with patch('hermione.ingest.service.acquire_url', new=AsyncMock(return_value=fake_acquired)):\n        await process_url_document(doc_id)\n    async with async_session() as session:\n        doc = await session.get(Document, doc_id)\n        assert doc.url == 'https://example.com/article'  # currently: None"
+      "test_stub": "async def test_process_url_document_sets_url(_mock_ai):\n    doc_id = await create_pending_url_document('https://example.com/article')\n    fake_acquired = AcquiredContent(\n        raw_bytes=b'<html>content</html>',\n        content_type='text/html',\n        title='Article',\n        meta={'url': 'https://example.com/article'},\n    )\n    with patch('lucid.ingest.service.acquire_url', new=AsyncMock(return_value=fake_acquired)):\n        await process_url_document(doc_id)\n    async with async_session() as session:\n        doc = await session.get(Document, doc_id)\n        assert doc.url == 'https://example.com/article'  # currently: None"
     },
     {
       "id": "EC-3",
       "title": "_url_from_meta stores whitespace-only url string",
       "severity": "HIGH",
-      "file": "src/hermione/ingest/service.py",
+      "file": "src/lucid/ingest/service.py",
       "lines": "helper function (to be added)",
       "description": "The proposed helper `meta.get('url') or ...` treats '   ' as truthy and stores it as doc.url. Whitespace-only values should normalise to None.",
       "fix": "Apply `.strip() or None` to the candidate values: `(meta.get('url') or '').strip() or (meta.get('original_link') or '').strip() or (meta.get('link') or '').strip() or None`",
@@ -43,7 +43,7 @@
       "id": "EC-4",
       "title": "reprocess_document (non-stream) never sets doc.url",
       "severity": "HIGH",
-      "file": "src/hermione/ingest/service.py",
+      "file": "src/lucid/ingest/service.py",
       "lines": "252-302",
       "description": "The standalone reprocess_document rebuilds AcquiredContent from source_meta but never sets doc.url. Pre-migration URL documents that are manually reprocessed keep url=NULL.",
       "fix": "After building acquired in reprocess_document, add `doc.url = _url_from_meta(doc.source_meta or {})`.",
@@ -53,7 +53,7 @@
       "id": "EC-5",
       "title": "InboxDocumentModel missing url field causes frontend/API type mismatch",
       "severity": "HIGH",
-      "file": "src/hermione/api/schemas.py and src/hermione/api/routers/inbox.py",
+      "file": "src/lucid/api/schemas.py and src/lucid/api/routers/inbox.py",
       "lines": "schemas.py:210-228, inbox.py:30-58",
       "description": "LibraryDocumentModel and DocumentDetailModel will gain url. InboxDocumentModel must be updated in the same phase or inbox items will lack url while the TypeScript Document interface declares it required.",
       "fix": "Add `url: str | None = None` to InboxDocumentModel in Phase 2 alongside the other models. Add it to _to_inbox_item by reading item.source_meta.",
@@ -73,7 +73,7 @@
       "id": "EC-7",
       "title": "RSS full-fetch meta key collision (original_link vs url)",
       "severity": "LOW",
-      "file": "src/hermione/ingest/streams/rss.py",
+      "file": "src/lucid/ingest/streams/rss.py",
       "lines": "171-178",
       "description": "After acquire_url + meta.update(), both url and original_link are present. _url_from_meta picks url (post-redirect canonical). Fallback path has only original_link. Both cases handled correctly.",
       "fix": "N/A — but add a test for the fallback branch.",
@@ -83,11 +83,11 @@
       "id": "EC-8",
       "title": "ingest_and_process Document constructor silently stores url=NULL if kwarg omitted",
       "severity": "MEDIUM",
-      "file": "src/hermione/ingest/service.py",
+      "file": "src/lucid/ingest/service.py",
       "lines": "173-180",
       "description": "The Document ORM model will accept construction without url= and default to NULL. There is no compile-time or runtime error if the Phase 1 implementer forgets to add url=_url_from_meta(acquired.meta). The TDD RED test is the only guard.",
       "fix": "Phase 1 must add url=_url_from_meta(acquired.meta) to the Document(...) constructor call. The RED test must be written before implementation.",
-      "test_stub": "@pytest.mark.usefixtures('_mock_ai')\nasync def test_ingest_and_process_sets_url_from_meta():\n    from hermione.ingest.acquire import AcquiredContent\n    acquired = AcquiredContent(\n        raw_bytes=b'hello world',\n        content_type='text/plain',\n        title='test',\n        meta={'url': 'https://example.com/test'},\n    )\n    doc_id, _ = await ingest_and_process(acquired, source_name='url')\n    async with async_session() as session:\n        doc = await session.get(Document, doc_id)\n        assert doc.url == 'https://example.com/test'  # currently: None\n\n@pytest.mark.usefixtures('_mock_ai')\nasync def test_ingest_and_process_url_none_for_note():\n    acquired = acquire_note('a note')\n    doc_id, _ = await ingest_and_process(acquired, source_name='note', note_text='a note')\n    async with async_session() as session:\n        doc = await session.get(Document, doc_id)\n        assert doc.url is None"
+      "test_stub": "@pytest.mark.usefixtures('_mock_ai')\nasync def test_ingest_and_process_sets_url_from_meta():\n    from lucid.ingest.acquire import AcquiredContent\n    acquired = AcquiredContent(\n        raw_bytes=b'hello world',\n        content_type='text/plain',\n        title='test',\n        meta={'url': 'https://example.com/test'},\n    )\n    doc_id, _ = await ingest_and_process(acquired, source_name='url')\n    async with async_session() as session:\n        doc = await session.get(Document, doc_id)\n        assert doc.url == 'https://example.com/test'  # currently: None\n\n@pytest.mark.usefixtures('_mock_ai')\nasync def test_ingest_and_process_url_none_for_note():\n    acquired = acquire_note('a note')\n    doc_id, _ = await ingest_and_process(acquired, source_name='note', note_text='a note')\n    async with async_session() as session:\n        doc = await session.get(Document, doc_id)\n        assert doc.url is None"
     },
     {
       "id": "EC-9",

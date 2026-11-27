@@ -126,9 +126,9 @@ There is no push, email, web-push, sound, or OS/desktop notification in this
 scope. While the Focus page is open, its inbox query refetches every 60 seconds
 and on normal React Query focus/reconnect behavior; an overdue item therefore
 appears within roughly one worker/UI minute in a foreground app. Background-tab
-timer throttling is acceptable: opening or focusing Hermione refreshes it, and
+timer throttling is acceptable: opening or focusing Lucid refreshes it, and
 the API safety sweep prevents a missed worker tick from making it permanently
-hidden. The product promise is resurface in Hermione, not interrupt the user
+hidden. The product promise is resurface in Lucid, not interrupt the user
 outside it.
 
 ## Persistence and backend contract
@@ -155,8 +155,8 @@ the Snoozed segment; it is null/omitted for Focus and Archive after due release.
 
 ### Service functions
 
-Keep business rules in `src/hermione/docs/service.py` (state transitions) and
-`src/hermione/triage/service.py` (feed projection), with the API only adapting
+Keep business rules in `src/lucid/docs/service.py` (state transitions) and
+`src/lucid/triage/service.py` (feed projection), with the API only adapting
 them. Introduce narrowly named functions along these lines:
 
 - `snooze_inbox_document(document_id, until, expected_until, now)`
@@ -200,13 +200,13 @@ instants only; it canonicalizes both schedule values to UTC before comparison.
 
 ### CLI and documentation
 
-Add an `inbox` Typer group and matching `HermioneAPIClient` methods:
+Add an `inbox` Typer group and matching `LucidAPIClient` methods:
 
-- `hermione inbox list --segment all|archived|snoozed --limit 50` displays id,
+- `lucid inbox list --segment all|archived|snoozed --limit 50` displays id,
   title, labels, and (for Snoozed) canonical scheduled time.
-- `hermione inbox snooze <document-id> --until <RFC3339-with-offset>` calls the
+- `lucid inbox snooze <document-id> --until <RFC3339-with-offset>` calls the
   snooze endpoint and prints the normalized UTC result.
-- `hermione inbox unsnooze <document-id> --expected-until <RFC3339-with-offset>`
+- `lucid inbox unsnooze <document-id> --expected-until <RFC3339-with-offset>`
   conditionally cancels the schedule and reports that it is back in Focus. The
   user can copy the canonical value from `inbox list`; a 409 tells them to
   refresh rather than silently canceling a newer reminder.

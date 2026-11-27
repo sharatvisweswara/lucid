@@ -6,10 +6,10 @@ import {
 } from "./theme.registry";
 import type { ThemeDefinition, ThemeId } from "./theme.types";
 
-export const THEME_ID_STORAGE_KEY = "hermione-theme-id";
-export const LEGACY_THEME_STORAGE_KEY = "hermione-theme";
-export const LIGHT_THEME_STORAGE_KEY = "hermione-light-theme-id";
-export const DARK_THEME_STORAGE_KEY = "hermione-dark-theme-id";
+export const THEME_ID_STORAGE_KEY = "lucid-theme-id";
+export const LEGACY_THEME_STORAGE_KEY = "lucid-theme";
+export const LIGHT_THEME_STORAGE_KEY = "lucid-light-theme-id";
+export const DARK_THEME_STORAGE_KEY = "lucid-dark-theme-id";
 
 const LEGACY_THEME_MAP: Record<"light" | "dark", ThemeId> = {
   light: SYSTEM_LIGHT_THEME_ID,

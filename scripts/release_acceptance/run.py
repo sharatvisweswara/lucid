@@ -26,7 +26,7 @@ from pathlib import Path
 from fixtures import HTML, NOTE, text_pdf
 
 HERE = Path(__file__).resolve().parent
-DATABASE = "hermione_m4_release_test"
+DATABASE = "lucid_m4_release_test"
 PG = "pgvector/pgvector@sha256:b513c48566e4777cd3370451400000c78eda6a08131d68f4c31d4a76f27bd8fd"
 
 
@@ -57,8 +57,8 @@ def wait_for(fn, seconds=90):
 class Acceptance:
     def __init__(self, args):
         self.args = args
-        self.project = f"hermione-m4-accept-{int(time.time())}-{secrets.token_hex(3)}"
-        self.tmp = Path(tempfile.mkdtemp(prefix="hermione-m4-accept-")).resolve()
+        self.project = f"lucid-m4-accept-{int(time.time())}-{secrets.token_hex(3)}"
+        self.tmp = Path(tempfile.mkdtemp(prefix="lucid-m4-accept-")).resolve()
         self.install = self.tmp / "install"
         self.install.mkdir(mode=0o700)
         self.report = {
@@ -114,7 +114,7 @@ class Acceptance:
         )
 
     def operator(self, action, timeout=180):
-        return self.run(["./hermione", action], timeout=timeout)
+        return self.run(["./lucid", action], timeout=timeout)
 
     def container_check(self, mode, service="worker", restored=False, args=()):
         script = (HERE / "container_checks.py").read_text()
@@ -166,7 +166,7 @@ class Acceptance:
         }
         names = [
             "compose.yaml",
-            "hermione",
+            "lucid",
             "provision.py",
             "operator.env.example",
             "backup_restore.py",
@@ -197,9 +197,9 @@ class Acceptance:
             name: hashlib.sha256((self.install / name).read_bytes()).hexdigest() for name in names
         }
         (self.install / "release.env").write_text(
-            f"HERMIONE_PROJECT={self.project}\nHERMIONE_PLATFORM=linux/arm64\n"
-            f"HERMIONE_BACKEND_IMAGE={self.args.backend}\nHERMIONE_WEB_IMAGE={self.args.web}\n"
-            f"HERMIONE_POSTGRES_IMAGE={PG}\nHERMIONE_API_PORT=0\nHERMIONE_WEB_PORT=0\n"
+            f"LUCID_PROJECT={self.project}\nLUCID_PLATFORM=linux/arm64\n"
+            f"LUCID_BACKEND_IMAGE={self.args.backend}\nLUCID_WEB_IMAGE={self.args.web}\n"
+            f"LUCID_POSTGRES_IMAGE={PG}\nLUCID_API_PORT=0\nLUCID_WEB_PORT=0\n"
         )
         self.operator("setup")
         env = self.install / "operator.env"
@@ -209,7 +209,7 @@ class Acceptance:
         # Offline parser execution after separately approved cache provisioning.
         contents += (
             "\nHF_HUB_OFFLINE=1\nTRANSFORMERS_OFFLINE=1\nOMP_NUM_THREADS=2\n"
-            "DOCLING_ARTIFACTS_PATH=/var/cache/hermione/docling/models\n"
+            "DOCLING_ARTIFACTS_PATH=/var/cache/lucid/docling/models\n"
         )
         env.write_text(contents)
         self.operator("setup")
@@ -219,11 +219,11 @@ class Acceptance:
         # Only our temporary copy changes the DB name. No root/deploy files edited.
         compose_text = (self.install / "compose.yaml").read_text()
         compose_text = compose_text.replace(
-            "@postgres:5432/hermione", f"@postgres:5432/{DATABASE}"
+            "@postgres:5432/lucid", f"@postgres:5432/{DATABASE}"
         )
-        compose_text = compose_text.replace("POSTGRES_DB: hermione", f"POSTGRES_DB: {DATABASE}")
+        compose_text = compose_text.replace("POSTGRES_DB: lucid", f"POSTGRES_DB: {DATABASE}")
         compose_text = compose_text.replace(
-            "pg_isready -U hermione -d hermione", f"pg_isready -U hermione -d {DATABASE}"
+            "pg_isready -U lucid -d lucid", f"pg_isready -U lucid -d {DATABASE}"
         )
         (self.install / "compose.yaml").write_text(compose_text)
         # Resolve privately then write JSON: source-free fixture HTTP service uses
@@ -384,7 +384,7 @@ class Acceptance:
                     "docker",
                     "cp",
                     str(self.args.parser_cache) + "/.",
-                    container + ":/var/cache/hermione",
+                    container + ":/var/cache/lucid",
                 ],
                 timeout=180,
             )
@@ -411,7 +411,7 @@ class Acceptance:
 
         wait_for(lambda: finished(url["id"]), 300)
         self.check("actual_local_url_inference", url)
-        boundary = "hermione-m4-acceptance-upload"
+        boundary = "lucid-m4-acceptance-upload"
         body = (
             (
                 f'--{boundary}\r\nContent-Disposition: form-data; name="file"; '

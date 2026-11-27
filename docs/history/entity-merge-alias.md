@@ -2,7 +2,7 @@
 
 ## Outcome
 
-Give the single local Hermione user a safe way to repair duplicate extracted
+Give the single local Lucid user a safe way to repair duplicate extracted
 entities such as `OpenAI` and `Open AI`, without turning graph curation into a
 second graph platform. A user can:
 

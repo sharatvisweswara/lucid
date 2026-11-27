@@ -12,10 +12,10 @@ from alembic.script import ScriptDirectory
 from psycopg import sql
 from sqlalchemy.engine import make_url
 
-from hermione.config import settings
-from hermione.models.knowledge import Base
+from lucid.config import settings
+from lucid.models.knowledge import Base
 
-_DEFAULT_TEST_DATABASE_URL = "postgresql+psycopg://hermione:hermione@127.0.0.1:19432/hermione_test"
+_DEFAULT_TEST_DATABASE_URL = "postgresql+psycopg://lucid:lucid@127.0.0.1:19432/lucid_test"
 
 
 def _psycopg_url(database_url: str, database: str) -> str:
@@ -29,7 +29,7 @@ def _psycopg_url(database_url: str, database: str) -> str:
 @contextmanager
 def _migration_database():
     base_url = os.environ.get("TEST_DATABASE_URL", _DEFAULT_TEST_DATABASE_URL)
-    database_name = f"hermione_migration_{uuid.uuid4().hex[:10]}"
+    database_name = f"lucid_migration_{uuid.uuid4().hex[:10]}"
     admin_url = _psycopg_url(base_url, "postgres")
     database_url = (
         make_url(base_url).set(database=database_name).render_as_string(hide_password=False)

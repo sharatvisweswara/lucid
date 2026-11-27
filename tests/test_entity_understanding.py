@@ -4,11 +4,11 @@ import uuid
 import pytest
 from sqlalchemy import select
 
-from hermione.db import async_session
-from hermione.models.knowledge import DocumentEntity, Entity, EntityAlias
-from hermione.understanding.entities import extract_mentions, reject_reason
-from hermione.understanding.identity import publish_mentions
-from hermione.understanding.views import model_view
+from lucid.db import async_session
+from lucid.models.knowledge import DocumentEntity, Entity, EntityAlias
+from lucid.understanding.entities import extract_mentions, reject_reason
+from lucid.understanding.identity import publish_mentions
+from lucid.understanding.views import model_view
 
 
 def response(key, values):
@@ -128,8 +128,8 @@ async def test_model_window_limit_is_partial():
 
 
 async def test_identity_resolution_is_source_local_idempotent_and_respects_explicit_aliases():
-    from hermione.ingest.service import _get_or_create_source
-    from hermione.models.knowledge import Document, DocumentStatus
+    from lucid.ingest.service import _get_or_create_source
+    from lucid.models.knowledge import Document, DocumentStatus
 
     async with async_session() as session:
         source_id = await _get_or_create_source(session, "note")
@@ -189,8 +189,8 @@ async def test_identity_resolution_is_source_local_idempotent_and_respects_expli
 async def test_runtime_uses_grammar_and_url_free_view(monkeypatch):
     import httpx
 
-    from hermione.config import settings
-    from hermione.understanding.runtime import LocalRuntime
+    from lucid.config import settings
+    from lucid.understanding.runtime import LocalRuntime
 
     monkeypatch.setattr(settings, "understanding_enabled", False)
     monkeypatch.setattr(settings, "understanding_base_url", "http://localhost:11434")
@@ -212,13 +212,13 @@ async def test_runtime_uses_grammar_and_url_free_view(monkeypatch):
 
 
 async def test_entity_only_retry_does_not_need_classifier_or_summary(monkeypatch):
-    from hermione.config import settings
-    from hermione.ingest.acquire import acquire_note
-    from hermione.ingest.normalize import NormalizedDocument
-    from hermione.ingest.service import _get_or_create_source, store_evidence
-    from hermione.models.knowledge import Document, DocumentStatus, UnderstandingRun
-    from hermione.understanding.evidence import build_envelope
-    from hermione.understanding.service import (
+    from lucid.config import settings
+    from lucid.ingest.acquire import acquire_note
+    from lucid.ingest.normalize import NormalizedDocument
+    from lucid.ingest.service import _get_or_create_source, store_evidence
+    from lucid.models.knowledge import Document, DocumentStatus, UnderstandingRun
+    from lucid.understanding.evidence import build_envelope
+    from lucid.understanding.service import (
         get_understanding,
         process_understanding,
         queue_understanding,
@@ -308,7 +308,7 @@ async def test_entity_only_retry_does_not_need_classifier_or_summary(monkeypatch
 
 
 def test_name_is_anchored_inside_its_supporting_quote():
-    from hermione.understanding.entities import supporting_spans
+    from lucid.understanding.entities import supporting_spans
 
     text = "Acme appeared earlier. Acme delivered the order."
     name_span, _ = supporting_spans(
@@ -318,7 +318,7 @@ def test_name_is_anchored_inside_its_supporting_quote():
 
 
 def test_unique_source_context_can_ground_a_reformatted_quote_without_guessing():
-    from hermione.understanding.entities import ground_candidate
+    from lucid.understanding.entities import ground_candidate
 
     view = model_view('From field: "Acme" sent this notice.')
     grounded, origin = ground_candidate(candidate("Acme", evidence="Acme sent this notice"), view)
@@ -345,7 +345,7 @@ def test_name_fragments_inside_other_words_are_not_mentions():
 
 
 async def test_selection_limit_is_distinct_from_incomplete_source_processing():
-    from hermione.understanding.entities import LIMIT
+    from lucid.understanding.entities import LIMIT
 
     names = [f"Acme Company {chr(65 + index)}" for index in range(LIMIT)]
     report = await extract_mentions(". ".join(names), Runtime([candidate(name) for name in names]))
@@ -356,8 +356,8 @@ async def test_selection_limit_is_distinct_from_incomplete_source_processing():
 
 
 def test_reader_anchors_use_actual_part_occurrence_and_structured_substrings():
-    from hermione.understanding.evidence import SourceEnvelope, TextPart
-    from hermione.understanding.validation import mention_anchors
+    from lucid.understanding.evidence import SourceEnvelope, TextPart
+    from lucid.understanding.validation import mention_anchors
 
     source = SourceEnvelope(
         source="note",
@@ -381,8 +381,8 @@ def test_reader_anchors_use_actual_part_occurrence_and_structured_substrings():
 
 
 async def test_curated_same_name_ambiguity_is_not_arbitrarily_merged():
-    from hermione.ingest.service import _get_or_create_source
-    from hermione.models.knowledge import Document, DocumentStatus, EntityCurationEvent
+    from lucid.ingest.service import _get_or_create_source
+    from lucid.models.knowledge import Document, DocumentStatus, EntityCurationEvent
 
     async with async_session() as session:
         source = await _get_or_create_source(session, "note")

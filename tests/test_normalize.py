@@ -1,6 +1,6 @@
 from unittest.mock import MagicMock, patch
 
-from hermione.ingest.normalize import (
+from lucid.ingest.normalize import (
     NormalizedDocument,
     _clean_text,
     _disable_model_progress_bars,

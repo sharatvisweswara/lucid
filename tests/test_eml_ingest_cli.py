@@ -6,16 +6,16 @@ from unittest.mock import AsyncMock, patch
 from sqlalchemy import select
 from typer.testing import CliRunner
 
-from hermione.cli.app import app
-from hermione.db import async_session
-from hermione.ingest.normalize import NormalizedDocument
-from hermione.ingest.service import (
+from lucid.cli.app import app
+from lucid.db import async_session
+from lucid.ingest.normalize import NormalizedDocument
+from lucid.ingest.service import (
     create_pending_file_document,
     ingest_eml_file,
     process_file_document,
 )
-from hermione.llm import SummaryResult
-from hermione.models.knowledge import Document, DocumentStatus, Link, Source
+from lucid.llm import SummaryResult
+from lucid.models.knowledge import Document, DocumentStatus, Link, Source
 
 runner = CliRunner()
 
@@ -74,18 +74,18 @@ async def test_ingest_eml_file_uses_email_pipeline(tmp_path):
 
     with (
         patch(
-            "hermione.ingest.service.normalize",
+            "lucid.ingest.service.normalize",
             return_value=NormalizedDocument(markdown="Noisy local EML body", canonical_json=None),
         ),
         patch(
-            "hermione.ingest.service.clean_email_markdown",
+            "lucid.ingest.service.clean_email_markdown",
             new_callable=AsyncMock,
             return_value=cleaned,
         ) as mock_clean,
-        patch("hermione.ingest.service.embed_texts", new_callable=AsyncMock) as mock_embed,
-        patch("hermione.ingest.service.summarize", new_callable=AsyncMock) as mock_summarize,
-        patch("hermione.ingest.service.derive_title", new_callable=AsyncMock) as mock_title,
-        patch("hermione.ingest.service.extract_entities", new_callable=AsyncMock) as mock_entities,
+        patch("lucid.ingest.service.embed_texts", new_callable=AsyncMock) as mock_embed,
+        patch("lucid.ingest.service.summarize", new_callable=AsyncMock) as mock_summarize,
+        patch("lucid.ingest.service.derive_title", new_callable=AsyncMock) as mock_title,
+        patch("lucid.ingest.service.extract_entities", new_callable=AsyncMock) as mock_entities,
     ):
         mock_embed.side_effect = _fake_embeddings
         mock_summarize.return_value = SummaryResult(summary="Test summary.", abstract=None)
@@ -122,7 +122,7 @@ def test_ingest_eml_cli_accepts_multiple_files():
             ]
         )
         with patch(
-            "hermione.cli.app._require_api_client",
+            "lucid.cli.app._require_api_client",
             return_value=_FakeClient(lambda _path: next(side_effects)),
         ):
             result = runner_tmp.invoke(app, ["ingest", "eml", "one.eml", "two.eml"])
@@ -141,21 +141,21 @@ async def test_ingest_eml_file_ingests_pdf_attachment_as_linked_document(tmp_pat
 
     with (
         patch(
-            "hermione.ingest.service.normalize",
+            "lucid.ingest.service.normalize",
             side_effect=[
                 NormalizedDocument(markdown="Noisy local EML body", canonical_json=None),
                 NormalizedDocument(markdown="Attachment proposal text", canonical_json=None),
             ],
         ),
         patch(
-            "hermione.ingest.service.clean_email_markdown",
+            "lucid.ingest.service.clean_email_markdown",
             new_callable=AsyncMock,
             return_value=cleaned,
         ) as mock_clean,
-        patch("hermione.ingest.service.embed_texts", new_callable=AsyncMock) as mock_embed,
-        patch("hermione.ingest.service.summarize", new_callable=AsyncMock) as mock_summarize,
-        patch("hermione.ingest.service.derive_title", new_callable=AsyncMock) as mock_title,
-        patch("hermione.ingest.service.extract_entities", new_callable=AsyncMock) as mock_entities,
+        patch("lucid.ingest.service.embed_texts", new_callable=AsyncMock) as mock_embed,
+        patch("lucid.ingest.service.summarize", new_callable=AsyncMock) as mock_summarize,
+        patch("lucid.ingest.service.derive_title", new_callable=AsyncMock) as mock_title,
+        patch("lucid.ingest.service.extract_entities", new_callable=AsyncMock) as mock_entities,
     ):
         mock_embed.side_effect = _fake_embeddings
         mock_summarize.return_value = SummaryResult(summary="Test summary.", abstract=None)
@@ -202,21 +202,21 @@ async def test_pending_eml_document_uses_email_pipeline_and_attachments(tmp_path
 
     with (
         patch(
-            "hermione.ingest.service.normalize",
+            "lucid.ingest.service.normalize",
             side_effect=[
                 NormalizedDocument(markdown="Noisy queued EML body", canonical_json=None),
                 NormalizedDocument(markdown="Attachment proposal text", canonical_json=None),
             ],
         ),
         patch(
-            "hermione.ingest.service.clean_email_markdown",
+            "lucid.ingest.service.clean_email_markdown",
             new_callable=AsyncMock,
             return_value=cleaned,
         ) as mock_clean,
-        patch("hermione.ingest.service.embed_texts", new_callable=AsyncMock) as mock_embed,
-        patch("hermione.ingest.service.summarize", new_callable=AsyncMock) as mock_summarize,
-        patch("hermione.ingest.service.derive_title", new_callable=AsyncMock) as mock_title,
-        patch("hermione.ingest.service.extract_entities", new_callable=AsyncMock) as mock_entities,
+        patch("lucid.ingest.service.embed_texts", new_callable=AsyncMock) as mock_embed,
+        patch("lucid.ingest.service.summarize", new_callable=AsyncMock) as mock_summarize,
+        patch("lucid.ingest.service.derive_title", new_callable=AsyncMock) as mock_title,
+        patch("lucid.ingest.service.extract_entities", new_callable=AsyncMock) as mock_entities,
     ):
         mock_embed.side_effect = _fake_embeddings
         mock_summarize.return_value = SummaryResult(summary="Test summary.", abstract=None)
@@ -275,7 +275,7 @@ def test_ingest_eml_cli_exits_nonzero_when_any_file_fails():
             return outcome
 
         with patch(
-            "hermione.cli.app._require_api_client",
+            "lucid.cli.app._require_api_client",
             return_value=_FakeClient(_ingest),
         ):
             result = runner_tmp.invoke(app, ["ingest", "eml", "ok.eml", "missing.eml"])

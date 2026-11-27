@@ -32,7 +32,7 @@ A request-owned path remains acceptable only while every condition holds:
 Migrate when any condition is met: p95 reaches 30 seconds, p99 reaches 60
 seconds, the graph can make multiple sequential model calls or dynamic fan-out,
 the configured timeout exceeds 60 seconds, or more than 0.5% of accepted turns
-disconnect or remain orphaned in `processing`. Hermione's current chat model
+disconnect or remain orphaned in `processing`. Lucid's current chat model
 timeout is 300 seconds, so the trigger is already met before the graph expands.
 
 ## Evidence and Alternatives

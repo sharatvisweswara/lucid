@@ -8,7 +8,7 @@ from pathlib import Path
 
 from protocol import REFERENCE, VERSION, fingerprint, state_for
 
-from hermione.understanding.views import model_view
+from lucid.understanding.views import model_view
 
 
 def prepare(root):

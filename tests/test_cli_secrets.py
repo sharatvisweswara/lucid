@@ -2,15 +2,15 @@
 
 from typer.testing import CliRunner
 
-from hermione.cli.app import app
-from hermione.secrets import ENCRYPTION_KEY_ENV_VAR
+from lucid.cli.app import app
+from lucid.secrets import ENCRYPTION_KEY_ENV_VAR
 
 runner = CliRunner()
 
 
 def test_secrets_ensure_key_writes_env_file(tmp_path, monkeypatch):
     env_file = tmp_path / "instance.env"
-    monkeypatch.setenv("HERMIONE_ENV_FILE", str(env_file))
+    monkeypatch.setenv("LUCID_ENV_FILE", str(env_file))
     monkeypatch.delenv(ENCRYPTION_KEY_ENV_VAR, raising=False)
 
     result = runner.invoke(app, ["secrets", "ensure-key"])
@@ -22,7 +22,7 @@ def test_secrets_ensure_key_writes_env_file(tmp_path, monkeypatch):
 
 
 def test_ensure_key_explicit_file_and_no_secret_output(tmp_path, monkeypatch):
-    from hermione.secrets import generate_encryption_key
+    from lucid.secrets import generate_encryption_key
 
     key = generate_encryption_key()
     monkeypatch.setenv(ENCRYPTION_KEY_ENV_VAR, key)
@@ -40,7 +40,7 @@ def test_ensure_key_explicit_file_and_no_secret_output(tmp_path, monkeypatch):
 def test_ensure_key_invalid_key_returns_actionable_error(tmp_path, monkeypatch):
     monkeypatch.delenv(ENCRYPTION_KEY_ENV_VAR, raising=False)
     env_file = tmp_path / "invalid.env"
-    env_file.write_text("HERMIONE_ENCRYPTION_KEY=do-not-print-me\n")
+    env_file.write_text("LUCID_ENCRYPTION_KEY=do-not-print-me\n")
     result = runner.invoke(app, ["secrets", "ensure-key", "--env-file", str(env_file)])
     assert result.exit_code == 1
     assert "valid Fernet key" in result.output

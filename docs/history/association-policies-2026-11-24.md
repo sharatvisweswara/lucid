@@ -93,7 +93,7 @@ permissions and cohort expansion remain separate product choices.
 ## Installed build
 
 Source **0efc292** is merged into local main and installed. The offline Tauri
-bundle was deep-signature verified and Hermione relaunched; the installed
+bundle was deep-signature verified and Lucid relaunched; the installed
 executable matches its build hash. Backend liveness/readiness/bootstrap and
 served web returned 200 after ordered migration/restart.
 
@@ -126,7 +126,7 @@ served web returned 200 after ordered migration/restart.
   by content hash, including a rule snapshot plus personal undo. The restored rule
   refused to reconfirm that pair. Synthetic dump size: **177,052 bytes**.
 
-Private evidence is retained under Hermione Application Support
+Private evidence is retained under Lucid Application Support
 `Experiments/association-policies-20261124`; temporary fixture API/database and
 browser processes are cleaned. The normal app/backend remain running. Native
 window UI interaction remains outside the rendered browser checks. Cohort

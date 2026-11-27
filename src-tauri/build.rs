@@ -1,6 +1,6 @@
 fn main() {
-    println!("cargo:rerun-if-changed=../web/assets/hermione-icon-master.svg");
-    println!("cargo:rerun-if-changed=../web/assets/hermione-icon-master.png");
+    println!("cargo:rerun-if-changed=../web/assets/lucid-icon-master.svg");
+    println!("cargo:rerun-if-changed=../web/assets/lucid-icon-master.png");
     println!("cargo:rerun-if-changed=icons/icon.ico");
     println!("cargo:rerun-if-changed=icons/icon.icns");
     println!("cargo:rerun-if-changed=icons/icon.png");

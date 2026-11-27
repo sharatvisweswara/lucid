@@ -9,16 +9,16 @@ from pathlib import Path
 
 path = Path(sys.argv[1])
 text = path.read_text()
-match = re.search(r"^HERMIONE_DB_PASSWORD=(.*)$", text, re.M)
+match = re.search(r"^LUCID_DB_PASSWORD=(.*)$", text, re.M)
 password = match.group(1) if match else ""
 if password and not re.fullmatch(r"[a-f0-9]{64}", password):
     raise SystemExit(
-        "HERMIONE_DB_PASSWORD must be 64 lowercase hex characters; preserve it for existing data."
+        "LUCID_DB_PASSWORD must be 64 lowercase hex characters; preserve it for existing data."
     )
 if not password:
-    line = "HERMIONE_DB_PASSWORD=" + secrets.token_hex(32)
+    line = "LUCID_DB_PASSWORD=" + secrets.token_hex(32)
     text = (
-        re.sub(r"^HERMIONE_DB_PASSWORD=.*$", line, text, flags=re.M)
+        re.sub(r"^LUCID_DB_PASSWORD=.*$", line, text, flags=re.M)
         if match
         else text + "\n" + line + "\n"
     )
@@ -28,5 +28,5 @@ if not password:
     os.replace(temporary, path)
 path.chmod(0o600)
 subprocess.run(
-    ["/app/.venv/bin/hermione", "secrets", "ensure-key", "--env-file", str(path)], check=True
+    ["/app/.venv/bin/lucid", "secrets", "ensure-key", "--env-file", str(path)], check=True
 )

@@ -6,8 +6,8 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from hermione.ingest.acquire import AcquiredContent
-from hermione.ingest.streams.github import (
+from lucid.ingest.acquire import AcquiredContent
+from lucid.ingest.streams.github import (
     _DEFAULT_LOOKBACK_DAYS,
     _pr_to_acquired_content,
     compute_pr_content_hash,
@@ -15,8 +15,8 @@ from hermione.ingest.streams.github import (
     poll_github_stream,
     pr_external_id,
 )
-from hermione.models.knowledge import StreamKind
-from hermione.streams.service import create_stream
+from lucid.models.knowledge import StreamKind
+from lucid.streams.service import create_stream
 
 # ---------------------------------------------------------------------------
 # helpers
@@ -110,7 +110,7 @@ async def test_fetch_prs_returns_prs():
     fake_page = [_make_pr(number=1, updated_at=now_iso), _make_pr(number=2, updated_at=now_iso)]
 
     with patch(
-        "hermione.ingest.streams.github._get_prs_page",
+        "lucid.ingest.streams.github._get_prs_page",
         new=AsyncMock(return_value=(fake_page, None)),
     ) as mock_page:
         prs = await fetch_prs("owner/repo", token="fake", cursor=None)
@@ -137,7 +137,7 @@ async def test_fetch_prs_respects_cursor():
     ]
 
     with patch(
-        "hermione.ingest.streams.github._get_prs_page",
+        "lucid.ingest.streams.github._get_prs_page",
         new=AsyncMock(return_value=(fake_page, None)),
     ) as mock_page:
         prs = await fetch_prs(
@@ -165,7 +165,7 @@ async def test_fetch_prs_limits_to_7_days_without_cursor():
     ]
 
     with patch(
-        "hermione.ingest.streams.github._get_prs_page",
+        "lucid.ingest.streams.github._get_prs_page",
         new=AsyncMock(return_value=(fake_page, None)),
     ):
         prs = await fetch_prs("owner/repo", token="fake", cursor=None)
@@ -197,7 +197,7 @@ async def test_fetch_prs_stops_pagination_on_old_prs():
     fake = FakePage()
 
     with patch(
-        "hermione.ingest.streams.github._get_prs_page",
+        "lucid.ingest.streams.github._get_prs_page",
         new=AsyncMock(side_effect=fake),
     ):
         prs = await fetch_prs("owner/repo", token="fake", cursor=None)
@@ -223,7 +223,7 @@ async def test_fetch_prs_cursor_older_than_window_is_clamped_to_window():
     ]
 
     with patch(
-        "hermione.ingest.streams.github._get_prs_page",
+        "lucid.ingest.streams.github._get_prs_page",
         new=AsyncMock(return_value=(fake_page, None)),
     ):
         prs = await fetch_prs(
@@ -250,7 +250,7 @@ async def test_fetch_prs_cursor_newer_than_window_uses_cursor_bound():
     ]
 
     with patch(
-        "hermione.ingest.streams.github._get_prs_page",
+        "lucid.ingest.streams.github._get_prs_page",
         new=AsyncMock(return_value=(fake_page, None)),
     ):
         prs = await fetch_prs(
@@ -276,7 +276,7 @@ async def test_fetch_prs_follows_pagination():
         return (page2, None)
 
     with patch(
-        "hermione.ingest.streams.github._get_prs_page",
+        "lucid.ingest.streams.github._get_prs_page",
         new=AsyncMock(side_effect=_fake_page),
     ):
         prs = await fetch_prs("owner/repo", token="fake", cursor=None)
@@ -304,19 +304,19 @@ async def test_poll_github_stream_ingests_new_prs():
 
     with (
         patch(
-            "hermione.ingest.streams.github._get_token",
+            "lucid.ingest.streams.github._get_token",
             new=AsyncMock(return_value="fake-token"),
         ),
         patch(
-            "hermione.ingest.streams.github.fetch_prs",
+            "lucid.ingest.streams.github.fetch_prs",
             new=AsyncMock(return_value=fake_prs),
         ),
         patch(
-            "hermione.ingest.streams.github.upsert_stream_item",
+            "lucid.ingest.streams.github.upsert_stream_item",
             new=AsyncMock(return_value=uuid.uuid4()),
         ) as mock_upsert,
         patch(
-            "hermione.ingest.streams.github.write_ledger_entry",
+            "lucid.ingest.streams.github.write_ledger_entry",
             new=AsyncMock(return_value=1),
         ),
     ):
@@ -339,9 +339,9 @@ async def test_poll_github_stream_no_token_disables():
     )
 
     with (
-        patch("hermione.ingest.streams.github._get_token", new=AsyncMock(return_value=None)),
+        patch("lucid.ingest.streams.github._get_token", new=AsyncMock(return_value=None)),
         patch(
-            "hermione.ingest.streams.github.disable_stream_immediately",
+            "lucid.ingest.streams.github.disable_stream_immediately",
             new=AsyncMock(),
         ) as mock_disable,
     ):
@@ -360,13 +360,13 @@ async def test_poll_github_stream_rate_limit_warning():
     )
 
     with (
-        patch("hermione.ingest.streams.github._get_token", new=AsyncMock(return_value="fake")),
+        patch("lucid.ingest.streams.github._get_token", new=AsyncMock(return_value="fake")),
         patch(
-            "hermione.ingest.streams.github.fetch_prs",
+            "lucid.ingest.streams.github.fetch_prs",
             new=AsyncMock(side_effect=Exception("rate limited")),
         ),
         patch(
-            "hermione.ingest.streams.github.record_stream_failure",
+            "lucid.ingest.streams.github.record_stream_failure",
             new=AsyncMock(),
         ) as mock_fail,
     ):

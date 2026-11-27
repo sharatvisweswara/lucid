@@ -1,6 +1,6 @@
 # Multi-label decision-model comparison
 
-**Status: completed at the user-selected small-model boundary; larger-model testing cancelled.** The user requested local decision models under 1B, then 2B, then 4B, with nothing larger. The user subsequently decided that the completed candidates were sufficient and requested a Tev1 → NuExtract pipeline spike instead. The 4B packages were not downloaded or loaded. This is an isolated experiment; no runtime classifier or Hermione facts were changed.
+**Status: completed at the user-selected small-model boundary; larger-model testing cancelled.** The user requested local decision models under 1B, then 2B, then 4B, with nothing larger. The user subsequently decided that the completed candidates were sufficient and requested a Tev1 → NuExtract pipeline spike instead. The 4B packages were not downloaded or loaded. This is an isolated experiment; no runtime classifier or Lucid facts were changed.
 
 ## What the completed tiers show
 
@@ -116,14 +116,14 @@ Fourteen offline contract/resource/metric tests passed. The offline audit revali
 
 ## Private review and analysis-only artifacts
 
-- [Private original-text comparison review](/private/tmp/hermione-decision-model-comparison-20261122/review.private.html)
-- [Probability table CSV](/private/tmp/hermione-decision-model-comparison-20261122/probabilities.private.csv)
-- [Raw probability matrix](/private/tmp/hermione-decision-model-comparison-20261122/probability-matrix.private.json)
-- [Per-class cutoff curves](/private/tmp/hermione-decision-model-comparison-20261122/cutoff-curves.private.json)
-- [Probability diagnostic bins](/private/tmp/hermione-decision-model-comparison-20261122/probability-diagnostics.private.json)
-- [Offline provenance audit](/private/tmp/hermione-decision-model-comparison-20261122/audit.json)
-- [Experiment directory and analysis instructions](/private/tmp/hermione-decision-model-comparison-20261122/README.md)
+- [Private original-text comparison review](/private/tmp/lucid-decision-model-comparison-20261122/review.private.html)
+- [Probability table CSV](/private/tmp/lucid-decision-model-comparison-20261122/probabilities.private.csv)
+- [Raw probability matrix](/private/tmp/lucid-decision-model-comparison-20261122/probability-matrix.private.json)
+- [Per-class cutoff curves](/private/tmp/lucid-decision-model-comparison-20261122/cutoff-curves.private.json)
+- [Probability diagnostic bins](/private/tmp/lucid-decision-model-comparison-20261122/probability-diagnostics.private.json)
+- [Offline provenance audit](/private/tmp/lucid-decision-model-comparison-20261122/audit.json)
+- [Experiment directory and analysis instructions](/private/tmp/lucid-decision-model-comparison-20261122/README.md)
 
 These private temporary files contain email evidence and should be preserved before system cleanup. Reanalysis reads saved files and makes no inference calls. No credentials, model weights or private extracted values belong in this repository report.
 
-The immutable [private evidence archive](/private/tmp/hermione-decision-model-comparison-20261122/evidence-through-2b.private.tar.gz) contains 5,072 checksum-verified payload files, excluding credentials, environments and model weights. Archive size: 8,374,544 bytes; SHA-256 `12c5e78cfee89a56884d62d2503caa7de0bcfb739597848326c26b2c6d8420f4`. Configured-secret scanning passed. At completion, host memory pressure was normal, no model remained loaded, and Hermione readiness and its idle queue were verified. The selected base models remain cached for future use.
+The immutable [private evidence archive](/private/tmp/lucid-decision-model-comparison-20261122/evidence-through-2b.private.tar.gz) contains 5,072 checksum-verified payload files, excluding credentials, environments and model weights. Archive size: 8,374,544 bytes; SHA-256 `12c5e78cfee89a56884d62d2503caa7de0bcfb739597848326c26b2c6d8420f4`. Configured-secret scanning passed. At completion, host memory pressure was normal, no model remained loaded, and Lucid readiness and its idle queue were verified. The selected base models remain cached for future use.

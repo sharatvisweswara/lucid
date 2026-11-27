@@ -35,10 +35,10 @@ Intelligence, and survive reloads without changing document data.
   `MarkdownContent` with a fixed `max-w-[70ch] text-body-lg`; generic markdown
   also fixes paragraph line height and block spacing.
 - The physical detail column is independently draggable from 320–720 px and its
-  exact pixel width is already stored under `hermione-detail-width`. That is a
+  exact pixel width is already stored under `lucid-detail-width`. That is a
   shell-layout preference, not a reading-measure preference.
 - Library has an unrelated Comfortable/Compact row-density preference under
-  `hermione-library-density`. It must remain independent.
+  `lucid-library-density`. It must remain independent.
 - Below 820 px the left rail collapses, but the detail column still uses its
   stored pixel width. There is no dedicated mobile reader layout or mobile e2e
   project today. Settings navigation and theme cards already collapse into
@@ -64,7 +64,7 @@ measure, and relaxed Tailwind paragraph leading. Shipping the feature must not
 silently restyle existing readers that have no stored preference.
 
 Use the UI labels **Font size**, **Text width**, and **Spacing**. Do not call the
-last control simply “Density”: Hermione already uses that word for Library row
+last control simply “Density”: Lucid already uses that word for Library row
 density, and the two settings have different scope.
 
 ### Relationship to themes
@@ -121,7 +121,7 @@ Add one key rather than three unrelated keys:
 }
 ```
 
-- Storage key: `hermione-reader-preferences`.
+- Storage key: `lucid-reader-preferences`.
 - Export the key, current version, enum-like union types, defaults, parser,
   reader, and writer from one pure module.
 - A valid v1 envelope is sanitized field by field: retain recognized values and
@@ -137,8 +137,8 @@ Add one key rather than three unrelated keys:
   attempted local update, and subscribe to the browser `storage` event for
   changes from another tab/window. This matches the robust saved-Inbox-view
   pattern and avoids Settings and an already-mounted reader drifting apart.
-- No migration from `hermione-library-density`, theme keys, or
-  `hermione-detail-width`: none represents the same preference.
+- No migration from `lucid-library-density`, theme keys, or
+  `lucid-detail-width`: none represents the same preference.
 
 ### Runtime and CSS application
 
@@ -170,7 +170,7 @@ effect because of CSS specificity.
 
 Text width is the maximum line measure, not the physical detail-column width.
 On desktop, the existing drag handle, 320–720 px constraints, and
-`hermione-detail-width` persistence stay untouched. The content always clamps
+`lucid-detail-width` persistence stay untouched. The content always clamps
 to the available pane width. A responsive width override is required below the
 existing shell breakpoint, as described next; it must not overwrite the stored
 desktop pixel width.
@@ -192,7 +192,7 @@ its containing geometry:
   `setSelected(null)`, matching Escape behavior, and restores the center pane.
 - Crossing back to 820 px or wider restores the stored desktop detail width and
   resizer. Entering or leaving takeover mode must not rewrite
-  `hermione-detail-width`.
+  `lucid-detail-width`.
 - Below the existing `sm` breakpoint (640 px), all text-width choices resolve
   to `max-width: 100%`; chosen font size and spacing still apply. This prevents
   Narrow from producing an unnecessarily thin column and makes the usable shell
@@ -257,7 +257,7 @@ separate:
   at `veryNarrow`, hide the detail resizer and let a selected detail take over
   the available content region without persisting the responsive width.
 - Update `web/src/index.css`: reader-scoped mappings and narrow-layout clamping.
-- Extend `web/e2e/hermione.spec.ts` or add a focused reader-preferences spec for
+- Extend `web/e2e/lucid.spec.ts` or add a focused reader-preferences spec for
   real CSS, reload, theme independence, and narrow viewport coverage.
 
 Do not change the theme type/schema/registry unless implementation reveals an
@@ -392,7 +392,7 @@ task e2e
   syncing settings to a server/account.
 - Replacing or versioning existing theme persistence.
 - Changing the desktop detail-pane resize model or migrating
-  `hermione-detail-width` to preset widths. The narrow selected-detail takeover
+  `lucid-detail-width` to preset widths. The narrow selected-detail takeover
   is the sole physical-pane exception and never persists its responsive width.
 - Changing Library Comfortable/Compact row density.
 - Restyling summaries, generated intelligence answers, titles, metadata, entity

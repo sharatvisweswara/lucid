@@ -1,6 +1,6 @@
 # Tauri Shell — Status
 
-**TL;DR:** Code change complete. Hermione now has a Tauri v2 shell that starts a
+**TL;DR:** Code change complete. Lucid now has a Tauri v2 shell that starts a
 backend sidecar and navigates to the local FastAPI-served web UI after the
 backend prints a ready line.
 
@@ -17,14 +17,14 @@ backend prints a ready line.
 - Rust Tauri shell: `cargo check` passed.
 - Rust formatting: `cargo fmt --check` passed.
 - Desktop web build: passed.
-- Tauri app bundle: built `Hermione.app`.
+- Tauri app bundle: built `Lucid.app`.
 - Web lint: still fails on existing unrelated React lint issues.
 
 ## Architecture
 
 ```text
 ┌──────────────┐      waits       ┌──────────────────┐
-│ Tauri window │─────────────────▶│ hermione-backend │
+│ Tauri window │─────────────────▶│ lucid-backend │
 └──────┬───────┘                  └────────┬─────────┘
        │                                   │
        │ navigate after ready              │ starts

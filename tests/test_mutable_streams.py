@@ -10,14 +10,14 @@ from unittest.mock import AsyncMock, patch
 import pytest
 from sqlalchemy import select
 
-from hermione.db import async_session
-from hermione.ingest.acquire import AcquiredContent
-from hermione.ingest.service import (
+from lucid.db import async_session
+from lucid.ingest.acquire import AcquiredContent
+from lucid.ingest.service import (
     ingest_and_process,
     reprocess_document_from_stream,
 )
-from hermione.llm import SummaryResult
-from hermione.models.knowledge import (
+from lucid.llm import SummaryResult
+from lucid.models.knowledge import (
     Chunk,
     Document,
     DocumentStatus,
@@ -28,8 +28,8 @@ from hermione.models.knowledge import (
     Summary,
     TriageDisposition,
 )
-from hermione.streams.service import create_stream, ingest_stream_item, upsert_stream_item
-from hermione.triage.service import (
+from lucid.streams.service import create_stream, ingest_stream_item, upsert_stream_item
+from lucid.triage.service import (
     ledger_entry_exists,
     update_ledger_document_id,
     write_ledger_entry,
@@ -50,22 +50,22 @@ def _mock_ai_services():
     """
     with (
         patch(
-            "hermione.ingest.service.summarize",
+            "lucid.ingest.service.summarize",
             new_callable=AsyncMock,
             return_value=SummaryResult(summary="Test summary.", abstract=None),
         ),
         patch(
-            "hermione.ingest.service.embed_texts",
+            "lucid.ingest.service.embed_texts",
             new_callable=AsyncMock,
             return_value=[[0.1] * 768],
         ),
         patch(
-            "hermione.ingest.service.derive_title",
+            "lucid.ingest.service.derive_title",
             new_callable=AsyncMock,
             return_value="Test Article",
         ),
         patch(
-            "hermione.ingest.service.extract_entities",
+            "lucid.ingest.service.extract_entities",
             new_callable=AsyncMock,
             return_value=[],
         ),

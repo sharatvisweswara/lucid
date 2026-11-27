@@ -1,6 +1,6 @@
 # Roadmap Management
 
-This guide defines how a product-manager agent should maintain Hermione's
+This guide defines how a product-manager agent should maintain Lucid's
 roadmap and turn it into execution without letting planning drift away from the
 working product.
 

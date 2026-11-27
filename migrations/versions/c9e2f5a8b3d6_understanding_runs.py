@@ -38,7 +38,7 @@ def upgrade() -> None:
         sa.UniqueConstraint("document_id", "evidence_generation", "policy_generation"),
     )
     op.create_index("ix_understanding_runs_document_id", "understanding_runs", ["document_id"])
-    from hermione.activity.native import NATIVE_SQL
+    from lucid.activity.native import NATIVE_SQL
 
     op.execute(NATIVE_SQL)
 

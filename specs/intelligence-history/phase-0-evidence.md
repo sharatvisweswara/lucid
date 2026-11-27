@@ -26,7 +26,7 @@ No compiled artifacts — Python; import verified via test.
 
 ## Live samples
 ```python
-from hermione.models.knowledge import Base
+from lucid.models.knowledge import Base
 "intelligence_sessions" in Base.metadata.tables  # True
 IntelligenceSession.__tablename__  # "intelligence_sessions"
 ```

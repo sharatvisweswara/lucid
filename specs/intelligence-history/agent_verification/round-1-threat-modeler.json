@@ -45,7 +45,7 @@
       "category": "security",
       "file": "architecture",
       "line": null,
-      "location": "src/hermione/api/app.py — CORSMiddleware configuration",
+      "location": "src/lucid/api/app.py — CORSMiddleware configuration",
       "title": "Dev-mode CORS with allow_credentials=True extends full API access to any page served from localhost:5173",
       "description": "In dev mode, any web page served from http://localhost:5173 gets credentialed access to all API endpoints including the new /intelligence/recent endpoint. A different local process binding the same port could read full query history. This is an existing posture, not introduced by this feature, but the new endpoint adds another data surface.",
       "suggested_fix": "No change required for this feature. Document as a known posture. A future hardening task could add a localhost-only bearer token for dev mode."

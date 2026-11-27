@@ -2,15 +2,15 @@ services:
   postgres:
     image: pgvector/pgvector:pg17
     environment:
-      POSTGRES_DB: hermione
-      POSTGRES_USER: hermione
-      POSTGRES_PASSWORD: hermione
+      POSTGRES_DB: lucid
+      POSTGRES_USER: lucid
+      POSTGRES_PASSWORD: lucid
     ports:
-      - "19432:5432"
+      - "${LUCID_BIND_ADDRESS:-127.0.0.1}:${LUCID_DB_PORT:-19432}:5432"
     volumes:
-      - hermione-postgres:/var/lib/postgresql/data
+      - lucid-postgres:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U hermione -d hermione"]
+      test: ["CMD-SHELL", "pg_isready -U lucid -d lucid"]
       interval: 5s
       timeout: 5s
       retries: 20
@@ -24,7 +24,7 @@ services:
     # Compose's interpolation .env is not automatically a container environment.
     # All backend settings come from the same private, provisioned operator file.
     env_file: &backend-env-file
-      - path: ${HERMIONE_ENV_FILE:-.env}
+      - path: ${LUCID_ENV_FILE:-.env}
         # Keep Postgres-only development and image builds usable before setup.
         # Backend entrypoints enforce required settings before starting.
         required: false
@@ -32,8 +32,8 @@ services:
       - "host.docker.internal:host-gateway"
     environment: &backend-env
       # Host-side DATABASE_URL is for manual runs; containers use the service DNS.
-      DATABASE_URL: postgresql+psycopg://hermione:hermione@postgres:5432/hermione
-      HERMIONE_API_HOST: 0.0.0.0
+      DATABASE_URL: postgresql+psycopg://lucid:lucid@postgres:5432/lucid
+      LUCID_API_HOST: 0.0.0.0
     restart: "no"
 
   api:
@@ -48,7 +48,7 @@ services:
     extra_hosts: *model-hosts
     environment: *backend-env
     ports:
-      - "8000:8000"
+      - "${LUCID_BIND_ADDRESS:-127.0.0.1}:${LUCID_API_PORT:-8000}:8000"
 
   worker:
     build: .
@@ -72,7 +72,7 @@ services:
       api:
         condition: service_started
     ports:
-      - "4173:4173"
+      - "${LUCID_BIND_ADDRESS:-127.0.0.1}:${LUCID_WEB_PORT:-4173}:4173"
 
 volumes:
-  hermione-postgres:
+  lucid-postgres:

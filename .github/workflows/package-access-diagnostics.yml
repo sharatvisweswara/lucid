@@ -12,12 +12,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: hermione-personal-package-diagnostics
+  group: lucid-personal-package-diagnostics
   cancel-in-progress: false
 
 jobs:
   diagnose:
-    if: github.repository == 'sharatvisweswara/hermione' && github.repository_owner == 'sharatvisweswara' && github.actor == 'sharatvisweswara'
+    if: github.repository == 'sharatvisweswara/lucid' && github.repository_owner == 'sharatvisweswara' && github.actor == 'sharatvisweswara'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -35,7 +35,7 @@ jobs:
       - name: Compare fixed personal metadata requests without publication
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          HERMIONE_PACKAGE_READ_TOKEN: ${{ secrets.HERMIONE_PACKAGE_READ_TOKEN }}
+          LUCID_PACKAGE_READ_TOKEN: ${{ secrets.LUCID_PACKAGE_READ_TOKEN }}
           REVISION: ${{ inputs.source_revision }}
         run: |
           python3 deploy/probe-package-access.py --revision "$REVISION" \
@@ -44,7 +44,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: hermione-personal-package-access-diagnostics
+          name: lucid-personal-package-access-diagnostics
           path: artifacts/package-access-diagnostics.json
           if-no-files-found: warn
           retention-days: 30

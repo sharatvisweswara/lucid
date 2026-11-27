@@ -9,7 +9,7 @@ SQLAlchemy model to `knowledge.py`.
 
 **In:**
 - New Alembic migration `migrations/versions/c7f2d9e1a4b8_intelligence_sessions.py`
-- `IntelligenceSession` model class in `src/hermione/models/knowledge.py`
+- `IntelligenceSession` model class in `src/lucid/models/knowledge.py`
 
 **Out (explicitly):**
 - Service layer (Phase 1)
@@ -21,7 +21,7 @@ SQLAlchemy model to `knowledge.py`.
 - `migrations/versions/c7f2d9e1a4b8_intelligence_sessions.py` (new) — creates
   `intelligence_sessions` table with id, mode, query, preview, created_at,
   updated_at columns; UNIQUE constraint on (mode, query); index on updated_at DESC
-- `src/hermione/models/knowledge.py` — add `IntelligenceSession` mapped class
+- `src/lucid/models/knowledge.py` — add `IntelligenceSession` mapped class
 
 ## Schema
 

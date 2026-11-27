@@ -7,17 +7,17 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from sqlalchemy import func, select
 
-from hermione.associations.builders import definitions as builders
-from hermione.associations.engine import generate
-from hermione.associations.indexing import synchronize
-from hermione.associations.reads import confirmed_for_documents, get, list_connections
-from hermione.associations.service import ReviewError, review
-from hermione.config import settings
-from hermione.db import async_session
-from hermione.ingest.acquire import acquire_note
-from hermione.ingest.normalize import NormalizedDocument
-from hermione.ingest.service import _get_or_create_source, store_evidence
-from hermione.models.knowledge import (
+from lucid.associations.builders import definitions as builders
+from lucid.associations.engine import generate
+from lucid.associations.indexing import synchronize
+from lucid.associations.reads import confirmed_for_documents, get, list_connections
+from lucid.associations.service import ReviewError, review
+from lucid.config import settings
+from lucid.db import async_session
+from lucid.ingest.acquire import acquire_note
+from lucid.ingest.normalize import NormalizedDocument
+from lucid.ingest.service import _get_or_create_source, store_evidence
+from lucid.models.knowledge import (
     AssociationDecision,
     AssociationObservation,
     AssociationProposal,
@@ -26,17 +26,17 @@ from hermione.models.knowledge import (
     DocumentStatus,
     UnderstandingRun,
 )
-from hermione.understanding.class_rules import validate_rows
-from hermione.understanding.corrections import effective, project, snapshot
-from hermione.understanding.evidence import build_envelope
-from hermione.understanding.registry import definitions
-from hermione.understanding.service import (
+from lucid.understanding.class_rules import validate_rows
+from lucid.understanding.corrections import effective, project, snapshot
+from lucid.understanding.evidence import build_envelope
+from lucid.understanding.registry import definitions
+from lucid.understanding.service import (
     correct_understanding,
     get_understanding,
     policy_generation,
     stage_generations,
 )
-from hermione.understanding.validation import annotate
+from lucid.understanding.validation import annotate
 
 
 @pytest.fixture(autouse=True)
@@ -324,7 +324,7 @@ async def test_source_change_and_deletion_remove_current_facts(monkeypatch):
     async with async_session() as session:
         assert await confirmed_for_documents(session, [a, b]) == []
         assert (await get(session, uuid.UUID(card["id"])))["status"] == "needs_review"
-    from hermione.docs.service import delete_document
+    from lucid.docs.service import delete_document
 
     await delete_document(a)
     async with async_session() as session:
@@ -359,7 +359,7 @@ async def test_disabled_pilot_stops_assisted_reads_and_generation(monkeypatch):
     monkeypatch.setattr(settings, "associations_enabled", False)
     assert await cards() == []
     assert (await run(a))["status"] == "disabled"
-    from hermione.docs.service import get_document
+    from lucid.docs.service import get_document
 
     assert await get_document(a) is not None
 
@@ -367,7 +367,7 @@ async def test_disabled_pilot_stops_assisted_reads_and_generation(monkeypatch):
 async def test_review_http_boundary_and_restore_rejected_pair(monkeypatch):
     import httpx
 
-    from hermione.api.app import create_app
+    from lucid.api.app import create_app
 
     a, b = await document(), await document()
     await approve(monkeypatch, a, b)
@@ -397,7 +397,7 @@ async def test_review_http_boundary_and_restore_rejected_pair(monkeypatch):
 
 
 async def test_missing_scope_and_ambiguous_objects_have_explicit_coverage(monkeypatch):
-    from hermione.associations.service import document_connections
+    from lucid.associations.service import document_connections
 
     a = await document(scope=None)
     await approve(monkeypatch, a)
@@ -420,7 +420,7 @@ async def test_visible_limit_has_a_resumable_cursor(monkeypatch):
 
 
 async def test_deferred_expiry_reappears_and_original_retry_is_idempotent(monkeypatch):
-    from hermione.models.knowledge import AssociationReview
+    from lucid.models.knowledge import AssociationReview
 
     a, b = await document(), await document()
     await approve(monkeypatch, a, b)
@@ -441,11 +441,11 @@ async def test_deferred_expiry_reappears_and_original_retry_is_idempotent(monkey
 async def test_answer_and_cached_session_cannot_keep_withdrawn_confirmation(monkeypatch):
     from unittest.mock import AsyncMock
 
-    from hermione.associations.cache import ConnectionContextChanged
-    from hermione.associations.context import answer_context
-    from hermione.intelligence.service import complete_session, create_session, get_session
-    from hermione.query.service import ChunkResult, answer
-    from hermione.understanding.evidence import fingerprint
+    from lucid.associations.cache import ConnectionContextChanged
+    from lucid.associations.context import answer_context
+    from lucid.intelligence.service import complete_session, create_session, get_session
+    from lucid.query.service import ChunkResult, answer
+    from lucid.understanding.evidence import fingerprint
 
     a, b = await document(), await document()
     await approve(monkeypatch, a, b)
@@ -461,9 +461,9 @@ async def test_answer_and_cached_session_cannot_keep_withdrawn_confirmation(monk
         )
         for index, key in enumerate([a, b])
     ]
-    monkeypatch.setattr("hermione.query.service.search_chunks", AsyncMock(return_value=chunks))
+    monkeypatch.setattr("lucid.query.service.search_chunks", AsyncMock(return_value=chunks))
     model = AsyncMock(return_value="A possible match")
-    monkeypatch.setattr("hermione.llm.answer", model)
+    monkeypatch.setattr("lucid.llm.answer", model)
     result = await answer("Are they related?")
     assert "confirmed_connections" not in model.call_args.kwargs
     assert result.connection_context["fingerprint"] == fingerprint(None)
@@ -495,7 +495,7 @@ async def test_answer_and_cached_session_cannot_keep_withdrawn_confirmation(monk
         await review(uuid.UUID(card["id"]), decision(current_card))
         return "Outdated hypothesis"
 
-    monkeypatch.setattr("hermione.llm.answer", changing_model)
+    monkeypatch.setattr("lucid.llm.answer", changing_model)
     with pytest.raises(ConnectionContextChanged):
         await answer("Are they related?")
 
@@ -503,9 +503,9 @@ async def test_answer_and_cached_session_cannot_keep_withdrawn_confirmation(monk
 async def test_search_expansion_and_mcp_use_only_current_confirmed_pairs(monkeypatch):
     import json
 
-    from hermione.mcp.server import confirmed_document_connections
-    from hermione.models.knowledge import Link
-    from hermione.query.service import QueryScope, SearchResult, _expand_with_related
+    from lucid.mcp.server import confirmed_document_connections
+    from lucid.models.knowledge import Link
+    from lucid.query.service import QueryScope, SearchResult, _expand_with_related
 
     a, b = await document(), await document()
     await approve(monkeypatch, a, b)
@@ -530,18 +530,18 @@ async def test_search_expansion_and_mcp_use_only_current_confirmed_pairs(monkeyp
 async def test_native_worker_commits_suggestions_and_activity_without_models(monkeypatch):
     from unittest.mock import AsyncMock
 
-    from hermione.associations.queue import enqueue
-    from hermione.models.knowledge import ActivityEvent
-    from hermione.workers import app
+    from lucid.associations.queue import enqueue
+    from lucid.models.knowledge import ActivityEvent
+    from lucid.workers import app
 
     a, b = await document(), await document()
     await approve(monkeypatch, a, b)
     monkeypatch.setattr(
-        "hermione.llm._get_client",
+        "lucid.llm._get_client",
         lambda: (_ for _ in ()).throw(AssertionError("No inference client")),
     )
     monkeypatch.setattr(
-        "hermione.understanding.runtime.LocalRuntime.classify",
+        "lucid.understanding.runtime.LocalRuntime.classify",
         AsyncMock(side_effect=AssertionError("No classifier")),
     )
     async with app.open_async():
@@ -577,8 +577,8 @@ def policy(builder_id="order-correspondence", scopes=None, **extra):
 async def test_registered_policy_confirms_through_shared_writer_and_retains_lineage(
     monkeypatch, class_id
 ):
-    from hermione.associations.context import answer_context
-    from hermione.associations.policies import apply_policies, validate_rules
+    from lucid.associations.context import answer_context
+    from lucid.associations.policies import apply_policies, validate_rules
 
     builder = next(value for value in builders().values() if value.class_id == class_id)
     a, b = await document(class_id), await document(class_id)
@@ -615,7 +615,7 @@ async def test_registered_policy_confirms_through_shared_writer_and_retains_line
 async def test_personal_veto_survives_restore_material_versions_and_policy_edits(
     monkeypatch, action
 ):
-    from hermione.associations.policies import apply_policies, validate_rules
+    from lucid.associations.policies import apply_policies, validate_rules
 
     a, b = await document(), await document()
     await approve(monkeypatch, a, b)
@@ -660,7 +660,7 @@ async def test_personal_veto_survives_restore_material_versions_and_policy_edits
     ],
 )
 async def test_policy_refuses_nonqualifying_or_inactive_matches(monkeypatch, case):
-    from hermione.associations.policies import apply_policies, validate_rules
+    from lucid.associations.policies import apply_policies, validate_rules
 
     args = (
         {
@@ -724,7 +724,7 @@ async def test_policy_refuses_nonqualifying_or_inactive_matches(monkeypatch, cas
 
 
 async def test_policy_and_personal_decision_serialize_without_duplicate_confirmation(monkeypatch):
-    from hermione.associations.policies import apply_policies, validate_rules
+    from lucid.associations.policies import apply_policies, validate_rules
 
     a, b = await document(), await document()
     await approve(monkeypatch, a, b)
@@ -747,9 +747,9 @@ async def test_policy_and_personal_decision_serialize_without_duplicate_confirma
 
 
 async def test_native_refresh_applies_policy_and_reports_count_without_inference(monkeypatch):
-    from hermione.associations.policies import validate_rules
-    from hermione.models.knowledge import ActivityEvent
-    from hermione.workers.associations import refresh_associations
+    from lucid.associations.policies import validate_rules
+    from lucid.models.knowledge import ActivityEvent
+    from lucid.workers.associations import refresh_associations
 
     a, b = await document(), await document()
     await approve(monkeypatch, a, b)
@@ -785,7 +785,7 @@ async def test_native_refresh_applies_policy_and_reports_count_without_inference
     ],
 )
 def test_invalid_permission_settings_fail_closed_without_input_disclosure(value):
-    from hermione.config import Settings
+    from lucid.config import Settings
 
     with pytest.raises(ValueError, match="ASSOCIATION_POLICIES is invalid") as error:
         Settings(_env_file=None, association_policies=value)
@@ -806,7 +806,7 @@ async def test_review_request_cannot_impersonate_policy_or_grant_new_permission(
 
 
 async def test_policy_reconfirmation_after_source_revert_creates_new_audit_decision(monkeypatch):
-    from hermione.associations.policies import apply_policies, validate_rules
+    from lucid.associations.policies import apply_policies, validate_rules
 
     a, b = await document(), await document()
     await approve(monkeypatch, a, b)

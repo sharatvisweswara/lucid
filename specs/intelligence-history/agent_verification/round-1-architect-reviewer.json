@@ -5,15 +5,15 @@
     {
       "id": "A1",
       "severity": "CRITICAL",
-      "location": "specs/intelligence-history/README.md — Phase 2, Step 3; src/hermione/api/routers/__init__.py",
+      "location": "specs/intelligence-history/README.md — Phase 2, Step 3; src/lucid/api/routers/__init__.py",
       "title": "Router registration plan is incomplete — __init__.py must also be updated",
-      "description": "app.py imports routers via `from hermione.api.routers import (capabilities, ..., query, ...)`. Those names resolve through `src/hermione/api/routers/__init__.py`, which has an explicit import list and __all__. The plan says 'Add intelligence import + entry in the router loop in app.py' but does NOT mention updating routers/__init__.py. If only app.py is changed, the import will fail with ImportError at startup because `intelligence` is not exported from the package __init__.py.",
-      "recommendation": "Add `intelligence` to both the import block and `__all__` in `src/hermione/api/routers/__init__.py` as part of Phase 2, Step 3. Explicitly call this out in the phase steps so the implementer doesn't miss it."
+      "description": "app.py imports routers via `from lucid.api.routers import (capabilities, ..., query, ...)`. Those names resolve through `src/lucid/api/routers/__init__.py`, which has an explicit import list and __all__. The plan says 'Add intelligence import + entry in the router loop in app.py' but does NOT mention updating routers/__init__.py. If only app.py is changed, the import will fail with ImportError at startup because `intelligence` is not exported from the package __init__.py.",
+      "recommendation": "Add `intelligence` to both the import block and `__all__` in `src/lucid/api/routers/__init__.py` as part of Phase 2, Step 3. Explicitly call this out in the phase steps so the implementer doesn't miss it."
     },
     {
       "id": "A2",
       "severity": "HIGH",
-      "location": "specs/intelligence-history/README.md — Architecture diagram, BackgroundTask hooks; src/hermione/db.py",
+      "location": "specs/intelligence-history/README.md — Architecture diagram, BackgroundTask hooks; src/lucid/db.py",
       "title": "BackgroundTask async session lifecycle is ambiguous — risk of session-after-response-close",
       "description": "FastAPI BackgroundTasks run after the response is sent but within the same event loop iteration. `record_session` must open its own DB session. If the implementer wraps the call with `async with async_session() as session:` inside `record_session`, that is fine. But the plan does not specify whether `record_session` takes a session argument or manages its own. If the caller passes in a request-scoped session (which routers don't currently use, but might), that session could be closed by the time the background task runs. The spec says nothing about this contract.",
       "recommendation": "Explicitly specify in the plan that `record_session` is session-autonomous: it must call `async_session()` internally and own the session lifetime. Never accept a session parameter. State this in the service module docstring requirement. This matches the pattern used by all other service functions in this codebase (query/service.py, docs/service.py, etc.)."
@@ -45,7 +45,7 @@
     {
       "id": "A6",
       "severity": "MEDIUM",
-      "location": "specs/intelligence-history/README.md — Phase 2, schemas; src/hermione/api/schemas.py",
+      "location": "specs/intelligence-history/README.md — Phase 2, schemas; src/lucid/api/schemas.py",
       "title": "RecentIntelligenceItemModel field set is unspecified — TypeScript contract gap",
       "description": "The schemas.py docstring explicitly states 'Field names and shapes here are canonical — they match the TypeScript types in web/src/data/types.ts exactly.' The plan names `RecentIntelligenceItemModel` but does not define its fields. Without knowing what fields are returned, the TypeScript frontend type cannot be written, and the schema may be implemented inconsistently. At minimum the shape needs: id, mode, query, preview, updated_at.",
       "recommendation": "Enumerate the fields and their types for all four new Pydantic models in the spec before Phase 2 implementation begins. Match them to the TypeScript types that will need to be written in web/src/data/types.ts."

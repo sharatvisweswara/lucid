@@ -21,7 +21,7 @@ export const STREAM_IDS = {
   calendar: "a1000001-0000-4000-8000-000000000003",
   failingRss: "a1000001-0000-4000-8000-000000000004",
   disabledRss: "a1000001-0000-4000-8000-000000000005",
-  githubHermione: "a1000001-0000-4000-8000-000000000006",
+  githubLucid: "a1000001-0000-4000-8000-000000000006",
   jiraEng: "a1000001-0000-4000-8000-000000000007",
 } as const;
 
@@ -135,11 +135,11 @@ export const streams: Stream[] = [
     config: null,
   },
   {
-    id: STREAM_IDS.githubHermione,
+    id: STREAM_IDS.githubLucid,
     kind: "github",
     mode: "capture",
-    url: "https://github.com/hermione-project/hermione",
-    title: "hermione-project/hermione",
+    url: "https://github.com/lucid-project/lucid",
+    title: "lucid-project/lucid",
     enabled: true,
     poll_interval_seconds: 3600,
     last_polled_at: hoursAgo(0.5),
@@ -147,7 +147,7 @@ export const streams: Stream[] = [
     consecutive_failures: 0,
     last_error: null,
     created_at: daysAgo(7),
-    config: { repos: ["hermione-project/hermione"] },
+    config: { repos: ["lucid-project/lucid"] },
   },
   {
     id: STREAM_IDS.jiraEng,
@@ -277,7 +277,7 @@ export const documents: Record<string, Document> = {
   }),
   [DOC_IDS.manualNote]: doc({
     id: DOC_IDS.manualNote,
-    title: "Meeting notes — Hermione UI kickoff",
+    title: "Meeting notes — Lucid UI kickoff",
     status: "ready",
     content_type: "text/markdown",
     normalized_content:
@@ -406,12 +406,12 @@ ${"Lorem ipsum dolor sit amet. ".repeat(80)}`,
   }),
   [DOC_IDS.entityRich]: doc({
     id: DOC_IDS.entityRich,
-    title: "Hermione architecture overview",
+    title: "Lucid architecture overview",
     status: "ready",
     content_type: "text/markdown",
     normalized_content:
-      "Hermione uses Postgres with pgvector, Docling for parsing, and an MCP server for interoperability. Ollama provides local-first AI.",
-    summary: { abstract: null, summary:"Hermione stack: Postgres/pgvector, Docling, MCP, Ollama." },
+      "Lucid uses Postgres with pgvector, Docling for parsing, and an MCP server for interoperability. Ollama provides local-first AI.",
+    summary: { abstract: null, summary:"Lucid stack: Postgres/pgvector, Docling, MCP, Ollama." },
     source_name: "note",
     source_meta: {},
     url: null,
@@ -479,7 +479,7 @@ ${"Lorem ipsum dolor sit amet. ".repeat(80)}`,
     status: "ready",
     content_type: "text/markdown",
     normalized_content:
-      "# feat(retrieval): implement hybrid search endpoint with RRF reranking\n\nAuthor: octocat\nState: open\nURL: https://github.com/hermione-project/hermione/pull/42\n\nImplements the `/api/search` endpoint combining pgvector ANN search with full-text tsvector, reranked via RRF. Closes ENG-123.\n\n## Changes\n- Add `HybridRetriever` class\n- Wire up RRF scoring in `query/service.py`\n- Add integration tests for combined recall",
+      "# feat(retrieval): implement hybrid search endpoint with RRF reranking\n\nAuthor: octocat\nState: open\nURL: https://github.com/lucid-project/lucid/pull/42\n\nImplements the `/api/search` endpoint combining pgvector ANN search with full-text tsvector, reranked via RRF. Closes ENG-123.\n\n## Changes\n- Add `HybridRetriever` class\n- Wire up RRF scoring in `query/service.py`\n- Add integration tests for combined recall",
     summary: {
       abstract: null,
       summary:
@@ -487,7 +487,7 @@ ${"Lorem ipsum dolor sit amet. ".repeat(80)}`,
     },
     source_name: "github",
     source_meta: {
-      repo: "hermione-project/hermione",
+      repo: "lucid-project/lucid",
       number: 42,
       author: "octocat",
       state: "open",
@@ -496,12 +496,12 @@ ${"Lorem ipsum dolor sit amet. ".repeat(80)}`,
       milestone: "v1.0",
       created_at: daysAgo(3),
       updated_at: daysAgo(0.5),
-      url: "https://github.com/hermione-project/hermione/pull/42",
+      url: "https://github.com/lucid-project/lucid/pull/42",
     },
-    url: "https://github.com/hermione-project/hermione/pull/42",
-    stream_id: STREAM_IDS.githubHermione,
+    url: "https://github.com/lucid-project/lucid/pull/42",
+    stream_id: STREAM_IDS.githubLucid,
     stream_kind: "github",
-    external_id: "hermione-project/hermione#42",
+    external_id: "lucid-project/lucid#42",
     error_message: null,
     created_at: daysAgo(3),
     updated_at: daysAgo(0.5),
@@ -583,7 +583,7 @@ export const inboxMeta: Record<
 export const entities: EntityResult[] = [
   {
     entity_id: 1,
-    name: "Hermione",
+    name: "Lucid",
     entity_type: "product",
     description: "Local-first knowledge engine",
     document_count: 8,
@@ -648,7 +648,7 @@ export const documentLinks: Record<string, DocumentLink[]> = {
       link_type: "same-topic",
       direction: "outgoing",
       score: 0.72,
-      evidence: "Shared discussion of Hermione architecture",
+      evidence: "Shared discussion of Lucid architecture",
     },
   ],
   [DOC_IDS.entityRich]: [
@@ -792,7 +792,7 @@ export const searchResults: SearchResult[] = [
     document_id: DOC_IDS.entityRich,
     title: documents[DOC_IDS.entityRich]!.title,
     score: 0.81,
-    best_chunk: "Hermione uses Postgres with pgvector, Docling for parsing",
+    best_chunk: "Lucid uses Postgres with pgvector, Docling for parsing",
     summary: documents[DOC_IDS.entityRich]!.summary!.summary ?? "",
     source_name: "note",
     content_type: documents[DOC_IDS.entityRich]!.content_type,
@@ -803,7 +803,7 @@ export const searchResults: SearchResult[] = [
 export const answerFixtures: Record<string, { answer: string; citations: import("../../types").CitedChunk[] }> = {
   default: {
     answer:
-      "Hermione uses **hybrid retrieval** combining vector and full-text search with RRF reranking [1]. The stack is built on Postgres with pgvector [2], with Docling handling document parsing [3].",
+      "Lucid uses **hybrid retrieval** combining vector and full-text search with RRF reranking [1]. The stack is built on Postgres with pgvector [2], with Docling handling document parsing [3].",
     citations: [
       {
         document_id: DOC_IDS.rssArticle,
@@ -818,12 +818,12 @@ export const answerFixtures: Record<string, { answer: string; citations: import(
       {
         document_id: DOC_IDS.entityRich,
         title: documents[DOC_IDS.entityRich]!.title,
-        summary: "Hermione uses Postgres with pgvector for unified relational and vector storage.",
+        summary: "Lucid uses Postgres with pgvector for unified relational and vector storage.",
         chunk_id: 17,
         section_path: null,
         page: null,
         order: 0,
-        text: "Hermione uses Postgres with pgvector, Docling for parsing",
+        text: "Lucid uses Postgres with pgvector, Docling for parsing",
       },
       {
         document_id: DOC_IDS.manualUrl,
@@ -853,12 +853,12 @@ export const chatCitations: import("../../types").CitedChunk[] = [
   {
     document_id: DOC_IDS.entityRich,
     title: documents[DOC_IDS.entityRich]!.title,
-    summary: "Hermione uses Postgres with pgvector, Docling for parsing.",
+    summary: "Lucid uses Postgres with pgvector, Docling for parsing.",
     chunk_id: 18,
     section_path: null,
     page: null,
     order: 0,
-    text: "Hermione uses Postgres with pgvector, Docling for parsing",
+    text: "Lucid uses Postgres with pgvector, Docling for parsing",
   },
 ];
 

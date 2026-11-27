@@ -5,8 +5,8 @@ from unittest.mock import patch
 
 from typer.testing import CliRunner
 
-from hermione.cli.api_client import CLIAPIError
-from hermione.cli.app import app
+from lucid.cli.api_client import CLIAPIError
+from lucid.cli.app import app
 
 runner = CliRunner()
 
@@ -64,7 +64,7 @@ def test_feed_list_shows_stream():
         "last_polled_at": None,
     }
     with patch(
-        "hermione.cli.app._require_api_client",
+        "lucid.cli.app._require_api_client",
         return_value=_FakeClient(streams=lambda: [fake_stream]),
     ):
         result = runner.invoke(app, ["feed", "list"])
@@ -74,7 +74,7 @@ def test_feed_list_shows_stream():
 
 def test_feed_list_empty():
     with patch(
-        "hermione.cli.app._require_api_client",
+        "lucid.cli.app._require_api_client",
         return_value=_FakeClient(streams=lambda: []),
     ):
         result = runner.invoke(app, ["feed", "list"])
@@ -88,7 +88,7 @@ def test_feed_list_empty():
 
 def test_feed_add_creates_stream():
     with patch(
-        "hermione.cli.app._require_api_client",
+        "lucid.cli.app._require_api_client",
         return_value=_FakeClient(
             add_stream=lambda url: {
                 "id": str(uuid.uuid4()),
@@ -105,7 +105,7 @@ def test_feed_add_creates_stream():
 
 def test_feed_add_duplicate_informs_user():
     with patch(
-        "hermione.cli.app._require_api_client",
+        "lucid.cli.app._require_api_client",
         return_value=_FakeClient(
             add_stream=lambda _url: (_ for _ in ()).throw(
                 CLIAPIError("stream_exists", "a rss stream for this URL already exists", 409)
@@ -120,7 +120,7 @@ def test_feed_add_duplicate_informs_user():
 
 def test_feed_add_ssrf_blocked():
     with patch(
-        "hermione.cli.app._require_api_client",
+        "lucid.cli.app._require_api_client",
         return_value=_FakeClient(
             add_stream=lambda _url: (_ for _ in ()).throw(
                 CLIAPIError("ssrf_blocked", "blocked private feed URL", 400)
@@ -142,7 +142,7 @@ def test_feed_add_ssrf_blocked():
 def test_feed_remove_deletes_stream():
     stream_id = str(uuid.uuid4())
     with patch(
-        "hermione.cli.app._require_api_client",
+        "lucid.cli.app._require_api_client",
         return_value=_FakeClient(delete_stream=lambda _stream_id: None),
     ):
         result = runner.invoke(app, ["feed", "remove", stream_id])
@@ -152,7 +152,7 @@ def test_feed_remove_deletes_stream():
 def test_feed_remove_not_found():
     fake_id = str(uuid.uuid4())
     with patch(
-        "hermione.cli.app._require_api_client",
+        "lucid.cli.app._require_api_client",
         return_value=_FakeClient(
             delete_stream=lambda _stream_id: (_ for _ in ()).throw(
                 CLIAPIError("not_found", "stream not found", 404)
@@ -172,7 +172,7 @@ def test_feed_remove_not_found():
 def test_feed_reset_cursor():
     stream_id = str(uuid.uuid4())
     with patch(
-        "hermione.cli.app._require_api_client",
+        "lucid.cli.app._require_api_client",
         return_value=_FakeClient(reset_stream_cursor=lambda _stream_id: None),
     ):
         result = runner.invoke(app, ["feed", "reset-cursor", stream_id])
@@ -187,7 +187,7 @@ def test_feed_reset_cursor():
 def test_feed_poll_by_id():
     stream_id = str(uuid.uuid4())
     with patch(
-        "hermione.cli.app._require_api_client",
+        "lucid.cli.app._require_api_client",
         return_value=_FakeClient(
             poll_stream=lambda stream_id: {
                 "id": stream_id,

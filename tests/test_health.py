@@ -15,8 +15,8 @@ from pydantic import ValidationError
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-import hermione.health as health
-from hermione.config import Settings, settings
+import lucid.health as health
+from lucid.config import Settings, settings
 
 
 def configured(**kwargs):
@@ -322,7 +322,7 @@ async def test_single_flight_cache_and_disconnect(monkeypatch):
 
 
 async def test_http_liveness_bootstrap_and_library_do_not_wait_for_models(health_db, monkeypatch):
-    from hermione.api.app import create_app
+    from lucid.api.app import create_app
 
     async def handler(request):
         await asyncio.sleep(0.3)
@@ -354,8 +354,8 @@ async def test_http_liveness_bootstrap_and_library_do_not_wait_for_models(health
 
 
 async def test_api_lifespan_starts_without_database(monkeypatch):
-    import hermione.workers
-    from hermione.api.app import create_app
+    import lucid.workers
+    from lucid.api.app import create_app
 
     queue = procrastinate.App(
         connector=procrastinate.PsycopgConnector(
@@ -364,7 +364,7 @@ async def test_api_lifespan_starts_without_database(monkeypatch):
             max_size=4,
         )
     )
-    monkeypatch.setattr(hermione.workers, "app", queue)
+    monkeypatch.setattr(lucid.workers, "app", queue)
     application = create_app()
     async with (
         asyncio.timeout(0.5),
@@ -378,13 +378,13 @@ async def test_api_lifespan_starts_without_database(monkeypatch):
 
 
 async def test_health_remains_available_when_application_pool_is_full(health_db, monkeypatch):
-    import hermione.db
+    import lucid.db
 
     await health_db.execute("INSERT INTO procrastinate_workers DEFAULT VALUES")
     models_double(monkeypatch)
     pool = create_async_engine(settings.database_url, pool_size=1, max_overflow=0)
-    monkeypatch.setattr(hermione.db, "engine", pool)
-    monkeypatch.setattr(hermione.db, "_factory", async_sessionmaker(pool))
+    monkeypatch.setattr(lucid.db, "engine", pool)
+    monkeypatch.setattr(lucid.db, "_factory", async_sessionmaker(pool))
     try:
         async with pool.connect(), asyncio.timeout(0.5):
             # The only application connection is occupied by unrelated work.
@@ -403,10 +403,10 @@ def test_deployment_entrypoint_explains_heartbeat_window(tmp_path):
     env = dict(
         os.environ,
         PYTHONPATH="src",
-        HERMIONE_ENV_FILE=str(tmp_path / "absent.env"),
+        LUCID_ENV_FILE=str(tmp_path / "absent.env"),
         WORKER_HEARTBEAT_SECONDS="20",
         WORKER_STALE_SECONDS="30",
-        HERMIONE_ENCRYPTION_KEY="secret-invalid-key-must-not-be-printed",
+        LUCID_ENCRYPTION_KEY="secret-invalid-key-must-not-be-printed",
     )
     result = subprocess.run(
         [sys.executable, "scripts/docker/check_config.py"],

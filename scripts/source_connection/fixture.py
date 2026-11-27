@@ -14,22 +14,22 @@ from unittest.mock import Mock
 from sqlalchemy import text
 from sqlalchemy.engine import make_url
 
-from hermione.config import settings
+from lucid.config import settings
 
 url = make_url(settings.database_url)
-if (url.host, url.port, url.database) != ("127.0.0.1", 19432, "hermione_source_connection_test"):
+if (url.host, url.port, url.database) != ("127.0.0.1", 19432, "lucid_source_connection_test"):
     raise RuntimeError(
         "This fixture requires the dedicated loopback source-connection test database"
     )
 
 # Reuse the established selective-capture protocol double, not real IMAP traffic.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tests"))
-from hermione.api.app import app  # noqa: E402
-from hermione.db import async_session, engine  # noqa: E402
-from hermione.ingest.streams import imap  # noqa: E402
-from hermione.models.knowledge import Base  # noqa: E402
-from hermione.streams import service  # noqa: E402
-from hermione.workers import app as queue  # noqa: E402
+from lucid.api.app import app  # noqa: E402
+from lucid.db import async_session, engine  # noqa: E402
+from lucid.ingest.streams import imap  # noqa: E402
+from lucid.models.knowledge import Base  # noqa: E402
+from lucid.streams import service  # noqa: E402
+from lucid.workers import app as queue  # noqa: E402
 from test_selective_email_e2e import (  # noqa: E402
     FakeMailbox,
     StatefulFakeImap,

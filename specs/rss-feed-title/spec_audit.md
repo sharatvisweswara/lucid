@@ -10,8 +10,8 @@ When creating an RSS stream with only a URL, the backend should fetch the feed t
 
 ## Scope
 
-- `src/hermione/api/routers/streams.py`
-- `src/hermione/ingest/streams/rss.py`
+- `src/lucid/api/routers/streams.py`
+- `src/lucid/ingest/streams/rss.py`
 - `tests/test_api.py`
 - `tests/test_rss_acquire.py`
 

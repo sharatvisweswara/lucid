@@ -7,10 +7,10 @@ from unittest.mock import AsyncMock, MagicMock, call
 
 import pytest
 
-from hermione.ingest.streams import imap
-from hermione.models.knowledge import StreamKind, TriageDisposition
-from hermione.streams import service as streams
-from hermione.triage import service as triage
+from lucid.ingest.streams import imap
+from lucid.models.knowledge import StreamKind, TriageDisposition
+from lucid.streams import service as streams
+from lucid.triage import service as triage
 
 
 class Mailbox:

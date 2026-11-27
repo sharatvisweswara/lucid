@@ -10,13 +10,13 @@ import httpx
 import pytest
 from sqlalchemy import select, text
 
-from hermione.activity import recording
-from hermione.activity.service import list_activity, prune_activity
-from hermione.api.app import create_app
-from hermione.db import async_session
-from hermione.ingest.service import ingest_note
-from hermione.llm import SummaryResult
-from hermione.models.knowledge import ActivityEvent, DocumentStatus, Stream, StreamKind
+from lucid.activity import recording
+from lucid.activity.service import list_activity, prune_activity
+from lucid.api.app import create_app
+from lucid.db import async_session
+from lucid.ingest.service import ingest_note
+from lucid.llm import SummaryResult
+from lucid.models.knowledge import ActivityEvent, DocumentStatus, Stream, StreamKind
 
 
 async def emit(run_id=None, **kwargs):
@@ -34,13 +34,13 @@ def mock_ai(monkeypatch):
     async def embed(texts):
         return [[0.1, 0.2, 0.3] for _ in texts]
 
-    monkeypatch.setattr("hermione.ingest.service.embed_texts", embed)
+    monkeypatch.setattr("lucid.ingest.service.embed_texts", embed)
     monkeypatch.setattr(
-        "hermione.ingest.service.summarize",
+        "lucid.ingest.service.summarize",
         AsyncMock(return_value=SummaryResult(summary="Fixture", abstract="Fixture")),
     )
-    monkeypatch.setattr("hermione.ingest.service.extract_entities", AsyncMock(return_value=[]))
-    monkeypatch.setattr("hermione.ingest.service.derive_title", AsyncMock(return_value="Fixture"))
+    monkeypatch.setattr("lucid.ingest.service.extract_entities", AsyncMock(return_value=[]))
+    monkeypatch.setattr("lucid.ingest.service.derive_title", AsyncMock(return_value="Fixture"))
 
 
 async def stream_fixture(kind=StreamKind.rss):
@@ -119,7 +119,7 @@ async def test_pipeline_stages_optional_failure_private_error_and_transaction(
 ):
     secret = "secret-body https://host/private?token=credential password=raw"
     monkeypatch.setattr(
-        "hermione.ingest.service.extract_entities", AsyncMock(side_effect=RuntimeError(secret))
+        "lucid.ingest.service.extract_entities", AsyncMock(side_effect=RuntimeError(secret))
     )
     result = await asyncio.wait_for(ingest_note("Fixture note", title="Fixture"), timeout=5)
     assert result.status == DocumentStatus.ready
@@ -147,7 +147,7 @@ async def test_pipeline_stages_optional_failure_private_error_and_transaction(
 
 async def test_failed_embedding_preserves_swallowed_failure(mock_ai, monkeypatch):
     monkeypatch.setattr(
-        "hermione.ingest.service.embed_texts",
+        "lucid.ingest.service.embed_texts",
         AsyncMock(side_effect=RuntimeError("private provider payload")),
     )
     result = await ingest_note("Fixture failure")
@@ -167,7 +167,7 @@ async def test_inline_work_active_then_cancelled(mock_ai, monkeypatch):
         entered.set()
         await asyncio.Event().wait()
 
-    monkeypatch.setattr("hermione.ingest.service.embed_texts", slow_embed)
+    monkeypatch.setattr("lucid.ingest.service.embed_texts", slow_embed)
     task = asyncio.create_task(ingest_note("Slow fixture"))
     await asyncio.wait_for(entered.wait(), timeout=5)
     try:
@@ -210,11 +210,11 @@ async def test_journal_unavailable_preserves_ingestion_and_bounds_retries(mock_a
 
 
 async def test_no_result_rss_and_swallowed_fetch_failure():
-    from hermione.streams.service import poll_rss_stream
+    from lucid.streams.service import poll_rss_stream
 
     stream = await stream_fixture()
     with patch(
-        "hermione.ingest.streams.rss.fetch_feed", AsyncMock(return_value=([], None, None, False))
+        "lucid.ingest.streams.rss.fetch_feed", AsyncMock(return_value=([], None, None, False))
     ):
         await poll_rss_stream(stream)
     journal = await events()
@@ -222,7 +222,7 @@ async def test_no_result_rss_and_swallowed_fetch_failure():
     assert journal[-1].counts == {"discovered": 0}
     assert "no new" in journal[-1].message
     with patch(
-        "hermione.ingest.streams.rss.fetch_feed", AsyncMock(side_effect=RuntimeError("SECRET"))
+        "lucid.ingest.streams.rss.fetch_feed", AsyncMock(side_effect=RuntimeError("SECRET"))
     ):
         await poll_rss_stream(stream)
     assert (await events())[-1].status == "failed"
@@ -230,8 +230,8 @@ async def test_no_result_rss_and_swallowed_fetch_failure():
 
 
 async def test_native_queue_to_stage_to_result_and_legacy_snapshot(mock_ai):
-    from hermione.workers import app
-    from hermione.workers.pipeline import process_note
+    from lucid.workers import app
+    from lucid.workers.pipeline import process_note
 
     # Native queue work is real; model functions are fixtures.
     async with app.open_async():
@@ -249,7 +249,7 @@ async def test_native_queue_to_stage_to_result_and_legacy_snapshot(mock_ai):
     # Existing native work has current visibility without a historical backfill.
     async with async_session() as session:
         await session.execute(
-            text("ALTER TABLE procrastinate_jobs DISABLE TRIGGER hermione_activity_queue")
+            text("ALTER TABLE procrastinate_jobs DISABLE TRIGGER lucid_activity_queue")
         )
         row = await session.execute(
             text(
@@ -259,7 +259,7 @@ async def test_native_queue_to_stage_to_result_and_legacy_snapshot(mock_ai):
         )
         legacy_id = row.scalar_one()
         await session.execute(
-            text("ALTER TABLE procrastinate_jobs ENABLE TRIGGER hermione_activity_queue")
+            text("ALTER TABLE procrastinate_jobs ENABLE TRIGGER lucid_activity_queue")
         )
         await session.commit()
     legacy = (await list_activity())["active"][0]
@@ -375,8 +375,8 @@ async def test_native_delete_cancel_persists_unknown_outcome():
 async def test_selective_email_outcome_measured_without_body_fetch():
     from types import SimpleNamespace
 
-    from hermione.ingest.streams.imap import ImapMessageMetadata, ImapMetadataPoll
-    from hermione.streams.service import poll_email_stream
+    from lucid.ingest.streams.imap import ImapMessageMetadata, ImapMetadataPoll
+    from lucid.streams.service import poll_email_stream
 
     stream = await stream_fixture(StreamKind.email)
     stream.config = {"username": "fixture", "mailboxes": ["INBOX"]}
@@ -386,11 +386,11 @@ async def test_selective_email_outcome_measured_without_body_fetch():
         cursor={"uidvalidity": 2, "highest_uid": 9, "pending_metadata_uids": [], "resync": None},
     )
     with (
-        patch("hermione.streams.service.resolve_stream_secret", AsyncMock(return_value="SECRET")),
-        patch("hermione.ingest.streams.imap.connect_imap", AsyncMock(return_value=conn)),
-        patch("hermione.ingest.streams.imap.poll_imap_metadata", AsyncMock(return_value=metadata)),
-        patch("hermione.ingest.streams.imap.refresh_imap_flags", AsyncMock(return_value={})),
-        patch("hermione.ingest.streams.imap.fetch_imap_message_body", AsyncMock()) as body,
+        patch("lucid.streams.service.resolve_stream_secret", AsyncMock(return_value="SECRET")),
+        patch("lucid.ingest.streams.imap.connect_imap", AsyncMock(return_value=conn)),
+        patch("lucid.ingest.streams.imap.poll_imap_metadata", AsyncMock(return_value=metadata)),
+        patch("lucid.ingest.streams.imap.refresh_imap_flags", AsyncMock(return_value={})),
+        patch("lucid.ingest.streams.imap.fetch_imap_message_body", AsyncMock()) as body,
     ):
         await poll_email_stream(stream)
     body.assert_not_awaited()
@@ -404,9 +404,9 @@ async def test_selective_email_outcome_measured_without_body_fetch():
 
 
 async def test_immediate_queue_rolls_back_with_source_and_scheduler_records_queue():
-    from hermione.streams.queue import enqueue_stream_poll
-    from hermione.workers import app
-    from hermione.workers.streams import scheduler_tick
+    from lucid.streams.queue import enqueue_stream_poll
+    from lucid.workers import app
+    from lucid.workers.streams import scheduler_tick
 
     async with async_session() as session:
         stream = Stream(
@@ -430,13 +430,13 @@ async def test_fresh_and_repeated_migrate_only_activity_test_database():
     import logging
     import os
 
-    import hermione.db as db
-    from hermione.config import settings
-    from hermione.migrate import _apply_queue_schema, _apply_relational_schema
-    from hermione.models.knowledge import Base
+    import lucid.db as db
+    from lucid.config import settings
+    from lucid.migrate import _apply_queue_schema, _apply_relational_schema
+    from lucid.models.knowledge import Base
 
     assert settings.database_url == os.environ.get(
-        "TEST_DATABASE_URL", "postgresql+psycopg://hermione:hermione@127.0.0.1:19432/hermione_test"
+        "TEST_DATABASE_URL", "postgresql+psycopg://lucid:lucid@127.0.0.1:19432/lucid_test"
     )
     logger_states = {
         name: logger.disabled
@@ -476,7 +476,7 @@ async def test_fresh_and_repeated_migrate_only_activity_test_database():
 
 
 async def test_activity_read_deadline_cancels_work_and_hides_db_error(monkeypatch):
-    import hermione.activity.service as service
+    import lucid.activity.service as service
 
     cancelled = asyncio.Event()
 
@@ -527,12 +527,12 @@ async def test_retention_cap_and_projection_cleanup_are_bounded():
 async def test_swallowed_invalid_model_output_is_visible_without_changing_result(
     mock_ai, monkeypatch
 ):
-    from hermione.llm import _parse_entity_json
+    from lucid.llm import _parse_entity_json
 
     async def invalid_entities(*args, **kwargs):
         return _parse_entity_json("PRIVATE invalid provider payload")
 
-    monkeypatch.setattr("hermione.ingest.service.extract_entities", invalid_entities)
+    monkeypatch.setattr("lucid.ingest.service.extract_entities", invalid_entities)
     result = await ingest_note("Fixture malformed optional model response")
     assert result.status == DocumentStatus.ready
     journal = await events()
@@ -542,7 +542,7 @@ async def test_swallowed_invalid_model_output_is_visible_without_changing_result
 
 
 async def test_native_state_failure_is_503_even_with_existing_journal(monkeypatch):
-    import hermione.activity.service as service
+    import lucid.activity.service as service
 
     await recording.record(
         run_id="job:123", job_id=123, category="processing", status="running", stage="embed"
@@ -559,7 +559,7 @@ async def test_native_state_failure_is_503_even_with_existing_journal(monkeypatc
 
 
 async def test_native_snapshot_completion_race_and_retry_do_not_fabricate_running(monkeypatch):
-    import hermione.activity.service as service
+    import lucid.activity.service as service
 
     async with async_session() as session:
         worker_id = await session.scalar(
@@ -616,13 +616,13 @@ async def test_native_snapshot_completion_race_and_retry_do_not_fabricate_runnin
             await session.commit()
         async with async_session() as session:
             await session.execute(
-                text("ALTER TABLE procrastinate_jobs DISABLE TRIGGER hermione_activity_queue")
+                text("ALTER TABLE procrastinate_jobs DISABLE TRIGGER lucid_activity_queue")
             )
             await session.execute(
                 text("UPDATE procrastinate_jobs SET status='todo' WHERE id=:id"), {"id": job_id}
             )
             await session.execute(
-                text("ALTER TABLE procrastinate_jobs ENABLE TRIGGER hermione_activity_queue")
+                text("ALTER TABLE procrastinate_jobs ENABLE TRIGGER lucid_activity_queue")
             )
             await session.commit()
         active = (await list_activity())["active"]

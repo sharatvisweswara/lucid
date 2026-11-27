@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Hermione is a private, single-user, local-first knowledge engine. It ingests heterogeneous content (URLs, PDFs, markdown, DOCX, XLSX, notes, audio/video), normalizes everything into canonical knowledge objects, enriches them with AI (summaries, entities, relationships), and exposes the corpus two ways: through an MCP server for AI clients, and through a local web UI (served by a FastAPI HTTP API) for human exploration.
+Lucid is a private, single-user, local-first knowledge engine. It ingests heterogeneous content (URLs, PDFs, markdown, DOCX, XLSX, notes, audio/video), normalizes everything into canonical knowledge objects, enriches them with AI (summaries, entities, relationships), and exposes the corpus two ways: through an MCP server for AI clients, and through a local web UI (served by a FastAPI HTTP API) for human exploration.
 
 The full product vision is in `docs/vision.md`.
 
@@ -12,7 +12,7 @@ The full product vision is in `docs/vision.md`.
 
 - **Language**: Python
 - **Database**: Postgres + pgvector (relational, metadata, and vector storage unified)
-- **Integration surface**: MCP server as the interoperability layer for AI clients; a local web UI on a thin FastAPI HTTP API (`src/hermione/api/`) for human exploration. Both wrap the same service functions — neither holds business logic. See `docs/architecture/web-ui.md`.
+- **Integration surface**: MCP server as the interoperability layer for AI clients; a local web UI on a thin FastAPI HTTP API (`src/lucid/api/`) for human exploration. Both wrap the same service functions — neither holds business logic. See `docs/architecture/web-ui.md`.
 - **Retrieval**: Hybrid (vector + full-text + metadata filtering) with RRF reranking
 - **Graph strategy**: GraphRAG-lite in Postgres (entities and typed relationships stored as relational data, no separate graph DB)
 - **Processing model**: Async background workers via procrastinate (Postgres-backed task queue)
@@ -25,7 +25,7 @@ The full product vision is in `docs/vision.md`.
 | Component | Purpose |
 |---|---|
 | MCP server | Exposes tools and resources to AI clients |
-| HTTP API (`src/hermione/api/`) | FastAPI layer under `/api`; thin JSON adapters over the service functions for the web UI |
+| HTTP API (`src/lucid/api/`) | FastAPI layer under `/api`; thin JSON adapters over the service functions for the web UI |
 | Web UI (`web/`) | React + TypeScript app; inbox-first three-pane shell over a typed `dataClient` seam (mock or HTTP) |
 | Ingest service | Accepts content from files, URLs, notes, feeds, email, calendar |
 | Background workers | Async parsing, transcription, enrichment, indexing |

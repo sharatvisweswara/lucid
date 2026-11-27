@@ -178,16 +178,16 @@ citations formatted in prose.
 ### Backend and worker plan
 
 1. Add report Pydantic schemas beside the existing intelligence models in
-   `src/hermione/api/schemas.py`: create response, full report response, and
+   `src/lucid/api/schemas.py`: create response, full report response, and
    validated result/evidence/section models. Extend the recent-item response
    union so report rows use `mode: "report"` without changing the valid session
    modes.
 2. Add the migration and `IntelligenceReport` ORM model in
-   `src/hermione/models/knowledge.py`. Add a focused
-   `src/hermione/intelligence/reports.py` service for find-or-create, fetch,
+   `src/lucid/models/knowledge.py`. Add a focused
+   `src/lucid/intelligence/reports.py` service for find-or-create, fetch,
    transition, retry, and recent-list operations. Keep the existing
    `intelligence/service.py` contract for Ask/Search intact.
-3. Add thin routes in `src/hermione/api/routers/intelligence.py`:
+3. Add thin routes in `src/lucid/api/routers/intelligence.py`:
    - `POST /api/intelligence/sessions/{session_id}/report` returns `202` for a
      newly queued report and `200` for its existing row. It accepts only a ready
      Ask session and returns `409` for pending/failed source sessions and `422`
@@ -198,12 +198,12 @@ citations formatted in prose.
    - Extend `GET /api/intelligence/recent` to merge report rows with current
      Ask/Search/Chat rows by `updated_at`, retaining the existing limit and
      ordering behavior.
-4. Add `run_intelligence_report` to `src/hermione/workers/intelligence.py` (or
+4. Add `run_intelligence_report` to `src/lucid/workers/intelligence.py` (or
    a focused neighboring report worker) on the existing `intelligence` queue.
    It marks processing, reconstructs `QueryScopeModel` from the frozen scope,
    retrieves the bounded evidence set, handles empty evidence without an LLM
    call, invokes a narrowly scoped structured-report helper in
-   `src/hermione/llm.py`, validates the response, and completes or fails the
+   `src/lucid/llm.py`, validates the response, and completes or fails the
    report. A missing row is a no-op, matching the session worker.
 5. Keep this path independent from Chat/Agno. It must not add tools, transcript
    memory, streaming events, or a second model configuration. The existing MCP
@@ -267,7 +267,7 @@ End-to-end coverage:
 - Extend the existing `task e2e` fake OpenAI-compatible server with an explicit
   structured-report fixture keyed to the already seeded Apollo corpus. It must
   return deterministic section/source IDs and never fabricate images or metrics.
-- Extend `web/e2e/hermione.spec.ts` after the existing Ask/citation path:
+- Extend `web/e2e/lucid.spec.ts` after the existing Ask/citation path:
   generate a report, poll its real worker status, assert its title and cited
   sections, click an evidence source to verify the existing detail/citation jump,
   reload the report URL, and reopen it from Recent Intelligence.

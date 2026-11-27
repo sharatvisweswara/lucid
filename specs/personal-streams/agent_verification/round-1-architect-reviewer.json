@@ -14,7 +14,7 @@
       "id": "A2",
       "severity": "CRITICAL",
       "title": "ingest_and_process has a mismatched return type annotation vs actual return value; the plan's wrapper will silently break",
-      "location": "src/hermione/ingest/service.py line 33 and 136",
+      "location": "src/lucid/ingest/service.py line 33 and 136",
       "detail": "The function is annotated -> uuid.UUID but line 136 returns 'return doc_id, final_status' — a 2-tuple. All existing callers unpack it as 'doc_id, status = await ingest_and_process(...)'. The plan's ingest_stream_item wrapper says it 'calls ingest_and_process then patches stream columns'. If the wrapper author trusts the type annotation and writes 'doc_id = await ingest_and_process(...)' without unpacking, they get a tuple assigned to doc_id, and the subsequent UPDATE patches the wrong value. This is not a new bug, but the plan does not mention it — the wrapper spec must explicitly unpack both values.",
       "fix": "Fix the annotation to -> tuple[uuid.UUID, DocumentStatus]. In the ingest_stream_item spec (Phase 1, service.py), explicitly document that the call must be 'doc_id, status = await ingest_and_process(...)' and that the wrapper should propagate the status back to the caller."
     },
@@ -85,16 +85,16 @@
     {
       "id": "A11",
       "severity": "LOW",
-      "title": "hermione feed remove does not specify cascade behavior for ingested documents",
+      "title": "lucid feed remove does not specify cascade behavior for ingested documents",
       "location": "specs/personal-streams/README.md Phase 2",
-      "detail": "Phase 2 says 'hermione feed remove <id> — delete stream (confirm if has documents?)'. The streams table FK from documents.stream_id is nullable. If the stream row is deleted, documents.stream_id becomes a dangling foreign key unless ON DELETE SET NULL is specified in the migration. The plan does not state which cascade behavior to use.",
+      "detail": "Phase 2 says 'lucid feed remove <id> — delete stream (confirm if has documents?)'. The streams table FK from documents.stream_id is nullable. If the stream row is deleted, documents.stream_id becomes a dangling foreign key unless ON DELETE SET NULL is specified in the migration. The plan does not state which cascade behavior to use.",
       "fix": "Specify ON DELETE SET NULL on documents.stream_id FK. This means removing a feed orphans its documents (they become untagged, still queryable). Document this behavior explicitly in the CLI help text: 'Documents ingested from this feed are retained but unlinked from the feed.'"
     },
     {
       "id": "A12",
       "severity": "LOW",
       "title": "pydantic_settings prefix for new stream config fields is not confirmed",
-      "location": "specs/personal-streams/README.md Phase 0, src/hermione/config.py",
+      "location": "specs/personal-streams/README.md Phase 0, src/lucid/config.py",
       "detail": "config.py uses BaseSettings with env_file='.env' but no env_prefix configured. Pydantic Settings without a prefix reads env vars by their exact field name, case-insensitive. So stream_poll_interval_seconds maps to STREAM_POLL_INTERVAL_SECONDS. The spec_audit F13 flags this but the master plan does not resolve it — it just says 'add new settings to config.py'. The plan should state the expected env var names so documentation and .env.example can be updated.",
       "fix": "Document the exact env var names in Phase 0. Example: STREAM_POLL_INTERVAL_SECONDS=3600, STREAM_BACKFILL_COUNT=20, STREAM_FAILURE_THRESHOLD=5. Update .env.example (if it exists) or add a comment block in config.py."
     }

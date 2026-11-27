@@ -24,7 +24,7 @@ shows up in the Recent Intelligence rail beside Ask and Search.
 ### CRITICAL — Decisions needed before any code
 
 None. The implementation plan already fixes the core product choices:
-Hermione-owned chat tables, one Agno agent, synchronous HTTP execution in v1,
+Lucid-owned chat tables, one Agno agent, synchronous HTTP execution in v1,
 and no Agno-managed persistent memory.
 
 ### HIGH — Should fix before launch

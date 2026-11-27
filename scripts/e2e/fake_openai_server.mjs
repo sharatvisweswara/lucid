@@ -8,10 +8,10 @@ const ENTITY_FIXTURES = [
   {
     name: "Apollo Project",
     type: "project",
-    description: "A recurring project tracked across Hermione test fixtures.",
+    description: "A recurring project tracked across Lucid test fixtures.",
   },
   {
-    name: "Hermione",
+    name: "Lucid",
     type: "product",
     description: "The knowledge workbench used to organize the fixture corpus.",
   },
@@ -105,7 +105,7 @@ function buildSummaryPayload(body) {
     body.response_format?.json_schema?.schema?.required?.includes("abstract") ?? false;
   const entities = extractEntities(userMessage).map((entity) => entity.name);
   const subject = entities.length > 0 ? entities.join(", ") : "the document";
-  const summary = `${subject} are connected in a deterministic Hermione integration fixture.`;
+  const summary = `${subject} are connected in a deterministic Lucid integration fixture.`;
 
   if (!needsAbstract) {
     return { summary };
@@ -114,7 +114,7 @@ function buildSummaryPayload(body) {
   return {
     summary,
     abstract: [
-      `${subject} appear together in Hermione's e2e corpus so the worker pipeline can produce predictable summaries, entities, and search results.`,
+      `${subject} appear together in Lucid's e2e corpus so the worker pipeline can produce predictable summaries, entities, and search results.`,
       "",
       "- Tracks Apollo Project material across note, URL, file, and seeded inbox content.",
       "- Reuses Ada Lovelace as the stable reviewer name for entity extraction.",
@@ -151,7 +151,7 @@ function deriveTitle(text) {
     return "Apollo Project Briefing";
   }
   if (text.includes("Ada Lovelace")) return "Ada Lovelace Notes";
-  return "Hermione Fixture Note";
+  return "Lucid Fixture Note";
 }
 
 function answerFromContext(body) {
@@ -160,7 +160,7 @@ function answerFromContext(body) {
   const question = compactText(questionMatch?.[1] ?? "");
   const entities = extractEntities(prompt).map((entity) => entity.name);
   if (question.toLowerCase().includes("apollo")) {
-    return `${entities.join(", ")} appear throughout the Hermione fixture corpus for the Apollo Project.`;
+    return `${entities.join(", ")} appear throughout the Lucid fixture corpus for the Apollo Project.`;
   }
   return firstSentence(prompt);
 }
@@ -198,7 +198,7 @@ function buildChatCompletion(body) {
     id: "chatcmpl-e2e",
     object: "chat.completion",
     created: Math.floor(Date.now() / 1000),
-    model: body.model ?? "hermione-e2e-chat",
+    model: body.model ?? "lucid-e2e-chat",
     choices: [
       {
         index: 0,
@@ -228,7 +228,7 @@ const server = http.createServer(async (req, res) => {
           index,
           embedding: embedText(String(input ?? "")),
         })),
-        model: body.model ?? "hermione-e2e-embed",
+        model: body.model ?? "lucid-e2e-embed",
       });
     }
 

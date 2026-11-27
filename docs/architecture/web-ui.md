@@ -1,20 +1,20 @@
 # Web UI and HTTP API
 
-How the human-facing surface of Hermione is built and how it connects to the
+How the human-facing surface of Lucid is built and how it connects to the
 backend. This is the as-built design; the route reference and run instructions live
 in `docs/guides/api.md`.
 
 ## Two surfaces, one backend
 
-Hermione exposes the corpus two ways. The MCP server serves AI clients. The web UI
+Lucid exposes the corpus two ways. The MCP server serves AI clients. The web UI
 serves the human. Desktop, mobile, and CLI clients follow the same split model:
 they are clients of the backend, not owners of backend state. All frontends sit
 on top of the same Python service functions
-(`hermione.query`, `hermione.graph`, `hermione.streams`, `hermione.triage`,
-`hermione.ingest`); neither owns business logic.
+(`lucid.query`, `lucid.graph`, `lucid.streams`, `lucid.triage`,
+`lucid.ingest`); neither owns business logic.
 
 The web UI is a standalone React app. It talks to a FastAPI HTTP layer
-(`src/hermione/api/`) mounted under `/api`. Tauri is only a shell around that web
+(`src/lucid/api/`) mounted under `/api`. Tauri is only a shell around that web
 client now; it does not start or supervise the backend.
 
 ## Mental model and layout
@@ -39,7 +39,7 @@ Each stream has a `mode` (a column on `streams`, not a config blob):
   here: the action is read it, archive it.
 - **`capture`** — items are ingested into the corpus (searchable, linkable, in Library
   and Ask) but never appear in the inbox. Email defaults here: you already triage mail
-  in a real mail client, so Hermione just preserves it, it doesn't ask you to monitor a
+  in a real mail client, so Lucid just preserves it, it doesn't ask you to monitor a
   second inbox.
 
 Mode is set per stream (kind-based default at creation, editable in Settings →
@@ -64,7 +64,7 @@ Snooze is a temporary visibility overlay, not another handled state. A future
 `snoozed_until` hides an active Inbox document from Focus while retaining it in the
 corpus; a worker releases it by clearing that field and setting `resurfaced_at`, which
 orders it ahead of ordinary newly ingested items. Snoozed items are managed in their
-own Inbox segment. Hermione does not send external reminder notifications: a running
+own Inbox segment. Lucid does not send external reminder notifications: a running
 foreground Inbox refreshes periodically and an Inbox read recovers reminders that
 became due while the worker was unavailable.
 
@@ -89,7 +89,7 @@ calls `useDocument` — there is no document to fetch.
 
 ## The HTTP API layer
 
-`src/hermione/api/` is a thin adapter, not a second implementation. Each route wraps
+`src/lucid/api/` is a thin adapter, not a second implementation. Each route wraps
 one service function and returns JSON. The structure:
 
 - `app.py` — the FastAPI app and CORS.
@@ -147,7 +147,7 @@ neutral fallback rather than breaking.
 The web app theme system is implemented as a typed registry in
 `web/src/theme/` and applied at runtime through CSS custom properties on the
 root element. Theme selection is persisted in local storage with migration from
-the legacy `hermione-theme` key. Implementation details and the add-a-theme
+the legacy `lucid-theme` key. Implementation details and the add-a-theme
 workflow are documented in `docs/architecture/themes.md` and
 `docs/guides/theme-development.md`.
 

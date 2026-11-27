@@ -1,7 +1,7 @@
 # Isolated Plaid connection spike
 
-This is an experiment under `scripts/plaid_spike/`, not a Hermione source
-integration. It imports no Hermione services, uses no database, invokes no
+This is an experiment under `scripts/plaid_spike/`, not a Lucid source
+integration. It imports no Lucid services, uses no database, invokes no
 models and does not change the running app/backend. Existing `httpx`,
 `cryptography` and `python-dotenv` dependencies are sufficient.
 
@@ -78,10 +78,10 @@ shortcut.
   reads, paid refresh, Item removal, webhooks or external model calls.
 
 State is Fernet-encrypted outside Git at
-`~/Library/Application Support/Hermione/Spikes/Plaid/`, with directory 0700 and
-files 0600. Its separate local key is not Hermione's production encryption key.
+`~/Library/Application Support/Lucid/Spikes/Plaid/`, with directory 0700 and
+files 0600. Its separate local key is not Lucid's production encryption key.
 Keep that whole directory private; encryption does not protect against someone
-who can read both its key and ciphertext. It is outside Hermione database backups.
+who can read both its key and ciphertext. It is outside Lucid database backups.
 The local page requires a process-specific capability and validates Host/Origin;
 there is no public listener or permissive CORS. Logs omit request details.
 
@@ -98,7 +98,7 @@ Do not activate a paid plan or publish anything implicitly.
 Browser Sandbox success does not certify real-bank OAuth, institution coverage,
 history quality, rate limits, consent expiration or Tauri support. Plaid has
 deprecated generic embedded Webview integrations; an entirely in-app macOS flow
-needs separate validation. Keep setup/account selection/status in Hermione where
+needs separate validation. Keep setup/account selection/status in Lucid where
 possible, with a supported bank-authentication handoff when required.
 
 Official references: [Link Web](https://plaid.com/docs/link/web/),

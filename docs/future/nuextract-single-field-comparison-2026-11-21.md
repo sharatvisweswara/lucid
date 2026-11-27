@@ -24,7 +24,7 @@ Before NuExtract ran, offline replay reproduced every archived Liquid per-case o
 
 ### Results by requested field
 
-Each domain had 16 documents, nine answerable and seven unanswerable. Each entry gives correct / wrong emitted candidates. The full table includes abstentions, reasons and source spans for every document. [Per-document comparison](/private/tmp/hermione-nuextract-single-field-Slgs3JkC/matched-test.tsv)
+Each domain had 16 documents, nine answerable and seven unanswerable. Each entry gives correct / wrong emitted candidates. The full table includes abstentions, reasons and source spans for every document. [Per-document comparison](/private/tmp/lucid-nuextract-single-field-Slgs3JkC/matched-test.tsv)
 
 | Method | Order reference | Booking reference | Release version |
 | --- | ---: | ---: | ---: |
@@ -61,4 +61,4 @@ Both used Ollama 0.30.7, 4,096 actual context, at most 128 output tokens, temper
 
 NuExtract’s first request took 3.56 s to load and returned `LO-0031` correctly. All 222 pressure samples remained normal. Swap ranged from 7,239.56 to 7,247.56 MiB. No guard fired. The API also reported 2.92 GiB device allocation, which overlaps the model allocation on unified memory. Separate runner RSS was not established. The verified disk weights remained cached and the model expired naturally. Postflight found no loaded model, normal pressure and 7,239.56 MiB swap use.
 
-The experiment used pinned NuExtract manifest `d688f2bc1405353a3fbf8e48bbbff45a49c79f81a6111adc6d2a09739cebbf91` and archived Liquid manifest `43a2444bf47a3f5afe3696c74d766e2c2c2a8f1157e15e127e3038c3f6dd125c`. The packet includes both models’ raw predictions, test cases with independent annotations, freeze receipts, native request traces, the common verifier, per-document scores, resource readings and integrity hashes. No private inputs, cloud inference or new downloads were used. [Evidence archive](/private/tmp/hermione-nuextract-single-field-Slgs3JkC/evidence.tar.gz) · [Offline reproduction instructions](/private/tmp/hermione-nuextract-single-field-Slgs3JkC/README.md)
+The experiment used pinned NuExtract manifest `d688f2bc1405353a3fbf8e48bbbff45a49c79f81a6111adc6d2a09739cebbf91` and archived Liquid manifest `43a2444bf47a3f5afe3696c74d766e2c2c2a8f1157e15e127e3038c3f6dd125c`. The packet includes both models’ raw predictions, test cases with independent annotations, freeze receipts, native request traces, the common verifier, per-document scores, resource readings and integrity hashes. No private inputs, cloud inference or new downloads were used. [Evidence archive](/private/tmp/lucid-nuextract-single-field-Slgs3JkC/evidence.tar.gz) · [Offline reproduction instructions](/private/tmp/lucid-nuextract-single-field-Slgs3JkC/README.md)

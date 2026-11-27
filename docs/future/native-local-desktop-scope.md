@@ -1,7 +1,7 @@
 # Native, local desktop scope
 
 Date: 2026-11-14. Status: **deferred by product decision on 2026-11-14**.
-Hermione retains its Python/Postgres client-server architecture and prioritizes
+Lucid retains its Python/Postgres client-server architecture and prioritizes
 easier server deployment. Reopen this proposal only after an explicit change
 in that direction. The analysis below is retained for reference, including its
 original estimates and assumptions; it is not an active implementation plan.
@@ -53,7 +53,7 @@ planning assumptions, not previously agreed product requirements.
 ## What exists today
 
 The repository is materially larger than its original five-table description:
-`src/hermione/models/knowledge.py` currently defines **19 application tables**.
+`src/lucid/models/knowledge.py` currently defines **19 application tables**.
 A simple source-line inventory finds about 18.4k Python backend lines and 16k
 TypeScript/TSX UI lines excluding frontend test files. These indicate breadth,
 not a basis for mechanically estimating a rewrite.
@@ -62,14 +62,14 @@ not a basis for mechanically estimating a rewrite.
 |---|---|---|
 | Desktop | `src-tauri/src/main.rs`, `src-tauri/tauri.conf.json` | A minimal Tauri shell exists. It does not own storage, inference, or workers. |
 | UI boundary | `web/src/data/client.ts`, `web/src/data/http/client.ts` | Tauri or Electron can retain React and replace the HTTP adapter with typed IPC, including streaming and cancellation. Swift can reuse the behavior specification, not the React views. |
-| Deployment | `docker-compose.yml`, `src/hermione/config.py` | Postgres, migration, API, and worker services are externally managed today; the client asks for a backend endpoint. |
-| Storage | `src/hermione/models/knowledge.py`, `graph/service.py`, `streams/service.py`, `triage/service.py`, `chat/turns.py` | JSONB, arrays, pgvector, PostgreSQL full-text search, advisory locks, and row locks need redesigned equivalents. Changing a connection string is insufficient. |
-| Retrieval | `src/hermione/query/service.py` | Preserve hybrid search, filtering, RRF, document deduplication, and citations; replace candidate retrieval and recalibrate scores. |
-| Jobs | `src/hermione/workers/` | Replace Procrastinate, queue locks, scheduled polls, snooze processing, chat reconciliation, and retries. |
-| Documents | `src/hermione/ingest/normalize.py`, `ingest/chunk.py` | Docling supplies structured content and page/section provenance as well as markdown. Parser replacement is a distinct workstream. |
-| AI | `src/hermione/embed.py`, `llm.py`, `chat/agent.py` | Ollama/OpenRouter endpoints and Python Agno orchestration currently power embedding, enrichment, and chat. Embedded execution requires new adapters and a bounded tool loop. |
-| Connectors/secrets | `src/hermione/ingest/streams/`, `secrets.py` | Preserve useful polling and dedup behavior; replace deployment secrets with native credential storage and reconsider OAuth assumptions. |
-| External clients | `src/hermione/mcp/server.py`, `cli/` | MCP remains useful, but needs an explicit desktop lifecycle and ownership model. |
+| Deployment | `docker-compose.yml`, `src/lucid/config.py` | Postgres, migration, API, and worker services are externally managed today; the client asks for a backend endpoint. |
+| Storage | `src/lucid/models/knowledge.py`, `graph/service.py`, `streams/service.py`, `triage/service.py`, `chat/turns.py` | JSONB, arrays, pgvector, PostgreSQL full-text search, advisory locks, and row locks need redesigned equivalents. Changing a connection string is insufficient. |
+| Retrieval | `src/lucid/query/service.py` | Preserve hybrid search, filtering, RRF, document deduplication, and citations; replace candidate retrieval and recalibrate scores. |
+| Jobs | `src/lucid/workers/` | Replace Procrastinate, queue locks, scheduled polls, snooze processing, chat reconciliation, and retries. |
+| Documents | `src/lucid/ingest/normalize.py`, `ingest/chunk.py` | Docling supplies structured content and page/section provenance as well as markdown. Parser replacement is a distinct workstream. |
+| AI | `src/lucid/embed.py`, `llm.py`, `chat/agent.py` | Ollama/OpenRouter endpoints and Python Agno orchestration currently power embedding, enrichment, and chat. Embedded execution requires new adapters and a bounded tool loop. |
+| Connectors/secrets | `src/lucid/ingest/streams/`, `secrets.py` | Preserve useful polling and dedup behavior; replace deployment secrets with native credential storage and reconsider OAuth assumptions. |
+| External clients | `src/lucid/mcp/server.py`, `cli/` | MCP remains useful, but needs an explicit desktop lifecycle and ownership model. |
 
 The older [Rust investigation](../future/rust-native-stack-investigation.md) is
 background research. Its Postgres-based rewrite and queue recommendations do not
@@ -82,7 +82,7 @@ These are complete candidate configurations, not just interchangeable shells.
 Relative footprint statements concern the app framework; model weights and
 inference can dominate memory and disk in every option.
 
-| Option | Pros | Cons | Fit for Hermione |
+| Option | Pros | Cons | Fit for Lucid |
 |---|---|---|---|
 | **SwiftUI + AppKit; Swift core** | Native controls, selection, menus, shortcuts, accessibility, window behavior, and direct Apple framework integration. No browser runtime needed for the main UI. Straightforward path to PDFKit, Vision, Keychain, and Apple Silicon inference. | Rewrite the React interface and Python services. Rich markdown reading, large lists, text selection, and keyboard behavior still require careful work; budget for AppKit. Windows/Linux would need a new UI and platform adapters. | **Recommended** when macOS experience is the primary outcome. Largest UI replacement, clearest destination. |
 | **Tauri + existing React; Rust core** | Reuse most UI code, themes, and frontend tests. Existing shell and typed data boundary provide a starting point. Embedded SQLite, Rust document libraries, and native inference are feasible. Smaller framework bundle than shipping Chromium. Cross-platform UI remains practical. | Main controls and reader remain web UI. Native polish requires platform work and possibly Swift bridges. WebKit behavior varies with macOS. Backend and job system still need replacement; Rust/TS plus native bindings increase integration work. | **Best compromise** for earlier delivery and future cross-platform reuse. |

@@ -21,11 +21,11 @@ def main():
     args = parser.parse_args()
     image = br.image_id(args.image)
     suffix = secrets.token_hex(5)
-    source_name = f"hermione-d4-source-{suffix}"
-    target_name = f"hermione-d4-target-{suffix}"
-    database = "source_hermione_d4_test"
+    source_name = f"lucid-d4-source-{suffix}"
+    target_name = f"lucid-d4-target-{suffix}"
+    database = "source_lucid_d4_test"
     fixture = Path(__file__).with_name("roundtrip_fixture.py").read_bytes()
-    with tempfile.TemporaryDirectory(prefix="hermione-d4-test-") as temp:
+    with tempfile.TemporaryDirectory(prefix="lucid-d4-test-") as temp:
         root = Path(temp)
         source_dir = root / "source"
         source_dir.mkdir(mode=0o700)
@@ -46,7 +46,7 @@ def main():
         )
         br.write_private(
             source_dir / "operator.env",
-            b"HERMIONE_ENCRYPTION_KEY=" + key + b"EMBEDDING_BASE_URL=http://127.0.0.1:9/v1\n"
+            b"LUCID_ENCRYPTION_KEY=" + key + b"EMBEDDING_BASE_URL=http://127.0.0.1:9/v1\n"
             b"LLM_OLLAMA_BASE_URL=http://127.0.0.1:9/v1\n",
         )
         config = br.topology(image, database, "pgvector/pgvector:pg17")
@@ -54,7 +54,7 @@ def main():
         config["services"]["worker"]["command"] = [
             "/app/.venv/bin/python",
             "-c",
-            "import asyncio; from hermione.workers import app; "
+            "import asyncio; from lucid.workers import app; "
             'exec("async def run():\\n async with app.open_async():\\n  '
             "await app.run_worker_async(queues=['d4-idle'])\"); asyncio.run(run())",
         ]
@@ -65,7 +65,7 @@ def main():
         archive = root / "private-backup.tar"
         try:
             source.call("up", "-d", "--no-build", "--pull", "never", "--wait", "postgres")
-            source.call("run", "--rm", "--no-deps", "-T", "api", "/app/.venv/bin/hermione-migrate")
+            source.call("run", "--rm", "--no-deps", "-T", "api", "/app/.venv/bin/lucid-migrate")
             source.call("up", "-d", "--no-build", "--pull", "never", "api", "worker")
             print(
                 source.call(
@@ -78,7 +78,7 @@ def main():
             original_env = (source_dir / "operator.env").read_bytes()
             wrong_source = original_env.decode().splitlines()
             wrong_source[0] = (
-                "HERMIONE_ENCRYPTION_KEY=" + "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+                "LUCID_ENCRYPTION_KEY=" + "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
             )
             (source_dir / "operator.env").write_text("\n".join(wrong_source) + "\n")
             try:
@@ -89,14 +89,14 @@ def main():
                             archive=archive,
                             project=source_name,
                             compose_file=[source_dir / "compose.json"],
-                            db_user="hermione",
+                            db_user="lucid",
                             database=database,
                             image=image,
                         )
                     )
                 except br.BackupError:
                     assert not archive.exists()
-                    assert not list(root.glob(".hermione-backup-*"))
+                    assert not list(root.glob(".lucid-backup-*"))
                     assert set(
                         source.call("ps", "--status", "running", "--services").decode().split()
                     ) == {"postgres", "api", "worker"}
@@ -115,7 +115,7 @@ def main():
                     archive=archive,
                     project=source_name,
                     compose_file=[source_dir / "compose.json"],
-                    db_user="hermione",
+                    db_user="lucid",
                     database=database,
                     image=image,
                 )
@@ -132,10 +132,10 @@ def main():
                 with tarfile.open(archive) as tar:
                     contents = {m.name: tar.extractfile(m).read() for m in tar.getmembers()}
                 env = contents["operator.env"].decode().splitlines()
-                env = [line for line in env if not line.startswith("HERMIONE_ENCRYPTION_KEY=")]
+                env = [line for line in env if not line.startswith("LUCID_ENCRYPTION_KEY=")]
                 if mode == "wrong":
                     env.append(
-                        "HERMIONE_ENCRYPTION_KEY=" + "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+                        "LUCID_ENCRYPTION_KEY=" + "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
                     )
                 contents["operator.env"] = ("\n".join(env) + "\n").encode()
                 manifest = json.loads(contents["manifest.json"])
@@ -158,7 +158,7 @@ def main():
                             archive=bad,
                             target=target_dir,
                             project=target_name,
-                            database="target_hermione_d4_test",
+                            database="target_lucid_d4_test",
                             image=image,
                             postgres_image="pgvector/pgvector:pg17",
                             isolated_fresh_target=True,
@@ -201,7 +201,7 @@ def main():
                         archive=bad_dump,
                         target=target_dir,
                         project=target_name,
-                        database="target_hermione_d4_test",
+                        database="target_lucid_d4_test",
                         image=image,
                         postgres_image="pgvector/pgvector:pg17",
                         isolated_fresh_target=True,
@@ -222,7 +222,7 @@ def main():
                     archive=archive,
                     target=target_dir,
                     project=target_name,
-                    database="target_hermione_d4_test",
+                    database="target_lucid_d4_test",
                     image=image,
                     postgres_image="pgvector/pgvector:pg17",
                     isolated_fresh_target=True,

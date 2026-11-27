@@ -180,7 +180,7 @@ the existing large-JS-bundle warning. The running installation was not closed.
 ## Authorized installation and live check — 2026-11-22
 
 The user subsequently authorized updating the app/backend, enabling the pipeline
-and relaunching Hermione. The installed `hermione-walkthrough` Compose project now
+and relaunching Lucid. The installed `hermione-walkthrough` Compose project now
 uses the backend/web image digests above. Shared private operator settings enable
 Tev at 8,192 tokens and NuExtract3 Q4_K_M on host Ollama; the existing summary
 provider remains local `llama3.2:3b`. No model download or hosted inference was
@@ -292,6 +292,6 @@ installed as backend image
 using the cached runtime, with operator settings unchanged. The actual native
 worker reanalyzed only that email: succeeded, **Travel only**, no extraction
 classes or objects, and a successful travel-guided summary. API readiness passed
-and Hermione was relaunched to refresh cached results. No hosted call, model
+and Lucid was relaunched to refresh cached results. No hosted call, model
 provisioning, new frontend build, or bulk backfill was needed. These scores are
 observations, not a calibrated accuracy claim.

@@ -2,17 +2,17 @@
 
 ## What was implemented
 
-### `src/hermione/cli/app.py` — `mailbox_app` sub-CLI
+### `src/lucid/cli/app.py` — `mailbox_app` sub-CLI
 - `mailbox add <username> <host> [--port] [--mailboxes] [--password]`
   - SSRF guard via `_assert_public_host` before any DB writes
-  - Stores password in OS keyring under `hermione:imap:<host>` service
+  - Stores password in OS keyring under `lucid:imap:<host>` service
   - Stream config stores `secret_ref` (keyring service name) — no secret in Postgres
   - `--password` option with `hide_input=True`; can be prompted interactively
 - `mailbox list` — table of email streams (host, mailboxes, enabled, failures, last polled)
 - `mailbox remove <stream_id>` — deletes stream, retains documents
 - `mailbox reset-cursor <stream_id>` — clears UID cursor for re-fetch
 
-### `src/hermione/mcp/server.py` — `list_mailboxes` tool
+### `src/lucid/mcp/server.py` — `list_mailboxes` tool
 - Returns ID, host, username, mailboxes, enabled status, failure count per stream
 - No passwords returned; they are OS keyring-only
 

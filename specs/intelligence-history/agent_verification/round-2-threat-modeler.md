@@ -13,7 +13,7 @@ The updated README (Phase 2, Step 2) now requires the chat endpoint to filter
 `messages` by `role == "user"` and raise `HTTPException(422)` if no user message
 remains. The endpoint extracts only `last_user_msg` content and passes that string
 to `answer()`. The messages array is never forwarded to the LLM. The system prompt
-stays hard-coded inside `hermione.llm.answer()`. A `role="system"` entry in the
+stays hard-coded inside `lucid.llm.answer()`. A `role="system"` entry in the
 caller-supplied list is silently dropped by the filter. The design assumption is
 now explicit and correct.
 

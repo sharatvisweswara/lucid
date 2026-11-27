@@ -1,7 +1,7 @@
 # Rust-Native Stack Investigation
 
 As of June 15, 2026, this note captures the current feasibility of moving
-Hermione toward a fully self-contained native app:
+Lucid toward a fully self-contained native app:
 
 - frontend packaged in Tauri
 - backend rewritten in Rust
@@ -10,7 +10,7 @@ Hermione toward a fully self-contained native app:
 
 This is a research memo, not a committed implementation plan.
 
-## Current Hermione seams that matter
+## Current Lucid seams that matter
 
 The existing code already gives us one clean boundary that makes a gradual
 rewrite possible:
@@ -18,16 +18,16 @@ rewrite possible:
 - The web UI talks to a typed `DataClient` interface and does not fetch
   directly: `web/src/data/client.ts`.
 - The FastAPI layer is intentionally thin and mounts everything under `/api`:
-  `src/hermione/api/app.py`.
+  `src/lucid/api/app.py`.
 - The web UI architecture explicitly anticipated a later native shell:
   `docs/architecture/web-ui.md`.
 
 The backend is not just CRUD. The hard parts today are:
 
-- document normalization and conversion: `src/hermione/ingest/normalize.py`
-- structure-aware chunking: `src/hermione/ingest/chunk.py`
-- hybrid retrieval and reranking: `src/hermione/query/service.py`
-- background jobs and scheduling: `src/hermione/workers/`
+- document normalization and conversion: `src/lucid/ingest/normalize.py`
+- structure-aware chunking: `src/lucid/ingest/chunk.py`
+- hybrid retrieval and reranking: `src/lucid/query/service.py`
+- background jobs and scheduling: `src/lucid/workers/`
 
 ## Finding 1: Tauri packaging is feasible now
 
@@ -43,7 +43,7 @@ Why:
 
 Practical implication:
 
-- Hermione can become a self-contained native app before the backend rewrite is
+- Lucid can become a self-contained native app before the backend rewrite is
   complete.
 - The simplest path is Tauri shell + bundled frontend + a local backend process
   on loopback.
@@ -53,7 +53,7 @@ Practical implication:
 Relevant sources:
 
 - local: `docs/architecture/web-ui.md`
-- local: `src/hermione/api/app.py`
+- local: `src/lucid/api/app.py`
 - local: `web/src/data/client.ts`
 - local: `web/src/data/http/client.ts`
 - Tauri docs: <https://tauri.app/start/>
@@ -93,7 +93,7 @@ Practical implication:
 - Treat document conversion as its own problem, not as a side effect of the API
   rewrite.
 
-## Finding 3: Docling currently does two distinct jobs for Hermione
+## Finding 3: Docling currently does two distinct jobs for Lucid
 
 Docling is not just a parser here. It provides two separate capabilities:
 
@@ -103,11 +103,11 @@ Docling is not just a parser here. It provides two separate capabilities:
 Current integration points:
 
 - conversion and canonical JSON:
-  `src/hermione/ingest/normalize.py`
+  `src/lucid/ingest/normalize.py`
 - structure-aware chunking:
-  `src/hermione/ingest/chunk.py`
+  `src/lucid/ingest/chunk.py`
 
-Hermione currently expects, directly or indirectly:
+Lucid currently expects, directly or indirectly:
 
 - Markdown output
 - a structured document object that can be serialized and later reconstructed
@@ -119,7 +119,7 @@ That combination is the real replacement target.
 
 ## Finding 4: There is no clean Rust-native Docling equivalent today
 
-There is no single mature Rust crate that clearly replaces the full Hermione
+There is no single mature Rust crate that clearly replaces the full Lucid
 Docling seam:
 
 - PDF, DOCX, XLSX, text, and HTML conversion
@@ -147,7 +147,7 @@ These are components, not a Docling substitute.
 ## Finding 5: `kreuzberg` is the strongest serious replacement candidate
 
 `kreuzberg-dev/kreuzberg` is the only investigated Rust-first project that
-looks plausibly close to Hermione's current needs.
+looks plausibly close to Lucid's current needs.
 
 What its own repo claims:
 
@@ -175,22 +175,22 @@ Useful excerpts:
 What makes it promising:
 
 - It is actually Rust-native.
-- It spans the same broad input family Hermione cares about.
+- It spans the same broad input family Lucid cares about.
 - It already thinks in terms of extraction results and chunking rather than
   simple text scraping.
 
-What remains unproven for Hermione:
+What remains unproven for Lucid:
 
-- whether its structured output cleanly maps to Hermione's exact metadata needs
+- whether its structured output cleanly maps to Lucid's exact metadata needs
 - whether chunk boundaries are deterministic enough for reprocessing
-- whether section/page/type metadata are available with the consistency Hermione
+- whether section/page/type metadata are available with the consistency Lucid
   gets from Docling's current path
 - whether its output quality on complex PDFs matches Docling closely enough
 
 Conclusion:
 
 - `kreuzberg` is worth a real spike.
-- It is not yet proven as a drop-in Docling replacement for Hermione.
+- It is not yet proven as a drop-in Docling replacement for Lucid.
 
 ## Finding 6: `transmutation` is narrower and not a full replacement
 
@@ -211,7 +211,7 @@ Relevant repo:
 
 - <https://github.com/hivellm/transmutation>
 
-Why it falls short for Hermione:
+Why it falls short for Lucid:
 
 - no clear evidence of a Docling-like canonical document model
 - no clear evidence of strong structure-aware chunk metadata
@@ -221,29 +221,29 @@ Why it falls short for Hermione:
 Conclusion:
 
 - `transmutation` is a plausible utility component.
-- It is not a convincing primary replacement for the Hermione Docling seam.
+- It is not a convincing primary replacement for the Lucid Docling seam.
 
 ## Finding 7: The best Rust-native replacement for Procrastinate is Fang
 
-For Hermione's current worker model, `fang` is the closest semantic match to
+For Lucid's current worker model, `fang` is the closest semantic match to
 Procrastinate.
 
-### What Hermione needs from Procrastinate today
+### What Lucid needs from Procrastinate today
 
 Current behavior in the codebase:
 
 - Postgres-backed durable jobs:
-  `src/hermione/workers/__init__.py`
+  `src/lucid/workers/__init__.py`
 - named queues such as `poll`, `ingest`, and `intelligence`:
-  `src/hermione/workers/pipeline.py`,
-  `src/hermione/workers/streams.py`,
-  `src/hermione/workers/intelligence.py`
+  `src/lucid/workers/pipeline.py`,
+  `src/lucid/workers/streams.py`,
+  `src/lucid/workers/intelligence.py`
 - periodic cron scheduling:
-  `scheduler_tick` in `src/hermione/workers/streams.py`
+  `scheduler_tick` in `src/lucid/workers/streams.py`
 - duplicate suppression through queueing locks:
-  `src/hermione/workers/streams.py`
+  `src/lucid/workers/streams.py`
 - schema bootstrap outside Alembic:
-  `ensure_procrastinate_schema` in `src/hermione/launcher.py`
+  `ensure_procrastinate_schema` in `src/lucid/launcher.py`
 
 The required feature set is therefore:
 
@@ -279,11 +279,11 @@ Useful repo facts as of June 15, 2026:
 - current docs.rs stable line: `0.10.4`
 - repo README already documents `0.11.0-rc1`
 
-Why Fang fits Hermione best:
+Why Fang fits Lucid best:
 
 - cron jobs map directly to `scheduler_tick`
 - unique tasks map closely to current queueing-lock behavior
-- task types map well to Hermione's current queue partitioning
+- task types map well to Lucid's current queue partitioning
 - it keeps the operational model simple: DB-backed workers with explicit task
   structs and retries
 
@@ -324,14 +324,14 @@ Why `sqlxmq` is attractive:
 Why it is not the best direct Procrastinate replacement:
 
 - no first-class cron/periodic scheduling story comparable to Fang's docs
-- no obvious built-in unique-task API matching Hermione's current duplicate
+- no obvious built-in unique-task API matching Lucid's current duplicate
   suppression ergonomics
 - would likely require a custom scheduler layer and custom dedupe policy
 
 Conclusion:
 
 - `sqlxmq` is the best low-level Postgres queue foundation.
-- It is not the best drop-in replacement for Hermione's current worker model.
+- It is not the best drop-in replacement for Lucid's current worker model.
 
 ### 3. Apalis + apalis-postgres
 
@@ -360,20 +360,20 @@ Why Apalis is interesting:
 
 - probably the broadest and most active ecosystem
 - strong for complex worker pipelines
-- useful if Hermione later wants richer middleware or workflows
+- useful if Lucid later wants richer middleware or workflows
 
 Why it is not the cleanest replacement here:
 
 - it is more of a general job-processing framework than a direct Procrastinate
   substitute
-- the ergonomic fit for Hermione's current cron + dedupe + typed queue model is
+- the ergonomic fit for Lucid's current cron + dedupe + typed queue model is
   less obvious than Fang's
 - the current `1.0.0-rc` state adds some churn risk
 
 Conclusion:
 
 - Apalis is credible.
-- It is a heavier conceptual shift than Fang for Hermione.
+- It is a heavier conceptual shift than Fang for Lucid.
 
 ### 4. Rexecutor
 
@@ -398,7 +398,7 @@ Why it is not the recommendation:
 Conclusion:
 
 - promising ideas
-- too early for Hermione to standardize on
+- too early for Lucid to standardize on
 
 ## Queue recommendation
 
@@ -407,7 +407,7 @@ use **Fang**.
 
 Why:
 
-- it matches Hermione's current needs directly
+- it matches Lucid's current needs directly
 - cron scheduling is first-class
 - unique tasks cover the current queueing-lock pattern
 - retries and task-type-specific workers are already built in
@@ -428,12 +428,12 @@ Short version:
 1. Keep the frontend as-is and package it in Tauri.
 2. Rewrite the API/query/runtime layers in Rust.
 3. Replace Procrastinate with Fang.
-4. Spike Kreuzberg against Hermione's exact normalize/chunk metadata contract.
+4. Spike Kreuzberg against Lucid's exact normalize/chunk metadata contract.
 5. Keep a small Python conversion sidecar only if the Rust document stack still
    fails parity on PDFs.
 
 ## One-sentence conclusion
 
-Hermione can become a native Rust/Tauri app incrementally, but the hard problem
+Lucid can become a native Rust/Tauri app incrementally, but the hard problem
 is not the web shell or the queue layer; it is reproducing Docling-quality
 document structure and chunk metadata in a Rust-native stack.

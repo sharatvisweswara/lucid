@@ -13,11 +13,11 @@ to the same sessions table so history is unified across all three modes.
 **In:**
 - `intelligence_sessions` DB table + Alembic migration
 - `IntelligenceSession` SQLAlchemy model
-- `src/hermione/intelligence/` service module (`record_session`, `list_recent`)
-- `src/hermione/api/routers/intelligence.py` router (2 endpoints)
-- New Pydantic schemas in `src/hermione/api/schemas.py`
-- Hooks in `src/hermione/api/routers/query.py` (`answer`, `search` endpoints)
-- Router registration in `src/hermione/api/app.py`
+- `src/lucid/intelligence/` service module (`record_session`, `list_recent`)
+- `src/lucid/api/routers/intelligence.py` router (2 endpoints)
+- New Pydantic schemas in `src/lucid/api/schemas.py`
+- Hooks in `src/lucid/api/routers/query.py` (`answer`, `search` endpoints)
+- Router registration in `src/lucid/api/app.py`
 - Tests in `tests/test_intelligence.py`
 
 **Out (explicitly):**
@@ -78,7 +78,7 @@ record_session (upsert — must use atomic INSERT ... ON CONFLICT DO UPDATE):
 1. Write the migration file manually in `migrations/versions/` with a fresh hex
    prefix (do NOT use `task migrate:new` — that runs autogenerate which will
    diff existing tables and may produce noise). Pick a prefix not already used.
-2. Add `IntelligenceSession` to `src/hermione/models/knowledge.py`.
+2. Add `IntelligenceSession` to `src/lucid/models/knowledge.py`.
 
 Schema notes:
 - `id UUID PRIMARY KEY DEFAULT gen_random_uuid()`
@@ -98,7 +98,7 @@ Schema notes:
 
 **Files modified:**
 - `migrations/versions/<hex>_intelligence_sessions.py` (new)
-- `src/hermione/models/knowledge.py` (add model)
+- `src/lucid/models/knowledge.py` (add model)
 
 **Tests added:**
 - `tests/test_intelligence.py` — `test_model_exists`: smoke test that the
@@ -115,8 +115,8 @@ no existing tables affected.
 **Goal:** `record_session` upsert and `list_recent` query.
 
 **Steps:**
-1. Create `src/hermione/intelligence/__init__.py`.
-2. Create `src/hermione/intelligence/service.py` with both functions.
+1. Create `src/lucid/intelligence/__init__.py`.
+2. Create `src/lucid/intelligence/service.py` with both functions.
 
 Implementation requirements:
 - `record_session` is session-autonomous: calls `async_session()` internally,
@@ -132,8 +132,8 @@ Implementation requirements:
   so exceptions never propagate out of background tasks.
 
 **Files modified:**
-- `src/hermione/intelligence/__init__.py` (new)
-- `src/hermione/intelligence/service.py` (new)
+- `src/lucid/intelligence/__init__.py` (new)
+- `src/lucid/intelligence/service.py` (new)
 
 **Tests added:**
 - `tests/test_intelligence.py` — `test_record_session_insert`,
@@ -162,22 +162,22 @@ Implementation requirements:
    - `ChatResponseModel`: `message: ChatMessageResponseModel`
    - `ChatMessageResponseModel`: `id: str`, `role: str`, `content: str`,
      `citations: list[Citation]`
-2. Create `src/hermione/api/routers/intelligence.py`.
+2. Create `src/lucid/api/routers/intelligence.py`.
    - Chat endpoint must: filter `messages` by `role == "user"`; raise
      `HTTPException(status_code=422)` if no user message; extract last user
      message content; call `answer()`; return `ChatResponseModel`.
-3. Update `src/hermione/api/routers/__init__.py` — add `intelligence` to
+3. Update `src/lucid/api/routers/__init__.py` — add `intelligence` to
    imports and `__all__`.
 4. Add `intelligence` to the router loop in `app.py`.
 5. Update `query.py` — add `BackgroundTasks` to `answer` and `search`,
    call `record_session`.
 
 **Files modified:**
-- `src/hermione/api/schemas.py`
-- `src/hermione/api/routers/intelligence.py` (new)
-- `src/hermione/api/routers/__init__.py`
-- `src/hermione/api/app.py`
-- `src/hermione/api/routers/query.py`
+- `src/lucid/api/schemas.py`
+- `src/lucid/api/routers/intelligence.py` (new)
+- `src/lucid/api/routers/__init__.py`
+- `src/lucid/api/app.py`
+- `src/lucid/api/routers/query.py`
 
 **Tests added:**
 - `tests/test_intelligence.py` — `test_get_recent_empty`,

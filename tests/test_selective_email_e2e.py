@@ -16,9 +16,9 @@ from unittest.mock import AsyncMock, patch
 import pytest
 from sqlalchemy import select, update
 
-from hermione.config import settings
-from hermione.db import async_session
-from hermione.models.knowledge import (
+from lucid.config import settings
+from lucid.db import async_session
+from lucid.models.knowledge import (
     Document,
     DocumentStatus,
     EmailMessageLocation,
@@ -28,7 +28,7 @@ from hermione.models.knowledge import (
     StreamTriageLedger,
     TriageDisposition,
 )
-from hermione.streams.service import create_stream
+from lucid.streams.service import create_stream
 
 
 @dataclass
@@ -203,7 +203,7 @@ async def _fake_indexer(calls: list[str], acquired, _source_name, stream_id, ext
 
 
 async def _poll_with_fake(stream_id, conn: StatefulFakeImap, indexed: list[str]) -> AsyncMock:
-    from hermione.streams.service import _poll_email_stream
+    from lucid.streams.service import _poll_email_stream
 
     stream = await _stream(stream_id)
     assert stream is not None
@@ -214,14 +214,14 @@ async def _poll_with_fake(stream_id, conn: StatefulFakeImap, indexed: list[str])
     attachments = AsyncMock()
     with (
         patch(
-            "hermione.streams.service.resolve_stream_secret", new=AsyncMock(return_value="secret")
+            "lucid.streams.service.resolve_stream_secret", new=AsyncMock(return_value="secret")
         ),
-        patch("hermione.ingest.streams.imap.connect_imap", new=AsyncMock(return_value=conn)),
+        patch("lucid.ingest.streams.imap.connect_imap", new=AsyncMock(return_value=conn)),
         patch(
-            "hermione.streams.service.ingest_stream_item",
+            "lucid.streams.service.ingest_stream_item",
             side_effect=fake_indexer,
         ),
-        patch("hermione.streams.service.ingest_email_attachments", new=attachments),
+        patch("lucid.streams.service.ingest_email_attachments", new=attachments),
     ):
         await _poll_email_stream(stream)
     return attachments

@@ -5,9 +5,9 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from hermione.mcp.server import mcp
-from hermione.models.knowledge import StreamKind
-from hermione.streams.service import create_stream, get_streams
+from lucid.mcp.server import mcp
+from lucid.models.knowledge import StreamKind
+from lucid.streams.service import create_stream, get_streams
 
 
 def _get_tool(name: str):
@@ -25,7 +25,7 @@ def _get_tool(name: str):
 
 @pytest.mark.asyncio
 async def test_add_feed_creates_stream():
-    with patch("hermione.streams.setup.validate_source", AsyncMock(return_value="My Feed")):
+    with patch("lucid.streams.setup.validate_source", AsyncMock(return_value="My Feed")):
         result = await _get_tool("add_feed")(url="https://mcp-add.example.com/feed")
     assert "My Feed" in result
     assert "sync queued" in result
@@ -33,7 +33,7 @@ async def test_add_feed_creates_stream():
 
 @pytest.mark.asyncio
 async def test_add_feed_ssrf_blocked():
-    with patch("hermione.ingest.streams.rss._is_private_ip", return_value=True):
+    with patch("lucid.ingest.streams.rss._is_private_ip", return_value=True):
         result = await _get_tool("add_feed")(url="https://192.168.1.1/feed")
     assert "Could not validate" in result
 
@@ -42,7 +42,7 @@ async def test_add_feed_ssrf_blocked():
 async def test_add_feed_title_strips_markdown_metacharacters():
     """Feed titles must be sanitized before appearing in MCP responses."""
     with patch(
-        "hermione.streams.setup.validate_source", AsyncMock(return_value="[Injected](evil://x)")
+        "lucid.streams.setup.validate_source", AsyncMock(return_value="[Injected](evil://x)")
     ):
         result = await _get_tool("add_feed")(url="https://mcp-safe.example.com/feed")
     assert "evil://" not in result

@@ -123,7 +123,7 @@ frozen core sources and exact native request payloads describe this comparison.
 
 On the M4 Pro 24 GiB host, the resumed trace records normal pressure in 659/682
 samples and warning pressure in 23 samples. Swap starts at 7,124 MiB, peaks at
-7,212.56 MiB and ends at 7,148.56 MiB. Background Hermione activity loaded Llama
+7,212.56 MiB and ends at 7,148.56 MiB. Background Lucid activity loaded Llama
 during the run; peak summed Ollama-reported allocation was about 5.28 GiB,
 including both models, with NuExtract reporting about 3.10 GiB at 8K. These are
 allocation metadata, not exclusive physical RAM or process RSS. No CPU/GPU

@@ -21,10 +21,10 @@ interface AppShellProps {
   showDetail?: boolean;
 }
 
-const RAIL_KEY = "hermione-rail-collapsed";
-const DETAIL_KEY = "hermione-detail-collapsed";
-const RAIL_WIDTH_KEY = "hermione-rail-width";
-const DETAIL_WIDTH_KEY = "hermione-detail-width";
+const RAIL_KEY = "lucid-rail-collapsed";
+const DETAIL_KEY = "lucid-detail-collapsed";
+const RAIL_WIDTH_KEY = "lucid-rail-width";
+const DETAIL_WIDTH_KEY = "lucid-detail-width";
 const RAIL_MIN = 200;
 const RAIL_MAX = 420;
 const RAIL_DEFAULT = 260;

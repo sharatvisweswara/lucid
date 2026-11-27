@@ -1,6 +1,6 @@
 # Theme Runtime
 
-How Hermione's web theming works in the current implementation.
+How Lucid's web theming works in the current implementation.
 
 ## Overview
 
@@ -30,12 +30,12 @@ which map to those CSS variables in `web/src/index.css`.
 ## Startup and persistence
 
 1. `web/src/main.tsx` calls `applyStoredThemeOnLoad()` before React renders.
-2. Runtime resolves the theme id from `hermione-theme-id`.
-3. If missing, legacy key `hermione-theme` is migrated (`light`/`dark` -> theme id).
+2. Runtime resolves the theme id from `lucid-theme-id`.
+3. If missing, legacy key `lucid-theme` is migrated (`light`/`dark` -> theme id).
 4. If neither exists, fallback uses `prefers-color-scheme` and default ids.
 5. Runtime writes all theme variables to `document.documentElement.style`.
 
-The selected theme id is persisted as `hermione-theme-id`.
+The selected theme id is persisted as `lucid-theme-id`.
 
 ## Application model
 

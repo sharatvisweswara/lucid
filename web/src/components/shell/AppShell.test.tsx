@@ -75,7 +75,7 @@ describe("AppShell narrow detail takeover", () => {
     (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean })
       .IS_REACT_ACT_ENVIRONMENT = true;
     window.localStorage.clear();
-    window.localStorage.setItem("hermione-detail-width", "612");
+    window.localStorage.setItem("lucid-detail-width", "612");
     mocks.selectedId = "doc-1";
     mocks.setSelected.mockReset();
   });
@@ -108,7 +108,7 @@ describe("AppShell narrow detail takeover", () => {
     expect(main.classList.contains("hidden")).toBe(false);
     expect(aside.style.width).toBe("612px");
     expect(view.container.querySelector('[aria-label="Resize detail panel"]')).not.toBeNull();
-    expect(window.localStorage.getItem("hermione-detail-width")).toBe("612");
+    expect(window.localStorage.getItem("lucid-detail-width")).toBe("612");
     await view.unmount();
   });
 

@@ -37,7 +37,7 @@ $ uv run pytest tests/ -q --ignore=tests/test_intelligence.py
 No compiled artifacts. Import verified.
 
 ## Before vs after
-- Before: `hermione.intelligence` module did not exist
+- Before: `lucid.intelligence` module did not exist
 - After: `record_session`, `list_recent`, `first_sentence` all importable and tested
 
 ## Deviation from plan

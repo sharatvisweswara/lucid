@@ -2,7 +2,7 @@
 
 ## What the user asked for
 
-Build a desktop Tauri shell for Hermione and run the backend as sidecars. The
+Build a desktop Tauri shell for Lucid and run the backend as sidecars. The
 smallest useful product is a native window loading the existing web UI while a
 sidecar starts the existing local backend runtime: embedded Postgres,
 migrations, FastAPI, and worker.
@@ -24,7 +24,7 @@ migrations, FastAPI, and worker.
 #### F1. Backend lifecycle must stay single-owner
 - **Spec said:** Backend should run as sidecars.
 - **Problem:** A separate Tauri-side process manager for Postgres/API/worker
-  would duplicate `hermione up` and make shutdown and env generation drift.
+  would duplicate `lucid up` and make shutdown and env generation drift.
 - **Recommendation:** Add a `desktop-backend` CLI path that reuses launcher
   helpers and one sidecar executable that invokes it.
 - **Decision required:** No. This follows the approved diagram.

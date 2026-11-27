@@ -64,7 +64,7 @@ The five general stages:
 2. **Schedule.** A recurring background job periodically enqueues a poll for
    each enabled subscription. procrastinate is already the task queue; it can
    run periodic tasks, so no new scheduling dependency is required. The worker
-   process (`hermione-worker`) must be running for streams to advance, which is
+   process (`lucid-worker`) must be running for streams to advance, which is
    a behavioral change from today's synchronous CLI ingestion.
 
 3. **Discover and deduplicate.** A poll fetches candidate items, computes a
@@ -130,7 +130,7 @@ manual ingestion untouched (both columns stay null).
 
 Streams need durable background jobs, recurring scheduling, and a way to run
 cheap polling concurrently while serializing expensive enrichment. The queue is
-**Procrastinate** (already a dependency, already wired in `hermione.workers`).
+**Procrastinate** (already a dependency, already wired in `lucid.workers`).
 The reasoning and the alternatives considered are recorded in the decision below;
 the rest of this document treats Procrastinate as fixed.
 
@@ -162,7 +162,7 @@ polls. The model:
   roll back the others.
 
 The new periodic and poll tasks live alongside `process_url` and friends in the
-`hermione.workers` package (already covered by the app's `import_paths`).
+`lucid.workers` package (already covered by the app's `import_paths`).
 
 ### Queue topology and local-model concurrency
 
@@ -325,7 +325,7 @@ This is the one genuinely new concern email adds. Credentials must never touch
 Postgres or logs.
 
 - The `streams` row stores `secret_ref` only — a stable lookup id (for example
-  `hermione/imap/<stream_id>`).
+  `lucid/imap/<stream_id>`).
 - The password or app-specific password lives in the OS keyring via the `keyring`
   library. On macOS that's the Keychain; the same code uses Secret Service on
   Linux and Credential Locker on Windows, so no platform branching is needed.
@@ -435,12 +435,12 @@ New management commands and tools, mirroring the existing ingest surface.
 
 | Surface | Addition | Purpose |
 |---|---|---|
-| CLI | `hermione feed add <url>` | Subscribe to an RSS feed, discover title, optional immediate backfill |
-| CLI | `hermione feed list` | Show feeds with status, last poll, failure count |
-| CLI | `hermione feed remove <id>` | Unsubscribe (decide whether to keep past items) |
-| CLI | `hermione feed poll [<id>]` | Force a poll now, for testing without waiting on the scheduler |
-| CLI | `hermione mailbox add <host> <user>` | Add an IMAP account; prompts for the password and stores it in the keyring |
-| CLI | `hermione mailbox list` / `remove` / `poll` | Manage and force-poll email streams |
+| CLI | `lucid feed add <url>` | Subscribe to an RSS feed, discover title, optional immediate backfill |
+| CLI | `lucid feed list` | Show feeds with status, last poll, failure count |
+| CLI | `lucid feed remove <id>` | Unsubscribe (decide whether to keep past items) |
+| CLI | `lucid feed poll [<id>]` | Force a poll now, for testing without waiting on the scheduler |
+| CLI | `lucid mailbox add <host> <user>` | Add an IMAP account; prompts for the password and stores it in the keyring |
+| CLI | `lucid mailbox list` / `remove` / `poll` | Manage and force-poll email streams |
 | MCP | `add_feed`, `list_feeds`, `remove_feed` | Let an AI client manage RSS subscriptions |
 | MCP | `list_mailboxes` (no credential entry) | Let an AI client see email streams; secrets are entered via the CLI, not MCP |
 
@@ -546,7 +546,7 @@ autonomous; stage 6 exposes it to AI clients.
 
 Email then reuses stages 1 and 4–5 unchanged and adds:
 
-7. `keyring` integration and `hermione mailbox add` (prompt + store credential).
+7. `keyring` integration and `lucid mailbox add` (prompt + store credential).
 8. IMAP acquire adapter (`aioimaplib` + stdlib `email`) producing
    `AcquiredContent` with `source = email`; UID/UIDVALIDITY cursor and
    Message-ID dedup.

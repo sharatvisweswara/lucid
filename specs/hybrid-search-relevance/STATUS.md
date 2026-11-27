@@ -38,7 +38,7 @@ evidence-weighted RRF -> direct document/chunk results
 ## Not done
 
 - Eval corpus tuning. The ranking constants are visible in
-  `src/hermione/query/service.py` and should be adjusted once real queries are
+  `src/lucid/query/service.py` and should be adjusted once real queries are
   available.
 
 ## Review note

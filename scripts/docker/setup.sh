@@ -7,7 +7,7 @@ if [ ! -f docker-compose.yml ] || [ ! -f .env.example ]; then
     echo 'Run scripts/docker/setup.sh from the repository root.' >&2
     exit 1
 fi
-config_file=${HERMIONE_ENV_FILE:-.env}
+config_file=${LUCID_ENV_FILE:-.env}
 if [ ! -e "$config_file" ]; then
     cp .env.example "$config_file"
     chmod 600 "$config_file"
@@ -20,8 +20,8 @@ config_dir=$(dirname "$config_file")
 config_name=$(basename "$config_file")
 # Explicitly forward an exported key so provisioning detects conflicts instead
 # of silently choosing a different key from Compose's env_file.
-if [ "${HERMIONE_ENCRYPTION_KEY+x}" = x ]; then
-    set -- --env HERMIONE_ENCRYPTION_KEY
+if [ "${LUCID_ENCRYPTION_KEY+x}" = x ]; then
+    set -- --env LUCID_ENCRYPTION_KEY
 else
     set --
 fi
@@ -29,6 +29,6 @@ docker compose --env-file "$config_file" run --rm --no-deps \
     "$@" \
     --user "$(id -u):$(id -g)" \
     --volume "$config_dir:/operator" \
-    --env "HERMIONE_ENV_FILE=/operator/$config_name" \
-    migrate /app/.venv/bin/hermione secrets ensure-key --env-file "/operator/$config_name"
+    --env "LUCID_ENV_FILE=/operator/$config_name" \
+    migrate /app/.venv/bin/lucid secrets ensure-key --env-file "/operator/$config_name"
 echo 'Provisioning complete. Edit model endpoints, then run the explicit model check before ingest.'

@@ -2,11 +2,11 @@
 
 Use the API's component report to distinguish a reachable server from a usable
 processing stack. Run the existing CLI against an explicit origin or the saved
-`hermione endpoint set` origin:
+`lucid endpoint set` origin:
 
 ```sh
-hermione endpoint diagnostics http://127.0.0.1:8000
-hermione endpoint diagnostics
+lucid endpoint diagnostics http://127.0.0.1:8000
+lucid endpoint diagnostics
 curl --max-time 6 http://127.0.0.1:8000/api/health/ready
 ```
 
@@ -45,9 +45,9 @@ Inspect warnings even when the HTTP status is 200.
 | Component / code | Check | Operator action |
 |---|---|---|
 | `database_unavailable` | Dedicated, bounded Postgres connection and `SELECT 1` | Check `DATABASE_URL`, credentials, network and Postgres logs; do not reset data |
-| `schema_unavailable` / `schema_mismatch` | Alembic revisions match this release's migration bundle; documents and pgvector are available | Run the matching release's `hermione-migrate` (Compose: `docker compose run --rm migrate`); inspect migration failures before restarting services |
-| `queue_unavailable` | Procrastinate heartbeat/defer/fetch functions and queue tables are queryable | Inspect migration logs and installed Procrastinate schema; `hermione-migrate` installs a fresh queue but does not repair a partial/existing queue schema automatically |
-| `worker_missing_or_stale` | At least one native Procrastinate durable heartbeat is fresh | Start/restart `hermione-worker` (Compose: `docker compose up -d worker`); check worker DB access and logs |
+| `schema_unavailable` / `schema_mismatch` | Alembic revisions match this release's migration bundle; documents and pgvector are available | Run the matching release's `lucid-migrate` (Compose: `docker compose run --rm migrate`); inspect migration failures before restarting services |
+| `queue_unavailable` | Procrastinate heartbeat/defer/fetch functions and queue tables are queryable | Inspect migration logs and installed Procrastinate schema; `lucid-migrate` installs a fresh queue but does not repair a partial/existing queue schema automatically |
+| `worker_missing_or_stale` | At least one native Procrastinate durable heartbeat is fresh | Start/restart `lucid-worker` (Compose: `docker compose up -d worker`); check worker DB access and logs |
 | `queue_delayed` (warning) | Due job count, oldest due age, running jobs and jobs with absent/stale owning workers | Inspect backlog, model/parser throughput, worker logs and stalled jobs; assess interrupted jobs before retrying side effects |
 | `model_configuration_invalid` | Selected model URL, key and name are structurally valid | Correct that component's `BASE_URL`, `API_KEY`, and `MODEL`; restart API/worker to load configuration |
 | `model_endpoint_unavailable` | Bounded authenticated `GET /models` succeeds with a valid catalog | Check the selected server, routing, credentials, catalog response size and API compatibility |
@@ -119,8 +119,8 @@ task backend:logs -- worker
 
 The Python API, worker and migration entrypoints write to stdout/stderr; direct
 host runs appear in their launching terminal. Stock Compose uses Docker's
-configured logging driver and has no separate Hermione log-file directory.
-Inspect model-server logs on the configured model host. `HERMIONE_LOG_LEVEL`
+configured logging driver and has no separate Lucid log-file directory.
+Inspect model-server logs on the configured model host. `LUCID_LOG_LEVEL`
 controls backend Python verbosity.
 
 The readiness JSON is designed for safe sharing. Ordinary application logs can
@@ -133,7 +133,7 @@ redact excerpts before sharing. Avoid pasting `.env`, `docker compose config`,
 Verified from the D0/D1 baseline `6a958cb` on macOS arm64 using Python 3.13.11,
 Procrastinate 3.8.1, and the existing disposable pgvector/Postgres service at
 `127.0.0.1:19432`. Every reset and smoke mutation targeted the dedicated
-`hermione_d2_test` database; no production or shared E2E database was reset.
+`lucid_d2_test` database; no production or shared E2E database was reset.
 Postgres reported `17.12 (Debian 17.12-1.pgdg12+1)`; the disposable DB image
 was `docker.io/pgvector/pgvector:pg17`, local image ID
 `sha256:ea96e1a928194d1e68177f53a4d05cf972ce6bbf2eeff6d7e94b447b95c6395c`.
@@ -142,14 +142,14 @@ Final backend verification passed **542 tests with 2 opt-in Ollama skips** in
 15.76 seconds; full backend/test Ruff checks and `git diff --check` passed.
 
 ```sh
-PYTHONPATH=src TEST_DATABASE_URL=postgresql+psycopg://hermione:hermione@127.0.0.1:19432/hermione_d2_test \
-  /Users/sharat/Projects/hermione/.venv/bin/python -m pytest -q
-/Users/sharat/Projects/hermione/.venv/bin/ruff check src/ tests/
+PYTHONPATH=src TEST_DATABASE_URL=postgresql+psycopg://lucid:lucid@127.0.0.1:19432/lucid_d2_test \
+  /Users/sharat/Projects/lucid/.venv/bin/python -m pytest -q
+/Users/sharat/Projects/lucid/.venv/bin/ruff check src/ tests/
 ```
 
-For the disposable smoke, subprocesses ran `python -m hermione.api.app`,
-`python -m hermione.migrate` twice, the real `hermione.workers.run.main`, and
-`python -m hermione.cli.app endpoint diagnostics <local-origin>` with
+For the disposable smoke, subprocesses ran `python -m lucid.api.app`,
+`python -m lucid.migrate` twice, the real `lucid.workers.run.main`, and
+`python -m lucid.cli.app endpoint diagnostics <local-origin>` with
 `PYTHONPATH=src`, an absent env-file path, the dedicated database, local model
 double endpoints, and heartbeat/stale windows of 1/3 seconds. An additional
 registered async fixture job slept for eight seconds on the real worker's

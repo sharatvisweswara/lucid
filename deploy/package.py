@@ -43,12 +43,12 @@ def main():
     if args.output.exists():
         p.error("output already exists; select a fresh artifact path")
     with tempfile.TemporaryDirectory() as tmp:
-        name = f"hermione-{args.version}-{args.platform.replace('/', '-')}"
+        name = f"lucid-{args.version}-{args.platform.replace('/', '-')}"
         folder = Path(tmp) / name
         folder.mkdir()
         for filename in (
             "compose.yaml",
-            "hermione",
+            "lucid",
             "provision.py",
             "operator.env.example",
             "teller.compose.example.yaml",
@@ -65,11 +65,11 @@ def main():
         ).strip()
         (folder / "release.env").write_text(
             f"# {args.version}; source revision {revision}\n"
-            "HERMIONE_PROJECT=hermione\n"
-            f"HERMIONE_PLATFORM={args.platform}\n"
-            f"HERMIONE_BACKEND_IMAGE={args.backend}\nHERMIONE_WEB_IMAGE={args.web}\n"
-            f"HERMIONE_POSTGRES_IMAGE={POSTGRES}\n"
-            "HERMIONE_API_PORT=8000\nHERMIONE_WEB_PORT=4173\n"
+            "LUCID_PROJECT=lucid\n"
+            f"LUCID_PLATFORM={args.platform}\n"
+            f"LUCID_BACKEND_IMAGE={args.backend}\nLUCID_WEB_IMAGE={args.web}\n"
+            f"LUCID_POSTGRES_IMAGE={POSTGRES}\n"
+            "LUCID_API_PORT=8000\nLUCID_WEB_PORT=4173\n"
         )
         files = sorted(folder.iterdir())
         (folder / "SHA256SUMS").write_text(

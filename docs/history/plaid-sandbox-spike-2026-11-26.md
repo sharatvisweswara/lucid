@@ -1,7 +1,7 @@
 # Plaid read-only spike — 2026-11-26
 
 Outcome: **Sandbox connection/data path passed**. Real-bank eligibility,
-Production access and the Hermione source integration are not accepted by this
+Production access and the Lucid source integration are not accepted by this
 experiment. The user explicitly deferred free Trial setup until public naming
 and repository requirements can be addressed; no public repository, remote Git
 change, naming change or Trial application was created.
@@ -99,7 +99,7 @@ Next, after the user resolves the public name/repository issue: verify the
 dashboard free Trial entitlement, choose one real account, run the same bounded
 flow without wasting Item slots, then assess data quality before integration.
 No real-bank keys are needed to finish this Sandbox phase. Do not publish the
-current private Hermione repository to satisfy the application.
+current private Lucid repository to satisfy the application.
 
 For UX, browser Link was tested; Tauri/macOS embedded onboarding was not. Plaid
 deprecates generic embedded Webviews and OAuth banks can require their own

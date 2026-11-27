@@ -2,7 +2,7 @@
 
 ## Outcome and scope
 
-Milestone 6 makes a private, single-user Hermione server straightforward to
+Milestone 6 makes a private, single-user Lucid server straightforward to
 install, connect to, diagnose, back up, and upgrade. Keep Python, FastAPI,
 Procrastinate, Postgres/pgvector, Docling, and independent clients. Docker
 Compose remains the deployment baseline. The native/embedded monolith is
@@ -19,7 +19,7 @@ Docker CLI 28.1.1/Compose 2.35.1. No Docker Desktop or other-engine acceptance
 is implied, and the configured engine was not changed.
 
 Use private GHCR packages in personal `SharatVisweswara` (canonical login
-`sharatvisweswara`), with repository `sharatvisweswara/hermione`. Every GitHub
+`sharatvisweswara`), with repository `sharatvisweswara/lucid`. Every GitHub
 resource for this app stays in the personal namespace; never use the work
 organization. Verify owner and package privacy before publication, and ask if
 the destination is unclear. The initial release candidate is `v0.1.0-rc.1`,
@@ -82,9 +82,9 @@ linux/arm64, not a cross-platform release claim. Combined main verification
 passed 516 backend tests (2 skipped) and all five browser workflows.
 
 - Define one operator-facing configuration inventory matching
-  `src/hermione/config.py`; correct `.env.example`, model defaults, and guide
+  `src/lucid/config.py`; correct `.env.example`, model defaults, and guide
   examples. Decide which values are required, optional, and sensitive.
-- Reuse or extend the existing `hermione secrets ensure-key` path to provision
+- Reuse or extend the existing `lucid secrets ensure-key` path to provision
   one persistent key. Preserve an existing key on repeated setup; never
   regenerate it on container startup or disclose it in diagnostics.
 - Wire the same key into API and worker, with Slack OAuth configuration where
@@ -155,14 +155,14 @@ Actual private registry publication, attestations and pulled-digest installation
 remain open. User deferred local registry login until after local checks.
 
 Local checks are complete. Publication attempts
-[43702149209](https://github.com/sharatvisweswara/hermione/actions/runs/43702149209)
-and [43702888949](https://github.com/sharatvisweswara/hermione/actions/runs/43702888949)
+[43702149209](https://github.com/sharatvisweswara/lucid/actions/runs/43702149209)
+and [43702888949](https://github.com/sharatvisweswara/lucid/actions/runs/43702888949)
 stopped at early metadata verification before image builds/pushes. The bounded
-read-only [diagnostic](https://github.com/sharatvisweswara/hermione/actions/runs/43703655330)
+read-only [diagnostic](https://github.com/sharatvisweswara/lucid/actions/runs/43703655330)
 confirmed HTTP 400 for all five namespace-list variants with the job token;
 the selected-package HTTP 404 does not establish absence. No image was published.
 
-`417ec66` supplies an optional personal `HERMIONE_PACKAGE_READ_TOKEN` only to
+`417ec66` supplies an optional personal `LUCID_PACKAGE_READ_TOKEN` only to
 fixed personal package metadata GETs. Repository identity and publishing retain
 the job token; no broader personal repo/write/delete scope is requested. All 34
 focused policy/probe checks pass. The secret is absent and neither Docker nor
@@ -273,8 +273,8 @@ only after their acceptance criteria pass.
 
 Integration check after D0–D2, S1 screening and the D4 baseline (2026-11-14,
 `acb173f`): 586 backend tests passed with 2 opt-in Ollama skips against the
-dedicated `hermione_merge_test` database; all five unchanged `task e2e` browser
-workflows passed using exclusively reserved `hermione_e2e`. The 21 standalone
+dedicated `lucid_merge_test` database; all five unchanged `task e2e` browser
+workflows passed using exclusively reserved `lucid_e2e`. The 21 standalone
 evaluation checks also passed after integration. This does not establish D3
 released-image, authenticated remote-client or hardware acceptance.
 

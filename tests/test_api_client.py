@@ -3,7 +3,7 @@
 import httpx
 import pytest
 
-from hermione.cli.api_client import CLIAPIError, HermioneAPIClient
+from lucid.cli.api_client import CLIAPIError, LucidAPIClient
 
 
 def test_none_params_are_dropped_not_sent_as_empty():
@@ -19,7 +19,7 @@ def test_none_params_are_dropped_not_sent_as_empty():
         captured["query"] = request.url.query.decode()
         return httpx.Response(200, json={"items": []})
 
-    client = HermioneAPIClient("http://backend.test")
+    client = LucidAPIClient("http://backend.test")
     client._client = httpx.Client(base_url=client.base_url, transport=httpx.MockTransport(handler))
     with client:
         client.library(limit=50, status=None, source_type=None)
@@ -34,7 +34,7 @@ def test_entity_curation_requests_use_existing_api_contracts():
         captured.append(request)
         return httpx.Response(200, json={"operation": "merge", "entity": {}})
 
-    client = HermioneAPIClient("http://backend.test")
+    client = LucidAPIClient("http://backend.test")
     client._client = httpx.Client(base_url=client.base_url, transport=httpx.MockTransport(handler))
     with client:
         client.entities(query="Open", entity_type="organization", limit=7)
@@ -68,7 +68,7 @@ def test_entity_curation_preserves_api_error_envelope():
             json={"error": {"code": "alias_conflict", "message": "alias is owned"}},
         )
 
-    client = HermioneAPIClient("http://backend.test")
+    client = LucidAPIClient("http://backend.test")
     client._client = httpx.Client(base_url=client.base_url, transport=httpx.MockTransport(handler))
     with client, pytest.raises(CLIAPIError) as error:
         client.add_entity_alias(7, "Open AI")

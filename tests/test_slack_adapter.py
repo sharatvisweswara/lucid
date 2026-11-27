@@ -9,8 +9,8 @@ from urllib.parse import parse_qs, urlparse
 
 import pytest
 
-from hermione.config import settings
-from hermione.ingest.streams import slack
+from lucid.config import settings
+from lucid.ingest.streams import slack
 
 
 def _message(ts: str, text: str, **extra: object) -> dict:

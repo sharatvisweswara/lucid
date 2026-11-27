@@ -1,7 +1,7 @@
 # Round 1 Fixes
 
 ## A1 (CRITICAL) — routers/__init__.py missing from Phase 2
-Fixed: Phase 2 Step 3 now explicitly calls out updating `src/hermione/api/routers/__init__.py`
+Fixed: Phase 2 Step 3 now explicitly calls out updating `src/lucid/api/routers/__init__.py`
 (add `intelligence` to imports and `__all__`) as a distinct step before the `app.py` change.
 Files modified list updated accordingly.
 
@@ -41,7 +41,7 @@ Fixed: Phase 2 Step 1 now enumerates all four new Pydantic models with their fie
 ## TM1 (MEDIUM) — Prompt injection via role="system"
 Acknowledged in threat model. The chat endpoint only uses `last_user_msg` content (the
 extracted content string) as the question parameter to `answer()`. It never passes the
-messages array to the LLM. The system prompt is hard-coded inside `hermione.llm.answer()`.
+messages array to the LLM. The system prompt is hard-coded inside `lucid.llm.answer()`.
 A role="system" entry in the messages list is simply ignored by the filter. No code change
 needed; the design already avoids this by construction.
 

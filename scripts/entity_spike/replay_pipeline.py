@@ -7,10 +7,10 @@ import hashlib
 import json
 from pathlib import Path
 
-from hermione.config import settings
-from hermione.understanding.entities import REVISION, extract_view_mentions
-from hermione.understanding.runtime import LocalRuntime
-from hermione.understanding.views import View
+from lucid.config import settings
+from lucid.understanding.entities import REVISION, extract_view_mentions
+from lucid.understanding.runtime import LocalRuntime
+from lucid.understanding.views import View
 
 
 async def replay(root):

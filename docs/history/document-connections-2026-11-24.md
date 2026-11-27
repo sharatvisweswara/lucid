@@ -81,12 +81,12 @@ No new model was downloaded; its default 4,096-token runtime context was retaine
 Initial responses denied even an explicit saved confirmation. Capturing the
 actual request (1,001 prompt tokens) ruled out context exhaustion and revealed
 that the model distinguished the “current user” from “the reader.” Clarifying
-that these mean the same person and that Hermione stores the reader's
+that these mean the same person and that Lucid stores the reader's
 confirmation repaired the observed positive case. Failed intermediate responses
 are retained, not discarded as harness noise.
 
 Final paired results: without a saved edge, “No reader-confirmed connection
-exists.” With the explicit saved edge, “Yes, Hermione has a reader-confirmed
+exists.” With the explicit saved edge, “Yes, Lucid has a reader-confirmed
 connection between these documents. The connection is confirmed by the user, and
 the predicate is ‘same_order’.” Calls took 0.426 and 1.165 seconds. This is a narrow
 confirmation-status behavior check, not accuracy certification, exhaustive prompt
@@ -117,7 +117,7 @@ Installation identities and running-health receipt follow.
 ## Installed and merged
 
 Source **f38f437** is merged into local main and installed. The Tauri app was
-rebuilt offline, its ad-hoc deep signature verified, and Hermione relaunched.
+rebuilt offline, its ad-hoc deep signature verified, and Lucid relaunched.
 The executable hash matches the built bundle.
 
 - Backend arm64 image: `4fad31817d76c066560a1e3f86c3d321c5e986dbaec182d0a2925fd620006e7f`.
@@ -138,7 +138,7 @@ The executable hash matches the built bundle.
 - Pilot remains **disabled with an empty cohort**, capability is false, and actual
   proposal/confirmed tables are empty. No private reanalysis, matching, backfill
   or installation inference was started.
-- The 24-document proposed manifest is saved privately under Hermione's
+- The 24-document proposed manifest is saved privately under Lucid's
   Application Support `Pilots/document-connections-20261124` directory. All 24
   originals are retained/ready and their old results are policy-stale; bounded
   targeted reanalysis is part of the requested approval, not already running.

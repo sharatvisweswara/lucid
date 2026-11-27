@@ -29,12 +29,12 @@ summaries, but currently neither re-extracts entities nor rebuilds their links.
 1. Ordinary ingestion normalizes the document, then calls a separate entity
    extractor before scheduling the new understanding job. With understanding
    enabled, the old entity path still runs; it does not consume classification
-   or typed object output. See [ingestion](../../src/hermione/ingest/service.py).
+   or typed object output. See [ingestion](../../src/lucid/ingest/service.py).
 2. `extract_entities` uses the normal LLM provider, currently local
    `llama3.2:3b`. It receives the current display title and the first **8,000
    characters** of `normalized_content`. Email display content can already have
    undergone generative cleanup. This is not the original-evidence input used
-   by the understanding pipeline. See [extractor](../../src/hermione/llm.py).
+   by the understanding pipeline. See [extractor](../../src/lucid/llm.py).
 3. A single generic prompt requests name/type/description for six types:
    person, organization, project, product, location and event. It already warns
    against IDs, generic topics, code and weak entities. Those instructions are
@@ -237,14 +237,14 @@ still pending.
 
 ## Evidence and code locations
 
-- [Model prompt, parser and 8K-character input](../../src/hermione/llm.py).
-- [Legacy extraction and scheduling](../../src/hermione/ingest/service.py).
-- [Canonical resolution, upsert and generated links](../../src/hermione/graph/service.py).
-- [Spelling normalization](../../src/hermione/graph/names.py).
-- [Entity and document–entity schema](../../src/hermione/models/knowledge.py).
-- [Current understanding publication](../../src/hermione/understanding/service.py).
-- [Existing source anchors and strict object validation](../../src/hermione/understanding/validation.py).
-- [Private model-free audit](/private/tmp/hermione-entity-review-20261123/audit.json).
+- [Model prompt, parser and 8K-character input](../../src/lucid/llm.py).
+- [Legacy extraction and scheduling](../../src/lucid/ingest/service.py).
+- [Canonical resolution, upsert and generated links](../../src/lucid/graph/service.py).
+- [Spelling normalization](../../src/lucid/graph/names.py).
+- [Entity and document–entity schema](../../src/lucid/models/knowledge.py).
+- [Current understanding publication](../../src/lucid/understanding/service.py).
+- [Existing source anchors and strict object validation](../../src/lucid/understanding/validation.py).
+- [Private model-free audit](/private/tmp/lucid-entity-review-20261123/audit.json).
 
 Audit access used read-only transactions and bounded statements. Retained sources
 were parsed only in the backend; no document text was exported. The lexical

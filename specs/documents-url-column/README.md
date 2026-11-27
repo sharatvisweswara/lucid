@@ -81,7 +81,7 @@ API layer:
 
 **Files modified:**
 - `migrations/versions/<hash>_add_url_column_to_documents.py` (new)
-- `src/hermione/models/knowledge.py`
+- `src/lucid/models/knowledge.py`
 
 **Tests:**
 - `tests/test_pipeline.py` — assert `Document.url` is accessible (model test)
@@ -123,7 +123,7 @@ def _url_from_meta(meta: dict) -> str | None:
 ```
 
 **Files modified:**
-- `src/hermione/ingest/service.py`
+- `src/lucid/ingest/service.py`
 
 **Tests:**
 - Unit test `_url_from_meta`: whitespace input, `javascript:` URL, relative path, missing keys, priority order
@@ -158,12 +158,12 @@ def _url_from_meta(meta: dict) -> str | None:
    The `OR Document.url == url` clause MUST remain inside the `if url:` guard to prevent `url IS NULL` matching all null-url documents.
 
 **Files modified:**
-- `src/hermione/docs/service.py`
-- `src/hermione/api/schemas.py`
-- `src/hermione/api/routers/library.py`
-- `src/hermione/api/routers/documents.py`
-- `src/hermione/api/routers/inbox.py`
-- `src/hermione/streams/service.py`
+- `src/lucid/docs/service.py`
+- `src/lucid/api/schemas.py`
+- `src/lucid/api/routers/library.py`
+- `src/lucid/api/routers/documents.py`
+- `src/lucid/api/routers/inbox.py`
+- `src/lucid/streams/service.py`
 
 **Tests:**
 - `tests/test_api.py` — GET /library includes `url` field

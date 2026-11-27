@@ -6,10 +6,10 @@ authorization on 2026-11-26; see the installation record below.
 
 ## Scope and reuse
 
-Read Lucid's Teller client, poller, account mapping and bounded external-browser
-handoff source. Adapted those patterns to Hermione's encrypted Postgres secrets,
+Read Lucid Archive's Teller client, poller, account mapping and bounded external-browser
+handoff source. Adapted those patterns to Lucid's encrypted Postgres secrets,
 native queue, stream locks, observations, Activity and generic `AcquiredContent`
-pipeline. No Lucid runtime dependency, database/keychain access or actual
+pipeline. No Lucid Archive runtime dependency, database/keychain access or actual
 credential/configuration read/copy. No real Teller/bank requests or inference.
 
 The provider client permits only bounded fixed-host GET accounts, transactions
@@ -21,7 +21,7 @@ keeps the same enrollment/source identity and atomically rotates its token.
 Account/balance/transaction versions reuse the generic observation journal.
 Only transactions become documents. Original descriptions remain model input;
 structured decimal money and provider status remain authoritative. Teller values
-are already major-unit decimals; Lucid's explicit depository/credit/loan sign
+are already major-unit decimals; Lucid Archive's explicit depository/credit/loan sign
 mapping is retained with the original provider amount, and unfamiliar account
 types have unknown direction. Local-only policy applies throughout the shared
 pipeline. No shared financial orchestrator branch, association-cohort expansion,
@@ -94,9 +94,9 @@ walkthrough services were left running.
 
 ## Original activation gate (resolved by the installation below)
 
-Before reading/copying live configuration, choose whether Hermione should reuse
-Lucid's Teller application and matching mTLS certificate/key, with independent
-Hermione enrollments/encrypted tokens, or use a separately configured application.
+Before reading/copying live configuration, choose whether Lucid should reuse
+Lucid Archive's Teller application and matching mTLS certificate/key, with independent
+Lucid enrollments/encrypted tokens, or use a separately configured application.
 This is an actual configuration choice: the certificate must match the app.
 No user needs to paste a key into chat.
 
@@ -105,7 +105,7 @@ verified app/backend, and let the user complete Teller Connect and select accoun
 and history. Live institution/product eligibility, real bank authorization,
 runtime certificates, sync/reconnect and real-provider restore remain untested.
 The certificate directory is outside generic database backups and must be
-recovered separately. The handoff is Lucid's bounded capability pattern, not
+recovered separately. The handoff is Lucid Archive's bounded capability pattern, not
 an implementation of Teller signed-nonce verification or public multiuser auth.
 
 See [operator guide](../guides/teller-source.md) and the still-active
@@ -113,13 +113,13 @@ See [operator guide](../guides/teller-source.md) and the still-active
 
 ## Authorized installation — 2026-11-26
 
-The user chose reuse of Lucid's application/certificate and **development mode
+The user chose reuse of Lucid Archive's application/certificate and **development mode
 for real bank accounts**, then explicitly requested configuration, update and
-restart. The implementation read only Lucid's relevant application/certificate
+restart. The implementation read only Lucid Archive's relevant application/certificate
 settings, not its enrollment tokens, ledger or keychain. The matching PEM pair
-is current through 2029-04-21; copied into Hermione's private server-side
-directory (0700; files 0600) and mounted read-only. Lucid's files/settings were
-left unchanged. Existing Hermione secrets and unrelated operator/release settings
+is current through 2029-04-21; copied into Lucid's private server-side
+directory (0700; files 0600) and mounted read-only. Lucid Archive's files/settings were
+left unchanged. Existing Lucid secrets and unrelated operator/release settings
 were verified unchanged. Private rollback copies of configuration and the prior
 app were retained outside Git.
 
@@ -161,7 +161,7 @@ environments or script-provider fallback were changed.
 
 Live enrollment remains externally blocked until the documented script becomes
 reachable or Teller documents a working replacement. No bank token was sent in
-these checks. When available, start a fresh connection from Hermione; the
+these checks. When available, start a fresh connection from Lucid; the
 five-minute capability is removed from the browser URL and a bare-page refresh
 cannot recreate it. Backend/application installation remains healthy, but this
 does not close the real-provider acceptance gate.

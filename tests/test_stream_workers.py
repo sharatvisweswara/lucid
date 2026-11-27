@@ -7,10 +7,10 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from hermione.db import async_session
-from hermione.ingest.acquire import AcquiredContent
-from hermione.models.knowledge import Stream, StreamKind
-from hermione.streams.service import create_stream
+from lucid.db import async_session
+from lucid.ingest.acquire import AcquiredContent
+from lucid.models.knowledge import Stream, StreamKind
+from lucid.streams.service import create_stream
 
 
 async def _make_stream(
@@ -37,7 +37,7 @@ async def _make_stream(
 @pytest.mark.asyncio
 async def test_scheduler_tick_enqueues_due_streams():
     """scheduler_tick must enqueue a poll job for each enabled stream that is due."""
-    from hermione.workers.streams import poll_stream, scheduler_tick
+    from lucid.workers.streams import poll_stream, scheduler_tick
 
     stream = await _make_stream("https://scheduler-tick.example.com/feed")
 
@@ -59,7 +59,7 @@ async def test_scheduler_tick_enqueues_due_streams():
 @pytest.mark.asyncio
 async def test_scheduler_tick_skips_disabled_streams():
     """Disabled streams must not be enqueued."""
-    from hermione.workers.streams import poll_stream, scheduler_tick
+    from lucid.workers.streams import poll_stream, scheduler_tick
 
     await _make_stream("https://skip-disabled.example.com/feed", enabled=False)
 
@@ -76,7 +76,7 @@ async def test_scheduler_tick_skips_disabled_streams():
         await scheduler_tick(timestamp=int(datetime.now(UTC).timestamp()))
 
     # The disabled stream must not appear in deferred
-    from hermione.streams.service import get_streams
+    from lucid.streams.service import get_streams
 
     disabled = [s for s in await get_streams() if not s.enabled]
     for s in disabled:
@@ -88,7 +88,7 @@ async def test_scheduler_tick_skips_recently_polled():
     """Streams polled within their interval must not be re-enqueued."""
     from sqlalchemy import update
 
-    from hermione.workers.streams import poll_stream, scheduler_tick
+    from lucid.workers.streams import poll_stream, scheduler_tick
 
     stream = await _make_stream("https://skip-recent.example.com/feed")
 
@@ -121,7 +121,7 @@ async def test_scheduler_tick_skips_recently_polled():
 @pytest.mark.asyncio
 async def test_scheduler_tick_ignores_duplicate_queueing_lock_errors():
     """Duplicate queueing-lock errors should be treated as already queued."""
-    from hermione.workers.streams import poll_stream, scheduler_tick
+    from lucid.workers.streams import poll_stream, scheduler_tick
 
     await _make_stream("https://duplicate-queue-lock.example.com/feed")
 
@@ -131,8 +131,8 @@ async def test_scheduler_tick_ignores_duplicate_queueing_lock_errors():
 
     with (
         patch.object(poll_stream, "configure", return_value=_FakeConfigured()),
-        patch("hermione.workers.streams._is_duplicate_queueing_lock", return_value=True),
-        patch("hermione.workers.streams.log") as mock_log,
+        patch("lucid.workers.streams._is_duplicate_queueing_lock", return_value=True),
+        patch("lucid.workers.streams.log") as mock_log,
     ):
         await scheduler_tick(timestamp=int(datetime.now(UTC).timestamp()))
 
@@ -147,11 +147,11 @@ async def test_scheduler_tick_ignores_duplicate_queueing_lock_errors():
 @pytest.mark.asyncio
 async def test_poll_stream_calls_poll_rss_stream():
     """poll_stream dispatches to poll_rss_stream for RSS kind."""
-    from hermione.workers.streams import poll_stream
+    from lucid.workers.streams import poll_stream
 
     stream = await _make_stream("https://poll-task.example.com/feed")
 
-    with patch("hermione.streams.service.poll_rss_stream", new=AsyncMock()) as mock_rss:
+    with patch("lucid.streams.service.poll_rss_stream", new=AsyncMock()) as mock_rss:
         await poll_stream(stream_id=str(stream.id))
 
     mock_rss.assert_called_once()
@@ -160,7 +160,7 @@ async def test_poll_stream_calls_poll_rss_stream():
 @pytest.mark.asyncio
 async def test_poll_stream_unknown_id_logs_and_returns():
     """poll_stream should not raise if the stream no longer exists."""
-    from hermione.workers.streams import poll_stream
+    from lucid.workers.streams import poll_stream
 
     await poll_stream(stream_id=str(uuid.uuid4()))  # must not raise
 
@@ -173,7 +173,7 @@ async def test_poll_stream_unknown_id_logs_and_returns():
 @pytest.mark.asyncio
 async def test_ingest_email_message_processes_attachments():
     """The queued email worker ingests attachments after the parent email document."""
-    from hermione.workers.streams import ingest_email_message
+    from lucid.workers.streams import ingest_email_message
 
     stream = SimpleNamespace(
         id=uuid.uuid4(),
@@ -202,25 +202,25 @@ async def test_ingest_email_message_processes_attachments():
             return None
 
     with (
-        patch("hermione.workers.streams.async_session") as sessions,
+        patch("lucid.workers.streams.async_session") as sessions,
         patch(
-            "hermione.streams.service.resolve_stream_secret",
+            "lucid.streams.service.resolve_stream_secret",
             new=AsyncMock(return_value="password"),
         ),
         patch(
-            "hermione.ingest.streams.imap.connect_imap",
+            "lucid.ingest.streams.imap.connect_imap",
             new=AsyncMock(return_value=FakeConn()),
         ),
         patch(
-            "hermione.ingest.streams.imap.acquire_email_message",
+            "lucid.ingest.streams.imap.acquire_email_message",
             new=AsyncMock(return_value=acquired),
         ),
         patch(
-            "hermione.streams.service.ingest_stream_item",
+            "lucid.streams.service.ingest_stream_item",
             new=AsyncMock(return_value=parent_doc_id),
         ) as mock_ingest,
         patch(
-            "hermione.ingest.service.ingest_email_attachments",
+            "lucid.ingest.service.ingest_email_attachments",
             new=AsyncMock(return_value=[uuid.uuid4()]),
         ) as mock_attachments,
     ):

@@ -16,15 +16,15 @@ All 3 phases of the intelligence-history feature:
 | ID | Severity | Location | Title |
 |---|---|---|---|
 | W1 | MEDIUM | tests/test_intelligence.py:225,255 | Wrong mock patch path in BackgroundTask tests |
-| W2 | LOW | src/hermione/intelligence/service.py:50 | Deferred local import of sqlalchemy.text |
-| W3 | MEDIUM | src/hermione/models/knowledge.py:320 | ORM model missing CheckConstraint that migration defines |
+| W2 | LOW | src/lucid/intelligence/service.py:50 | Deferred local import of sqlalchemy.text |
+| W3 | MEDIUM | src/lucid/models/knowledge.py:320 | ORM model missing CheckConstraint that migration defines |
 | W4 | LOW | web/src/pages/IntelligencePage.tsx:106 | 500ms setTimeout heuristic for cache invalidation |
 | W5 | LOW | migration:50 vs model:322 | Migration DESC index vs plain ORM index |
 
 ## Required fixes before approval
 
 1. **W1** — Correct the patch paths in `test_answer_records_session` and `test_search_records_session`
-   to `hermione.api.routers.query._answer` and `hermione.api.routers.query._search`.
+   to `lucid.api.routers.query._answer` and `lucid.api.routers.query._search`.
 2. **W3** — Add `CheckConstraint("mode in ('ask', 'search', 'chat')", name='ck_intelligence_sessions_mode')`
    to `IntelligenceSession.__table_args__`.
 

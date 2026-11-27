@@ -8,13 +8,13 @@ from unittest.mock import AsyncMock, patch
 import pytest
 from httpx import ASGITransport, AsyncClient
 
-from hermione.api.app import app
-from hermione.api.schemas import AnswerResponse, Citation, DocumentSummary, SearchResultModel
-from hermione.db import async_session
-from hermione.docs.service import get_document, query_library, query_processing_queue
-from hermione.llm import summarize
-from hermione.models.knowledge import Document, Source, Stream, StreamKind, StreamMode, Summary
-from hermione.summary_text import clean_summary_text
+from lucid.api.app import app
+from lucid.api.schemas import AnswerResponse, Citation, DocumentSummary, SearchResultModel
+from lucid.db import async_session
+from lucid.docs.service import get_document, query_library, query_processing_queue
+from lucid.llm import summarize
+from lucid.models.knowledge import Document, Source, Stream, StreamKind, StreamMode, Summary
+from lucid.summary_text import clean_summary_text
 
 
 @pytest.mark.parametrize("long", [False, True])
@@ -28,8 +28,8 @@ async def test_generated_summaries_omit_destinations_even_when_model_ignores_pro
     )
     response = SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=raw))])
     with (
-        patch("hermione.llm._get_client"),
-        patch("hermione.llm._chat_completion", AsyncMock(return_value=response)) as completion,
+        patch("lucid.llm._get_client"),
+        patch("lucid.llm._chat_completion", AsyncMock(return_value=response)) as completion,
     ):
         result = await summarize("Delivery completed. " * (200 if long else 25))
 
@@ -167,8 +167,8 @@ async def test_summary_cleanup_also_covers_raw_salvage_and_fallback(
 ):
     response = SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=raw))])
     with (
-        patch("hermione.llm._get_client"),
-        patch("hermione.llm._chat_completion", AsyncMock(return_value=response)),
+        patch("lucid.llm._get_client"),
+        patch("lucid.llm._chat_completion", AsyncMock(return_value=response)),
     ):
         result = await summarize(source)
     assert result.summary == summary
@@ -265,8 +265,8 @@ def test_summary_projection_does_not_change_search_chunks_answers_or_citations()
     ],
 )
 async def test_mcp_search_cleans_only_summary_projection(stored_summary, displayed_summary):
-    from hermione.mcp.server import mcp
-    from hermione.query.service import SearchResult
+    from lucid.mcp.server import mcp
+    from lucid.query.service import SearchResult
 
     source_url = "https://source.example.test/message"
     body_link = "[Delivery report](https://body.example.test/report)"
@@ -279,7 +279,7 @@ async def test_mcp_search_cleans_only_summary_projection(stored_summary, display
         source_meta={"url": source_url},
     )
     tool = next(tool.fn for tool in mcp._tool_manager._tools.values() if tool.name == "search")
-    with patch("hermione.query.service.search", AsyncMock(return_value=[row])):
+    with patch("lucid.query.service.search", AsyncMock(return_value=[row])):
         rendered = await tool(query="delivery")
     expected = "### Result 1: Delivery\n**Score:** 0.9000\n"
     expected += f"**Source:** url={source_url}\n"
@@ -291,13 +291,13 @@ async def test_mcp_search_cleans_only_summary_projection(stored_summary, display
 
 
 async def test_mcp_answer_retains_answer_and_source_links():
-    from hermione.mcp.server import mcp
+    from lucid.mcp.server import mcp
 
     answer_text = "Read the [report](https://answer.example.test/report)."
     source_title = "[Delivery report](https://source.example.test/report)"
     result = SimpleNamespace(text=answer_text, sources=[SimpleNamespace(title=source_title)])
     tool = next(tool.fn for tool in mcp._tool_manager._tools.values() if tool.name == "answer")
-    with patch("hermione.query.service.answer", AsyncMock(return_value=result)):
+    with patch("lucid.query.service.answer", AsyncMock(return_value=result)):
         rendered = await tool(question="Was it delivered?")
     assert answer_text in rendered
     assert source_title in rendered

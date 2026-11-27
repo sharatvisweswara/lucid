@@ -36,7 +36,7 @@ await poll_stream_task.configure(
 
 ### A2 — `ingest_and_process` return annotation says `uuid.UUID` but actual return is a 2-tuple
 
-**Location:** `src/hermione/ingest/service.py` lines 33 and 136
+**Location:** `src/lucid/ingest/service.py` lines 33 and 136
 
 **Why it's wrong:** The function is annotated `-> uuid.UUID` but line 136 is `return doc_id, final_status`. All callers that are correct (e.g. `ingest_url` at line 155) already unpack both values: `doc_id, status = await ingest_and_process(...)`. The planned `ingest_stream_item` wrapper spec says "calls ingest_and_process then patches stream columns" without specifying the unpack. An implementer trusting the type annotation will write `doc_id = await ingest_and_process(...)`, receive a tuple, and then pass a tuple to the subsequent UPDATE — silently storing the wrong value or crashing at runtime.
 
@@ -184,17 +184,17 @@ Add to Phase 0 tests: verify NULL/NULL inserts don't conflict; verify duplicate 
 
 ### A11 — `ON DELETE` behavior for `documents.stream_id` FK is unspecified
 
-**Location:** `specs/personal-streams/README.md` Phase 2 (`hermione feed remove`)
+**Location:** `specs/personal-streams/README.md` Phase 2 (`lucid feed remove`)
 
 If a stream row is deleted and the FK has no ON DELETE clause, Postgres will reject the delete if any documents reference that stream_id. The CLI command will fail unless the migration specifies `ON DELETE SET NULL`.
 
-**Fix:** Add `ON DELETE SET NULL` to the `documents.stream_id` FK in the migration. Document in `hermione feed remove` help text: "Documents from this feed are retained but unlinked."
+**Fix:** Add `ON DELETE SET NULL` to the `documents.stream_id` FK in the migration. Document in `lucid feed remove` help text: "Documents from this feed are retained but unlinked."
 
 ---
 
 ### A12 — Config env var names for new stream settings are undocumented
 
-**Location:** `specs/personal-streams/README.md` Phase 0; `src/hermione/config.py`
+**Location:** `specs/personal-streams/README.md` Phase 0; `src/lucid/config.py`
 
 `config.py` uses `pydantic_settings.BaseSettings` without an env prefix. New fields (`stream_poll_interval_seconds`, `stream_backfill_count`, `stream_failure_threshold`) map to env vars by their exact name, uppercased. This is not documented anywhere in the plan.
 

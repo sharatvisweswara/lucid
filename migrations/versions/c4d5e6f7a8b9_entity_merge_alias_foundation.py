@@ -13,7 +13,7 @@ import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects import postgresql
 
-from hermione.graph.names import entity_name_key
+from lucid.graph.names import entity_name_key
 
 revision: str = "c4d5e6f7a8b9"
 down_revision: str | Sequence[str] | None = "bf42e13d7a9c"

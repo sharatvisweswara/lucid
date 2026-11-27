@@ -1,15 +1,15 @@
 {
   "$schema": "../web/node_modules/@tauri-apps/cli/config.schema.json",
-  "productName": "Hermione",
-  "version": "0.1.0",
-  "identifier": "dev.hermione.desktop",
+  "productName": "Lucid",
+  "version": "0.1.1",
+  "identifier": "dev.lucid.desktop",
   "build": {
     "frontendDist": "../web/dist"
   },
   "app": {
     "windows": [
       {
-        "title": "Hermione",
+        "title": "Lucid",
         "label": "main",
         "url": "index.html",
         "width": 1440,

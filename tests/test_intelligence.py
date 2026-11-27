@@ -1,6 +1,6 @@
 """Tests for the Intelligence session service, worker, router, and model.
 
-All DB-touching tests use the shared hermione_test database configured in
+All DB-touching tests use the shared lucid_test database configured in
 conftest.py. Endpoint tests use the ASGI test client pattern from test_api.py.
 """
 
@@ -12,10 +12,10 @@ from unittest.mock import AsyncMock, patch
 import pytest
 from httpx import ASGITransport, AsyncClient
 
-from hermione.api.app import app
-from hermione.api.routers.intelligence import _to_chat_message_model
-from hermione.db import async_session
-from hermione.models.knowledge import ChatConversation, IntelligenceSession
+from lucid.api.app import app
+from lucid.api.routers.intelligence import _to_chat_message_model
+from lucid.db import async_session
+from lucid.models.knowledge import ChatConversation, IntelligenceSession
 
 # ---------------------------------------------------------------------------
 # Model smoke test
@@ -88,7 +88,7 @@ async def client():
 
 async def test_create_session_new_runs():
     """A new query inserts a pending row and signals it should run."""
-    from hermione.intelligence.service import create_session
+    from lucid.intelligence.service import create_session
 
     session, should_run = await create_session("ask", "How does RRF work?")
 
@@ -99,7 +99,7 @@ async def test_create_session_new_runs():
 
 async def test_create_session_reuses_ready_without_running():
     """Submitting an existing ready query reuses it and does not re-run."""
-    from hermione.intelligence.service import complete_session, create_session
+    from lucid.intelligence.service import complete_session, create_session
 
     first, _ = await create_session("ask", "reuse me")
     await complete_session(first.id, {"answer": "hi", "citations": []}, "hi")
@@ -113,7 +113,7 @@ async def test_create_session_reuses_ready_without_running():
 
 async def test_create_session_keeps_same_query_in_distinct_scopes():
     """A scoped query must not reuse a corpus-wide session with the same text."""
-    from hermione.intelligence.service import create_session
+    from lucid.intelligence.service import create_session
 
     unscoped, _ = await create_session("ask", "What changed?", {})
     scoped, should_run = await create_session("ask", "What changed?", {"entity": 7})
@@ -125,7 +125,7 @@ async def test_create_session_keeps_same_query_in_distinct_scopes():
 
 async def test_create_session_reuses_pending_without_running():
     """A second submit while pending attaches to the same job, no re-run."""
-    from hermione.intelligence.service import create_session
+    from lucid.intelligence.service import create_session
 
     first, first_run = await create_session("search", "in flight")
     second, second_run = await create_session("search", "in flight")
@@ -137,7 +137,7 @@ async def test_create_session_reuses_pending_without_running():
 
 async def test_create_session_case_insensitive_dedup_bumps_recency():
     """Case-only differences dedupe; latest casing wins and recency bumps."""
-    from hermione.intelligence.service import create_session
+    from lucid.intelligence.service import create_session
 
     first, _ = await create_session("search", "pgvector")
     second, should_run = await create_session("search", "PGVECTOR")
@@ -150,7 +150,7 @@ async def test_create_session_case_insensitive_dedup_bumps_recency():
 
 async def test_create_session_failed_reruns():
     """Submitting a previously failed query resets it to pending and re-runs."""
-    from hermione.intelligence.service import create_session, fail_session
+    from lucid.intelligence.service import create_session, fail_session
 
     first, _ = await create_session("ask", "broke once")
     await fail_session(first.id, "boom")
@@ -165,7 +165,7 @@ async def test_create_session_failed_reruns():
 
 async def test_complete_and_fail_session():
     """complete_session and fail_session set status, result, and error."""
-    from hermione.intelligence.service import (
+    from lucid.intelligence.service import (
         complete_session,
         create_session,
         fail_session,
@@ -187,7 +187,7 @@ async def test_complete_and_fail_session():
 
 async def test_redo_session_resets_to_pending():
     """redo_session clears the result and flips status back to pending."""
-    from hermione.intelligence.service import complete_session, create_session, redo_session
+    from lucid.intelligence.service import complete_session, create_session, redo_session
 
     s, _ = await create_session("search", "redo me")
     await complete_session(
@@ -203,14 +203,14 @@ async def test_redo_session_resets_to_pending():
 
 async def test_redo_session_missing_returns_none():
     """redo_session returns None for an unknown id."""
-    from hermione.intelligence.service import redo_session
+    from lucid.intelligence.service import redo_session
 
     assert await redo_session(_uuid.uuid4()) is None
 
 
 async def test_list_recent_ordering_and_limit():
     """list_recent returns sessions newest-first, respecting the limit."""
-    from hermione.intelligence.service import create_session, list_recent
+    from lucid.intelligence.service import create_session, list_recent
 
     await create_session("ask", "first query")
     await create_session("search", "second query")
@@ -236,7 +236,7 @@ async def test_list_recent_ordering_and_limit():
 )
 def test_first_sentence(text, expected):
     """first_sentence handles degenerate and normal inputs."""
-    from hermione.intelligence.service import first_sentence
+    from lucid.intelligence.service import first_sentence
 
     assert first_sentence(text) == expected
 
@@ -248,13 +248,13 @@ def test_first_sentence(text, expected):
 
 async def test_worker_ask_completes_session():
     """The worker runs an ask session and stores answer + citations."""
-    from hermione.intelligence.service import create_session, get_session
-    from hermione.query.service import AnswerResult, DocumentSource
-    from hermione.workers.intelligence import run_intelligence_session
+    from lucid.intelligence.service import create_session, get_session
+    from lucid.query.service import AnswerResult, DocumentSource
+    from lucid.workers.intelligence import run_intelligence_session
 
     s, _ = await create_session("ask", "why embeddings?")
     doc_id = _uuid.uuid4()
-    with patch("hermione.workers.intelligence._answer", new_callable=AsyncMock) as mock_answer:
+    with patch("lucid.workers.intelligence._answer", new_callable=AsyncMock) as mock_answer:
         mock_answer.return_value = AnswerResult(
             text="Embeddings capture meaning. They power retrieval.",
             sources=[
@@ -287,13 +287,13 @@ async def test_worker_ask_completes_session():
 
 async def test_worker_search_completes_session():
     """The worker runs a search session and stores paginated results + metadata."""
-    from hermione.intelligence.service import create_session, get_session
-    from hermione.query.service import SearchPage, SearchResult
-    from hermione.workers.intelligence import run_intelligence_session
+    from lucid.intelligence.service import create_session, get_session
+    from lucid.query.service import SearchPage, SearchResult
+    from lucid.workers.intelligence import run_intelligence_session
 
     s, _ = await create_session("search", "hybrid retrieval")
     with patch(
-        "hermione.workers.intelligence._search_page",
+        "lucid.workers.intelligence._search_page",
         new_callable=AsyncMock,
     ) as mock_search:
         mock_search.return_value = SearchPage(
@@ -324,11 +324,11 @@ async def test_worker_search_completes_session():
 
 async def test_worker_records_failure():
     """A worker exception marks the session failed with the error text."""
-    from hermione.intelligence.service import create_session, get_session
-    from hermione.workers.intelligence import run_intelligence_session
+    from lucid.intelligence.service import create_session, get_session
+    from lucid.workers.intelligence import run_intelligence_session
 
     s, _ = await create_session("ask", "explodes")
-    with patch("hermione.workers.intelligence._answer", new_callable=AsyncMock) as mock_answer:
+    with patch("lucid.workers.intelligence._answer", new_callable=AsyncMock) as mock_answer:
         mock_answer.side_effect = RuntimeError("model offline")
         await run_intelligence_session(str(s.id))
 
@@ -339,7 +339,7 @@ async def test_worker_records_failure():
 
 async def test_worker_missing_session_is_noop():
     """The worker quietly returns when the session id is unknown."""
-    from hermione.workers.intelligence import run_intelligence_session
+    from lucid.workers.intelligence import run_intelligence_session
 
     await run_intelligence_session(str(_uuid.uuid4()))  # must not raise
 
@@ -352,7 +352,7 @@ async def test_worker_missing_session_is_noop():
 async def test_create_endpoint_new_returns_202_and_defers(client):
     """POST sessions for a new query returns 202 and defers the worker."""
     with patch(
-        "hermione.api.routers.intelligence.run_intelligence_session.defer_async",
+        "lucid.api.routers.intelligence.run_intelligence_session.defer_async",
         new_callable=AsyncMock,
     ) as defer:
         resp = await client.post(
@@ -370,7 +370,7 @@ async def test_create_endpoint_accepts_and_returns_scope(client):
     """The typed session API carries LibraryFilters into persisted work."""
     stream_id = str(_uuid.uuid4())
     with patch(
-        "hermione.api.routers.intelligence.run_intelligence_session.defer_async",
+        "lucid.api.routers.intelligence.run_intelligence_session.defer_async",
         new_callable=AsyncMock,
     ):
         resp = await client.post(
@@ -397,13 +397,13 @@ async def test_create_endpoint_accepts_and_returns_scope(client):
 
 async def test_create_endpoint_reuse_returns_200_no_defer(client):
     """Re-submitting a ready query returns 200 and does not defer a worker."""
-    from hermione.intelligence.service import complete_session, create_session
+    from lucid.intelligence.service import complete_session, create_session
 
     s, _ = await create_session("ask", "already answered")
     await complete_session(s.id, {"answer": "a", "citations": []}, "a")
 
     with patch(
-        "hermione.api.routers.intelligence.run_intelligence_session.defer_async",
+        "lucid.api.routers.intelligence.run_intelligence_session.defer_async",
         new_callable=AsyncMock,
     ) as defer:
         resp = await client.post(
@@ -429,7 +429,7 @@ async def test_create_endpoint_rejects_empty_query(client):
 
 async def test_get_session_endpoint(client):
     """GET sessions/{id} returns the session; 404 for unknown ids."""
-    from hermione.intelligence.service import create_session
+    from lucid.intelligence.service import create_session
 
     s, _ = await create_session("ask", "fetch me")
     resp = await client.get(f"/api/intelligence/sessions/{s.id}")
@@ -442,13 +442,13 @@ async def test_get_session_endpoint(client):
 
 async def test_redo_endpoint(client):
     """POST sessions/{id}/redo resets the session and defers the worker."""
-    from hermione.intelligence.service import complete_session, create_session
+    from lucid.intelligence.service import complete_session, create_session
 
     s, _ = await create_session("ask", "redo via api")
     await complete_session(s.id, {"answer": "a", "citations": []}, "a")
 
     with patch(
-        "hermione.api.routers.intelligence.run_intelligence_session.defer_async",
+        "lucid.api.routers.intelligence.run_intelligence_session.defer_async",
         new_callable=AsyncMock,
     ) as defer:
         resp = await client.post(f"/api/intelligence/sessions/{s.id}/redo")
@@ -460,7 +460,7 @@ async def test_redo_endpoint(client):
 
 async def test_get_recent_includes_status(client):
     """GET recent returns ask/search sessions with their status."""
-    from hermione.intelligence.service import create_session
+    from lucid.intelligence.service import create_session
 
     await create_session("ask", "recent question")
     resp = await client.get("/api/intelligence/recent")
@@ -473,9 +473,9 @@ async def test_get_recent_includes_status(client):
 
 async def test_create_chat_conversation_endpoint(client):
     """Creating a chat conversation returns stored messages."""
-    from hermione.chat.agent import ChatAgentResult
+    from lucid.chat.agent import ChatAgentResult
 
-    with patch("hermione.chat.service.run_chat_turn", new_callable=AsyncMock) as run_chat_turn:
+    with patch("lucid.chat.service.run_chat_turn", new_callable=AsyncMock) as run_chat_turn:
         run_chat_turn.return_value = ChatAgentResult(
             content="Because of embeddings.",
             citation_document_ids=[],
@@ -515,7 +515,7 @@ async def _read_sse_events(response):
 
 async def test_create_chat_conversation_stream_endpoint(client):
     """Streaming create endpoint emits live events and stores the final message."""
-    from hermione.chat.agent import ChatAgentResult, ChatAgentStreamUpdate
+    from lucid.chat.agent import ChatAgentResult, ChatAgentStreamUpdate
 
     async def fake_stream_chat_turn(*, conversation_id, messages, allow_thinking):
         assert conversation_id
@@ -544,7 +544,7 @@ async def test_create_chat_conversation_stream_endpoint(client):
             ),
         )
 
-    with patch("hermione.chat.service.stream_chat_turn", fake_stream_chat_turn):
+    with patch("lucid.chat.service.stream_chat_turn", fake_stream_chat_turn):
         async with client.stream(
             "POST",
             "/api/intelligence/chat/conversations/stream",
@@ -575,7 +575,7 @@ async def test_create_chat_conversation_stream_endpoint(client):
 async def test_submit_durable_chat_turn_returns_202_and_placeholder(client):
     """The durable endpoint returns immediately after enqueueing product state."""
     with patch(
-        "hermione.api.routers.intelligence.enqueue_chat_turn",
+        "lucid.api.routers.intelligence.enqueue_chat_turn",
         new_callable=AsyncMock,
     ) as enqueue:
         enqueue.return_value = 73
@@ -595,7 +595,7 @@ async def test_submit_durable_chat_turn_returns_202_and_placeholder(client):
 
 async def test_durable_chat_turn_surfaces_queue_outage_as_retryable_state(client):
     with patch(
-        "hermione.api.routers.intelligence.enqueue_chat_turn",
+        "lucid.api.routers.intelligence.enqueue_chat_turn",
         new_callable=AsyncMock,
         side_effect=ConnectionError("queue offline"),
     ):
@@ -613,7 +613,7 @@ async def test_durable_chat_turn_surfaces_queue_outage_as_retryable_state(client
 
 async def test_durable_turn_event_endpoint_replays_to_terminal(client):
     """A disconnected observer can replay all stored events by sequence."""
-    from hermione.chat.turns import claim_turn, complete_turn, create_turn
+    from lucid.chat.turns import claim_turn, complete_turn, create_turn
 
     submission = await create_turn(
         conversation_id=None,
@@ -645,10 +645,10 @@ async def test_durable_turn_event_endpoint_replays_to_terminal(client):
 
 async def test_get_chat_conversation_endpoint(client):
     """Stored chat conversations can be reloaded by id."""
-    from hermione.chat.agent import ChatAgentResult
-    from hermione.chat.service import create_conversation
+    from lucid.chat.agent import ChatAgentResult
+    from lucid.chat.service import create_conversation
 
-    with patch("hermione.chat.service.run_chat_turn", new_callable=AsyncMock) as run_chat_turn:
+    with patch("lucid.chat.service.run_chat_turn", new_callable=AsyncMock) as run_chat_turn:
         run_chat_turn.return_value = ChatAgentResult(
             content="Stored answer.",
             citation_document_ids=[],
@@ -664,10 +664,10 @@ async def test_get_chat_conversation_endpoint(client):
 
 async def test_send_chat_message_endpoint(client):
     """Appending to a chat conversation returns the updated conversation."""
-    from hermione.chat.agent import ChatAgentResult
-    from hermione.chat.service import create_conversation
+    from lucid.chat.agent import ChatAgentResult
+    from lucid.chat.service import create_conversation
 
-    with patch("hermione.chat.service.run_chat_turn", new_callable=AsyncMock) as run_chat_turn:
+    with patch("lucid.chat.service.run_chat_turn", new_callable=AsyncMock) as run_chat_turn:
         run_chat_turn.side_effect = [
             ChatAgentResult(content="First answer.", citation_document_ids=[], tool_trace=[]),
             ChatAgentResult(content="Second answer.", citation_document_ids=[], tool_trace=[]),
@@ -686,10 +686,10 @@ async def test_send_chat_message_endpoint(client):
 
 async def test_send_chat_message_stream_endpoint_failure(client):
     """Streaming append endpoint emits a failed terminal event when the turn errors."""
-    from hermione.chat.agent import ChatAgentResult
-    from hermione.chat.service import create_conversation
+    from lucid.chat.agent import ChatAgentResult
+    from lucid.chat.service import create_conversation
 
-    with patch("hermione.chat.service.run_chat_turn", new_callable=AsyncMock) as run_chat_turn:
+    with patch("lucid.chat.service.run_chat_turn", new_callable=AsyncMock) as run_chat_turn:
         run_chat_turn.return_value = ChatAgentResult(
             content="First answer.",
             citation_document_ids=[],
@@ -704,7 +704,7 @@ async def test_send_chat_message_stream_endpoint_failure(client):
             yield None
         raise RuntimeError("provider offline")
 
-    with patch("hermione.chat.service.stream_chat_turn", failing_stream_chat_turn):
+    with patch("lucid.chat.service.stream_chat_turn", failing_stream_chat_turn):
         async with client.stream(
             "POST",
             f"/api/intelligence/chat/conversations/{conversation.id}/messages/stream",
@@ -725,10 +725,10 @@ async def test_send_chat_message_stream_endpoint_failure(client):
 
 async def test_retry_failed_chat_message_endpoint(client):
     """Retry replaces a failed assistant message in place."""
-    from hermione.chat.agent import ChatAgentResult
-    from hermione.chat.service import create_conversation
+    from lucid.chat.agent import ChatAgentResult
+    from lucid.chat.service import create_conversation
 
-    with patch("hermione.chat.service.run_chat_turn", new_callable=AsyncMock) as run_chat_turn:
+    with patch("lucid.chat.service.run_chat_turn", new_callable=AsyncMock) as run_chat_turn:
         run_chat_turn.side_effect = [
             RuntimeError("temporary outage"),
             ChatAgentResult(content="Recovered answer.", citation_document_ids=[], tool_trace=[]),
@@ -748,10 +748,10 @@ async def test_retry_failed_chat_message_endpoint(client):
 
 async def test_recent_includes_chat_rows(client):
     """GET recent includes persisted chat conversations alongside sessions."""
-    from hermione.chat.agent import ChatAgentResult
-    from hermione.chat.service import create_conversation
+    from lucid.chat.agent import ChatAgentResult
+    from lucid.chat.service import create_conversation
 
-    with patch("hermione.chat.service.run_chat_turn", new_callable=AsyncMock) as run_chat_turn:
+    with patch("lucid.chat.service.run_chat_turn", new_callable=AsyncMock) as run_chat_turn:
         run_chat_turn.return_value = ChatAgentResult(
             content="Chat answer.",
             citation_document_ids=[],
@@ -766,9 +766,9 @@ async def test_recent_includes_chat_rows(client):
 
 async def test_chat_wrapper_creates_durable_conversation(client):
     """Legacy POST /intelligence/chat now runs through durable chat storage."""
-    from hermione.chat.agent import ChatAgentResult
+    from lucid.chat.agent import ChatAgentResult
 
-    with patch("hermione.chat.service.run_chat_turn", new_callable=AsyncMock) as run_chat_turn:
+    with patch("lucid.chat.service.run_chat_turn", new_callable=AsyncMock) as run_chat_turn:
         run_chat_turn.return_value = ChatAgentResult(
             content="Because of embeddings.",
             citation_document_ids=[],

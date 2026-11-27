@@ -9,7 +9,7 @@ tasks:
   prompt:tune:
     desc: Optimize document classification prompts with DSPy and GEPA
     cmds:
-      - uv run --with dspy==3.1.3 python -m hermione.prompt_tuning {{.CLI_ARGS}}
+      - uv run --with dspy==3.1.3 python -m lucid.prompt_tuning {{.CLI_ARGS}}
 
   test:
     desc: Run tests
@@ -19,7 +19,7 @@ tasks:
   test:db:
     desc: Run tests against the local Docker Postgres test database
     env:
-      TEST_DATABASE_URL: postgresql+psycopg://hermione:hermione@127.0.0.1:19432/hermione_test
+      TEST_DATABASE_URL: postgresql+psycopg://lucid:lucid@127.0.0.1:19432/lucid_test
     cmds:
       - task: db:up
       - task: db:migrate
@@ -44,7 +44,7 @@ tasks:
   migrate:
     desc: Apply all backend schema (relational + task queue) to DATABASE_URL
     cmds:
-      - uv run hermione-migrate
+      - uv run lucid-migrate
 
   db:migrate:
     desc: Apply pending Alembic migrations to DATABASE_URL (relational schema only)
@@ -73,24 +73,24 @@ tasks:
       - docker compose down -v
 
   cli:
-    desc: Run the Hermione CLI
+    desc: Run the Lucid CLI
     cmds:
-      - uv run hermione {{.CLI_ARGS}}
+      - uv run lucid {{.CLI_ARGS}}
 
   worker:
     desc: Start the background worker (stream polling, ingest queue)
     cmds:
-      - uv run hermione-worker
+      - uv run lucid-worker
 
   mcp:
     desc: Run the MCP server
     cmds:
-      - uv run hermione-mcp
+      - uv run lucid-mcp
 
   api:
     desc: Run the FastAPI HTTP server against the current DATABASE_URL
     cmds:
-      - uv run uvicorn hermione.api.app:app --host 127.0.0.1 --port 8000 {{.CLI_ARGS}}
+      - uv run uvicorn lucid.api.app:app --host 127.0.0.1 --port 8000 {{.CLI_ARGS}}
 
   backend:build:
     desc: Build the backend Docker image

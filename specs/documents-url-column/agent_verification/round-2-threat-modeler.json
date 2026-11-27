@@ -9,7 +9,7 @@
     {
       "severity": "high",
       "category": "security",
-      "file": "src/hermione/ingest/acquire.py",
+      "file": "src/lucid/ingest/acquire.py",
       "line": null,
       "finding": "ROUND-1 HIGH #1 — NOT_FIXED (deferred). acquire_url still has no SSRF guard. The fixes doc explicitly defers this as predating the current change. Deferral is reasonable for a single-user local tool, but remains a live issue if the service is ever exposed through a reverse proxy or tunnel.",
       "suggested_fix": "Call _assert_public(url) inside acquire_url or process_url_document. Change IngestUrlRequest.url to AnyHttpUrl to reject non-HTTP schemes at the API boundary."
@@ -25,7 +25,7 @@
     {
       "severity": "medium",
       "category": "security",
-      "file": "src/hermione/streams/service.py",
+      "file": "src/lucid/streams/service.py",
       "line": null,
       "finding": "ROUND-1 MEDIUM — NOT_FIXED (deferred). The dedup OR Document.url == url clause still allows a feed to match and overwrite a manually-ingested document with the same URL. Deferred as known design limitation of single-user context.",
       "suggested_fix": "Before transferring stream tags to a matched document, check that the matched document's stream_id is NULL. If it belongs to another stream, ingest as new rather than hijacking."
@@ -41,7 +41,7 @@
     {
       "severity": "low",
       "category": "architecture",
-      "file": "src/hermione/streams/service.py",
+      "file": "src/lucid/streams/service.py",
       "line": null,
       "finding": "ROUND-1 LOW — FIXED. Dedup query now covers Document.url == url, source_meta['url'].as_string() == url, and source_meta['original_link'].as_string() == url. Pre-migration rows with either key are matched. Deployment window gap eliminated.",
       "suggested_fix": null

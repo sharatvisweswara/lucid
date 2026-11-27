@@ -5,12 +5,12 @@ from unittest.mock import AsyncMock, patch
 import pytest
 from sqlalchemy import select
 
-from hermione.db import async_session
-from hermione.ingest.acquire import AcquiredContent, acquire_note
-from hermione.ingest.normalize import NormalizedDocument
-from hermione.ingest.service import ingest_and_process
-from hermione.llm import SummaryResult
-from hermione.models.knowledge import Chunk, Document, DocumentStatus, Summary
+from lucid.db import async_session
+from lucid.ingest.acquire import AcquiredContent, acquire_note
+from lucid.ingest.normalize import NormalizedDocument
+from lucid.ingest.service import ingest_and_process
+from lucid.llm import SummaryResult
+from lucid.models.knowledge import Chunk, Document, DocumentStatus, Summary
 
 
 def _fake_embeddings(texts: list[str]) -> list[list[float]]:
@@ -24,9 +24,9 @@ def _fake_summary(*_args, **_kwargs) -> SummaryResult:
 @pytest.fixture
 def _mock_ai():
     with (
-        patch("hermione.ingest.service.embed_texts", new_callable=AsyncMock) as mock_embed,
-        patch("hermione.ingest.service.summarize", new_callable=AsyncMock) as mock_summarize,
-        patch("hermione.ingest.service.extract_entities", new_callable=AsyncMock) as mock_entities,
+        patch("lucid.ingest.service.embed_texts", new_callable=AsyncMock) as mock_embed,
+        patch("lucid.ingest.service.summarize", new_callable=AsyncMock) as mock_summarize,
+        patch("lucid.ingest.service.extract_entities", new_callable=AsyncMock) as mock_entities,
     ):
         mock_embed.side_effect = _fake_embeddings
         mock_summarize.side_effect = _fake_summary
@@ -78,11 +78,11 @@ async def test_ingest_empty_note_fails_gracefully():
 async def test_ingest_with_broken_embedding():
     with (
         patch(
-            "hermione.ingest.service.embed_texts",
+            "lucid.ingest.service.embed_texts",
             new_callable=AsyncMock,
             side_effect=ConnectionError("Ollama not running"),
         ),
-        patch("hermione.ingest.service.summarize", new_callable=AsyncMock),
+        patch("lucid.ingest.service.summarize", new_callable=AsyncMock),
     ):
         acquired = acquire_note("test note")
         doc_id, _ = await ingest_and_process(acquired, source_name="note", note_text="test note")
@@ -105,21 +105,21 @@ async def test_email_pipeline_cleans_markdown_before_chunking():
 
     with (
         patch(
-            "hermione.ingest.service.normalize_email_html",
+            "lucid.ingest.service.normalize_email_html",
             return_value=NormalizedDocument(
                 markdown="# Noisy Email\n\nClean body.\n\nCONFIDENTIALITY NOTICE",
                 canonical_json=None,
             ),
         ),
         patch(
-            "hermione.ingest.service.clean_email_markdown",
+            "lucid.ingest.service.clean_email_markdown",
             new_callable=AsyncMock,
             return_value=cleaned,
         ) as mock_clean,
-        patch("hermione.ingest.service.embed_texts", new_callable=AsyncMock) as mock_embed,
-        patch("hermione.ingest.service.summarize", new_callable=AsyncMock) as mock_summarize,
-        patch("hermione.ingest.service.derive_title", new_callable=AsyncMock) as mock_title,
-        patch("hermione.ingest.service.extract_entities", new_callable=AsyncMock) as mock_entities,
+        patch("lucid.ingest.service.embed_texts", new_callable=AsyncMock) as mock_embed,
+        patch("lucid.ingest.service.summarize", new_callable=AsyncMock) as mock_summarize,
+        patch("lucid.ingest.service.derive_title", new_callable=AsyncMock) as mock_title,
+        patch("lucid.ingest.service.extract_entities", new_callable=AsyncMock) as mock_entities,
     ):
         mock_embed.side_effect = _fake_embeddings
         mock_summarize.side_effect = _fake_summary
@@ -150,16 +150,16 @@ async def test_non_email_pipeline_does_not_clean_markdown():
 
     with (
         patch(
-            "hermione.ingest.service.normalize",
+            "lucid.ingest.service.normalize",
             return_value=NormalizedDocument(markdown="# Feed Item\n\nBody", canonical_json=None),
         ),
         patch(
-            "hermione.ingest.service.clean_email_markdown", new_callable=AsyncMock
+            "lucid.ingest.service.clean_email_markdown", new_callable=AsyncMock
         ) as mock_clean,
-        patch("hermione.ingest.service.embed_texts", new_callable=AsyncMock) as mock_embed,
-        patch("hermione.ingest.service.summarize", new_callable=AsyncMock) as mock_summarize,
-        patch("hermione.ingest.service.derive_title", new_callable=AsyncMock) as mock_title,
-        patch("hermione.ingest.service.extract_entities", new_callable=AsyncMock) as mock_entities,
+        patch("lucid.ingest.service.embed_texts", new_callable=AsyncMock) as mock_embed,
+        patch("lucid.ingest.service.summarize", new_callable=AsyncMock) as mock_summarize,
+        patch("lucid.ingest.service.derive_title", new_callable=AsyncMock) as mock_title,
+        patch("lucid.ingest.service.extract_entities", new_callable=AsyncMock) as mock_entities,
     ):
         mock_embed.side_effect = _fake_embeddings
         mock_summarize.side_effect = _fake_summary
@@ -182,16 +182,16 @@ async def test_rss_pipeline_keeps_medium_entry_title_over_generic_page_title():
 
     with (
         patch(
-            "hermione.ingest.service.normalize",
+            "lucid.ingest.service.normalize",
             return_value=NormalizedDocument(
                 markdown="Netflix supports a diverse ecosystem of devices.",
                 canonical_json=None,
                 extracted_title="Medium",
             ),
         ),
-        patch("hermione.ingest.service.embed_texts", new_callable=AsyncMock) as mock_embed,
-        patch("hermione.ingest.service.summarize", new_callable=AsyncMock) as mock_summarize,
-        patch("hermione.ingest.service.extract_entities", new_callable=AsyncMock) as mock_entities,
+        patch("lucid.ingest.service.embed_texts", new_callable=AsyncMock) as mock_embed,
+        patch("lucid.ingest.service.summarize", new_callable=AsyncMock) as mock_summarize,
+        patch("lucid.ingest.service.extract_entities", new_callable=AsyncMock) as mock_entities,
     ):
         mock_embed.side_effect = _fake_embeddings
         mock_summarize.side_effect = _fake_summary

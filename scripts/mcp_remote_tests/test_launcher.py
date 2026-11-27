@@ -18,14 +18,14 @@ LAUNCHER = ROOT / "scripts/mcp-stdio.sh"
 
 class LauncherTests(unittest.TestCase):
     def setUp(self):
-        self.temp = tempfile.TemporaryDirectory(prefix="hermione-mcp-launcher-")
+        self.temp = tempfile.TemporaryDirectory(prefix="lucid-mcp-launcher-")
         self.addCleanup(self.temp.cleanup)
         self.base = Path(self.temp.name)
         self.bundle = self.base / "install with spaces"
         self.bundle.mkdir()
         self.launcher = self.bundle / "mcp-stdio.sh"
         shutil.copy2(LAUNCHER, self.launcher)
-        (self.bundle / "release.env").write_text("HERMIONE_PROJECT=hermione-test\n")
+        (self.bundle / "release.env").write_text("LUCID_PROJECT=lucid-test\n")
         (self.bundle / "operator.env").write_text("# private configuration\n")
         (self.bundle / "compose.yaml").write_text("# not interpreted by fake Docker\n")
         self.bin = self.base / "bin"
@@ -50,7 +50,7 @@ class LauncherTests(unittest.TestCase):
             "MCP_TEST_RECORD": str(self.record),
             "COMPOSE_PROJECT_NAME": "wrong-ambient-project",
             "COMPOSE_FILE": "/wrong/ambient/compose.yaml",
-            "HERMIONE_PROJECT": "wrong-ambient-hermione-project",
+            "LUCID_PROJECT": "wrong-ambient-lucid-project",
             "CDPATH": "/wrong/ambient/cdpath",
         }
 
@@ -85,12 +85,12 @@ class LauncherTests(unittest.TestCase):
                     "--file",
                     str(self.bundle.resolve() / "compose.yaml"),
                     "--project-name",
-                    "hermione-test",
+                    "lucid-test",
                     "exec",
                     "-T",
                     "--interactive",
                     "api",
-                    "/app/.venv/bin/hermione-mcp",
+                    "/app/.venv/bin/lucid-mcp",
                 ],
                 "stdin": payload,
             },
@@ -122,15 +122,15 @@ class LauncherTests(unittest.TestCase):
         marker = self.base / "must-not-exist"
         invalid = (
             "",
-            "HERMIONE_PROJECT=\n",
-            "HERMIONE_PROJECT=Uppercase\n",
-            "HERMIONE_PROJECT=-leading\n",
-            "HERMIONE_PROJECT=has space\n",
-            "HERMIONE_PROJECT='quoted'\n",
-            "export HERMIONE_PROJECT=other\n",
-            "HERMIONE_PROJECT=one\nHERMIONE_PROJECT=two\n",
-            "HERMIONE_PROJECT=one\nHERMIONE_PROJECT=\n",
-            f"HERMIONE_PROJECT=$(touch {marker})\n",
+            "LUCID_PROJECT=\n",
+            "LUCID_PROJECT=Uppercase\n",
+            "LUCID_PROJECT=-leading\n",
+            "LUCID_PROJECT=has space\n",
+            "LUCID_PROJECT='quoted'\n",
+            "export LUCID_PROJECT=other\n",
+            "LUCID_PROJECT=one\nLUCID_PROJECT=two\n",
+            "LUCID_PROJECT=one\nLUCID_PROJECT=\n",
+            f"LUCID_PROJECT=$(touch {marker})\n",
         )
         for contents in invalid:
             with self.subTest(contents=contents):
@@ -142,7 +142,7 @@ class LauncherTests(unittest.TestCase):
                 self.assertFalse(marker.exists())
         # Unrelated release lines are data too, never shell programs.
         (self.bundle / "release.env").write_text(
-            f"UNRELATED=$(touch {marker})\nHERMIONE_PROJECT=hermione-test"
+            f"UNRELATED=$(touch {marker})\nLUCID_PROJECT=lucid-test"
         )
         self.assertEqual(self.run_launcher().returncode, 0)
         self.assertFalse(marker.exists())

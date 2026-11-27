@@ -114,7 +114,7 @@ def test_command_output_does_not_leak():
 
 
 def test_topology_is_isolated_and_ignores_source_commands():
-    config = br.topology("trusted-image", "target_hermione_d4_test", "trusted-pg")
+    config = br.topology("trusted-image", "target_lucid_d4_test", "trusted-pg")
     assert config["networks"]["default"]["internal"] is True
     assert all("ports" not in s for s in config["services"].values())
     assert config["services"]["api"]["image"] == "trusted-image"
@@ -155,12 +155,12 @@ def test_backup_command_failure_resumes_source_and_cleans_temp(
         compose_file=["ignored"],
         image="image",
         database="test",
-        db_user="hermione",
+        db_user="lucid",
     )
     with pytest.raises(br.BackupError, match="Injected"):
         br.backup(args)
     assert ("start", "api", "worker") in calls
-    assert not list(tmp_path.glob(".hermione-backup-*"))
+    assert not list(tmp_path.glob(".lucid-backup-*"))
     assert not (tmp_path / "backup.tar").exists()
 
 
@@ -205,7 +205,7 @@ def test_restore_failure_cleans_only_allocated_target(tmp_path, monkeypatch, cle
         br.restore(args)
     assert ("down", "--volumes") in calls
     assert target.exists() == cleanup_failure
-    assert not list(tmp_path.glob(".hermione-validate-*"))
+    assert not list(tmp_path.glob(".lucid-validate-*"))
 
 
 def test_existing_target_refused_before_docker(tmp_path, monkeypatch):
@@ -275,14 +275,14 @@ def test_restore_topology_uses_only_parsed_settings_and_literal_values():
         "pg",
         environment={
             "EMBEDDING_API_KEY": "literal$fixture",
-            "HERMIONE_ENCRYPTION_KEY": "synthetic",
+            "LUCID_ENCRYPTION_KEY": "synthetic",
         },
     )
     for service in ("api", "worker"):
         assert "env_file" not in config["services"][service]
         values = config["services"][service]["environment"]
         assert values["EMBEDDING_API_KEY"] == "literal$$fixture"
-        assert values["HERMIONE_API_HOST"] == "0.0.0.0"
+        assert values["LUCID_API_HOST"] == "0.0.0.0"
 
 
 @pytest.mark.parametrize("name", sorted(br.MEMBERS))
@@ -315,13 +315,13 @@ def test_offline_helper_binds_payload_and_ignores_unknown_env(optimize):
     from cryptography.fernet import Fernet
 
     payload = {
-        "env": "HERMIONE_ENCRYPTION_KEY="
+        "env": "LUCID_ENCRYPTION_KEY="
         + Fernet.generate_key().decode()
         + "\nPYTHONSTARTUP=/must-not-execute\n",
         "checksums": {"fixture": "original"},
     }
     command = [sys.executable] + (["-O"] if optimize else []) + ["-c", br.CRYPTO]
-    isolated_env = {"PYTHONPATH": str(MODULE.parents[2] / "src"), "HERMIONE_ENV_FILE": os.devnull}
+    isolated_env = {"PYTHONPATH": str(MODULE.parents[2] / "src"), "LUCID_ENV_FILE": os.devnull}
     positive = subprocess.run(
         command, input=json.dumps(payload).encode(), capture_output=True, env=isolated_env
     )
@@ -346,7 +346,7 @@ def test_backup_rejects_nonprimary_env_group_before_docker(tmp_path, monkeypatch
     with pytest.raises(br.BackupError, match="primary GID.*chgrp"):
         br.backup(argparse.Namespace(env=env))
     assert env.read_bytes() == b"private"
-    assert not list(tmp_path.glob(".hermione-backup-*"))
+    assert not list(tmp_path.glob(".lucid-backup-*"))
 
 
 def test_restore_streams_dump_without_unbounded_reads(tmp_path, monkeypatch):
@@ -437,7 +437,7 @@ def run_offline_helper(payload):
         [sys.executable, "-c", br.CRYPTO],
         input=json.dumps(payload).encode(),
         capture_output=True,
-        env={"PYTHONPATH": str(MODULE.parents[2] / "src"), "HERMIONE_ENV_FILE": os.devnull},
+        env={"PYTHONPATH": str(MODULE.parents[2] / "src"), "LUCID_ENV_FILE": os.devnull},
     )
 
 
@@ -446,7 +446,7 @@ def cors_payload():
     from cryptography.fernet import Fernet
 
     values = {
-        "HERMIONE_ENCRYPTION_KEY": Fernet.generate_key().decode(),
+        "LUCID_ENCRYPTION_KEY": Fernet.generate_key().decode(),
         "CORS_ORIGINS": '["http://127.0.0.1:4173", "tauri://localhost"]',
         "EMBEDDING_API_KEY": "synthetic-private-key-with$literal[brackets]",
         "IMAP_TLS": "true",
@@ -487,13 +487,13 @@ def test_offline_helper_complex_settings_match_native_env_and_remain_reusable(co
         [
             sys.executable,
             "-c",
-            "from hermione.config import settings; print(settings.model_dump_json())",
+            "from lucid.config import settings; print(settings.model_dump_json())",
         ],
         capture_output=True,
         env={
             **restored,
             "PYTHONPATH": str(MODULE.parents[2] / "src"),
-            "HERMIONE_ENV_FILE": os.devnull,
+            "LUCID_ENV_FILE": os.devnull,
         },
     )
     assert native.returncode == 0
@@ -507,13 +507,13 @@ def test_offline_helper_complex_settings_match_native_env_and_remain_reusable(co
         [
             sys.executable,
             "-c",
-            "from hermione.config import settings; print(settings.model_dump_json())",
+            "from lucid.config import settings; print(settings.model_dump_json())",
         ],
         capture_output=True,
         env={
             **source_values,
             "PYTHONPATH": str(MODULE.parents[2] / "src"),
-            "HERMIONE_ENV_FILE": os.devnull,
+            "LUCID_ENV_FILE": os.devnull,
         },
     )
     assert native_source.returncode == 0

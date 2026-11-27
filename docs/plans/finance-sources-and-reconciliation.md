@@ -7,14 +7,23 @@ OAuth/MFA, selected-account reads, encrypted restart and replay. The user deferr
 free Trial/public-repository preparation until the project name is resolved.
 Do not publish the private repository or treat Sandbox evidence as live coverage.
 
-Status: **active next priority**, reprioritized by the user on 2026-11-25;
+Queue update, 2026-11-26: the Lucid rename is the sole current implementation
+focus. Immediately after it settles, the user requests removing Teller.io and
+integrating the proven Plaid spike into the app, because Teller's API is shut
+down (user-provided context). Reconcile this existing plan into that bounded
+replacement before implementation; do not build another standalone spike or
+attempt live Teller calls. License selection is deferred and the repository
+stays private; the separate live Plaid credential-rotation action remains open.
+See [current sequencing](../roadmap.md#current-focus).
+
+Status: **queued next after the Lucid rename**, reprioritized by the user on 2026-11-26;
 requested 2026-11-16. The user subsequently authorized implementing Privacy first.
 The read-only Privacy slice is implemented, locally verified and installed after
 the user-approved app/backend restart; selected live-account acceptance remains open.
-Teller was subsequently authorized, implemented using Lucid source and locally
-verified. On 2026-11-26 the user approved Lucid application/certificate reuse in
+Teller was subsequently authorized, implemented using Lucid Archive source and locally
+verified. On 2026-11-26 the user approved Lucid Archive application/certificate reuse in
 development mode for real accounts; backend installed/healthy and signed app
-relaunched with native Teller setup verified. No Lucid enrollment tokens
+relaunched with native Teller setup verified. No Lucid Archive enrollment tokens
 were copied or real banks called; user authorization/account selection and live
 acceptance remain open. See [Privacy acceptance](../history/privacy-read-only-2026-11-25.md),
 [Teller acceptance](../history/teller-read-only-2026-11-25.md) and
@@ -47,9 +56,9 @@ ablation is a prerequisite. New financial associations remain review-first.
 
 ## Outcome and scope
 
-Hermione should explain a financial transaction with its source record, related
+Lucid should explain a financial transaction with its source record, related
 order/receipt/invoice emails and documents, and any corresponding movement in
-another owned account. Support **Teller and Privacy.com**, reusing Hermione's
+another owned account. Support **Teller and Privacy.com**, reusing Lucid's
 existing email and document ingestion. CSV is explicitly out of scope for now.
 
 Example outcomes:
@@ -68,46 +77,46 @@ Example outcomes:
 This is financial knowledge and reconciliation inside the existing
 Python/Postgres/API/Procrastinate architecture. It does not introduce a second
 database, daemon, general plugin marketplace, budgeting product, payment
-initiation, card creation, tax advice, trading, or a Lucid data migration.
+initiation, card creation, tax advice, trading, or a Lucid Archive data migration.
 This is the next P1 source expansion. Outstanding private-release credentials
 and unrelated email-only experiments do not block offline adapter development;
 live provider access remains a separate enrollment and data-scope gate.
 
-## What Lucid actually provides
+## What Lucid Archive actually provides
 
 Historical read-only source audit (2026-11-16): `/Users/sharat/Projects/lucid`, HEAD `050e41b`.
 The following conclusions come from the checked-out implementation, not just
 its older architecture descriptions.
 
-| Source/capability | Observed Lucid behavior | Hermione plan |
+| Source/capability | Observed Lucid Archive behavior | Lucid plan |
 |---|---|---|
-| Teller | `plugin_teller/client.py`, `poller.py`, and `plugins.py`: certificate/key plus enrollment token; accounts, transactions, balances; per-account state and scheduled polling | Port the small provider adapter and identity/state concepts into Hermione's server conventions |
+| Teller | `plugin_teller/client.py`, `poller.py`, and `plugins.py`: certificate/key plus enrollment token; accounts, transactions, balances; per-account state and scheduled polling | Port the small provider adapter and identity/state concepts into Lucid's server conventions |
 | Privacy.com | `plugin_privacy/client.py` and `poller.py`: card/transaction reads become attribution events, not an independent bank ledger | Preserve card activity and merchant/funding evidence; attach it to account postings without creating duplicate spending |
-| Email | `plugin_email/poller.py`, `lucid-parsers/extractor.py`: extract orders and receipt fields from emails | Reuse Hermione's admitted emails/attachments; add structured financial evidence extraction, not another IMAP connector |
+| Email | `plugin_email/poller.py`, `lucid-parsers/extractor.py`: extract orders and receipt fields from emails | Reuse Lucid's admitted emails/attachments; add structured financial evidence extraction, not another IMAP connector |
 | Receipt matching | `core/services/receipt_sync.py`: amount tolerance and date window, closest candidate; unmatched events retained | Reuse the unmatched/rematch flow, but require currency, merchant/identifier evidence and ambiguity handling |
-| Transfer detection | `core/services/ledger.py::_has_matching_household_transfer`: opposite amount in another account within two days informs budget-role inference | Build durable, reviewable transfer relationships; Lucid's helper does not itself persist a paired money-movement graph and does not check currency |
+| Transfer detection | `core/services/ledger.py::_has_matching_household_transfer`: opposite amount in another account within two days informs budget-role inference | Build durable, reviewable transfer relationships; Lucid Archive's helper does not itself persist a paired money-movement graph and does not check currency |
 | Dedup/lifecycle | `core/services/ledger.py` matches external IDs within account, then merchant/amount/date; Teller poller skips previously seen IDs | Preserve source observations and reconcile updates; do not copy heuristics that can merge repeated purchases or miss updates |
 
-Lucid's receipt matcher as inspected does not constrain merchant or currency,
+Lucid Archive's receipt matcher as inspected does not constrain merchant or currency,
 and selects one result rather than representing ambiguity. Its extractor's
-actionable path focuses on confirmations/shipments; Hermione also needs
+actionable path focuses on confirmations/shipments; Lucid also needs
 delivery, cancellation and refund evidence, including messages with no total.
-These are specific adaptation requirements, not claims about Lucid's acceptance
-status. No Lucid database, CSV export, credentials or runtime was read.
+These are specific adaptation requirements, not claims about Lucid Archive's acceptance
+status. No Lucid Archive database, CSV export, credentials or runtime was read.
 
 ### Ownership boundary
 
-Recommended: independent, read-only Teller/Privacy adapters in Hermione, reusing
-reviewed code and fixtures where suitable. No runtime dependency on Lucid and no
+Recommended: independent, read-only Teller/Privacy adapters in Lucid, reusing
+reviewed code and fixtures where suitable. No runtime dependency on Lucid Archive and no
 direct reading of its SQLite database, Keychain entries, or internal event tables.
 If both applications later run, each owns its connections and derived opinions;
 there is no implicit bidirectional sync. Confirm whether the existing Teller app
 configuration/enrollments may be reused before enrollment work; never silently
-copy a token or certificate out of Lucid.
+copy a token or certificate out of Lucid Archive.
 
-An alternative Lucid read API could avoid duplicate provider polling, but makes
-Hermione depend on Lucid availability, API coverage and lifecycle. Defer it unless
-the user chooses Lucid as the sole finance source of truth.
+An alternative Lucid Archive read API could avoid duplicate provider polling, but makes
+Lucid depend on Lucid Archive availability, API coverage and lifecycle. Defer it unless
+the user chooses Lucid Archive as the sole finance source of truth.
 
 ## Data model: separate facts from associations
 
@@ -157,8 +166,8 @@ reviewed browser-return path, not a certificate embedded in the app.
 The official [authentication contract](https://teller.io/docs/api/authentication/)
 requires mTLS for real account data. Mount certificate/private-key material
 read-only into API/worker as needed, outside images and frontend bundles, with
-rotation/expiry diagnostics. Store enrollment tokens through Hermione's existing
-encrypted-secret service, not Lucid's desktop Keychain convention.
+rotation/expiry diagnostics. Store enrollment tokens through Lucid's existing
+encrypted-secret service, not Lucid Archive's desktop Keychain convention.
 
 Discover capabilities and accounts, then track checkpoints independently per
 account. Commit observations, normalized changes and checkpoint in short local
@@ -306,7 +315,7 @@ is evidence, not additional spend. Define a finance citation target for posting
 ID + observation version, alongside document/page/span citations; current
 document/chunk citation contracts alone cannot cite a precise bank fact.
 
-Financial extraction/matching uses local inference by default. Hermione's
+Financial extraction/matching uses local inference by default. Lucid's
 existing optional cloud model configuration must not silently send account
 payloads, receipts or transaction histories externally. Any future cloud use
 needs an explicit finance-specific opt-in and bounded disclosure. Account IDs,
@@ -339,7 +348,7 @@ is insufficient; no further hidden-ID run is needed before this pilot.
 |---|---|---|
 | F0 — Provider contracts and fixtures | Map provider/account identities, amount/date roles, observations and citations onto the installed shared lifecycle; sanitized fixtures for both providers | Deterministic mappings distinguish purchases, funding, duplicates and transfers; typed provider fields retained without LLM re-extraction; no domain branches in shared orchestration |
 | F1 — Privacy read-only source | Implemented, locally verified and installed: GET-only card/activity sync, validated encrypted setup plus atomic native first poll, versioned observations, generic transaction documents, Activity/history coverage and local-only processing | Fixture lifecycle, replay/crash boundaries, native worker and generic policy checks passed. Installed backend ready and native setup visible; authorized selected-history live acceptance remains open. No real-provider/inference throughput claim. |
-| F2 — Teller read-only source | Implemented and locally verified: Lucid-adapted enrollment and mTLS, encrypted selected-account setup, observations/postings/balances, immediate bounded sync and account inspection; installed in development mode with approved certificate reuse | Fixture queue/worker, real loopback mTLS, replay/update/partial-failure and desktop/narrow browser checks passed. Backend healthy; native Teller setup verified after relaunch. Bank enrollment and selected-account live acceptance remain open. |
+| F2 — Teller read-only source | Implemented and locally verified: Lucid Archive-adapted enrollment and mTLS, encrypted selected-account setup, observations/postings/balances, immediate bounded sync and account inspection; installed in development mode with approved certificate reuse | Fixture queue/worker, real loopback mTLS, replay/update/partial-failure and desktop/narrow browser checks passed. Backend healthy; native Teller setup verified after relaunch. Bank enrollment and selected-account live acceptance remain open. |
 | F3 — Cross-source association pilot | Registered builders reuse existing extraction/review services for email ↔ Privacy and Privacy ↔ Teller; bounded D3 assessment of ambiguous pairs | Naturally differing IDs supported; ordinary matches/nonmatches reviewed; amount/currency/date roles and merchant evidence explicit; splits/refunds/ambiguity handled; veto/undo survives reruns; suggestions stay separate from facts |
 | F4 — Money movement | Persistent paired/multi-leg movement records, review and reporting treatment | Savings transfer and card payment traced end to end; ambiguity/one-sided/FX/fees/batches stay explicit; no leg double-used under concurrency; account cash flow preserved and consolidated totals not doubled |
 | F5 — Retrieval and operational release | Finance view/review, typed API/MCP queries and citations, backups, diagnostics and documentation | Exact totals with coverage semantics; citations resolve to source versions/documents; disconnect/reconnect/delete/restore checks; M4 workload and real-provider end-to-end walkthrough |
@@ -381,14 +390,14 @@ before held-out evaluation; deployment starts review-first.
 | Lost evidence from selective capture/OCR/long emails | Preserve capture policy; show scope/truncation limitations and let the user add missing documents |
 | Provider gaps, stale balances or disconnected certificates | Capability discovery, bounded polling/backfill, per-account freshness, visible repair/expiry diagnostics and live acceptance |
 | Sensitive data crosses model/log/backup boundaries | Local finance inference, encrypted tokens, private mounted key material, minimal embeddings/logs, tested recovery and explicit deletion semantics |
-| A second full finance app takes over Hermione | Limit scope to source facts, evidence, reconciliation and retrieval; no budget engine, payment controls, CSV or multi-aggregator platform |
+| A second full finance app takes over Lucid | Limit scope to source facts, evidence, reconciliation and retrieval; no budget engine, payment controls, CSV or multi-aggregator platform |
 
-Settled planning defaults: Hermione owns independent read-only connections;
+Settled planning defaults: Lucid owns independent read-only connections;
 Teller is the account-posting source; Privacy is attribution/funding evidence;
 same-currency owned-account transfers first; broader matches review-first;
 existing email capture remains unchanged. Offline contracts/fixtures do not need
 provider secrets. Before live enrollment/import, establish the selected accounts,
-history window and connection material; ask explicitly before reusing Lucid's
+history window and connection material; ask explicitly before reusing Lucid Archive's
 Teller app/enrollment. Enter secrets through the secure setup flow, never chat.
 
 ## Source notes
@@ -402,7 +411,7 @@ Local source anchors (relative to `/Users/sharat/Projects/lucid`):
 - `packages/lucid-parsers/src/lucid/parsers/extractor.py`.
 - `packages/lucid-core/src/lucid/core/services/{ledger,receipt_sync,attribution_sync}.py`.
 
-Hermione anchors: `src/hermione/models/knowledge.py`, `streams/{setup,queue}.py`,
+Lucid anchors: `src/lucid/models/knowledge.py`, `streams/{setup,queue}.py`,
 `workers/streams.py`, `secrets.py`, `activity/`, document/query/graph services,
 and `docs/history/selective-email-capture.md`. Older stream architecture prose
 mentions Keychain; current server code uses shared encrypted secrets.

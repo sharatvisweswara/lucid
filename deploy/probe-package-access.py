@@ -9,8 +9,8 @@ import urllib.request
 from pathlib import Path
 
 OWNER = 'sharatvisweswara'
-REPOSITORY = f'{OWNER}/hermione'
-PACKAGES = ('hermione-backend', 'hermione-web')
+REPOSITORY = f'{OWNER}/lucid'
+PACKAGES = ('lucid-backend', 'lucid-web')
 OLD_API = '2022-11-28'
 NEW_API = '2026-03-10'
 LIST = f'users/{OWNER}/packages?package_type=container'
@@ -20,7 +20,7 @@ PROBES = (
     ('user-page30', LIST + '&per_page=30&page=1', OLD_API),
     ('user-page100', LIST + '&per_page=100&page=1', OLD_API),
     ('user-page100-new-api', LIST + '&per_page=100&page=1', NEW_API),
-    ('selected-backend', f'users/{OWNER}/packages/container/hermione-backend', OLD_API),
+    ('selected-backend', f'users/{OWNER}/packages/container/lucid-backend', OLD_API),
     ('authenticated-user-defaults', 'user/packages?package_type=container', OLD_API),
 )
 PACKAGE_ALLOWED = frozenset((path, version) for _, path, version in PROBES)
@@ -126,7 +126,7 @@ def probe_results(token, read_token=None):
                 selected, metadata_valid = selected_metadata(rows)
                 if direct:
                     metadata_valid = (metadata_valid and len(selected) == 1
-                                      and selected[0]['package'] == 'hermione-backend')
+                                      and selected[0]['package'] == 'lucid-backend')
                 row.update(returned_item_count=len(rows), selected_packages=selected,
                            metadata_valid=metadata_valid)
                 valid = valid and metadata_valid
@@ -162,7 +162,7 @@ def main():
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
     report, status = run(args.revision, os.environ.get('GH_TOKEN'),
-                         os.environ.get('HERMIONE_PACKAGE_READ_TOKEN'))
+                         os.environ.get('LUCID_PACKAGE_READ_TOKEN'))
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(report, indent=2) + '\n')
     print(json.dumps(report, indent=2))

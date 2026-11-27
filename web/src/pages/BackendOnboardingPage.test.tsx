@@ -16,7 +16,7 @@ import { BackendRuntimeProvider } from "@/data/runtime";
 import { BackendOnboardingPage } from "./BackendOnboardingPage";
 
 const bootstrap: Bootstrap = {
-  product_name: "Hermione",
+  product_name: "Lucid",
   backend_version: "0.1.0",
   api_version: "2026-06-16",
   capabilities: {
@@ -114,7 +114,7 @@ describe("BackendOnboardingPage", () => {
       new BackendConnectionError(
         "incompatible_backend",
         "incompatible",
-        "This URL did not return a Hermione backend.",
+        "This URL did not return a Lucid backend.",
       ),
     );
     const { root, container } = renderPage(runtime({ setBackendOrigin }));
@@ -124,7 +124,7 @@ describe("BackendOnboardingPage", () => {
     });
 
     const alert = container.querySelector('[role="alert"]');
-    expect(alert?.textContent).toContain("This URL did not return a Hermione backend.");
+    expect(alert?.textContent).toContain("This URL did not return a Lucid backend.");
     expect(document.activeElement).toBe(alert);
     expect(container.querySelector<HTMLInputElement>("#backend-origin")?.getAttribute("aria-invalid")).toBe(
       "true",
@@ -134,7 +134,7 @@ describe("BackendOnboardingPage", () => {
 
   it.each(["offline", "incompatible"])("offers Retry after a saved %s backend fails under StrictMode", async (failure) => {
     const savedOrigin = "http://localhost:8000";
-    window.localStorage.setItem("hermione-backend-origin", savedOrigin);
+    window.localStorage.setItem("lucid-backend-origin", savedOrigin);
     const fetchMock = vi.fn().mockImplementation(() => failure === "offline"
       ? Promise.reject(new TypeError("offline"))
       : Promise.resolve(new Response(JSON.stringify({ ...bootstrap, api_version: "unsupported" }))));
@@ -164,7 +164,7 @@ describe("BackendOnboardingPage", () => {
     fetchMock.mockImplementation(() => Promise.resolve(new Response(JSON.stringify(bootstrap))));
     await act(async () => retry.click());
     expect(container.querySelector("h1")?.textContent).toBe("Connected app");
-    expect(window.localStorage.getItem("hermione-backend-origin")).toBe(savedOrigin);
+    expect(window.localStorage.getItem("lucid-backend-origin")).toBe(savedOrigin);
     act(() => root.unmount());
     container.remove();
   });

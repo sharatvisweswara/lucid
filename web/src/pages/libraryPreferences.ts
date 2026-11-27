@@ -1,6 +1,6 @@
 export type LibraryDensity = "comfortable" | "compact";
 
-export const LIBRARY_DENSITY_STORAGE_KEY = "hermione-library-density";
+export const LIBRARY_DENSITY_STORAGE_KEY = "lucid-library-density";
 
 export function readLibraryDensity(): LibraryDensity {
   if (typeof window === "undefined") return "comfortable";

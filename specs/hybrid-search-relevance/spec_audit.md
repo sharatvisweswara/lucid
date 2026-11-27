@@ -16,8 +16,8 @@ and section-path full-text matching.
 
 ## Files in scope
 
-- `src/hermione/query/service.py` — ranking evidence, thresholds, direct-search default.
-- `src/hermione/models/knowledge.py` — full-text index metadata.
+- `src/lucid/query/service.py` — ranking evidence, thresholds, direct-search default.
+- `src/lucid/models/knowledge.py` — full-text index metadata.
 - `migrations/versions/` — additive indexes for title and section full-text search.
 - `tests/test_query_service.py` — regression tests for direct search and weak vector filtering.
 

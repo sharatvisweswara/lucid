@@ -9,13 +9,13 @@ import pytest
 from sqlalchemy import func, select, text
 from sqlalchemy.exc import IntegrityError
 
-from hermione.api.app import app as api
-from hermione.db import async_session
-from hermione.ingest.streams import slack
-from hermione.models.knowledge import EncryptedSecret, Stream, StreamKind
-from hermione.streams import setup
-from hermione.streams.queue import SyncQueueError, enqueue_stream_poll, sync_statuses
-from hermione.streams.service import create_stream
+from lucid.api.app import app as api
+from lucid.db import async_session
+from lucid.ingest.streams import slack
+from lucid.models.knowledge import EncryptedSecret, Stream, StreamKind
+from lucid.streams import setup
+from lucid.streams.queue import SyncQueueError, enqueue_stream_poll, sync_statuses
+from lucid.streams.service import create_stream
 
 KEY = "r7gp2N-4eaDeTHgrkh4KvQaM2MQv5c0A6A5jDFR5wJ0="
 SECRET = "private-test-credential"
@@ -29,7 +29,7 @@ CONFIG = {
 
 @pytest.fixture(autouse=True)
 def encryption(monkeypatch):
-    monkeypatch.setenv("HERMIONE_ENCRYPTION_KEY", KEY)
+    monkeypatch.setenv("LUCID_ENCRYPTION_KEY", KEY)
 
 
 @pytest.fixture
@@ -76,7 +76,7 @@ async def test_email_failure_is_safe_and_leaves_no_source_secret_or_job(client, 
 
         conn.wait_hello_from_server.side_effect = ssl.SSLCertVerificationError(SECRET)
     with (
-        patch("hermione.ingest.streams.imap._assert_public_host"),
+        patch("lucid.ingest.streams.imap._assert_public_host"),
         patch("aioimaplib.IMAP4_SSL", return_value=conn),
     ):
         response = await client.post(
@@ -106,7 +106,7 @@ async def test_email_success_read_only_validates_then_atomically_queues(client):
 
     conn.login.side_effect = lambda *a: SimpleNamespace(result="OK")
     with (
-        patch("hermione.ingest.streams.imap._assert_public_host"),
+        patch("lucid.ingest.streams.imap._assert_public_host"),
         patch("aioimaplib.IMAP4_SSL", return_value=conn),
     ):
         response = await client.post(
@@ -153,7 +153,7 @@ async def test_validation_total_timeout_and_cancellation_close_client(monkeypatc
 
     conn.wait_hello_from_server.side_effect = wait
     with (
-        patch("hermione.ingest.streams.imap._assert_public_host"),
+        patch("lucid.ingest.streams.imap._assert_public_host"),
         patch("aioimaplib.IMAP4_SSL", return_value=conn),
         pytest.raises(setup.SourceValidationError, match="timed out"),
     ):
@@ -172,7 +172,7 @@ async def test_validation_total_timeout_and_cancellation_close_client(monkeypatc
     conn = fake_imap()
     conn.examine.side_effect = examining
     with (
-        patch("hermione.ingest.streams.imap._assert_public_host"),
+        patch("lucid.ingest.streams.imap._assert_public_host"),
         patch("aioimaplib.IMAP4_SSL", return_value=conn),
     ):
         task = asyncio.create_task(
@@ -190,7 +190,7 @@ async def test_validation_total_timeout_and_cancellation_close_client(monkeypatc
 async def test_provider_io_has_no_open_database_transaction(monkeypatch):
     from sqlalchemy import event
 
-    import hermione.db as db
+    import lucid.db as db
 
     transactions = set()
 
@@ -220,7 +220,7 @@ async def test_provider_io_has_no_open_database_transaction(monkeypatch):
 
 async def test_queue_failure_rolls_back_everything_and_retry_succeeds(client, monkeypatch):
     monkeypatch.setattr(setup, "validate_source", AsyncMock(return_value=None))
-    from hermione.workers.streams import poll_stream
+    from lucid.workers.streams import poll_stream
 
     body = {"host": CONFIG["host"], "username": "fixture", "password": SECRET}
     with patch.object(
@@ -266,7 +266,7 @@ async def test_duplicate_queue_keeps_one_durable_job_and_transaction_usable(monk
     "kind,config", [(StreamKind.rss, {}), (StreamKind.slack, {"channel_ids": []})]
 )
 async def test_disabled_and_incomplete_sources_do_not_queue_or_dispatch(kind, config):
-    from hermione.workers.streams import poll_stream
+    from lucid.workers.streams import poll_stream
 
     stream = await create_stream(
         kind=kind, url="https://fixture.invalid", config=config, enabled=kind == StreamKind.slack
@@ -275,7 +275,7 @@ async def test_disabled_and_incomplete_sources_do_not_queue_or_dispatch(kind, co
         await enqueue_stream_poll(stream, session=session)
         await session.commit()
     with (
-        patch("hermione.streams.service.poll_rss_stream", AsyncMock()) as rss,
+        patch("lucid.streams.service.poll_rss_stream", AsyncMock()) as rss,
         patch.object(slack, "poll_slack_stream", AsyncMock()) as slack_poll,
     ):
         await poll_stream(stream_id=str(stream.id))
@@ -287,8 +287,8 @@ async def test_disabled_and_incomplete_sources_do_not_queue_or_dispatch(kind, co
 async def test_native_worker_claims_initial_job_and_dispatches_without_http_ingestion(monkeypatch):
     import procrastinate
 
-    from hermione.config import settings
-    from hermione.workers.streams import poll_stream
+    from lucid.config import settings
+    from lucid.workers.streams import poll_stream
 
     monkeypatch.setattr(setup, "validate_source", AsyncMock(return_value=None))
     stream = await setup.connect_source(
@@ -300,7 +300,7 @@ async def test_native_worker_claims_initial_job_and_dispatches_without_http_inge
         )
     )
     queue.task(name="poll_stream", queue="poll")(poll_stream.func)
-    with patch("hermione.streams.service.poll_email_stream", AsyncMock()) as email_poll:
+    with patch("lucid.streams.service.poll_email_stream", AsyncMock()) as email_poll:
         async with queue.open_async():
             await queue.run_worker_async(
                 queues=["poll"], wait=False, concurrency=1, delete_jobs="always"
@@ -324,7 +324,7 @@ async def test_slack_activation_is_atomic_queue_boundary(monkeypatch):
         "_slack_get",
         AsyncMock(return_value={"channel": {"is_channel": True, "name": "fixture"}}),
     )
-    from hermione.workers.streams import poll_stream
+    from lucid.workers.streams import poll_stream
 
     with (
         patch.object(
@@ -383,7 +383,7 @@ async def test_http_providers_validate_read_only_and_close(kind, url, config, mo
         return client
 
     monkeypatch.setattr(setup.httpx, "AsyncClient", new_client)
-    monkeypatch.setattr("hermione.ingest.streams.rss._assert_public", Mock())
+    monkeypatch.setattr("lucid.ingest.streams.rss._assert_public", Mock())
     stream = await setup.connect_source(
         kind=kind, url=url, config=config, secret_value=None if kind == StreamKind.rss else SECRET
     )
@@ -440,18 +440,18 @@ async def test_missing_credentials_never_queue_or_dispatch(kind, config):
     async with async_session() as session:
         await enqueue_stream_poll(stream, session=session)
         await session.commit()
-    from hermione.workers.streams import poll_stream
+    from lucid.workers.streams import poll_stream
 
     await poll_stream(stream_id=str(stream.id))
     assert await counts() == (1, 0, 0)
 
 
 async def test_worker_failure_is_persisted_safely_for_progress_ui(monkeypatch):
-    from hermione.workers.streams import poll_stream
+    from lucid.workers.streams import poll_stream
 
     stream = await create_stream(kind=StreamKind.rss, url="https://fixture.invalid")
     monkeypatch.setattr(
-        "hermione.streams.service.poll_rss_stream", AsyncMock(side_effect=RuntimeError(SECRET))
+        "lucid.streams.service.poll_rss_stream", AsyncMock(side_effect=RuntimeError(SECRET))
     )
     with pytest.raises(RuntimeError, match="Sync failed") as error:
         await poll_stream(stream_id=str(stream.id))
@@ -484,7 +484,7 @@ async def test_other_setup_endpoints_validate_before_persist(client, path, body,
     monkeypatch.setattr(
         setup.httpx, "AsyncClient", lambda **kwargs: factory(transport=transport, **kwargs)
     )
-    monkeypatch.setattr("hermione.ingest.streams.rss._assert_public", Mock())
+    monkeypatch.setattr("lucid.ingest.streams.rss._assert_public", Mock())
     response = await client.post(path, json=body)
     assert response.status_code == 400
     assert response.json()["error"]["code"] == "source_validation_failed"
@@ -537,7 +537,7 @@ async def test_rss_redirect_checks_new_host_before_request(monkeypatch):
         if "127.0.0.1" in url:
             raise ValueError(SECRET)
 
-    monkeypatch.setattr("hermione.ingest.streams.rss._assert_public", guard)
+    monkeypatch.setattr("lucid.ingest.streams.rss._assert_public", guard)
     monkeypatch.setattr(
         setup.httpx,
         "AsyncClient",

@@ -7,7 +7,7 @@
       "id": "T1",
       "severity": "CRITICAL",
       "scenario": "POST /intelligence/chat receives {\"messages\": []} — empty list",
-      "surface": "src/hermione/api/routers/intelligence.py",
+      "surface": "src/lucid/api/routers/intelligence.py",
       "expected": "HTTP 422 with a clear error message; no crash, no call to answer()",
       "test_stub": "async def test_post_chat_empty_messages(client):\n    resp = await client.post(\"/api/intelligence/chat\", json={\"messages\": []})\n    assert resp.status_code == 422",
       "source": "design"
@@ -16,7 +16,7 @@
       "id": "T2",
       "severity": "CRITICAL",
       "scenario": "POST /intelligence/chat receives messages list where all entries have role='assistant'",
-      "surface": "src/hermione/api/routers/intelligence.py",
+      "surface": "src/lucid/api/routers/intelligence.py",
       "expected": "HTTP 422 with a clear error message; assistant text must not be passed to answer()",
       "test_stub": "async def test_post_chat_no_user_message(client):\n    resp = await client.post(\n        \"/api/intelligence/chat\",\n        json={\"messages\": [{\"role\": \"assistant\", \"content\": \"I said something\"}]},\n    )\n    assert resp.status_code == 422",
       "source": "design"
@@ -27,23 +27,23 @@
       "scenario": "Test asserts intelligence_sessions row exists immediately after POST /api/answer in ASGI test client",
       "surface": "tests/test_intelligence.py",
       "expected": "BackgroundTask fires before assertion; test is stable, not intermittent",
-      "test_stub": "async def test_answer_records_session(client):\n    with patch(\"hermione.query.service.embed_query\", new_callable=AsyncMock) as embed:\n        embed.return_value = [0.1] * 768\n        resp = await client.post(\"/api/answer\", json={\"question\": \"what is AI?\"})\n    assert resp.status_code == 200\n    await asyncio.sleep(0)  # yield to allow BackgroundTask to complete\n    rows = await list_recent(limit=10)\n    assert len(rows) == 1\n    assert rows[0].mode == \"ask\"\n    assert rows[0].query == \"what is ai?\"  # normalised",
+      "test_stub": "async def test_answer_records_session(client):\n    with patch(\"lucid.query.service.embed_query\", new_callable=AsyncMock) as embed:\n        embed.return_value = [0.1] * 768\n        resp = await client.post(\"/api/answer\", json={\"question\": \"what is AI?\"})\n    assert resp.status_code == 200\n    await asyncio.sleep(0)  # yield to allow BackgroundTask to complete\n    rows = await list_recent(limit=10)\n    assert len(rows) == 1\n    assert rows[0].mode == \"ask\"\n    assert rows[0].query == \"what is ai?\"  # normalised",
       "source": "design"
     },
     {
       "id": "T4",
       "severity": "HIGH",
       "scenario": "first_sentence() called with empty string, whitespace-only string, string starting with period",
-      "surface": "src/hermione/intelligence/service.py",
+      "surface": "src/lucid/intelligence/service.py",
       "expected": "Returns empty string for empty input; strips whitespace from whitespace-only input; does not return empty string when leading period would produce text[:0]",
-      "test_stub": "@pytest.mark.parametrize(\"text,expected\", [\n    (\"\", \"\"),\n    (\"   \", \"\"),\n    (\"Hello world.\", \"Hello world\"),\n    (\"Hello world\", \"Hello world\"),\n    (\". starts with period\", \". starts with period\"[:120].strip()),\n    (\"A\" * 200, \"A\" * 120),\n])\ndef test_first_sentence(text, expected):\n    from hermione.intelligence.service import first_sentence\n    assert first_sentence(text) == expected",
+      "test_stub": "@pytest.mark.parametrize(\"text,expected\", [\n    (\"\", \"\"),\n    (\"   \", \"\"),\n    (\"Hello world.\", \"Hello world\"),\n    (\"Hello world\", \"Hello world\"),\n    (\". starts with period\", \". starts with period\"[:120].strip()),\n    (\"A\" * 200, \"A\" * 120),\n])\ndef test_first_sentence(text, expected):\n    from lucid.intelligence.service import first_sentence\n    assert first_sentence(text) == expected",
       "source": "design"
     },
     {
       "id": "T5",
       "severity": "HIGH",
       "scenario": "record_session called twice with same query differing only in case — e.g. 'What is Python?' then 'what is python?'",
-      "surface": "src/hermione/intelligence/service.py",
+      "surface": "src/lucid/intelligence/service.py",
       "expected": "Only one row in intelligence_sessions; second call updates updated_at and preview, does not insert a second row",
       "test_stub": "async def test_record_session_case_insensitive_dedup(async_session):\n    await record_session(\"ask\", \"What is Python?\", \"preview1\")\n    await record_session(\"ask\", \"what is python?\", \"preview2\")\n    rows = await list_recent(limit=10)\n    assert len(rows) == 1\n    assert rows[0].preview == \"preview2\"",
       "source": "design"
@@ -52,9 +52,9 @@
       "id": "T6",
       "severity": "MEDIUM",
       "scenario": "record_session called when DB raises OperationalError (DB unavailable)",
-      "surface": "src/hermione/intelligence/service.py",
+      "surface": "src/lucid/intelligence/service.py",
       "expected": "Exception is caught; WARNING is logged; no exception propagates to the BackgroundTask runner",
-      "test_stub": "async def test_record_session_db_error(caplog):\n    with patch(\"hermione.intelligence.service.async_session\") as mock_session:\n        mock_session.return_value.__aenter__.side_effect = OperationalError(\"conn refused\", None, None)\n        import logging\n        with caplog.at_level(logging.WARNING):\n            await record_session(\"ask\", \"anything\", \"preview\")\n    assert any(\"WARNING\" in r.levelname for r in caplog.records)",
+      "test_stub": "async def test_record_session_db_error(caplog):\n    with patch(\"lucid.intelligence.service.async_session\") as mock_session:\n        mock_session.return_value.__aenter__.side_effect = OperationalError(\"conn refused\", None, None)\n        import logging\n        with caplog.at_level(logging.WARNING):\n            await record_session(\"ask\", \"anything\", \"preview\")\n    assert any(\"WARNING\" in r.levelname for r in caplog.records)",
       "source": "design"
     }
   ]

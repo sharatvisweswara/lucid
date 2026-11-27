@@ -19,10 +19,10 @@ REVISION = 'a' * 40
 DIGEST = 'sha256:' + 'b' * 64
 ENV = {'GITHUB_REPOSITORY': policy.REPOSITORY, 'GITHUB_REPOSITORY_OWNER': policy.OWNER,
        'GITHUB_ACTOR': policy.OWNER, 'GITHUB_EVENT_NAME': 'workflow_dispatch',
-       'HERMIONE_PUBLICATION_ENABLED': 'true', 'GITHUB_SHA': REVISION}
+       'LUCID_PUBLICATION_ENABLED': 'true', 'GITHUB_SHA': REVISION}
 OWNER = {'login': policy.OWNER, 'type': 'User'}
 REPO = {'full_name': policy.REPOSITORY, 'private': True, 'owner': OWNER}
-PACKAGE = {'name': 'hermione-backend', 'visibility': 'private', 'owner': OWNER,
+PACKAGE = {'name': 'lucid-backend', 'visibility': 'private', 'owner': OWNER,
            'package_type': 'container'}
 
 
@@ -48,7 +48,7 @@ class PublicationPolicy(unittest.TestCase):
 
     def verify(self, phase='pre', digest=None):
         with patch.object(policy, 'api', self.api):
-            return policy.verify('v0.1.0-rc.1', REVISION, phase, ('hermione-backend',), digest)
+            return policy.verify('v0.1.0-rc.1', REVISION, phase, ('lucid-backend',), digest)
 
     def test_private_new_and_existing(self):
         self.assertEqual(self.verify()['packages'][0]['visibility'], 'private')
@@ -56,9 +56,9 @@ class PublicationPolicy(unittest.TestCase):
         self.assertEqual(self.verify()['packages'][0]['state'], 'absent-in-authorized-list')
 
     def test_wrong_scope_rejected_before_network(self):
-        for key, value in [('GITHUB_REPOSITORY', 'work/hermione'),
+        for key, value in [('GITHUB_REPOSITORY', 'work/lucid'),
                            ('GITHUB_REPOSITORY_OWNER', 'work'), ('GITHUB_ACTOR', 'other'),
-                           ('GITHUB_EVENT_NAME', 'push'), ('HERMIONE_PUBLICATION_ENABLED', ''),
+                           ('GITHUB_EVENT_NAME', 'push'), ('LUCID_PUBLICATION_ENABLED', ''),
                            ('GITHUB_SHA', 'c' * 40)]:
             with (
                 self.subTest(key=key),
@@ -213,7 +213,7 @@ class PublicationDiagnostics(unittest.TestCase):
         with patch.object(e, "read", side_effect=AssertionError("body must not be read")):
             self.assertIsNone(
                 policy.safe_github_error_message(
-                    e, "repos/sharatvisweswara/hermione", DIAGNOSTIC_TOKEN
+                    e, "repos/sharatvisweswara/lucid", DIAGNOSTIC_TOKEN
                 )
             )
 
@@ -242,7 +242,7 @@ class SplitPublicationCredentials(unittest.TestCase):
 
     def setUp(self):
         context = patch.dict(os.environ, {'GH_TOKEN': self.JOB,
-                            'HERMIONE_PACKAGE_READ_TOKEN': self.READ}, clear=True)
+                            'LUCID_PACKAGE_READ_TOKEN': self.READ}, clear=True)
         context.start()
         self.addCleanup(context.stop)
 
@@ -273,7 +273,7 @@ class SplitPublicationCredentials(unittest.TestCase):
                      'https://elsewhere.invalid/packages', 'orgs/work/packages',
                      'user/packages?package_type=container',
                      'users/sharatvisweswara/packages/container/unrelated',
-                     'users/sharatvisweswara/packages/container/hermione-backend/versions/1',
+                     'users/sharatvisweswara/packages/container/lucid-backend/versions/1',
                      DIAGNOSTIC_PATH + '&unexpected=1',
                      DIAGNOSTIC_PATH.rsplit('=', 1)[0] + '=101']:
             with self.subTest(path=path):
@@ -285,7 +285,7 @@ class SplitPublicationCredentials(unittest.TestCase):
         for optional in (None, ''):
             env = {'GH_TOKEN': self.JOB}
             if optional is not None:
-                env['HERMIONE_PACKAGE_READ_TOKEN'] = optional
+                env['LUCID_PACKAGE_READ_TOKEN'] = optional
             error = urllib.error.HTTPError('https://api.github.com/' + DIAGNOSTIC_PATH,
                                           403, 'Denied', {}, io.BytesIO(b'{}'))
             self.addCleanup(error.close)
@@ -299,7 +299,7 @@ class SplitPublicationCredentials(unittest.TestCase):
                              'Bearer ' + self.JOB)
 
     def test_read_credential_does_not_replace_missing_job_identity(self):
-        with (patch.dict(os.environ, {'HERMIONE_PACKAGE_READ_TOKEN': self.READ}, clear=True),
+        with (patch.dict(os.environ, {'LUCID_PACKAGE_READ_TOKEN': self.READ}, clear=True),
               patch.object(policy.urllib.request.OpenerDirector, 'open') as network,
               self.assertRaises(policy.PolicyError)):
             policy.api(DIAGNOSTIC_PATH)

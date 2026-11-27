@@ -8,10 +8,10 @@ experimental integration, not a supported way to connect real accounts. The
 2026-11-26 [Plaid Sandbox spike](../history/plaid-sandbox-spike-2026-11-26.md)
 evaluates a replacement; real-bank Trial setup is deferred pending public naming.
 
-Teller uses Hermione's ordinary source setup, encrypted-secret store, native poll
+Teller uses Lucid's ordinary source setup, encrypted-secret store, native poll
 queue, Activity journal and generic document-understanding pipeline. Its client,
-browser handoff, account fields and sign mapping are adapted from Lucid's Teller
-integration. There is no Lucid runtime/database dependency or new finance engine.
+browser handoff, account fields and sign mapping are adapted from Lucid Archive's Teller
+integration. There is no Lucid Archive runtime/database dependency or new finance engine.
 
 ## Backend application setup
 
@@ -19,15 +19,15 @@ Teller requires an application registration. Real-account development/production
 requests also require its matching client certificate/private key. These remain
 on the backend; neither is embedded in the desktop app or returned by the API.
 Enrollment tokens use the existing encrypted Postgres secret store, with the
-shared `HERMIONE_ENCRYPTION_KEY`, exactly like the other source credentials.
+shared `LUCID_ENCRYPTION_KEY`, exactly like the other source credentials.
 
 Configure API and worker identically in the private operator file:
 
 ```dotenv
 TELLER_APPLICATION_ID=app_your_application
 TELLER_ENVIRONMENT=development
-TELLER_CERT_PATH=/run/hermione/teller/certificate.pem
-TELLER_KEY_PATH=/run/hermione/teller/private-key.pem
+TELLER_CERT_PATH=/run/lucid/teller/certificate.pem
+TELLER_KEY_PATH=/run/lucid/teller/private-key.pem
 TELLER_ACCOUNTS_PER_POLL=2
 ```
 
@@ -38,12 +38,12 @@ host directory containing the PEM files. The lifecycle wrapper merges this
 optional override only when it exists, and mounts the directory read-only in
 API/worker/migration services. The regular installation needs no extra mount
 when Teller is unused. Never bake keys into an image, commit them, paste them
-into chat or silently copy them from Lucid.
+into chat or silently copy them from Lucid Archive.
 
 Use an application/certificate reuse decision before enrolling against real
-accounts. Reusing Lucid code does not itself grant access to its configuration,
-client keys or enrollment tokens. Hermione creates its own encrypted connection;
-no Lucid account or ledger is changed. No certificate or enrollment credential
+accounts. Reusing Lucid Archive code does not itself grant access to its configuration,
+client keys or enrollment tokens. Lucid creates its own encrypted connection;
+no Lucid Archive account or ledger is changed. No certificate or enrollment credential
 was copied during implementation.
 
 Application settings default to `development`; the widget and stored source keep
@@ -59,15 +59,15 @@ and [Connect](https://teller.io/docs/guides/connect/) documentation.
 Open **New Entry → Teller**, choose a history start date (initially 30 days ago),
 then **Connect a bank → Continue in browser**. Teller handles bank login and MFA
 in the external browser. Its script is loaded only on the isolated connection
-page, not in the Hermione reader or Tauri webview.
+page, not in the Lucid reader or Tauri webview.
 
-Return to Hermione, choose the accounts and select **Start sync**. Transaction
+Return to Lucid, choose the accounts and select **Start sync**. Transaction
 access for those accounts is checked before encrypted persistence and the first
 native poll commit atomically. Accounts discovered later are not automatically
 added to the selected scope. Accounts without the transaction capability or
 closed accounts cannot be selected.
 
-The connection page is adapted from Lucid's one-use capability handoff. A
+The connection page is adapted from Lucid Archive's one-use capability handoff. A
 256-bit capability travels in the URL fragment, is removed from browser history
 before loading the widget, and expires after five minutes. The API process owns
 at most 32 transient attempts; restarting it expires unfinished setup. The token
@@ -96,7 +96,7 @@ Selected history is scanned with an inclusive frozen date window and Teller's
 backward `from_id` cursor. Successful account/page checkpoints persist only
 after their items finish. Unchanged items replay cheaply. Full selected-history
 rescans capture updates to older pending/posted transactions; a newest-seen-ID
-shortcut from Lucid is not used. Large histories complete over several polls.
+shortcut from Lucid Archive is not used. Large histories complete over several polls.
 The API's pagination is not an atomic snapshot.
 
 Per-account checkpoints/errors and last checked dates are visible in source
@@ -117,7 +117,7 @@ Official contracts: [accounts](https://teller.io/docs/api/accounts/),
 [balances](https://teller.io/docs/api/account/balances/).
 
 Transaction amounts are already signed decimal strings, not Privacy cents.
-The original provider value is retained. Lucid's account-holder convention is
+The original provider value is retained. Lucid Archive's account-holder convention is
 applied explicitly: depository signs are retained; credit/loan signs are flipped;
 unrecognized account types keep direction unknown. A positive number does not
 automatically mean income. Typed provider facts, source dates, pending/posted
@@ -140,7 +140,7 @@ not load; bank sign-in/token validation has not started. Check the documented
 `https://cdn.teller.io/connect/connect.js` and its DNS/TLS/network availability.
 On 2026-11-26 its public DNS returned a CloudFront alias without an IP address,
 blocking enrollment on this installation. Do not replace it with an unverified
-mirror or disable TLS. Once reachable, start a fresh connection from Hermione:
+mirror or disable TLS. Once reachable, start a fresh connection from Lucid:
 the setup expires after five minutes and the one-use capability is removed from
 the browser URL, so reloading the bare enrollment URL cannot restart setup.
 

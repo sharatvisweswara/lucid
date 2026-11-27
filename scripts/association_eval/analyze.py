@@ -152,7 +152,7 @@ def analyze(root):
         "",
         f"{len(data['selection']['pairs'])} real email-pair families from "
         f"{len(data['records'])} retained originals, evaluated as {len(reviews)} views. "
-        "Nothing was added to Hermione's connections or confirmations.",
+        "Nothing was added to Lucid's connections or confirmations.",
         "",
         "The original-reference controls and explicitly reference-hidden versions are separate. "
         "Reference-hidden inputs are interventions on real emails, not emails that originally "
@@ -254,7 +254,7 @@ def analyze(root):
         for key in pair["documents"]:
             record = data["records"][key]
             source = record["source"]
-            from hermione.understanding.views import model_view
+            from lucid.understanding.views import model_view
 
             text = model_view("\n".join(p["text"] for p in source["parts"])).text
             evidence += [

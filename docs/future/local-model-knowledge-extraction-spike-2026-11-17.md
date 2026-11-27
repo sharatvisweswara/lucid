@@ -109,7 +109,7 @@ The generic engine accepted the engineering class as one seven-key manifest entr
 
 All executable code, fixtures and results remain in:
 
-`/private/tmp/hermione-local-knowledge-spike-ELzlJrLi`
+`/private/tmp/lucid-local-knowledge-spike-ELzlJrLi`
 
 | Artifact | Evidence |
 | --- | --- |

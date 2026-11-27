@@ -38,14 +38,14 @@ Boolean combinations, provider APIs, and classifier labels remain deferred.
 A user can connect an IMAP mailbox and choose **Starred / Flagged** or explicitly
 opt into **Capture all mail**. Starred / Flagged is the default for both new
 streams and existing streams whose configuration lacks `email_capture`. In the
-default mode Hermione watches the configured mailboxes, remembers messages that
+default mode Lucid watches the configured mailboxes, remembers messages that
 are not flagged, and ingests a message once the standard IMAP `\Flagged` flag
 appears. The user does not need to re-send, forward, or manually import it.
 
 Selective capture is monotonic: once `\Flagged` causes a message to be
 admitted, later removing the flag does not delete, archive, or reprocess the
-Hermione document. The external mail client remains the place where the user
-expresses capture intent; Hermione remains a read-only IMAP client.
+Lucid document. The external mail client remains the place where the user
+expresses capture intent; Lucid remains a read-only IMAP client.
 
 ## Scope
 
@@ -105,7 +105,7 @@ is “Library-only rather than Inbox-visible.”
 ### The Starred / Flagged signal is authoritative admission
 
 In `starred` strategy, `\Flagged` is an explicit user decision to capture. It
-therefore bypasses the email triage admission verdict: Hermione must not
+therefore bypasses the email triage admission verdict: Lucid must not
 quarantine or reject a message that the user explicitly marked for capture. The
 ledger records the standard flag in
 `decided_by_rule` and `signal_snapshot`; the normal document pipeline still
@@ -217,7 +217,7 @@ Rules:
   logical spelling of the same mailbox.
 - `initial_backfill_count` defaults to `settings.stream_backfill_count` (20),
   accepts `0..500`, and limits only first-time discovery. It does not cap later
-  fair rechecks of rows Hermione already recorded.
+  fair rechecks of rows Lucid already recorded.
 
 Keep operational budgets in application settings rather than exposing them in
 the basic UI:
@@ -324,7 +324,7 @@ For new messages use a metadata-only IMAP fetch equivalent to:
 UID FETCH <set> (UID FLAGS BODY.PEEK[HEADER.FIELDS (MESSAGE-ID)])
 ```
 
-`BODY.PEEK` is required so Hermione does not mark mail as read. Full `RFC822`
+`BODY.PEEK` is required so Lucid does not mark mail as read. Full `RFC822`
 is fetched only for a claimed `pending` row.
 
 ### One poll, in order
@@ -477,7 +477,7 @@ once the shared response/service shape exists.
   `skipped` row. Store only Message-ID or the canonical mailbox-safe fallback
   identity, mailbox/UID locator, flags, signal audit state, and timestamps.
 - Use `BODY.PEEK` for header discovery and flags-only fetches for rechecks so
-  Hermione does not alter `\Seen`.
+  Lucid does not alter `\Seen`.
 - Keep the current public-host validation at every connection. TLS remains
   required; plaintext IMAP, certificate-bypass settings, OAuth/provider tokens,
   and mailbox writes (`STORE`, move, delete, mark-read) are out of scope.
@@ -628,7 +628,7 @@ diagnostics:
 - A stream defaults to Starred / Flagged and can explicitly opt into Capture all
   through validated API and accessible web UI; v1 uses only standard IMAP
   `\Flagged`.
-- Hermione records an unselected message as recheckable without downloading its
+- Lucid records an unselected message as recheckable without downloading its
   body or invoking the pipeline.
 - `\Flagged` added after the first poll is detected eventually under a
   documented, fair metadata budget and triggers exactly one durable document
@@ -672,7 +672,7 @@ diagnostics:
 
 - Gmail API labels, Microsoft Graph categories, OAuth, provider-specific push,
   or IMAP IDLE.
-- Writing mailbox state: Hermione will not star, label, move, mark read, delete,
+- Writing mailbox state: Lucid will not star, label, move, mark read, delete,
   or archive remote mail.
 - Keywords, labels, folder-as-signal rules, color UI, Boolean rule trees,
   negative rules, sender/content rules, rule combinations, or a user-authored

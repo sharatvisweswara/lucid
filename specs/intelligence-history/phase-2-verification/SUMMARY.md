@@ -10,7 +10,7 @@
 **Round 1:**
 - W1 (MEDIUM): Test mock patch paths for `test_answer_records_session` and
   `test_search_records_session` pointed to the source module instead of the
-  import alias (`hermione.api.routers.query._answer/_search`). Fixed.
+  import alias (`lucid.api.routers.query._answer/_search`). Fixed.
 - W2 (LOW): Deferred `from sqlalchemy import text` inside function body.
   Moved to module level. Fixed.
 - W3 (MEDIUM): ORM model `IntelligenceSession` missing `CheckConstraint` for

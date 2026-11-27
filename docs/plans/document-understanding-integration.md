@@ -25,7 +25,7 @@ contracts; the [roadmap](../roadmap.md) tracks product status.
 
 ## Outcome and bounded scope
 
-For every supported captured input, Hermione will preserve its source evidence,
+For every supported captured input, Lucid will preserve its source evidence,
 classify it into any applicable classes, extract zero or more typed objects per
 class, and summarize according to those classes. Structured fields and available
 text both participate. The user can inspect what happened, see the supporting

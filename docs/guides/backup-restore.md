@@ -56,7 +56,7 @@ stores original bytes in Postgres and is included.
 Choose an unused archive path on a private filesystem. Use the actual existing
 Compose project name, files (repeat `--compose-file` for overrides), database,
 and a trusted local image tag or ID matching both source backend containers.
-`HERMIONE_ENV_FILE` must select the same file used by your Compose deployment.
+`LUCID_ENV_FILE` must select the same file used by your Compose deployment.
 All application settings must be represented in that operator file; database
 URLs are the only Settings value allowed to differ in the source containers.
 The utility compares the file with both containers' effective Settings and
@@ -74,12 +74,12 @@ for complex values so subsequent app startup and backup/restore use the same
 validated settings.
 
 ```sh
-export HERMIONE_ENV_FILE=/absolute/private/hermione.env
+export LUCID_ENV_FILE=/absolute/private/lucid.env
 python3 scripts/backup_restore/backup_restore.py backup \
   --project YOUR_EXISTING_PROJECT \
   --compose-file /absolute/deployment/docker-compose.yml \
-  --env "$HERMIONE_ENV_FILE" \
-  --database hermione \
+  --env "$LUCID_ENV_FILE" \
+  --database lucid \
   --image YOUR_INSTALLED_BACKEND_IMAGE \
   --archive /absolute/private/library-2026-11-14.tar
 ```
@@ -102,7 +102,7 @@ services explicitly. A fully published archive may still be valid in that case.
 
 SIGKILL, host power loss, or a Docker daemon failure cannot run cleanup code.
 After such an interruption, check source API/worker status and resume them
-explicitly. Remove only the utility's known `.hermione-backup-*` or
+explicitly. Remove only the utility's known `.lucid-backup-*` or
 `.backup-*` staging files after confirming no backup process is using them.
 Never remove library volumes as part of backup recovery.
 
@@ -124,11 +124,11 @@ for this restore while it runs. The explicit isolation flag is required:
 ```sh
 python3 scripts/backup_restore/backup_restore.py restore \
   --archive /absolute/private/library-2026-11-14.tar \
-  --project hermione-restore-20261114-review \
-  --database hermione_restored \
+  --project lucid-restore-20261114-review \
+  --database lucid_restored \
   --image YOUR_MATCHING_BACKEND_IMAGE \
   --postgres-image YOUR_MATCHING_POSTGRES_IMAGE \
-  --target /absolute/private/hermione-restored \
+  --target /absolute/private/lucid-restored \
   --isolated-fresh-target
 ```
 
@@ -189,8 +189,8 @@ when switching ownership of source polling. To resume within isolation after
 review, use the generated file and explicit project:
 
 ```sh
-docker compose -p hermione-restore-20261114-review \
-  -f /absolute/private/hermione-restored/compose.json up -d --no-build api worker
+docker compose -p lucid-restore-20261114-review \
+  -f /absolute/private/lucid-restored/compose.json up -d --no-build api worker
 ```
 
 The generated target has no published client endpoint or external model access.
@@ -225,7 +225,7 @@ python3 scripts/backup_restore/verify_roundtrip.py \
 ```
 
 The verification creates two unique projects, no published ports, and dedicated
-`source_hermione_d4_test` / `target_hermione_d4_test` databases. It uses synthetic
+`source_lucid_d4_test` / `target_lucid_d4_test` databases. It uses synthetic
 data and a restricted queue worker, never real sources or providers. It deletes
 the original source volume/key/config before restore; checks raw/normalized/
 canonical documents, summaries, vector/FTS/RRF retrieval, citations, links,

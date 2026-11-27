@@ -7,9 +7,9 @@ from unittest.mock import AsyncMock, patch
 import pytest
 from sqlalchemy import func, select, text
 
-import hermione.graph.service as graph_service
-from hermione.db import async_session
-from hermione.graph.service import (
+import lucid.graph.service as graph_service
+from lucid.db import async_session
+from lucid.graph.service import (
     EntityCurationError,
     add_entity_alias,
     compute_document_links,
@@ -26,10 +26,10 @@ from hermione.graph.service import (
     resolve_entity_scope_id,
     upsert_entities,
 )
-from hermione.ingest.acquire import acquire_note
-from hermione.ingest.service import ingest_and_process, reprocess_document
-from hermione.llm import SummaryResult
-from hermione.models.knowledge import (
+from lucid.ingest.acquire import acquire_note
+from lucid.ingest.service import ingest_and_process, reprocess_document
+from lucid.llm import SummaryResult
+from lucid.models.knowledge import (
     Document,
     DocumentEntity,
     DocumentStatus,
@@ -337,7 +337,7 @@ async def test_merge_and_extraction_use_deadlock_safe_name_lock_order(monkeypatc
                 text("select pg_advisory_xact_lock(hashtextextended(:lock_key, 0))"),
                 {
                     "lock_key": (
-                        "hermione:entity:organization:"
+                        "lucid:entity:organization:"
                         f"{entity_name_key(target_name)}"
                     )
                 },
@@ -1033,9 +1033,9 @@ def _fake_embeddings(texts):
 @pytest.fixture
 def _mock_ai_with_entities():
     with (
-        patch("hermione.ingest.service.embed_texts", new_callable=AsyncMock) as mock_embed,
-        patch("hermione.ingest.service.summarize", new_callable=AsyncMock) as mock_sum,
-        patch("hermione.ingest.service.extract_entities", new_callable=AsyncMock) as mock_ent,
+        patch("lucid.ingest.service.embed_texts", new_callable=AsyncMock) as mock_embed,
+        patch("lucid.ingest.service.summarize", new_callable=AsyncMock) as mock_sum,
+        patch("lucid.ingest.service.extract_entities", new_callable=AsyncMock) as mock_ent,
     ):
         mock_embed.side_effect = _fake_embeddings
         mock_sum.return_value = SummaryResult(summary="Test summary.", abstract=None)
@@ -1066,11 +1066,11 @@ async def test_ingest_pipeline_extracts_entities():
 @pytest.mark.usefixtures("_mock_ai_with_entities")
 async def test_ingest_entity_failure_does_not_fail_document():
     """Entity extraction errors do not change document status to failed."""
-    with patch("hermione.ingest.service.extract_entities", new_callable=AsyncMock) as mock_ent:
+    with patch("lucid.ingest.service.extract_entities", new_callable=AsyncMock) as mock_ent:
         mock_ent.side_effect = RuntimeError("LLM unavailable")
         with (
-            patch("hermione.ingest.service.embed_texts", new_callable=AsyncMock) as mock_emb,
-            patch("hermione.ingest.service.summarize", new_callable=AsyncMock) as mock_sum,
+            patch("lucid.ingest.service.embed_texts", new_callable=AsyncMock) as mock_emb,
+            patch("lucid.ingest.service.summarize", new_callable=AsyncMock) as mock_sum,
         ):
             mock_emb.side_effect = _fake_embeddings
             mock_sum.return_value = SummaryResult(summary="Summary.", abstract=None)
@@ -1089,9 +1089,9 @@ async def test_ingest_entity_failure_does_not_fail_document():
 async def test_reprocess_document_replaces_document_entities():
     """Reprocessing removes stale document-entity links before adding new ones."""
     with (
-        patch("hermione.ingest.service.embed_texts", new_callable=AsyncMock) as mock_embed,
-        patch("hermione.ingest.service.summarize", new_callable=AsyncMock) as mock_sum,
-        patch("hermione.ingest.service.extract_entities", new_callable=AsyncMock) as mock_ent,
+        patch("lucid.ingest.service.embed_texts", new_callable=AsyncMock) as mock_embed,
+        patch("lucid.ingest.service.summarize", new_callable=AsyncMock) as mock_sum,
+        patch("lucid.ingest.service.extract_entities", new_callable=AsyncMock) as mock_ent,
     ):
         mock_embed.side_effect = _fake_embeddings
         mock_sum.return_value = SummaryResult(summary="Summary.", abstract=None)
@@ -1126,9 +1126,9 @@ async def test_reprocess_document_replaces_document_entities():
 async def test_ingest_and_reprocess_reconcile_both_link_directions():
     shared_names = [_unique("PipelineTopicA"), _unique("PipelineTopicB")]
     with (
-        patch("hermione.ingest.service.embed_texts", new_callable=AsyncMock) as mock_embed,
-        patch("hermione.ingest.service.summarize", new_callable=AsyncMock) as mock_sum,
-        patch("hermione.ingest.service.extract_entities", new_callable=AsyncMock) as mock_ent,
+        patch("lucid.ingest.service.embed_texts", new_callable=AsyncMock) as mock_embed,
+        patch("lucid.ingest.service.summarize", new_callable=AsyncMock) as mock_sum,
+        patch("lucid.ingest.service.extract_entities", new_callable=AsyncMock) as mock_ent,
     ):
         mock_embed.side_effect = _fake_embeddings
         mock_sum.return_value = SummaryResult(summary="Summary.", abstract=None)

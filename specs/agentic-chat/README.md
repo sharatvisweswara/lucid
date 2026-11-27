@@ -2,7 +2,7 @@
 
 ## Context
 
-Hermione already has a clean Intelligence page and a placeholder chat bubble
+Lucid already has a clean Intelligence page and a placeholder chat bubble
 UI, but the backend treats chat as a throwaway single-turn answer. The feature
 is to make chat a real product surface: durable conversations, stored messages,
 safe agent tools, and reloadable state that fits the existing three-pane web
@@ -41,12 +41,12 @@ tools. Ask/Search behavior and their tests must stay intact.
 
 ## Sensitive surface inventory
 
-- `src/hermione/models/knowledge.py` — new conversation/message ORM models
+- `src/lucid/models/knowledge.py` — new conversation/message ORM models
 - `migrations/versions/` — additive chat tables migration
-- `src/hermione/chat/` — agent, prompts, tools, orchestration
-- `src/hermione/api/schemas.py` — new response/request shapes
-- `src/hermione/api/routers/intelligence.py` — new chat routes and recent union
-- `src/hermione/intelligence/service.py` — ask/search recents remain unchanged but
+- `src/lucid/chat/` — agent, prompts, tools, orchestration
+- `src/lucid/api/schemas.py` — new response/request shapes
+- `src/lucid/api/routers/intelligence.py` — new chat routes and recent union
+- `src/lucid/intelligence/service.py` — ask/search recents remain unchanged but
   may gain a union helper boundary
 - `web/src/data/*` — types, hooks, HTTP/mock clients
 - `web/src/pages/IntelligencePage.tsx` — persisted chat session flow
@@ -89,7 +89,7 @@ tools. Ask/Search behavior and their tests must stay intact.
 
 - Keep `intelligence_sessions` ask/search-only.
 - Keep v1 chat synchronous inside the HTTP request.
-- Use Agno only for the model loop; Hermione owns conversation state.
+- Use Agno only for the model loop; Lucid owns conversation state.
 - Capture citations from tool evidence, not generated Markdown.
 
 ## Cost analysis
@@ -124,13 +124,13 @@ decision beyond additive schema work.
 ## Optional local Ollama smoke test
 
 `tests/test_chat_ollama_e2e.py` is opt-in and is skipped unless
-`HERMIONE_OLLAMA_E2E=1` is set. It probes the configured local Ollama server,
+`LUCID_OLLAMA_E2E=1` is set. It probes the configured local Ollama server,
 requires the configured chat model to advertise `tools`, seeds a disposable
 corpus document, runs one real chat turn, and verifies that
 `retrieve_context` or `search_documents` was called and its document citation
 was persisted.
 
-The test database fixture recreates `hermione_test`, so start the test
+The test database fixture recreates `lucid_test`, so start the test
 Postgres service first. Pull both a tool-capable chat model and the configured
 embedding model, then run:
 
@@ -138,7 +138,7 @@ embedding model, then run:
 task db:up
 ollama pull llama3.2:3b
 ollama pull nomic-embed-text
-HERMIONE_OLLAMA_E2E=1 task test -- tests/test_chat_ollama_e2e.py -q
+LUCID_OLLAMA_E2E=1 task test -- tests/test_chat_ollama_e2e.py -q
 ```
 
 The chat model and endpoints follow the normal settings. For a different local

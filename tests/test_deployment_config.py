@@ -9,13 +9,13 @@ import httpx
 import pytest
 from dotenv import dotenv_values
 
-from hermione.config import Settings
-from hermione.deployment import configuration_errors, model_errors
-from hermione.secrets import generate_encryption_key
+from lucid.config import Settings
+from lucid.deployment import configuration_errors, model_errors
+from lucid.secrets import generate_encryption_key
 
 
 def configured(**overrides):
-    return Settings(_env_file=None, hermione_encryption_key=generate_encryption_key(), **overrides)
+    return Settings(_env_file=None, lucid_encryption_key=generate_encryption_key(), **overrides)
 
 
 def test_example_inventory_matches_settings():
@@ -29,11 +29,11 @@ def test_example_inventory_matches_settings():
 
 
 def test_example_works_after_key_provisioning(tmp_path, monkeypatch):
-    from hermione.secrets import ensure_encryption_key
+    from lucid.secrets import ensure_encryption_key
 
     env_file = tmp_path / ".env"
     env_file.write_text(Path(".env.example").read_text())
-    monkeypatch.delenv("HERMIONE_ENCRYPTION_KEY", raising=False)
+    monkeypatch.delenv("LUCID_ENCRYPTION_KEY", raising=False)
     ensure_encryption_key(env_file)
     settings = Settings(_env_file=env_file)
     assert configuration_errors(settings) == []
@@ -81,7 +81,7 @@ def test_sensitive_settings_are_not_in_repr():
         embedding_api_key="sensitive-embedding", slack_oauth_client_secret="sensitive-slack"
     )
     assert "sensitive" not in repr(settings)
-    assert settings.hermione_encryption_key not in repr(settings)
+    assert settings.lucid_encryption_key not in repr(settings)
     assert settings.database_url not in repr(settings)
     assert "sensitive" not in repr(settings.llm_provider_config)
 
@@ -139,15 +139,15 @@ def test_model_probe_accepts_installed_ollama_latest_and_explicit_chat(monkeypat
 @pytest.mark.parametrize(
     ("name", "value", "message"),
     [
-        ("HERMIONE_ENCRYPTION_KEY", "do-not-print-key", "valid Fernet key"),
-        ("HERMIONE_ENCRYPTION_KEY", "", "required"),
+        ("LUCID_ENCRYPTION_KEY", "do-not-print-key", "valid Fernet key"),
+        ("LUCID_ENCRYPTION_KEY", "", "required"),
         ("EMBEDDING_DIMENSIONS", "do-not-print-input", "EMBEDDING_DIMENSIONS"),
         ("CORS_ORIGINS", "do-not-print-json", "JSON syntax"),
     ],
 )
 def test_check_command_fails_safely_for_invalid_config(tmp_path, name, value, message):
-    env = dict(os.environ, HERMIONE_ENV_FILE=str(tmp_path / "absent.env"), PYTHONPATH="src")
-    env["HERMIONE_ENCRYPTION_KEY"] = generate_encryption_key()
+    env = dict(os.environ, LUCID_ENV_FILE=str(tmp_path / "absent.env"), PYTHONPATH="src")
+    env["LUCID_ENCRYPTION_KEY"] = generate_encryption_key()
     env[name] = value
     result = subprocess.run(
         [sys.executable, "scripts/docker/check_config.py"], env=env, capture_output=True, text=True
@@ -165,7 +165,7 @@ def test_compose_bootstraps_without_operator_file_and_shares_config(tmp_path):
     if not shutil.which("docker"):
         pytest.skip("Docker Compose is not installed")
     missing = tmp_path / "missing.env"
-    env = dict(os.environ, HERMIONE_ENV_FILE=str(missing))
+    env = dict(os.environ, LUCID_ENV_FILE=str(missing))
     result = subprocess.run(
         ["docker", "compose", "config", "--format", "json"],
         env=env,
@@ -175,10 +175,10 @@ def test_compose_bootstraps_without_operator_file_and_shares_config(tmp_path):
     )
     services = json.loads(result.stdout)["services"]
     assert "postgres" in services
-    assert "HERMIONE_ENCRYPTION_KEY" not in services["api"]["environment"]
+    assert "LUCID_ENCRYPTION_KEY" not in services["api"]["environment"]
     key = generate_encryption_key()
     missing.write_text(
-        f"HERMIONE_ENCRYPTION_KEY={key}\n"
+        f"LUCID_ENCRYPTION_KEY={key}\n"
         "EMBEDDING_BASE_URL=http://private-model:11434/v1\n"
         "LLM_OLLAMA_MODEL=fixture-model\n"
         "SLACK_OAUTH_CLIENT_ID=fixture-id\nSLACK_OAUTH_CLIENT_SECRET=fixture-secret\n"
@@ -193,8 +193,8 @@ def test_compose_bootstraps_without_operator_file_and_shares_config(tmp_path):
     services = json.loads(result.stdout)["services"]
     for name in ("migrate", "api", "worker"):
         config = services[name]["environment"]
-        assert config["HERMIONE_ENCRYPTION_KEY"] == key
+        assert config["LUCID_ENCRYPTION_KEY"] == key
         assert config["EMBEDDING_BASE_URL"] == "http://private-model:11434/v1"
         assert config["LLM_OLLAMA_MODEL"] == "fixture-model"
         assert config["SLACK_OAUTH_CLIENT_SECRET"] == "fixture-secret"
-    assert "HERMIONE_ENCRYPTION_KEY" not in str(services["web"])
+    assert "LUCID_ENCRYPTION_KEY" not in str(services["web"])

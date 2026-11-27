@@ -36,12 +36,12 @@ TOOL_NAMES = {
 
 class StdioTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        self.temp = tempfile.TemporaryDirectory(prefix="hermione-mcp-stdio-")
+        self.temp = tempfile.TemporaryDirectory(prefix="lucid-mcp-stdio-")
         self.env = {
             **os.environ,
             "PYTHONPATH": str(ROOT / "src"),
             "PYTHONDONTWRITEBYTECODE": "1",
-            "HERMIONE_ENV_FILE": str(Path(self.temp.name) / "absent.env"),
+            "LUCID_ENV_FILE": str(Path(self.temp.name) / "absent.env"),
         }
         self.process = await asyncio.create_subprocess_exec(
             sys.executable,
@@ -67,11 +67,11 @@ class StdioTests(unittest.IsolatedAsyncioTestCase):
             {
                 "protocolVersion": "2025-11-25",
                 "capabilities": {},
-                "clientInfo": {"name": "hermione-stdio-test", "version": "1"},
+                "clientInfo": {"name": "lucid-stdio-test", "version": "1"},
             },
             request_id="init",
         )
-        self.assertEqual(result["result"]["serverInfo"]["name"], "hermione")
+        self.assertEqual(result["result"]["serverInfo"]["name"], "lucid")
         await self.send({"jsonrpc": "2.0", "method": "notifications/initialized"})
 
     async def asyncTearDown(self):

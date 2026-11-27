@@ -6,10 +6,13 @@ from sqlalchemy import text
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import create_async_engine
 
-from hermione.config import settings
-from hermione.models.knowledge import Base
+# The suite uses only explicit test settings, never a personal checkout dotenv.
+os.environ["LUCID_ENV_FILE"] = os.devnull
 
-_DEFAULT_TEST_DATABASE_URL = "postgresql+psycopg://hermione:hermione@127.0.0.1:19432/hermione_test"
+from lucid.config import settings  # noqa: E402
+from lucid.models.knowledge import Base  # noqa: E402
+
+_DEFAULT_TEST_DATABASE_URL = "postgresql+psycopg://lucid:lucid@127.0.0.1:19432/lucid_test"
 # Configure before test-module imports create shared DB engines/queue apps.
 # TEST_DATABASE_URL is the sole test target; DATABASE_URL must not be required.
 if os.environ.get("TEST_DATABASE_URL"):
@@ -30,10 +33,9 @@ def _database_url_for(database_url: str, database: str) -> str:
 def _database_name(database_url: str) -> str:
     url = make_url(database_url)
     if not url.database or not _SAFE_DATABASE_NAME.fullmatch(url.database):
-        raise RuntimeError(
-            "TEST_DATABASE_URL must point at a simple named Postgres database, "
-            f"got {url.database!r}."
-        )
+        raise RuntimeError("TEST_DATABASE_URL must point at a simple named Postgres database.")
+    if url.database != "lucid_test":
+        raise RuntimeError("TEST_DATABASE_URL must select the disposable lucid_test database.")
     return url.database
 
 
@@ -68,11 +70,11 @@ async def _setup_test_db():
 
     try:
         await _recreate_database(admin_url, database_name)
-    except Exception as exc:  # pragma: no cover - environment-dependent
+    except Exception:  # pragma: no cover - environment-dependent
         raise RuntimeError(
             "Test database is unavailable. Start Docker Postgres with `task db:up` "
-            f"or set TEST_DATABASE_URL. Tried {test_db_url}."
-        ) from exc
+            "or set TEST_DATABASE_URL to an isolated test instance."
+        ) from None
 
     test_engine = create_async_engine(test_db_url)
     async with test_engine.begin() as conn:
@@ -90,13 +92,13 @@ async def _setup_test_db():
     async with queue.open_async():
         await queue.schema_manager.apply_schema_async()
 
-    from hermione.activity.native import NATIVE_SQL
+    from lucid.activity.native import NATIVE_SQL
 
     async with test_engine.begin() as conn:
         await conn.execute(text(NATIVE_SQL))
     await test_engine.dispose()
 
-    import hermione.db as db_mod
+    import lucid.db as db_mod
 
     settings.database_url = test_db_url
     db_mod.engine = create_async_engine(test_db_url)
@@ -116,7 +118,7 @@ async def _clean_tables():
     """Truncate all tables between tests so they don't leak state."""
     yield
 
-    import hermione.db as db_mod
+    import lucid.db as db_mod
 
     async with db_mod.engine.begin() as conn:
         await conn.execute(text("TRUNCATE procrastinate_jobs CASCADE"))

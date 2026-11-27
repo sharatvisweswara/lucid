@@ -2,7 +2,7 @@
 
 ## Context
 
-Hermione's search feels noisy because the current hybrid path accepts weak
+Lucid's search feels noisy because the current hybrid path accepts weak
 nearest-neighbor matches and silently mixes related documents into the ranked
 result list. The fix keeps search simple: direct evidence first, related
 exploration elsewhere.

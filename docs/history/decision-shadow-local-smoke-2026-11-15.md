@@ -8,7 +8,7 @@ The existing S1 no-go and remaining acceptance gates still apply.
 
 ## Implementation and contract
 
-`scripts/decision_eval/shadow_bridge.py` imports no Hermione application module,
+`scripts/decision_eval/shadow_bridge.py` imports no Lucid application module,
 opens no database, and uses the existing pinned evaluation runtime and adapters.
 It accepts exactly `--adapter laya|strands|gliner --cache <absolute-path>` and
 reads one UTF-8 JSON object from stdin through EOF. The parent must close stdin,

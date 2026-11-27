@@ -6,8 +6,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from hermione.ingest.acquire import AcquiredContent
-from hermione.ingest.streams.rss import (
+from lucid.ingest.acquire import AcquiredContent
+from lucid.ingest.streams.rss import (
     acquire_rss_entry,
     fetch_feed,
     resolve_feed_title,
@@ -101,7 +101,7 @@ async def test_fetch_feed_returns_entries():
     fake_feed.headers = {}
     fake_feed.status = 200
 
-    with patch("hermione.ingest.streams.rss._parse_feed", new=AsyncMock(return_value=fake_feed)):
+    with patch("lucid.ingest.streams.rss._parse_feed", new=AsyncMock(return_value=fake_feed)):
         entries, etag, last_modified, not_modified = await fetch_feed(
             "https://example.com/feed.xml"
         )
@@ -118,7 +118,7 @@ async def test_fetch_feed_304_not_modified():
     fake_feed.status = 304
     fake_feed.entries = []
 
-    with patch("hermione.ingest.streams.rss._parse_feed", new=AsyncMock(return_value=fake_feed)):
+    with patch("lucid.ingest.streams.rss._parse_feed", new=AsyncMock(return_value=fake_feed)):
         entries, etag, last_modified, not_modified = await fetch_feed(
             "https://example.com/feed.xml",
             etag="W/abc123",
@@ -140,7 +140,7 @@ async def test_fetch_feed_returns_etag_and_last_modified():
         "last-modified": "Mon, 01 Jan 2024 00:00:00 GMT",
     }
 
-    with patch("hermione.ingest.streams.rss._parse_feed", new=AsyncMock(return_value=fake_feed)):
+    with patch("lucid.ingest.streams.rss._parse_feed", new=AsyncMock(return_value=fake_feed)):
         _, etag, last_modified, _ = await fetch_feed("https://example.com/feed.xml")
 
     assert etag == 'W/"newetag"'
@@ -157,7 +157,7 @@ async def test_fetch_feed_bozo_flag_logged_not_raised():
     fake_feed.status = 200
     fake_feed.headers = {}
 
-    with patch("hermione.ingest.streams.rss._parse_feed", new=AsyncMock(return_value=fake_feed)):
+    with patch("lucid.ingest.streams.rss._parse_feed", new=AsyncMock(return_value=fake_feed)):
         entries, _, _, not_modified = await fetch_feed("https://example.com/feed.xml")
 
     assert not_modified is False
@@ -169,7 +169,7 @@ async def test_resolve_feed_title_uses_feed_title_and_falls_back():
     fake_feed = MagicMock()
     fake_feed.feed = _feed_meta(title="Netflix TechBlog - Medium")
 
-    with patch("hermione.ingest.streams.rss._parse_feed", new=AsyncMock(return_value=fake_feed)):
+    with patch("lucid.ingest.streams.rss._parse_feed", new=AsyncMock(return_value=fake_feed)):
         title = await resolve_feed_title("https://netflixtechblog.com/feed")
 
     assert title == "Netflix TechBlog - Medium"
@@ -178,7 +178,7 @@ async def test_resolve_feed_title_uses_feed_title_and_falls_back():
     fake_missing.feed = _feed_meta(title="")
 
     with patch(
-        "hermione.ingest.streams.rss._parse_feed", new=AsyncMock(return_value=fake_missing)
+        "lucid.ingest.streams.rss._parse_feed", new=AsyncMock(return_value=fake_missing)
     ):
         title = await resolve_feed_title(
             "https://netflixtechblog.com/feed", fallback="https://netflixtechblog.com/feed"
@@ -205,7 +205,7 @@ async def test_acquire_rss_entry_fetches_article():
     )
 
     with patch(
-        "hermione.ingest.streams.rss.acquire_url", new=AsyncMock(return_value=fake_acquired)
+        "lucid.ingest.streams.rss.acquire_url", new=AsyncMock(return_value=fake_acquired)
     ):
         result = await acquire_rss_entry(entry, feed_meta)
 
@@ -228,7 +228,7 @@ async def test_acquire_rss_entry_fallback_to_inline_on_fetch_error():
     feed_meta = _feed_meta()
 
     with patch(
-        "hermione.ingest.streams.rss.acquire_url",
+        "lucid.ingest.streams.rss.acquire_url",
         new=AsyncMock(side_effect=Exception("fetch failed")),
     ):
         result = await acquire_rss_entry(entry, feed_meta)

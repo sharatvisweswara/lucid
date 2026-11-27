@@ -76,7 +76,7 @@ clearance; review base-model and runtime notices before packaging.
 Run the self-contained checks, with a named isolated database environment:
 
 ```sh
-TEST_DATABASE_URL=postgresql+psycopg://hermione:hermione@127.0.0.1:19432/hermione_decision_eval_s1_test \
+TEST_DATABASE_URL=postgresql+psycopg://lucid:lucid@127.0.0.1:19432/lucid_decision_eval_s1_test \
   python3 -m unittest discover -s scripts/decision_eval -p 'test_*.py' -v
 ruff check scripts/decision_eval
 ruff format --check scripts/decision_eval

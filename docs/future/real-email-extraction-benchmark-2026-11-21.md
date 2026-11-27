@@ -32,7 +32,7 @@ November 21, 2026, Pacific time. The user explicitly approved sending the fixed
 33-message payload to Claude Opus 5.5 through OpenRouter/Amazon Bedrock within a
 $3 total cap. NuExtract and LFM then ran locally on identical reference-selected
 field questions. No extraction results or associations were written into
-Hermione.
+Lucid.
 
 **NuExtract matched all 15 order references identified by Opus. LFM matched none
 exactly with the frozen prompt.** Missing and ambiguous fields remained difficult:
@@ -45,7 +45,7 @@ human-adjudicated errors.
 
 The cohort contains every ready email document in the initial snapshot: 33 unique
 stored bodies from 11 sender domains. There was no selection by difficulty,
-model output or presence of an identifier. This is a sample of mail Hermione
+model output or presence of an identifier. This is a sample of mail Lucid
 had already admitted and processed, not a random sample of the whole mailbox.
 Reliable thread metadata was unavailable, so distinct body hashes do not establish
 independent threads, orders or events.
@@ -54,7 +54,7 @@ Each model received the same complete stored AI-cleaned normalized body, subject
 domain and date. One email address was masked consistently. No attachments,
 recipient metadata, credentials or additional source identifiers were sent.
 Nothing was truncated. Body lengths ranged from 61 to 1,620 characters, with a
-median of 250. This tests downstream extraction from Hermione's normalized
+median of 250. This tests downstream extraction from Lucid's normalized
 representation, not the fidelity of original MIME parsing or email cleanup.
 
 Opus considered 24 messages applicable to the merchant order-reference field:
@@ -157,9 +157,9 @@ cost ledger, raw predictions, aggregate counts, diagnostics and postflight.
 The private files are owner-only and outside Git; no email text or real extracted
 values appear in this report.
 
-- [Private side-by-side review](/private/tmp/hermione-real-mail-eval-jxm9r39m/run/review.html)
-- [Private aggregate results](/private/tmp/hermione-real-mail-eval-jxm9r39m/run/aggregate.json)
-- [Private evidence archive](/private/tmp/hermione-real-mail-eval-jxm9r39m/evidence.private.tar.gz)
+- [Private side-by-side review](/private/tmp/lucid-real-mail-eval-jxm9r39m/run/review.html)
+- [Private aggregate results](/private/tmp/lucid-real-mail-eval-jxm9r39m/run/aggregate.json)
+- [Private evidence archive](/private/tmp/lucid-real-mail-eval-jxm9r39m/evidence.private.tar.gz)
 - [Matched synthetic single-field comparison](nuextract-single-field-comparison-2026-11-21.md)
 
 The next gate is source adjudication of disagreements and the routing checks,

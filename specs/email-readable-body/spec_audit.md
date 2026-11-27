@@ -16,10 +16,10 @@ simple: every email still becomes one canonical readable document body.
 
 ## Files in scope
 
-- `src/hermione/ingest/streams/imap.py` — choose useful HTML over weak plain text and store body-source metadata.
-- `src/hermione/ingest/normalize.py` — add email-specific HTML-to-markdown normalization.
-- `src/hermione/ingest/service.py` — call email cleanup before chunking.
-- `src/hermione/llm.py` — add the cleanup prompt.
+- `src/lucid/ingest/streams/imap.py` — choose useful HTML over weak plain text and store body-source metadata.
+- `src/lucid/ingest/normalize.py` — add email-specific HTML-to-markdown normalization.
+- `src/lucid/ingest/service.py` — call email cleanup before chunking.
+- `src/lucid/llm.py` — add the cleanup prompt.
 - `tests/test_imap_acquire.py`, `tests/test_normalize.py`, `tests/test_pipeline.py`, `tests/test_llm.py` — regression coverage.
 
 ## Rollback

@@ -1,4 +1,4 @@
-# Local System One decision models for Hermione
+# Local System One decision models for Lucid
 
 Researched: 2026-11-14. Status: research and proposed evaluation scope.
 No models were installed, run, or benchmarked. No application code was changed.
@@ -11,7 +11,7 @@ research, including the embedded-runtime options discussed below.
 ## Recommendation for the existing server
 
 Add a small, replaceable decision layer to the application core. Evaluate
-**Strands Decider 2B**, **Laya**, and **GLiNER2.5-Decide** on Hermione's decisions
+**Strands Decider 2B**, **Laya**, and **GLiNER2.5-Decide** on Lucid's decisions
 before choosing the default. Keep the existing local generative model as a
 baseline and an escalation path. A specialized decision model should earn its
 extra memory, packaging, and maintenance cost.
@@ -81,7 +81,7 @@ The documented MLX engine runs the backbone on Metal but retains Python/Torch
 code for the decision head and other inference behavior. Its maintainers report
 v19 timings on an M4 Pro of 113 ms at 222 input tokens, 486 ms at 1,118, and
 1,764 ms at 4,094. These are their measurements on that checkpoint and machine,
-not Hermione benchmarks or v1 performance guarantees. The MLX path also has
+not Lucid benchmarks or v1 performance guarantees. The MLX path also has
 quantized-base restrictions, so assume neither ordinary 4-bit loading nor a tiny
 download. [Strands inference](https://github.com/strands-labs/strands-decider/blob/main/docs/inference.md)
 
@@ -129,7 +129,7 @@ do not assume its classification output matches a Jev Noul probability.
 Perplexity Flash v1.3 includes a custom decision head and attention behavior.
 Its card warns that ordinary causal inference does not reproduce the checkpoint.
 Its richer capabilities warrant a look if needed, but do not make it an easy
-drop-in for Hermione's existing generative runtime.
+drop-in for Lucid's existing generative runtime.
 [Perplexity model card](https://huggingface.co/perplexity-ai/pplx-decider-flash-v1.3)
 
 For scale, 421M parameters at two bytes each is about 0.84 GB of weights; 1.9B is
@@ -137,9 +137,9 @@ about 3.8 GB. These are arithmetic lower bounds for that representation, not
 installed package sizes or measured resident memory. Activations, tokenizer,
 runtime, adapters, caches, and a concurrently loaded generation model add cost.
 
-## The first Hermione decisions
+## The first Lucid decisions
 
-The current email path in `src/hermione/ingest/streams/triage.py` already runs
+The current email path in `src/lucid/ingest/streams/triage.py` already runs
 sender deny/allow rules and bulk-header checks before an LLM. `_classify` then
 asks for four floating-point values in JSON: promotional, urgent, needs_reply,
 and informational. Failures return all-zero scores. Policy and labels use fixed
@@ -215,11 +215,11 @@ baselines. Evaluate:
   actions after conversion/quantization, on every supported hardware class.
 
 The model with the best benchmark average need not be the best shipped default.
-Choose the smallest candidate that clears Hermione's task-quality and runtime
+Choose the smallest candidate that clears Lucid's task-quality and runtime
 gates. A smaller resident model plus abstention/escalation may serve the desktop
 better than a larger always-loaded model, but that is a hypothesis to measure.
 
 No framework rewrite is required. The existing Python service/worker can load a
 selected checkpoint, or use a private shared inference process if measured
-concurrency and model reuse justify it. Clients continue to call Hermione's API.
+concurrency and model reuse justify it. Clients continue to call Lucid's API.
 The embedded Swift/Tauri/Electron routes above are deferred research.

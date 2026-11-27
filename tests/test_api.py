@@ -12,11 +12,11 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import event
 
-import hermione.db as db_mod
-from hermione.api.app import app
-from hermione.db import async_session
-from hermione.llm import SummaryResult
-from hermione.models.knowledge import (
+import lucid.db as db_mod
+from lucid.api.app import app
+from lucid.db import async_session
+from lucid.llm import SummaryResult
+from lucid.models.knowledge import (
     Chunk,
     Document,
     DocumentEntity,
@@ -37,7 +37,7 @@ from hermione.models.knowledge import (
 def _stub_source_validation(monkeypatch):
     # These API fixture hosts are deliberately fictional. Setup validation itself
     # has dedicated provider doubles in test_source_setup.py.
-    monkeypatch.setattr("hermione.streams.setup.validate_source", AsyncMock(return_value=None))
+    monkeypatch.setattr("lucid.streams.setup.validate_source", AsyncMock(return_value=None))
 
 
 @pytest.fixture
@@ -51,8 +51,8 @@ async def client():
 def _mock_ai():
     """Mock the fatal AI calls in the ingest pipeline (embeddings, summaries)."""
     with (
-        patch("hermione.ingest.service.embed_texts", new_callable=AsyncMock) as embed,
-        patch("hermione.ingest.service.summarize", new_callable=AsyncMock) as summarize,
+        patch("lucid.ingest.service.embed_texts", new_callable=AsyncMock) as embed,
+        patch("lucid.ingest.service.summarize", new_callable=AsyncMock) as summarize,
     ):
         embed.side_effect = lambda texts: [[0.1] * 768 for _ in texts]
         summarize.side_effect = lambda *a, **k: SummaryResult(
@@ -133,7 +133,7 @@ async def test_bootstrap(client):
     resp = await client.get("/api/bootstrap")
     assert resp.status_code == 200
     body = resp.json()
-    assert body["product_name"] == "Hermione"
+    assert body["product_name"] == "Lucid"
     assert body["capabilities"]["dev_streams"] is True
     assert body["supported_stream_kinds"] == [
         "rss",
@@ -147,7 +147,7 @@ async def test_bootstrap(client):
 
 
 async def test_slack_oauth_start_requires_local_client_configuration(client, monkeypatch):
-    from hermione.config import settings
+    from lucid.config import settings
 
     monkeypatch.setattr(settings, "slack_oauth_client_id", "")
     monkeypatch.setattr(settings, "slack_oauth_client_secret", "")
@@ -188,7 +188,7 @@ async def test_streams_crud_and_secret_backed_connectors(client, monkeypatch):
     assert resp.status_code == 400
     assert resp.json()["error"]["code"] == "unsupported_stream_kind"
 
-    monkeypatch.setenv("HERMIONE_ENCRYPTION_KEY", "r7gp2N-4eaDeTHgrkh4KvQaM2MQv5c0A6A5jDFR5wJ0=")
+    monkeypatch.setenv("LUCID_ENCRYPTION_KEY", "r7gp2N-4eaDeTHgrkh4KvQaM2MQv5c0A6A5jDFR5wJ0=")
 
     secret_backed_requests = {
         "/api/streams/email": {
@@ -197,7 +197,7 @@ async def test_streams_crud_and_secret_backed_connectors(client, monkeypatch):
             "password": "secret",
         },
         "/api/streams/github": {
-            "owner_repo": "acme/hermione",
+            "owner_repo": "acme/lucid",
             "token": "secret",
         },
         "/api/streams/jira": {
@@ -236,7 +236,7 @@ async def test_streams_crud_and_secret_backed_connectors(client, monkeypatch):
     await client.patch(f"/api/streams/{stream_id}", json={"enabled": True})
 
     # poll (mock the actual network poll) — response is now a StreamModel
-    with patch("hermione.api.routers.streams.poll_rss_stream", new_callable=AsyncMock) as poll:
+    with patch("lucid.api.routers.streams.poll_rss_stream", new_callable=AsyncMock) as poll:
         resp = await client.post(f"/api/streams/{stream_id}/poll")
         assert resp.status_code == 200
         poll.assert_awaited_once()
@@ -255,7 +255,7 @@ async def test_streams_crud_and_secret_backed_connectors(client, monkeypatch):
 async def test_rss_stream_create_resolves_feed_title(client):
     fake_title = "Netflix TechBlog - Medium"
     with patch(
-        "hermione.streams.setup.validate_source",
+        "lucid.streams.setup.validate_source",
         new=AsyncMock(return_value=fake_title),
     ) as mock_resolve:
         resp = await client.post(
@@ -288,7 +288,7 @@ async def test_email_capture_api_is_strict_secret_safe_and_reports_grouped_statu
     client, monkeypatch
 ):
     """Email capture has a narrow, privacy-safe API surface for setup and edits."""
-    monkeypatch.setenv("HERMIONE_ENCRYPTION_KEY", "r7gp2N-4eaDeTHgrkh4KvQaM2MQv5c0A6A5jDFR5wJ0=")
+    monkeypatch.setenv("LUCID_ENCRYPTION_KEY", "r7gp2N-4eaDeTHgrkh4KvQaM2MQv5c0A6A5jDFR5wJ0=")
 
     created = await client.post(
         "/api/streams/email",
@@ -413,7 +413,7 @@ async def test_email_capture_api_is_strict_secret_safe_and_reports_grouped_statu
 
 
 async def test_email_capture_strategy_patch_preserves_omitted_backfill_count(client, monkeypatch):
-    monkeypatch.setenv("HERMIONE_ENCRYPTION_KEY", "r7gp2N-4eaDeTHgrkh4KvQaM2MQv5c0A6A5jDFR5wJ0=")
+    monkeypatch.setenv("LUCID_ENCRYPTION_KEY", "r7gp2N-4eaDeTHgrkh4KvQaM2MQv5c0A6A5jDFR5wJ0=")
     created = await client.post(
         "/api/streams/email",
         json={
@@ -495,7 +495,7 @@ async def test_stream_list_groups_capture_and_queue_status_in_three_queries(clie
 async def test_email_capture_create_rejects_invalid_mailboxes_and_unknown_config(
     client, monkeypatch
 ):
-    monkeypatch.setenv("HERMIONE_ENCRYPTION_KEY", "r7gp2N-4eaDeTHgrkh4KvQaM2MQv5c0A6A5jDFR5wJ0=")
+    monkeypatch.setenv("LUCID_ENCRYPTION_KEY", "r7gp2N-4eaDeTHgrkh4KvQaM2MQv5c0A6A5jDFR5wJ0=")
     base = {
         "host": "imap.example.com",
         "username": "ada@example.com",
@@ -687,7 +687,7 @@ async def test_reprocess_document(client):
         status=DocumentStatus.failed,
         error_message="boom",
     )
-    with patch("hermione.api.routers.documents.reprocess_document_by_id") as mock_task:
+    with patch("lucid.api.routers.documents.reprocess_document_by_id") as mock_task:
         mock_task.defer_async = AsyncMock()
         resp = await client.post(f"/api/documents/{doc_id}/reprocess")
     assert resp.status_code == 202, resp.text
@@ -709,7 +709,7 @@ async def test_reprocess_document_rejects_non_failed(client):
         source_name="note",
         status=DocumentStatus.ready,
     )
-    with patch("hermione.api.routers.documents.reprocess_document_by_id") as mock_task:
+    with patch("lucid.api.routers.documents.reprocess_document_by_id") as mock_task:
         mock_task.defer_async = AsyncMock()
         resp = await client.post(f"/api/documents/{doc_id}/reprocess")
     assert resp.status_code == 409, resp.text
@@ -735,7 +735,7 @@ async def test_library_surfaces_failed_error_message(client):
 
 
 async def test_search_and_answer(client):
-    with patch("hermione.query.service.embed_query", new_callable=AsyncMock) as embed:
+    with patch("lucid.query.service.embed_query", new_callable=AsyncMock) as embed:
         embed.return_value = [0.1] * 768
         resp = await client.post("/api/search", json={"query": "anything"})
         assert resp.status_code == 200
@@ -1003,7 +1003,7 @@ async def test_old_entity_ids_keep_library_and_search_api_scopes(client):
     assert library.status_code == 200
     assert [item["id"] for item in library.json()["items"]] == [str(document_id)]
 
-    with patch("hermione.query.service.embed_query", new_callable=AsyncMock) as embed:
+    with patch("lucid.query.service.embed_query", new_callable=AsyncMock) as embed:
         embed.return_value = [0.1] * 768
         search = await client.post(
             "/api/search",
@@ -1014,9 +1014,9 @@ async def test_old_entity_ids_keep_library_and_search_api_scopes(client):
 
 
 async def test_mcp_entity_search_uses_one_total_limit(monkeypatch):
-    from hermione.graph import service as graph_service
-    from hermione.graph.service import EntityResult, EntityTypeGroup
-    from hermione.mcp.server import mcp
+    from lucid.graph import service as graph_service
+    from lucid.graph.service import EntityResult, EntityTypeGroup
+    from lucid.mcp.server import mcp
 
     calls = []
 
@@ -1228,11 +1228,11 @@ async def test_ingest_url_mocked(client):
     fake_id = uuid.uuid4()
     with (
         patch(
-            "hermione.api.routers.ingest.create_pending_url_document",
+            "lucid.api.routers.ingest.create_pending_url_document",
             new_callable=AsyncMock,
             return_value=fake_id,
         ),
-        patch("hermione.api.routers.ingest.ingest_url_by_id") as mock_task,
+        patch("lucid.api.routers.ingest.ingest_url_by_id") as mock_task,
     ):
         mock_task.defer_async = AsyncMock()
         resp = await client.post("/api/ingest/url", json={"url": "https://example.com"})
@@ -1253,11 +1253,11 @@ async def test_ingest_note_and_file(client):
     fake_id = uuid.uuid4()
     with (
         patch(
-            "hermione.api.routers.ingest.create_pending_file_document",
+            "lucid.api.routers.ingest.create_pending_file_document",
             new_callable=AsyncMock,
             return_value=fake_id,
         ),
-        patch("hermione.api.routers.ingest.ingest_document_by_id") as mock_task,
+        patch("lucid.api.routers.ingest.ingest_document_by_id") as mock_task,
     ):
         mock_task.defer_async = AsyncMock()
         resp = await client.post(

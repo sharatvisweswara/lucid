@@ -3,7 +3,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from hermione.llm import (
+from lucid.llm import (
     _parse_entity_json,
     clean_email_markdown,
     derive_titles,
@@ -14,14 +14,14 @@ from hermione.llm import (
 
 @pytest.fixture(autouse=True)
 def _reset_client():
-    import hermione.llm as mod
+    import lucid.llm as mod
 
     mod._client = None
     yield
     mod._client = None
 
 
-@patch("hermione.llm._get_client")
+@patch("lucid.llm._get_client")
 async def test_summarize(mock_get_client):
     client = AsyncMock()
     choice = MagicMock()
@@ -49,7 +49,7 @@ async def test_summarize(mock_get_client):
 async def test_answer_separates_saved_confirmation_from_untrusted_source_text(
     monkeypatch, confirmed
 ):
-    import hermione.llm as mod
+    import lucid.llm as mod
 
     response = MagicMock()
     response.choices[0].message.content = "A source-backed answer."
@@ -77,7 +77,7 @@ async def test_answer_separates_saved_confirmation_from_untrusted_source_text(
     assert title not in system and title in user
     assert "do not infer transitive connections" in system
     if confirmed:
-        assert "Hermione has 1 saved, current" in system
+        assert "Lucid has 1 saved, current" in system
         assert "reader and current user mean the same person" in system
         assert '"documents": ["doc-a", "doc-b"]' in system
         assert '"origin": "current_confirmed_connections"' in user
@@ -86,7 +86,7 @@ async def test_answer_separates_saved_confirmation_from_untrusted_source_text(
         assert "saved-id" not in system + user
 
 
-@patch("hermione.llm._get_client")
+@patch("lucid.llm._get_client")
 async def test_summarize_uses_structured_outputs_for_vetted_models(mock_get_client):
     client = AsyncMock()
     choice = MagicMock()
@@ -104,7 +104,7 @@ async def test_summarize_uses_structured_outputs_for_vetted_models(mock_get_clie
     assert response_format["json_schema"]["schema"]["required"] == ["summary"]
 
 
-@patch("hermione.llm._get_client")
+@patch("lucid.llm._get_client")
 async def test_summarize_retries_without_structured_outputs_when_provider_rejects(
     mock_get_client, caplog
 ):
@@ -118,7 +118,7 @@ async def test_summarize_retries_without_structured_outputs_when_provider_reject
     )
     mock_get_client.return_value = client
 
-    with caplog.at_level(logging.WARNING, logger="hermione.llm"):
+    with caplog.at_level(logging.WARNING, logger="lucid.llm"):
         result = await summarize("word " * 100, title="Retry")
 
     assert result.summary == "Recovered summary."
@@ -129,7 +129,7 @@ async def test_summarize_retries_without_structured_outputs_when_provider_reject
     assert "structured_output_retry_without_response_format" in caplog.text
 
 
-@patch("hermione.llm._get_client")
+@patch("lucid.llm._get_client")
 async def test_summarize_skips_short_text_unless_forced(mock_get_client):
     skipped = await summarize("Short order details.", title="Short")
 
@@ -138,7 +138,7 @@ async def test_summarize_skips_short_text_unless_forced(mock_get_client):
     mock_get_client.assert_not_called()
 
 
-@patch("hermione.llm._get_client")
+@patch("lucid.llm._get_client")
 async def test_summarize_forces_short_text(mock_get_client):
     client = AsyncMock()
     choice = MagicMock()
@@ -155,7 +155,7 @@ async def test_summarize_forces_short_text(mock_get_client):
     client.chat.completions.create.assert_awaited_once()
 
 
-@patch("hermione.llm._get_client")
+@patch("lucid.llm._get_client")
 async def test_summarize_truncates_long_input(mock_get_client):
     client = AsyncMock()
     choice = MagicMock()
@@ -178,7 +178,7 @@ async def test_summarize_truncates_long_input(mock_get_client):
     assert "Do not include links or URLs" in prompt
 
 
-@patch("hermione.llm._get_client")
+@patch("lucid.llm._get_client")
 async def test_summarize_falls_back_to_raw_when_not_json(mock_get_client):
     """A non-JSON response is used verbatim as the summary."""
     client = AsyncMock()
@@ -195,7 +195,7 @@ async def test_summarize_falls_back_to_raw_when_not_json(mock_get_client):
     assert result.abstract is None
 
 
-@patch("hermione.llm._get_client")
+@patch("lucid.llm._get_client")
 async def test_summarize_logs_response_diagnostics_on_parse_failure(mock_get_client, caplog):
     client = AsyncMock()
     choice = MagicMock()
@@ -206,7 +206,7 @@ async def test_summarize_logs_response_diagnostics_on_parse_failure(mock_get_cli
     client.chat.completions.create = AsyncMock(return_value=resp)
     mock_get_client.return_value = client
 
-    with caplog.at_level(logging.WARNING, logger="hermione.llm"):
+    with caplog.at_level(logging.WARNING, logger="lucid.llm"):
         result = await summarize("word " * 100, title="Bad Summary")
 
     assert result.summary == "I cannot return JSON today."
@@ -216,7 +216,7 @@ async def test_summarize_logs_response_diagnostics_on_parse_failure(mock_get_cli
     assert "response_preview" in caplog.text
 
 
-@patch("hermione.llm._get_client")
+@patch("lucid.llm._get_client")
 async def test_summarize_salvages_malformed_fenced_json(mock_get_client, caplog):
     client = AsyncMock()
     choice = MagicMock()
@@ -239,7 +239,7 @@ async def test_summarize_salvages_malformed_fenced_json(mock_get_client, caplog)
 
     text = "word " * 600
 
-    with caplog.at_level(logging.WARNING, logger="hermione.llm"):
+    with caplog.at_level(logging.WARNING, logger="lucid.llm"):
         result = await summarize(text, title="Causal Inference")
 
     assert result.summary == "A human-augmenting workflow improves causal inference validity."
@@ -252,7 +252,7 @@ async def test_summarize_salvages_malformed_fenced_json(mock_get_client, caplog)
     assert "summarize_json_decode_failed" not in caplog.text
 
 
-@patch("hermione.llm._get_client")
+@patch("lucid.llm._get_client")
 async def test_summarize_rejects_model_commentary(mock_get_client, caplog):
     client = AsyncMock()
     choice = MagicMock()
@@ -268,7 +268,7 @@ async def test_summarize_rejects_model_commentary(mock_get_client, caplog):
 
     text = "Order #40683 is confirmed. Total: $41.34. " + "x" * 300
 
-    with caplog.at_level(logging.WARNING, logger="hermione.llm"):
+    with caplog.at_level(logging.WARNING, logger="lucid.llm"):
         result = await summarize(text, title="Order confirmed")
 
     assert result.summary == "Order #40683 is confirmed."
@@ -276,7 +276,7 @@ async def test_summarize_rejects_model_commentary(mock_get_client, caplog):
     assert "summarize_rejected_response" in caplog.text
 
 
-@patch("hermione.llm._get_client")
+@patch("lucid.llm._get_client")
 async def test_summarize_falls_back_to_input_when_model_returns_empty(mock_get_client, caplog):
     client = AsyncMock()
     choice = MagicMock()
@@ -297,7 +297,7 @@ async def test_summarize_falls_back_to_input_when_model_returns_empty(mock_get_c
         "Total $79.68\n\n" + "x" * 300
     )
 
-    with caplog.at_level(logging.WARNING, logger="hermione.llm"):
+    with caplog.at_level(logging.WARNING, logger="lucid.llm"):
         result = await summarize(text, title="Ordered: 1 item")
 
     assert result.summary == "Thanks for your order, Sharat!"
@@ -305,7 +305,7 @@ async def test_summarize_falls_back_to_input_when_model_returns_empty(mock_get_c
     assert "summarize_empty_response" in caplog.text
 
 
-@patch("hermione.llm._get_client")
+@patch("lucid.llm._get_client")
 async def test_clean_email_markdown_requests_readable_canonical_body(mock_get_client):
     client = AsyncMock()
     choice = MagicMock()
@@ -335,7 +335,7 @@ async def test_clean_email_markdown_requests_readable_canonical_body(mock_get_cl
     assert "Return only Markdown" in prompt
 
 
-@patch("hermione.llm._get_client")
+@patch("lucid.llm._get_client")
 async def test_clean_email_markdown_rejects_model_commentary(mock_get_client, caplog):
     client = AsyncMock()
     choice = MagicMock()
@@ -351,14 +351,14 @@ async def test_clean_email_markdown_rejects_model_commentary(mock_get_client, ca
 
     original = "Order # 40683\n\nTotal: $41.34"
 
-    with caplog.at_level(logging.WARNING, logger="hermione.llm"):
+    with caplog.at_level(logging.WARNING, logger="lucid.llm"):
         cleaned = await clean_email_markdown(original, title="Order confirmed")
 
     assert cleaned == original
     assert "email_cleanup_rejected_response" in caplog.text
 
 
-@patch("hermione.llm._get_client")
+@patch("lucid.llm._get_client")
 async def test_clean_email_markdown_rejects_model_refusal(mock_get_client):
     client = AsyncMock()
     choice = MagicMock()
@@ -377,7 +377,7 @@ async def test_clean_email_markdown_rejects_model_refusal(mock_get_client):
     assert cleaned == original
 
 
-@patch("hermione.llm._get_client")
+@patch("lucid.llm._get_client")
 async def test_clean_email_markdown_falls_back_to_input_when_model_returns_empty(mock_get_client):
     client = AsyncMock()
     choice = MagicMock()
@@ -394,7 +394,7 @@ async def test_clean_email_markdown_falls_back_to_input_when_model_returns_empty
     assert cleaned == original
 
 
-@patch("hermione.llm._get_client")
+@patch("lucid.llm._get_client")
 async def test_clean_email_markdown_logs_empty_model_response(mock_get_client, caplog):
     client = AsyncMock()
     choice = MagicMock()
@@ -405,7 +405,7 @@ async def test_clean_email_markdown_logs_empty_model_response(mock_get_client, c
     client.chat.completions.create = AsyncMock(return_value=resp)
     mock_get_client.return_value = client
 
-    with caplog.at_level(logging.WARNING, logger="hermione.llm"):
+    with caplog.at_level(logging.WARNING, logger="lucid.llm"):
         cleaned = await clean_email_markdown("Readable fallback", title="Email")
 
     assert cleaned == "Readable fallback"
@@ -443,7 +443,7 @@ def test_parse_entity_json_repairs_missing_outer_object_brace():
 
 
 def test_parse_entity_json_logs_no_json_object(caplog):
-    with caplog.at_level(logging.WARNING, logger="hermione.llm"):
+    with caplog.at_level(logging.WARNING, logger="lucid.llm"):
         result = _parse_entity_json(
             "No structured output.",
             context={"operation": "extract_entities", "finish_reason": "stop"},
@@ -454,7 +454,7 @@ def test_parse_entity_json_logs_no_json_object(caplog):
     assert "No structured output" in caplog.text
 
 
-@patch("hermione.llm._get_client")
+@patch("lucid.llm._get_client")
 async def test_derive_titles_parses_json_inside_chatty_response(mock_get_client):
     client = AsyncMock()
     choice = MagicMock()
@@ -470,7 +470,7 @@ async def test_derive_titles_parses_json_inside_chatty_response(mock_get_client)
     assert result == ["Clean Title"]
 
 
-@patch("hermione.llm._get_client")
+@patch("lucid.llm._get_client")
 async def test_derive_titles_uses_structured_outputs_for_vetted_models(mock_get_client):
     client = AsyncMock()
     choice = MagicMock()
@@ -488,7 +488,7 @@ async def test_derive_titles_uses_structured_outputs_for_vetted_models(mock_get_
     assert response_format["json_schema"]["schema"]["additionalProperties"] is False
 
 
-@patch("hermione.llm._get_client")
+@patch("lucid.llm._get_client")
 async def test_derive_titles_logs_failure_context(mock_get_client, caplog):
     client = AsyncMock()
     choice = MagicMock()
@@ -499,7 +499,7 @@ async def test_derive_titles_logs_failure_context(mock_get_client, caplog):
     client.chat.completions.create = AsyncMock(return_value=resp)
     mock_get_client.return_value = client
 
-    with caplog.at_level(logging.WARNING, logger="hermione.llm"):
+    with caplog.at_level(logging.WARNING, logger="lucid.llm"):
         result = await derive_titles([("summary", "fallback")])
 
     assert result == ["fallback"]
@@ -507,7 +507,7 @@ async def test_derive_titles_logs_failure_context(mock_get_client, caplog):
     assert "batch_size" in caplog.text
 
 
-@patch("hermione.llm._get_client")
+@patch("lucid.llm._get_client")
 async def test_extract_entities_prompt_excludes_topics_and_concepts(mock_get_client):
     client = AsyncMock()
     choice = MagicMock()
@@ -529,7 +529,7 @@ async def test_extract_entities_prompt_excludes_topics_and_concepts(mock_get_cli
     assert "field names" in prompt
 
 
-@patch("hermione.llm._get_client")
+@patch("lucid.llm._get_client")
 async def test_extract_entities_uses_structured_outputs_for_vetted_models(mock_get_client):
     client = AsyncMock()
     choice = MagicMock()
@@ -551,7 +551,7 @@ async def test_extract_entities_uses_structured_outputs_for_vetted_models(mock_g
 
 
 async def test_answer_keeps_rule_confirmation_distinct_from_personal_review(monkeypatch):
-    import hermione.llm as mod
+    import lucid.llm as mod
 
     complete = AsyncMock()
     complete.return_value.choices[0].message.content = "Confirmed by your rule."

@@ -8,12 +8,12 @@ function SourceUpdates({ connections }: { connections: DocumentConnection[] }) {
   const sources = new Map(connections.filter(item => item.status === "confirmed").flatMap(item => item.participants).map(item => [item.object_key, item]));
   if (!sources.size) return null;
   return <section className="space-y-3" aria-label="Source updates"><h4 className="font-semibold">Source updates</h4>
-    <p className="text-body-sm text-on-surface-variant">Ordered by when the sources were added to Hermione.</p>
+    <p className="text-body-sm text-on-surface-variant">Ordered by when the sources were added to Lucid.</p>
     <ol className="space-y-4 border-l-2 border-outline-variant pl-4">{Array.from(sources.values()).sort((a, b) => a.observed_at.localeCompare(b.observed_at)).map(item => <li key={item.object_key} className="space-y-1 text-body-sm">
       <p className="break-words font-medium">{item.source_title}</p>
       {item.event.status && <p>{item.saved_fields.includes("status") ? "Saved status" : "Reported status"}: {item.event.status}</p>}
       {item.event.times.map(time => <p key={time.role} className="break-words">{item.saved_fields.includes(time.role) ? "Saved " : "Reported "}{time.role.replaceAll("_", " ")}: {time.value}</p>)}
-      <p className="text-caption text-on-surface-variant">Added to Hermione {new Date(item.observed_at).toLocaleString()}</p>
+      <p className="text-caption text-on-surface-variant">Added to Lucid {new Date(item.observed_at).toLocaleString()}</p>
     </li>)}</ol>
   </section>;
 }

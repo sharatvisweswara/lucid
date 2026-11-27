@@ -2,7 +2,7 @@
 
 from typer.testing import CliRunner
 
-from hermione.cli.app import app
+from lucid.cli.app import app
 
 runner = CliRunner()
 

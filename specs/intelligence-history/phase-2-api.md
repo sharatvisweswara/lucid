@@ -10,11 +10,11 @@ register the new router in `app.py`.
 ## Scope
 
 **In:**
-- `src/hermione/api/schemas.py` — add 4 new models
-- `src/hermione/api/routers/intelligence.py` (new) — 2 endpoints
-- `src/hermione/api/routers/__init__.py` — add intelligence import + __all__
-- `src/hermione/api/app.py` — add intelligence to router loop
-- `src/hermione/api/routers/query.py` — add BackgroundTasks + record_session calls
+- `src/lucid/api/schemas.py` — add 4 new models
+- `src/lucid/api/routers/intelligence.py` (new) — 2 endpoints
+- `src/lucid/api/routers/__init__.py` — add intelligence import + __all__
+- `src/lucid/api/app.py` — add intelligence to router loop
+- `src/lucid/api/routers/query.py` — add BackgroundTasks + record_session calls
 
 **Out (explicitly):**
 - Frontend changes (already complete)
@@ -22,12 +22,12 @@ register the new router in `app.py`.
 
 ## Files to be modified (exhaustive)
 
-- `src/hermione/api/schemas.py` — RecentIntelligenceItemModel, ChatMessageModel,
+- `src/lucid/api/schemas.py` — RecentIntelligenceItemModel, ChatMessageModel,
   ChatRequest, ChatResponseModel, ChatMessageResponseModel
-- `src/hermione/api/routers/intelligence.py` (new)
-- `src/hermione/api/routers/__init__.py`
-- `src/hermione/api/app.py`
-- `src/hermione/api/routers/query.py`
+- `src/lucid/api/routers/intelligence.py` (new)
+- `src/lucid/api/routers/__init__.py`
+- `src/lucid/api/app.py`
+- `src/lucid/api/routers/query.py`
 
 ## Tests to be added (already in test_intelligence.py)
 

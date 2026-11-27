@@ -9,8 +9,8 @@ import urllib.request
 from pathlib import Path
 
 OWNER = 'sharatvisweswara'
-REPOSITORY = f'{OWNER}/hermione'
-PACKAGES = ('hermione-backend', 'hermione-web')
+REPOSITORY = f'{OWNER}/lucid'
+PACKAGES = ('lucid-backend', 'lucid-web')
 
 
 class PolicyError(Exception):
@@ -51,7 +51,7 @@ def is_package_metadata_path(path):
     page = r'(?:[1-9][0-9]?|100)'
     listing = re.escape(f'users/{OWNER}/packages')
     package = re.escape(f'users/{OWNER}/packages/container/')
-    package += r'(?:hermione-backend|hermione-web)'
+    package += r'(?:lucid-backend|lucid-web)'
     return any(re.fullmatch(pattern, path) is not None for pattern in (
         listing + rf'\?package_type=container&per_page=100&page={page}',
         package,
@@ -61,7 +61,7 @@ def is_package_metadata_path(path):
 
 def api(path):
     job_token = os.environ.get('GH_TOKEN')
-    read_token = os.environ.get('HERMIONE_PACKAGE_READ_TOKEN')
+    read_token = os.environ.get('LUCID_PACKAGE_READ_TOKEN')
     if not job_token:
         raise PolicyError('GH_TOKEN is required; no anonymous fallback')
     token = read_token if read_token and is_package_metadata_path(path) else job_token
@@ -99,14 +99,14 @@ def pages(path):
 
 def validate_request(version, revision):
     if os.environ.get('GITHUB_REPOSITORY', '').lower() != REPOSITORY:
-        raise PolicyError('Only sharatvisweswara/hermione may publish')
+        raise PolicyError('Only sharatvisweswara/lucid may publish')
     if os.environ.get('GITHUB_REPOSITORY_OWNER', '').lower() != OWNER:
         raise PolicyError('Only the personal owner may publish')
     if os.environ.get('GITHUB_ACTOR', '').lower() != OWNER:
         raise PolicyError('Publication must be operated by the personal owner')
     if os.environ.get('GITHUB_EVENT_NAME') != 'workflow_dispatch':
         raise PolicyError('Publication requires explicit manual dispatch')
-    if os.environ.get('HERMIONE_PUBLICATION_ENABLED') != 'true':
+    if os.environ.get('LUCID_PUBLICATION_ENABLED') != 'true':
         raise PolicyError('Repository publication opt-in is absent')
     if not re.fullmatch(r'v\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?', version):
         raise PolicyError('Invalid release version')

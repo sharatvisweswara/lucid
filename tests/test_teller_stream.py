@@ -1,4 +1,4 @@
-"""Lucid-derived Teller adapter: real isolated SQL/queue, fixture bank/models."""
+"""Lucid Archive-derived Teller adapter: real isolated SQL/queue, fixture bank/models."""
 
 import json
 import ssl
@@ -13,21 +13,21 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import NameOID
 from sqlalchemy import func, select, text
 
-from hermione.api.app import app as api
-from hermione.config import settings
-from hermione.db import async_session
-from hermione.ingest.streams import teller, teller_client
-from hermione.llm import SummaryResult
-from hermione.models.knowledge import (
+from lucid.api.app import app as api
+from lucid.config import settings
+from lucid.db import async_session
+from lucid.ingest.streams import teller, teller_client
+from lucid.llm import SummaryResult
+from lucid.models.knowledge import (
     Document,
     EncryptedSecret,
     SourceObservation,
     Stream,
     StreamKind,
 )
-from hermione.secrets import reveal_encrypted_secret
-from hermione.streams import teller_setup
-from hermione.streams.service import create_stream
+from lucid.secrets import reveal_encrypted_secret
+from lucid.streams import teller_setup
+from lucid.streams.service import create_stream
 
 KEY = "r7gp2N-4eaDeTHgrkh4KvQaM2MQv5c0A6A5jDFR5wJ0="
 TOKEN = "fixture_enrollment_token"
@@ -81,7 +81,7 @@ def transaction(account_id=ACCOUNT, **changes):
 
 @pytest.fixture(autouse=True)
 def configuration(monkeypatch):
-    monkeypatch.setenv("HERMIONE_ENCRYPTION_KEY", KEY)
+    monkeypatch.setenv("LUCID_ENCRYPTION_KEY", KEY)
     for name, value in {
         "teller_application_id": "app_fixture",
         "teller_environment": "sandbox",
@@ -95,16 +95,16 @@ def configuration(monkeypatch):
     }.items():
         monkeypatch.setattr(settings, name, value)
     monkeypatch.setattr(teller_setup, "setups", teller_setup.TellerSetups())
-    monkeypatch.setattr("hermione.api.routers.teller.setups", teller_setup.setups)
+    monkeypatch.setattr("lucid.api.routers.teller.setups", teller_setup.setups)
     with (
-        patch("hermione.ingest.service.embed_texts", new_callable=AsyncMock) as embed,
+        patch("lucid.ingest.service.embed_texts", new_callable=AsyncMock) as embed,
         patch(
-            "hermione.ingest.service.summarize",
+            "lucid.ingest.service.summarize",
             new_callable=AsyncMock,
             return_value=SummaryResult(summary="A card transaction of USD 22.99.", abstract=None),
         ),
-        patch("hermione.ingest.service.derive_title", new_callable=AsyncMock, return_value=None),
-        patch("hermione.ingest.service.extract_entities", new_callable=AsyncMock, return_value=[]),
+        patch("lucid.ingest.service.derive_title", new_callable=AsyncMock, return_value=None),
+        patch("lucid.ingest.service.extract_entities", new_callable=AsyncMock, return_value=[]),
     ):
         embed.side_effect = lambda values: [[0.1] * 768 for _ in values]
         yield
@@ -264,7 +264,7 @@ async def test_foreign_duplicate_or_empty_account_selection_does_not_persist(
 
 
 async def test_queue_failure_rolls_back_stream_and_encrypted_secret(client, monkeypatch):
-    from hermione.streams.queue import SyncQueueError
+    from lucid.streams.queue import SyncQueueError
 
     provider(monkeypatch, handler)
     sid, _ = await start_and_complete(client)
@@ -317,7 +317,7 @@ async def test_native_initial_job_runs_on_selected_accounts_only(client, monkeyp
 
     import procrastinate
 
-    from hermione.workers.streams import poll_stream
+    from lucid.workers.streams import poll_stream
 
     calls = []
     provider(monkeypatch, lambda req: calls.append(req) or handler(req))
@@ -509,14 +509,14 @@ async def test_no_new_accounts_silently_synced_and_local_policy_enforced(monkeyp
     calls = []
     provider(monkeypatch, lambda req: calls.append(req) or handler(req))
     stream = await new_source([ACCOUNT])
-    from hermione.workers.streams import poll_stream
+    from lucid.workers.streams import poll_stream
 
     await poll_stream(stream_id=str(stream.id))
     assert not any(SECOND in r.url.path for r in calls)
     monkeypatch.setattr(settings, "llm_provider", "openrouter")
     call = AsyncMock()
     monkeypatch.setattr(teller.TellerClient, "get_accounts", call)
-    from hermione.ingest.policy import ProcessingPolicyError
+    from lucid.ingest.policy import ProcessingPolicyError
 
     with pytest.raises(ProcessingPolicyError):
         await teller.poll_teller_stream(stream)

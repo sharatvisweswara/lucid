@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import type { TriageLabel } from "@/data/types";
 
-export const SAVED_INBOX_VIEWS_STORAGE_KEY = "hermione-saved-inbox-views";
+export const SAVED_INBOX_VIEWS_STORAGE_KEY = "lucid-saved-inbox-views";
 export const SAVED_INBOX_VIEWS_STORAGE_VERSION = 1;
-const SAVED_INBOX_VIEWS_CHANGE_EVENT = "hermione:saved-inbox-views-change";
+const SAVED_INBOX_VIEWS_CHANGE_EVENT = "lucid:saved-inbox-views-change";
 
 export type InboxViewSegment = "all" | "archived" | "snoozed";
 export type InboxViewTriage = "all" | TriageLabel;

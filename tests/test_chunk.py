@@ -1,4 +1,4 @@
-from hermione.ingest.chunk import ChunkWithMeta, chunk_text
+from lucid.ingest.chunk import ChunkWithMeta, chunk_text
 
 
 def test_short_text_returns_single_chunk():

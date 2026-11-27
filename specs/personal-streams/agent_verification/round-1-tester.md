@@ -14,7 +14,7 @@ below are gaps and ambiguities that the plan leaves unspecified, unhandled, or u
 
 ### EC-1 [MEDIUM] — Zero-entry feed on `feed add`
 
-**Trigger:** `hermione feed add <url>` where the feed URL is valid but returns zero `<item>` elements.
+**Trigger:** `lucid feed add <url>` where the feed URL is valid but returns zero `<item>` elements.
 
 **What happens:** feedparser returns `feed.entries = []`. The `poll_rss_stream` loop runs over
 an empty list — no ingest jobs enqueued, cursor updated, stream created. This is correct
@@ -35,7 +35,7 @@ assert no documents are created.
 
 ### EC-2 [HIGH] — Duplicate `feed add` for same URL
 
-**Trigger:** `hermione feed add https://example.com/rss` run twice.
+**Trigger:** `lucid feed add https://example.com/rss` run twice.
 
 **What happens:** The `streams` table has no unique constraint on `url`. The spec defines
 only a unique partial index on `(stream_id, external_id)` for dedup on documents. Nothing
@@ -56,7 +56,7 @@ for the same URL.
 1. Add a unique constraint on `streams.url` (or `streams(kind, url)` if you want to allow
    same URL for different kinds, which is unlikely for RSS).
 2. In `create_stream`, catch the `IntegrityError` on URL uniqueness and surface a clear error.
-3. In `hermione feed add`, query for an existing stream with the same URL before inserting;
+3. In `lucid feed add`, query for an existing stream with the same URL before inserting;
    if found, print "Feed already subscribed (id=<id>)" and exit 0.
 
 **Test to write:** `test_feed_cli.py` — call `feed add` twice for the same URL, assert second
@@ -255,7 +255,7 @@ or in a Docker container. `keyring.get_password(...)` raises `keyring.errors.NoK
 (or returns None silently on some backends).
 
 **What happens:**
-- `hermione mailbox add` prompts for password and calls `keyring.set_password(...)`.
+- `lucid mailbox add` prompts for password and calls `keyring.set_password(...)`.
   On a system with no keyring backend, this raises `NoKeyringError` or silently stores
   nowhere (some keyring implementations fall back to a plaintext file store). The stream
   row is created with `secret_ref` set, but the password is never actually persisted.
@@ -272,7 +272,7 @@ or in a Docker container. `keyring.get_password(...)` raises `keyring.errors.NoK
 error message ("Authentication failed") when the real problem is the keyring.
 
 **Fix:**
-- In `hermione mailbox add`, after `keyring.set_password(...)`, immediately call
+- In `lucid mailbox add`, after `keyring.set_password(...)`, immediately call
   `keyring.get_password(...)` to verify the round-trip. If the returned value does not
   match the stored password, abort with a clear error: "Keyring backend could not persist
   credentials. Install libsecret (Linux) or use macOS."
@@ -286,12 +286,12 @@ Also: mock `keyring.get_password` to return None after a successful set; assert 
 
 ---
 
-### EC-9 [MEDIUM] — `hermione feed poll` called while worker is already polling same feed
+### EC-9 [MEDIUM] — `lucid feed poll` called while worker is already polling same feed
 
 **Trigger:** Background worker is mid-execution of `poll_stream(stream_id=X)`. User
-simultaneously runs `hermione feed poll X` from the CLI.
+simultaneously runs `lucid feed poll X` from the CLI.
 
-**What happens:** `hermione feed poll` calls `poll_rss_stream` (or equivalent) synchronously
+**What happens:** `lucid feed poll` calls `poll_rss_stream` (or equivalent) synchronously
 in the CLI process. The worker task also runs it concurrently. The `queueing_lock` prevents
 a second procrastinate job from being *enqueued* for the same stream — but the CLI call
 bypasses procrastinate entirely, calling the service function directly.
@@ -314,7 +314,7 @@ persists as an untagged duplicate.
 
 **Impact:** Untagged duplicate documents when CLI poll races with worker poll.
 
-**Fix:** The cleanest fix is to have `hermione feed poll` also use the queueing_lock
+**Fix:** The cleanest fix is to have `lucid feed poll` also use the queueing_lock
 discipline — either enqueue via procrastinate (and wait) or acquire a DB advisory lock
 keyed on stream_id before polling. Alternatively, add stream-id + external-id dedup
 *before* calling ingest_and_process (a pre-check), not just after.

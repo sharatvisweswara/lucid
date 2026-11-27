@@ -18,7 +18,7 @@ file handoff that is fragile even in a single-worker deployment.
 **FIXED.** Phase 0 Step 4 says "Fix `ingest_and_process` annotation to `-> tuple[uuid.UUID, DocumentStatus]`". Phase 1 `ingest_stream_item` spec explicitly shows `doc_id, status = await ingest_and_process(...)` unpacking. Evidence: README.md lines 134, 177.
 
 ### A3 (HIGH) — ETag advanced before ingest jobs complete
-**FIXED.** Design changed: RSS ingest is now synchronous inside `poll_rss_stream` (no separate enqueue). ETag advances only after all entries are processed and tagged. `hermione feed reset-cursor` added for manual recovery. Evidence: README.md lines 183–186, Phase 3 worker dispatch comment, Decisions section line 464.
+**FIXED.** Design changed: RSS ingest is now synchronous inside `poll_rss_stream` (no separate enqueue). ETag advances only after all entries are processed and tagged. `lucid feed reset-cursor` added for manual recovery. Evidence: README.md lines 183–186, Phase 3 worker dispatch comment, Decisions section line 464.
 
 ### A4 (HIGH) — Temp file for IMAP attachments not cleaned on exception
 **FIXED.** Phase 6 Step 3 explicitly requires `with tempfile.NamedTemporaryFile(delete=False) as tmp: try: ... finally: os.unlink(tmp.name)` and states "required; tested." Evidence: README.md line 361.
@@ -80,7 +80,7 @@ falls back to re-fetching the raw message via IMAP UID fetch if the path is miss
 (e.g., 1 MB). Beyond the cap, use option (a). For a personal tool with normal email traffic
 this covers the vast majority of messages without temp files.
 
-At minimum, add a risk entry for this scenario and confirm `hermione mailbox reset-cursor`
+At minimum, add a risk entry for this scenario and confirm `lucid mailbox reset-cursor`
 is callable as a recovery path when the ingest task fails permanently due to missing tmp_path.
 
 ---
@@ -117,7 +117,7 @@ each phase.
 
 - A12 is still not fixed (env var names). Low effort: add a comment block to config.py listing
   STREAM_POLL_INTERVAL_SECONDS, STREAM_BACKFILL_COUNT, etc. with defaults.
-- The `hermione mailbox reset-cursor` command is implied by Phase 7 but not explicitly listed.
+- The `lucid mailbox reset-cursor` command is implied by Phase 7 but not explicitly listed.
   Add it to Phase 7 Step 3 alongside `reset-cursor` for symmetry with Phase 2.
 - Phase 3 test list (`test_stream_workers.py`) does not include a test for the `queueing_lock`
   value being set correctly on the deferred job. The round-1 fix for A1 suggested adding this

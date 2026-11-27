@@ -8,7 +8,7 @@ import urllib.request
 from urllib.parse import urlsplit
 
 SOURCE = "tev1:0.8b-mxfp8"
-TARGET = "hermione-tev-8k"
+TARGET = "lucid-tev-8k"
 CONTEXT = 8192
 
 

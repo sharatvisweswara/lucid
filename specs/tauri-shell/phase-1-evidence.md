@@ -20,7 +20,7 @@ $ uv run pytest tests/test_launcher.py -q
 ```
 
 ```text
-$ uv run ruff check src/hermione/launcher.py src/hermione/cli/app.py tests/test_launcher.py
+$ uv run ruff check src/lucid/launcher.py src/lucid/cli/app.py tests/test_launcher.py
 All checks passed!
 ```
 
@@ -43,7 +43,7 @@ Warning: Some chunks are larger than 500 kB after minification.
 ```text
 $ npm run tauri:build
 Finished 1 bundle at:
-/Users/sharat/Projects/hermione/src-tauri/target/release/bundle/macos/Hermione.app
+/Users/sharat/Projects/lucid/src-tauri/target/release/bundle/macos/Lucid.app
 ```
 
 ```text

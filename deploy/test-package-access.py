@@ -20,7 +20,7 @@ ENV = {'GITHUB_EVENT_NAME': 'workflow_dispatch', 'GITHUB_REPOSITORY': probe.REPO
        'GITHUB_REPOSITORY_OWNER': probe.OWNER, 'GITHUB_ACTOR': probe.OWNER, 'GITHUB_SHA': SHA}
 OWNER = {'login': probe.OWNER, 'type': 'User'}
 REPO = {'full_name': probe.REPOSITORY, 'owner': OWNER, 'private': True}
-BACKEND = {'name': 'hermione-backend', 'owner': OWNER, 'visibility': 'private',
+BACKEND = {'name': 'lucid-backend', 'owner': OWNER, 'visibility': 'private',
            'package_type': 'container', 'version_count': 2}
 
 
@@ -31,7 +31,7 @@ class PackageDiagnostics(unittest.TestCase):
         self.addCleanup(context.stop)
 
     def test_local_scope_and_source_guard_precedes_network(self):
-        for key, value in [('GITHUB_REPOSITORY', 'work/hermione'),
+        for key, value in [('GITHUB_REPOSITORY', 'work/lucid'),
                            ('GITHUB_REPOSITORY_OWNER', 'work'), ('GITHUB_ACTOR', 'other'),
                            ('GITHUB_EVENT_NAME', 'push'), ('GITHUB_SHA', 'b' * 40)]:
             with (self.subTest(key=key), patch.dict(os.environ, {key: value}),
@@ -78,7 +78,7 @@ class PackageDiagnostics(unittest.TestCase):
         self.assertNotIn('unrelated-private-package', json.dumps(rows))
         self.assertNotIn('other', json.dumps(rows))
         self.assertEqual(rows[0]['returned_item_count'], 2)
-        self.assertEqual(rows[0]['selected_packages'][0]['package'], 'hermione-backend')
+        self.assertEqual(rows[0]['selected_packages'][0]['package'], 'lucid-backend')
         self.assertNotIn('complete', json.dumps(rows))
         self.assertNotIn('absent', json.dumps(rows))
 
@@ -88,7 +88,7 @@ class PackageDiagnostics(unittest.TestCase):
             report, status = probe.run(SHA, TOKEN)
         self.assertEqual(status, 0)
         selected = report['probes'][4]['selected_packages'][0]
-        self.assertEqual(selected, {'package': 'hermione-backend',
+        self.assertEqual(selected, {'package': 'lucid-backend',
                          'personal_owner_verified': True, 'visibility': 'private',
                          'version_count': 2})
         self.assertTrue(report['diagnostic_only'])

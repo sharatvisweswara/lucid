@@ -715,7 +715,7 @@ const baseMockDataClient: DataClient = {
   async bootstrap(): Promise<Bootstrap> {
     await mockDelay();
     return {
-      product_name: "Hermione",
+      product_name: "Lucid",
       backend_version: "0.1.0",
       api_version: "2026-06-16",
       capabilities: {

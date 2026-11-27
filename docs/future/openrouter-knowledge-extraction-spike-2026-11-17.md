@@ -1,6 +1,6 @@
 # OpenRouter extraction spike — corrected contract and held-out results
 
-Updated 2026-11-17 local time (execution evidence uses UTC). **V3 executed the bounded hosted experiment; production promotion remains NO-GO.** This is synthetic-only hosted inference, not a successful local-model test. All previous failures and their unchanged artifacts remain preserved. No Hermione core, application provider, database, dependency, roadmap or runtime configuration was changed.
+Updated 2026-11-17 local time (execution evidence uses UTC). **V3 executed the bounded hosted experiment; production promotion remains NO-GO.** This is synthetic-only hosted inference, not a successful local-model test. All previous failures and their unchanged artifacts remain preserved. No Lucid core, application provider, database, dependency, roadmap or runtime configuration was changed.
 
 Decision clarification, 2026-11-20: the result supports a **supervised pilot**,
 with all new associations reviewed before factual publication. The NO-GO applies
@@ -29,7 +29,7 @@ Both additional compatibility probes succeeded: call 111 returned all 8 finance 
 
 External evidence directory:
 
-`/private/tmp/hermione-openrouter-knowledge-spike-v3-hrp6q8lq`
+`/private/tmp/lucid-openrouter-knowledge-spike-v3-hrp6q8lq`
 
 The original local archive SHA-256 remains `75e8d2d99304c036f639b76e194173269a0fc6170f0a487ff1c80849c35652ea`; original fixture/policy freezes and manifest entries verify. The recovery archive remains `f1b0083c5b56cc5958e35b33ba8e55cefe266658870c0bf692c6b289a8a37ae2`, and all recovery manifest entries verify inside `prior-recovery/`. STOP records, earlier code, raw outputs, gold and reports are unmodified. Original failed-local and first-hosted histories remain nested under that preserved copy.
 
@@ -151,4 +151,4 @@ Remaining promotion gates: independent human-reviewed representative examples; l
 
 All owned clients have been closed and completed subprocesses reaped. Only this repository report was edited by this dispatch; prior unrelated working-tree changes remain untouched. No commits, merges, pushes, model downloads, database calls, application/Ollama restarts or unloads occurred.
 
-Final evidence archive: `/private/tmp/hermione-openrouter-knowledge-spike-v3-hrp6q8lq/evidence-v3.tar.gz`, **1,987,869 bytes**, SHA-256 **`9fc2a568dd28af5aca14a51344b394ef695e2d095587636af85af485e32a7459`**. All **237 manifest entries** were verified against archive contents; the archived report excludes this self-referential archive locator.
+Final evidence archive: `/private/tmp/lucid-openrouter-knowledge-spike-v3-hrp6q8lq/evidence-v3.tar.gz`, **1,987,869 bytes**, SHA-256 **`9fc2a568dd28af5aca14a51344b394ef695e2d095587636af85af485e32a7459`**. All **237 manifest entries** were verified against archive contents; the archived report excludes this self-referential archive locator.

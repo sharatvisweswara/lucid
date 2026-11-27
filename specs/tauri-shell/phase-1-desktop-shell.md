@@ -2,7 +2,7 @@
 
 ## Goal
 
-Add a Tauri desktop shell that starts the existing Hermione backend through a
+Add a Tauri desktop shell that starts the existing Lucid backend through a
 sidecar and loads the FastAPI-served web UI.
 
 ## Scope
@@ -17,8 +17,8 @@ screens, database changes, and DMG packaging.
 
 - `.gitignore`: ignore generated Tauri artifacts.
 - `docs/ARCHITECTURE.md`: document the desktop shell boundary.
-- `src/hermione/launcher.py`: add desktop backend runner and ready-line contract.
-- `src/hermione/cli/app.py`: add `hermione desktop-backend`.
+- `src/lucid/launcher.py`: add desktop backend runner and ready-line contract.
+- `src/lucid/cli/app.py`: add `lucid desktop-backend`.
 - `tests/test_launcher.py`: cover desktop env and ready-line behavior.
 - `web/package.json`, `web/package-lock.json`: add desktop/Tauri scripts and CLI.
 - `src-tauri/`: add Tauri shell, config, icon, sidecar bridge, and prep script.

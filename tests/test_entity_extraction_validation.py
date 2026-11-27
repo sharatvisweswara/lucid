@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from hermione.llm import _parse_entity_json, extract_entities
+from lucid.llm import _parse_entity_json, extract_entities
 
 
 def _entity(name, entity_type="organization", description=None):
@@ -47,7 +47,7 @@ async def test_delivery_tracking_query_and_phone_are_not_named_entities():
             )
         )
     )
-    with patch("hermione.llm._get_client", return_value=client):
+    with patch("lucid.llm._get_client", return_value=client):
         result = await extract_entities(text, title="Delivery completed")
 
     assert result == [_entity("Northstar Dispatch")]
@@ -158,7 +158,7 @@ async def test_title_is_valid_evidence_and_unseen_tail_is_not():
             )
         )
     )
-    with patch("hermione.llm._get_client", return_value=client):
+    with patch("lucid.llm._get_client", return_value=client):
         assert await extract_entities("Delivery. " * 1000 + "TailCo", title="3M delivery") == [
             _entity("3M")
         ]
@@ -171,7 +171,7 @@ async def test_tracking_url_does_not_consume_prose_budget():
             completions=SimpleNamespace(create=AsyncMock(return_value=_response([_entity("3M")])))
         )
     )
-    with patch("hermione.llm._get_client", return_value=client):
+    with patch("lucid.llm._get_client", return_value=client):
         assert await extract_entities(text) == [_entity("3M")]
     messages = client.chat.completions.create.call_args.kwargs["messages"]
     assert "3M completed the work." in messages[1]["content"]

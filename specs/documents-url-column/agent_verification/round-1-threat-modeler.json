@@ -9,7 +9,7 @@
     {
       "severity": "high",
       "category": "security",
-      "file": "src/hermione/ingest/acquire.py",
+      "file": "src/lucid/ingest/acquire.py",
       "line": null,
       "finding": "acquire_url calls httpx with follow_redirects=True and no IP-block check. The API endpoint POST /api/ingest/url -> create_pending_url_document -> process_url_document -> acquire_url has no _assert_public call anywhere in its chain. IngestUrlRequest.url is plain str with no scheme or host validation. An attacker or malicious redirect can reach RFC1918 addresses or cloud metadata endpoints (169.254.169.254).",
       "suggested_fix": "Call _assert_public(url) inside acquire_url itself (or at minimum inside process_url_document before the fetch). Change IngestUrlRequest.url from str to AnyHttpUrl so non-HTTP schemes are rejected at the API boundary before the document row is created."
@@ -19,13 +19,13 @@
       "category": "security",
       "file": "web/src/components/detail/ItemDetailPane.tsx",
       "line": 79,
-      "finding": "The design changes sourceUrl to read doc.url, which is stored verbatim from source_meta keys including feed-supplied entry.link values. No scheme validation exists at any point in the ingest pipeline. A malicious RSS feed can set its <link> to javascript:... which gets stored in Document.url and rendered as <a href={sourceUrl}>. rel=noreferrer does not block javascript: execution. The script runs in the Hermione page origin.",
+      "finding": "The design changes sourceUrl to read doc.url, which is stored verbatim from source_meta keys including feed-supplied entry.link values. No scheme validation exists at any point in the ingest pipeline. A malicious RSS feed can set its <link> to javascript:... which gets stored in Document.url and rendered as <a href={sourceUrl}>. rel=noreferrer does not block javascript: execution. The script runs in the Lucid page origin.",
       "suggested_fix": "Add scheme guard before assigning sourceUrl: only accept values matching /^https?:\\/\\//i. Equivalently, reject non-http/https URLs in _url_from_meta on the backend so the column never stores a javascript: value."
     },
     {
       "severity": "medium",
       "category": "security",
-      "file": "src/hermione/streams/service.py",
+      "file": "src/lucid/streams/service.py",
       "line": null,
       "finding": "The dedup OR Document.url == url clause matches any existing document whose url equals the feed item's link. When a match is found the document is re-tagged with the new stream's (stream_id, external_id) and reprocess_document_from_stream overwrites its content. A hostile feed can set its entry link to a URL the user manually ingested, silently replacing that document's content with the feed's version.",
       "suggested_fix": "Before transferring stream tags to a matched document, check that the matched document's stream_id is NULL (manually ingested). If it already belongs to another stream, log a warning and ingest as a new document rather than hijacking the existing one."
@@ -35,13 +35,13 @@
       "category": "data_loss",
       "file": "architecture",
       "line": null,
-      "finding": "The COALESCE backfill and _url_from_meta helper accept any string under the 'link' key, including relative URLs like /articles/123. feedparser returns relative paths for some malformed feeds. A relative URL stored in Document.url passes the partial index, appears in API responses, and renders as <a href=/articles/123> in the frontend — which resolves against the Hermione localhost origin rather than the original feed host.",
+      "finding": "The COALESCE backfill and _url_from_meta helper accept any string under the 'link' key, including relative URLs like /articles/123. feedparser returns relative paths for some malformed feeds. A relative URL stored in Document.url passes the partial index, appears in API responses, and renders as <a href=/articles/123> in the frontend — which resolves against the Lucid localhost origin rather than the original feed host.",
       "suggested_fix": "In _url_from_meta, return None for any value that does not start with http:// or https://. Apply the same guard in the migration backfill: WHERE COALESCE(...) LIKE 'http://%' OR COALESCE(...) LIKE 'https://%'."
     },
     {
       "severity": "low",
       "category": "architecture",
-      "file": "src/hermione/streams/service.py",
+      "file": "src/lucid/streams/service.py",
       "line": null,
       "finding": "The legacy dedup fallback checks source_meta['url'] only. Pre-migration rows that stored the URL under 'original_link' (RSS fallback path) are not matched. During the deployment window between migration application and stream-service code update, RSS polls will create duplicate documents for those rows.",
       "suggested_fix": "Note the deployment ordering constraint explicitly: the migration and new stream-service code must be deployed atomically. Or widen the legacy fallback to also check source_meta['original_link'] during the transition."

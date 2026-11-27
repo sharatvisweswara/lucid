@@ -1,6 +1,6 @@
 display_information:
-  name: Hermione
-  description: Read-only Slack conversation summaries for a private Hermione knowledge base.
+  name: Lucid
+  description: Read-only Slack conversation summaries for a private Lucid knowledge base.
   background_color: "#4A154B"
 
 oauth_config:

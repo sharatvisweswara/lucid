@@ -4,7 +4,7 @@
 
 Implemented.
 
-Hermione now has a deterministic end-to-end product harness driven by
+Lucid now has a deterministic end-to-end product harness driven by
 `task e2e`.
 
 ## What shipped

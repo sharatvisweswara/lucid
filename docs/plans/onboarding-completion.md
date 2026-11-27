@@ -31,7 +31,7 @@ validation, bounded probes, persistence, and endpoint cache boundaries remain.
 - `PATH="$PWD/.venv/bin:$PATH" npm --prefix web run build`: passed; the project
   uv environment provides Pillow for icon derivation. Generated icon changes
   are restored, with the existing bundle-size warning unchanged.
-- `E2E_DATABASE_URL=postgresql+psycopg://hermione:hermione@127.0.0.1:19432/hermione_e2e
+- `E2E_DATABASE_URL=postgresql+psycopg://lucid:lucid@127.0.0.1:19432/lucid_e2e
   task e2e`: all five existing workflows passed, including saved-origin reload.
   The coordinator reserved this disposable database exclusively for D0; the
   harness and its reset guard are unchanged, ports are dynamically allocated,
@@ -46,7 +46,7 @@ automated startup repair.
 
 The following section describes the baseline before `8b79339`.
 
-Hermione already has the essential split-runtime shape: the web and Tauri
+Lucid already has the essential split-runtime shape: the web and Tauri
 clients are pure HTTP clients, the backend is independent, and the selected
 backend origin is local client state rather than backend data. This plan
 finishes the onboarding experience around that existing seam. A successful
@@ -73,7 +73,7 @@ preserved unless this plan explicitly calls for tightening it:
   `/api` suffix. `createHttpDataClient` derives the API base as
   `<origin>/api`.
 - `BackendRuntimeProvider` reads and writes the single
-  `hermione-backend-origin` local-storage key. It writes only after a successful
+  `lucid-backend-origin` local-storage key. It writes only after a successful
   probe, and exposes test, save, and clear operations.
 - `App` keys the TanStack Query provider by endpoint. Changing the endpoint
   therefore rebuilds the query client and drops the old endpoint's in-memory
@@ -175,7 +175,7 @@ health only from whether a string exists:
 | `invalid_input` | Local URL validation failed | Inline field error, `aria-invalid`, focus the field, no network request. |
 | `unreachable` | Timeout, DNS, refused connection, offline, or CORS-like browser failure | Explain that the origin could not be reached; offer Retry and editing; never persist a replacement. |
 | `http_error` | Any non-2xx bootstrap response, including an HTML/non-JSON error body | Show status-aware recovery text; preserve the structured backend message only when the response contains the expected error envelope. |
-| `incompatible` | A 2xx response whose JSON is missing/malformed, has the wrong product, or has an unsupported API version | Explain that a server was reached but it is not a compatible Hermione backend; offer editing or Retry. |
+| `incompatible` | A 2xx response whose JSON is missing/malformed, has the wrong product, or has an unsupported API version | Explain that a server was reached but it is not a compatible Lucid backend; offer editing or Retry. |
 | `storage_error` | Probe succeeded but local persistence fails | Do not claim the endpoint will survive restart; provide a clear local-storage remediation message and keep the current session decision explicit. |
 
 Error presentation must be stable and actionable. Do not expose a raw
@@ -192,7 +192,7 @@ screen.
 Bootstrap acceptance must use this exact v1 contract, matching the current
 backend:
 
-- `product_name` must equal the case-sensitive string `"Hermione"`;
+- `product_name` must equal the case-sensitive string `"Lucid"`;
 - `backend_version` is a non-empty string;
 - `api_version` must equal the currently supported exact value
   `"2026-06-16"`;
@@ -210,11 +210,11 @@ onboarding must not infer connector support merely because an origin responded.
 
 ## Persistence and data-boundary assumptions
 
-- Persist exactly one canonical origin under `hermione-backend-origin` per
+- Persist exactly one canonical origin under `lucid-backend-origin` per
   browser profile or Tauri webview storage. Do not store credentials, bootstrap
   payloads containing secrets, or backend corpus data in local storage.
 - After local validation and successful bootstrap, call
-  `localStorage.setItem("hermione-backend-origin", canonicalOrigin)`. Treat a
+  `localStorage.setItem("lucid-backend-origin", canonicalOrigin)`. Treat a
   return from `setItem` as the storage success; if it throws, enter
   `storage_error`, leave the previous active and persisted origin untouched,
   and do not claim that the new endpoint will survive restart. Only after the
@@ -290,7 +290,7 @@ onboarding must not infer connector support merely because an origin responded.
 - A new backend persistence table or migration for onboarding.
 - Automatic HTTP-to-HTTPS upgrades, proxy configuration, or an API gateway.
 - Supporting arbitrary API path prefixes or silently accepting an unrelated
-  JSON service as Hermione. The optional trailing `/api` compatibility input is
+  JSON service as Lucid. The optional trailing `/api` compatibility input is
   normalized only at the client boundary.
 - Sharing endpoint state with CLI configuration or implementing a remote
   deployment/discovery UX beyond documenting the CORS and origin contract.
@@ -318,7 +318,7 @@ onboarding must not infer connector support merely because an origin responded.
   returns to setup and does not delete backend data.
 - [ ] In mock mode, Settings shows the mock runtime as read-only: endpoint
   input and Test/Save/Clear controls cannot probe, mutate the active runtime,
-  or write `hermione-backend-origin`.
+  or write `lucid-backend-origin`.
 - [ ] Switching endpoints rebuilds the runtime client/cache boundary and shows
   no data from the previous backend.
 
@@ -388,7 +388,7 @@ makes it pass, then refactors shared runtime/UI logic before moving on.
   behavior, structured HTTP errors, and normalized origins.
 - Implement named pure functions and typed error codes used by both onboarding
   and Settings. Keep URL policy independent of React rendering. Test the exact
-  v1 acceptance tuple (`product_name === "Hermione"`,
+  v1 acceptance tuple (`product_name === "Lucid"`,
   `api_version === "2026-06-16"`, required capability booleans, and string
   stream-kind entries) plus rejection of unrelated 2xx JSON.
 

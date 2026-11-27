@@ -2,7 +2,7 @@
 
 ## Context
 
-Hermione already has the hard part: a local launcher that starts embedded
+Lucid already has the hard part: a local launcher that starts embedded
 Postgres, migrates, runs FastAPI, and starts the worker. The desktop feature
 should add a native shell, not another backend. Success means `npm run tauri:*`
 can build or run a Tauri app that delegates backend startup to a sidecar.
@@ -25,7 +25,7 @@ screens, new API routes, and database schema changes.
         │ starts sidecar                  ▼
         ▼                          ┌──────────────┐
 ┌──────────────────┐               │ FastAPI API  │
-│ hermione-backend │──────────────▶│ + worker     │
+│ lucid-backend │──────────────▶│ + worker     │
 └──────────────────┘               └──────┬───────┘
         │                                 ▼
         └────────────────────────▶ Embedded Postgres
@@ -33,8 +33,8 @@ screens, new API routes, and database schema changes.
 
 ## Sensitive surface inventory
 
-- `src/hermione/launcher.py`: add reusable desktop backend runner.
-- `src/hermione/cli/app.py`: expose `desktop-backend` CLI command.
+- `src/lucid/launcher.py`: add reusable desktop backend runner.
+- `src/lucid/cli/app.py`: expose `desktop-backend` CLI command.
 - `web/package.json`: add Tauri scripts and dependencies.
 - `web/vite.config.ts`: preserve Vite proxy behavior for dev.
 - `src-tauri/`: native shell and sidecar wiring.
@@ -68,7 +68,7 @@ Rollback: remove `src-tauri` and web package script/dependency changes.
 - The UI must use the HTTP client in desktop builds. Package scripts set
   `VITE_DATA_CLIENT=http`.
 - Backend readiness must be explicit. The sidecar command will print
-  `HERMIONE_DESKTOP_READY <url>` after the API port is accepting connections.
+  `LUCID_DESKTOP_READY <url>` after the API port is accepting connections.
 
 ## Decisions made
 
@@ -88,4 +88,4 @@ Rollback: remove `src-tauri` and web package script/dependency changes.
 - `task test -- tests/test_launcher.py` passes.
 - `npm run build` in `web/` passes with `VITE_DATA_CLIENT=http`.
 - `cargo check` in `src-tauri/` passes.
-- Tauri config declares `hermione-backend` as an external sidecar.
+- Tauri config declares `lucid-backend` as an external sidecar.

@@ -1,6 +1,6 @@
-# Hermione Apollo Project Checklist
+# Lucid Apollo Project Checklist
 
-Hermione stores Apollo Project notes so Ada Lovelace can trace the same facts
+Lucid stores Apollo Project notes so Ada Lovelace can trace the same facts
 across uploads, captured pages, and seeded mail.
 
 - Verify the launch checklist is current.

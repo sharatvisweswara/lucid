@@ -15,7 +15,7 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import create_async_engine
 
 SAFE_DATABASE_NAME = re.compile(r"^[A-Za-z0-9_]+$")
-E2E_DATABASE_NAME = "hermione_e2e"
+E2E_DATABASE_NAME = "lucid_e2e"
 
 
 def _database_url() -> str:
@@ -29,13 +29,11 @@ def _validate_database_name(database_url: str) -> str:
     database = make_url(database_url).database
     if not database or not SAFE_DATABASE_NAME.fullmatch(database):
         raise RuntimeError(
-            "DATABASE_URL must point at a simple named Postgres database, "
-            f"got {database!r}."
+            "DATABASE_URL must point at a simple named Postgres database."
         )
     if database != E2E_DATABASE_NAME:
         raise RuntimeError(
-            f"DATABASE_URL must point at the disposable {E2E_DATABASE_NAME!r} database, "
-            f"got {database!r}."
+            f"DATABASE_URL must point at the disposable {E2E_DATABASE_NAME!r} database."
         )
     return database
 
@@ -82,8 +80,8 @@ async def reset_database() -> None:
 
 
 async def seed_database() -> None:
-    from hermione.db import async_session
-    from hermione.models.knowledge import (
+    from lucid.db import async_session
+    from lucid.models.knowledge import (
         Document,
         DocumentEntity,
         DocumentStatus,
@@ -128,7 +126,7 @@ async def seed_database() -> None:
         canonical_entity = (
             await session.execute(
                 select(Entity).where(
-                    Entity.name == "Hermione E2E Canonical Lab",
+                    Entity.name == "Lucid E2E Canonical Lab",
                     Entity.entity_type == "organization",
                     Entity.canonical_entity_id.is_(None),
                     Entity.retired_at.is_(None),
@@ -137,7 +135,7 @@ async def seed_database() -> None:
         ).scalar_one_or_none()
         if canonical_entity is None:
             canonical_entity = Entity(
-                name="Hermione E2E Canonical Lab",
+                name="Lucid E2E Canonical Lab",
                 entity_type="organization",
                 description="Canonical destination for deterministic entity-curation coverage.",
             )
@@ -147,7 +145,7 @@ async def seed_database() -> None:
         duplicate_entity = (
             await session.execute(
                 select(Entity).where(
-                    Entity.name == "Hermione E2E Legacy Lab",
+                    Entity.name == "Lucid E2E Legacy Lab",
                     Entity.entity_type == "organization",
                     Entity.canonical_entity_id.is_(None),
                     Entity.retired_at.is_(None),
@@ -156,7 +154,7 @@ async def seed_database() -> None:
         ).scalar_one_or_none()
         if duplicate_entity is None:
             duplicate_entity = Entity(
-                name="Hermione E2E Legacy Lab",
+                name="Lucid E2E Legacy Lab",
                 entity_type="organization",
                 description="Same-type duplicate used by the deterministic merge flow.",
             )
@@ -298,7 +296,7 @@ async def seed_database() -> None:
                 title="Apollo Project Inbox Status",
                 content_type="text/plain",
                 normalized_content=(
-                    "Apollo Project launch updates stay in Hermione so Ada Lovelace can "
+                    "Apollo Project launch updates stay in Lucid so Ada Lovelace can "
                     "review one clean status trail before handoff."
                 ),
                 status=DocumentStatus.ready,
@@ -315,9 +313,9 @@ async def seed_database() -> None:
             session.add(
                 Summary(
                     document_id=seeded_doc.id,
-                    summary="Apollo Project launch status is staged in Hermione for Ada Lovelace.",
+                    summary="Apollo Project launch status is staged in Lucid for Ada Lovelace.",
                     abstract=(
-                        "Apollo Project launch status is staged in Hermione so the inbox has "
+                        "Apollo Project launch status is staged in Lucid so the inbox has "
                         "one deterministic stream-backed row for e2e coverage."
                     ),
                 )
@@ -346,7 +344,7 @@ async def seed_database() -> None:
                         "subject": "Apollo Project inbox status",
                         "from": "ops@apollo.test",
                         "body": (
-                            "Hermione preserved the Apollo Project launch status for Ada Lovelace."
+                            "Lucid preserved the Apollo Project launch status for Ada Lovelace."
                         ),
                     },
                 )
@@ -410,7 +408,7 @@ async def seed_database() -> None:
                         "subject": "Apollo Project inbox decisions",
                         "from": "decisions@apollo.test",
                         "body": (
-                            "Hermione preserved the Apollo Project launch decisions for "
+                            "Lucid preserved the Apollo Project launch decisions for "
                             "Ada Lovelace."
                         ),
                     },
@@ -472,7 +470,7 @@ async def seed_database() -> None:
                         "subject": "Apollo Project launch giveaway",
                         "from": "promotions@apollo.test",
                         "body": (
-                            "Promotional launch copy mentioning Apollo Project, Hermione, "
+                            "Promotional launch copy mentioning Apollo Project, Lucid, "
                             "and Ada Lovelace so the quarantine page has one seeded row."
                         ),
                     },
@@ -493,7 +491,7 @@ async def seed_database() -> None:
                     content_type="text/plain",
                     raw_content=(
                         b"Apollo Project recovery evidence lets Ada Lovelace verify "
-                        b"Hermione's deterministic retry path."
+                        b"Lucid's deterministic retry path."
                     ),
                     status=DocumentStatus.failed,
                     error_message="seeded recovery failure: retry is required",

@@ -62,7 +62,7 @@ poll worker during LLM enrichment, but for a single-user personal tool this is a
 The poll and ingest queues still exist for future splitting; email still enqueues to ingest
 due to larger payloads. ETag is advanced only after all entries in the response are processed
 (tagged or already deduped). For email, UID cursor is advanced per-message (not per-batch).
-Risk R1 is updated to reflect this. `hermione feed reset-cursor <id>` is added to Phase 2
+Risk R1 is updated to reflect this. `lucid feed reset-cursor <id>` is added to Phase 2
 for manual recovery.
 
 ### A4 (architect) — temp file not cleaned up on exception
@@ -87,7 +87,7 @@ Link failures fall back to inline `entry.content`/`entry.summary`; if both empty
 **Finding:** No UNIQUE constraint on `streams.url`. Two streams for same URL → two dedup
 namespaces → duplicate documents.
 
-**Fix:** Phase 0 schema: add `UNIQUE(kind, url)` on streams table. `hermione feed add`
+**Fix:** Phase 0 schema: add `UNIQUE(kind, url)` on streams table. `lucid feed add`
 detects existing stream and updates instead of creating duplicate. Alembic migration includes
 the unique constraint.
 
@@ -136,7 +136,7 @@ the attachment (body is still ingested).
 **Finding:** On Linux without libsecret, `keyring.get_password` returns None and poll
 fails with auth error, no indication keyring is the problem.
 
-**Fix:** Phase 7 spec: `hermione mailbox add` performs a round-trip verify after
+**Fix:** Phase 7 spec: `lucid mailbox add` performs a round-trip verify after
 `set_password`: immediately calls `get_password` and asserts it returns the stored value.
 If it returns None or raises `NoKeyringError`, print a clear error ("No keyring backend
 found — install libsecret on Linux or check Keychain access on macOS") and exit non-zero

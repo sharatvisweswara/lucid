@@ -35,7 +35,7 @@ flowchart TD
 
 ### 1. Acquire
 
-**Module:** `hermione.ingest.acquire`
+**Module:** `lucid.ingest.acquire`
 
 Fetches raw bytes and attaches content type and provenance metadata.
 
@@ -49,7 +49,7 @@ All three return an `AcquiredContent(raw_bytes, content_type, title, meta)` data
 
 ### 2. Normalize
 
-**Module:** `hermione.ingest.normalize`  
+**Module:** `lucid.ingest.normalize`<br>
 **Status:** Docling integration is complete for files; trafilatura is kept for HTML/URLs.
 
 Converts raw bytes into a `NormalizedDocument(markdown, canonical_json)`.
@@ -69,7 +69,7 @@ Notes bypass Docling entirely — there's no structured document to convert. URL
 
 ### 3. Chunk
 
-**Module:** `hermione.ingest.chunk`
+**Module:** `lucid.ingest.chunk`
 
 Splits the normalized content into overlapping segments for embedding. The path depends on whether a `canonical_json` is available.
 
@@ -83,7 +83,7 @@ Both paths return `list[ChunkWithMeta]` with fields: `text`, `section_path`, `ch
 
 ### 4. Embed
 
-**Module:** `hermione.embed`
+**Module:** `lucid.embed`
 
 Calls an OpenAI-compatible embeddings endpoint (default: Ollama) for each chunk text, one at a time. Batching is avoided because Ollama rejects multi-item inputs that individually fit the context window.
 
@@ -97,7 +97,7 @@ The embedding model and base URL are set via `settings.embedding_model` and `set
 
 ### 5. Summarize
 
-**Module:** `hermione.llm`
+**Module:** `lucid.llm`
 
 Generates a short summary paragraph plus up to five key takeaways in markdown. Operates on `normalized_content` (truncated to 12 000 characters).
 
@@ -107,7 +107,7 @@ Short notes (content type `text/x-note`, length ≤ `chunk_size`) skip the LLM c
 
 ### 6. Extract entities
 
-**Module:** `hermione.llm`, `hermione.graph.service`
+**Module:** `lucid.llm`, `lucid.graph.service`
 
 Asks the LLM to identify up to 20 significant named entities in the document. Entity types: `person`, `organization`, `project`, `product`, `topic`, `concept`, `location`, `event`.
 
@@ -120,7 +120,7 @@ The LLM returns JSON; `_parse_entity_json()` strips markdown fences and validate
 
 ### 7. Compute document links
 
-**Module:** `hermione.graph.service`
+**Module:** `lucid.graph.service`
 
 After entities are stored, `compute_document_links()` finds other documents that share at least two entities with the newly processed document, and creates a `same-topic` link for each. The link score is the fraction of this document's entities that are shared. Existing links are not duplicated.
 
@@ -152,4 +152,4 @@ The `documents.error_message` column stores the full traceback when status is `f
 
 Entity extraction and link computation (stages 6–7) run after `status = ready` is committed. Failures there are logged but do not change the document status — the document remains queryable even without entity data.
 
-The LLM client (`hermione.llm`) uses an OpenAI-compatible API with a 120-second timeout. Embedding calls have no explicit retry; a network failure propagates as an exception and fails the document.
+The LLM client (`lucid.llm`) uses an OpenAI-compatible API with a 120-second timeout. Embedding calls have no explicit retry; a network failure propagates as an exception and fails the document.

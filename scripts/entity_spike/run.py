@@ -109,7 +109,7 @@ def main():
         state = {"pid": None, "last": time.monotonic(), "complete": False, "error": None}
         out, err = ledger.open("a"), (root / "stderr.log").open("a")
         process = subprocess.Popen(
-            ["docker", "exec", "-i", "hermione-walkthrough-api-1", "/app/.venv/bin/python", "-"],
+            ["docker", "exec", "-i", "lucid-walkthrough-api-1", "/app/.venv/bin/python", "-"],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=err,
@@ -191,7 +191,7 @@ def main():
                         [
                             "docker",
                             "exec",
-                            "hermione-walkthrough-api-1",
+                            "lucid-walkthrough-api-1",
                             "/app/.venv/bin/python",
                             "-c",
                             "import os,signal;os.kill(" + str(state["pid"]) + ",signal.SIGTERM)",

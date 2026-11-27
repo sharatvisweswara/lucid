@@ -27,7 +27,7 @@ now ranged from 119 to 13,245 characters, median 1,710. These are retained selec
 MIME bodies, not full RFC822 messages, attachments or a new mailbox sample.
 Conversion of all 33 inputs reproduced byte-for-byte from retained originals.
 
-The cohort is Hermione-admitted ready mail, not a random mailbox sample. Reliable
+The cohort is Lucid-admitted ready mail, not a random mailbox sample. Reliable
 thread metadata is unavailable. Nine messages were inapplicable to all three
 registered fields. All 24 applicable questions concerned merchant order
 references; no real booking-reference or shipped-release-version cases occurred.
@@ -106,13 +106,13 @@ attempts without known charges: **$0.962072 accounted against the $3 ceiling**.
 There were 71 cumulative cloud attempts. No newer synced mail was uploaded.
 
 Private files contain email evidence and stay outside Git; no predictions or
-associations were written to Hermione core. The review includes every disagreement
+associations were written to Lucid core. The review includes every disagreement
 or incomplete result, the recovered result, and seeded samples of agreements and
 inapplicable messages. Original and amended results are separate.
 
-- [Original-text review, including recovery](/private/tmp/hermione-original-mail-eval-533c3zjs/run/review.amended.html)
-- [Primary-pass review](/private/tmp/hermione-original-mail-eval-533c3zjs/run/review.html)
-- [Private evidence archive](/private/tmp/hermione-original-mail-eval-533c3zjs/evidence.private.tar.gz)
+- [Original-text review, including recovery](/private/tmp/lucid-original-mail-eval-533c3zjs/run/review.amended.html)
+- [Primary-pass review](/private/tmp/lucid-original-mail-eval-533c3zjs/run/review.html)
+- [Private evidence archive](/private/tmp/lucid-original-mail-eval-533c3zjs/evidence.private.tar.gz)
 
 Input SHA-256:
 `fcc16ee5e996adac4d5144d1cef21da59c0e19b821c7f8f4b7635a7e8d9d3fc2`.

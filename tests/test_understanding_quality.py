@@ -6,14 +6,14 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from hermione.ingest.acquire import acquire_note
-from hermione.ingest.normalize import NormalizedDocument
-from hermione.ingest.streams.imap import retained_email_content
-from hermione.understanding.class_rules import validate_rows
-from hermione.understanding.evaluate import combine_assertions, evaluate
-from hermione.understanding.evidence import build_envelope
-from hermione.understanding.registry import definitions
-from hermione.understanding.validation import anchors, annotate
+from lucid.ingest.acquire import acquire_note
+from lucid.ingest.normalize import NormalizedDocument
+from lucid.ingest.streams.imap import retained_email_content
+from lucid.understanding.class_rules import validate_rows
+from lucid.understanding.evaluate import combine_assertions, evaluate
+from lucid.understanding.evidence import build_envelope
+from lucid.understanding.registry import definitions
+from lucid.understanding.validation import anchors, annotate
 
 
 def source(body, structured=None, source_type="note"):
@@ -215,7 +215,7 @@ async def test_summary_prompt_preserves_direction_conditional_states_and_distinc
 ):
     from types import SimpleNamespace
 
-    import hermione.llm as llm
+    import lucid.llm as llm
 
     client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=AsyncMock())))
     client.chat.completions.create.return_value = SimpleNamespace(
@@ -243,8 +243,8 @@ async def test_summary_prompt_preserves_direction_conditional_states_and_distinc
     ["You received a $10.00 payment from the bank.", "You have received money from the bank."],
 )
 async def test_direction_error_is_rejected_by_assembled_summary_service(monkeypatch, statement):
-    import hermione.llm as llm
-    from hermione.understanding.service import summarize_evidence
+    import lucid.llm as llm
+    from lucid.understanding.service import summarize_evidence
 
     env = source("We confirm your transfer payment to Alex. If Alex registers, it will arrive.")
     monkeypatch.setattr(
@@ -265,8 +265,8 @@ async def test_direction_error_is_rejected_by_assembled_summary_service(monkeypa
     ],
 )
 def test_received_message_or_recipient_does_not_mean_reader_received_money(statement):
-    from hermione.llm import SummaryResult
-    from hermione.understanding.class_rules import check_summary
+    from lucid.llm import SummaryResult
+    from lucid.understanding.class_rules import check_summary
 
     assert not check_summary(
         source("Your bank payment to Alex."),
@@ -297,8 +297,8 @@ def test_received_message_or_recipient_does_not_mean_reader_received_money(state
 def test_structured_money_validator_rejects_changed_scale_for_any_source(
     money, statement, rejected
 ):
-    from hermione.llm import SummaryResult
-    from hermione.understanding.class_rules import check_summary
+    from lucid.llm import SummaryResult
+    from lucid.understanding.class_rules import check_summary
 
     env = source("Payment", {"money": {"reported": money}})
     result = check_summary(
@@ -317,12 +317,12 @@ def test_structured_money_validator_rejects_changed_scale_for_any_source(
 async def test_decimal_validation_replaces_bad_generated_summary_and_preserves_evidence(
     monkeypatch,
 ):
-    from hermione.llm import SummaryResult
-    from hermione.understanding.service import summarize_evidence
+    from lucid.llm import SummaryResult
+    from lucid.understanding.service import summarize_evidence
 
     env = source("Payment", {"money": {"reported": {"value": "22.99", "currency": "USD"}}})
     monkeypatch.setattr(
-        "hermione.llm.summarize", AsyncMock(return_value=SummaryResult("Received $2299.", None))
+        "lucid.llm.summarize", AsyncMock(return_value=SummaryResult("Received $2299.", None))
     )
     report = {"selected_classes": ["finance"], "extraction": {}}
     result = await summarize_evidence(env, report)
@@ -333,8 +333,8 @@ async def test_decimal_validation_replaces_bad_generated_summary_and_preserves_e
 
 @pytest.mark.parametrize("money", [None, "22.99 USD", [], [{"value": "22.99"}]])
 def test_untyped_money_fields_do_not_activate_registered_decimal_validation(money):
-    from hermione.llm import SummaryResult
-    from hermione.understanding.class_rules import check_summary
+    from lucid.llm import SummaryResult
+    from lucid.understanding.class_rules import check_summary
 
     assert not check_summary(
         source("Other source", {"money": money}),
@@ -360,8 +360,8 @@ def test_untyped_money_fields_do_not_activate_registered_decimal_validation(mone
     ],
 )
 def test_summary_aggregate_must_be_scoped_or_explicitly_in_source(generated, original, flagged):
-    from hermione.llm import SummaryResult
-    from hermione.understanding.class_rules import check_summary
+    from lucid.llm import SummaryResult
+    from lucid.understanding.class_rules import check_summary
 
     report = {
         "selected_classes": ["commerce.order"],
@@ -376,8 +376,8 @@ def test_summary_aggregate_must_be_scoped_or_explicitly_in_source(generated, ori
 
 
 def test_navigation_label_does_not_become_entity_but_linked_subject_still_can():
-    from hermione.understanding.entities import reject_reason
-    from hermione.understanding.views import model_view
+    from lucid.understanding.entities import reject_reason
+    from lucid.understanding.views import model_view
 
     view = model_view(
         "[Orders](https://example.test/a) [Summer Deals](https://example.test/b)"
@@ -402,8 +402,8 @@ def test_navigation_label_does_not_become_entity_but_linked_subject_still_can():
 
 
 def test_conditional_registration_is_not_rewritten_as_a_known_pending_state():
-    from hermione.llm import SummaryResult
-    from hermione.understanding.class_rules import check_summary
+    from lucid.llm import SummaryResult
+    from lucid.understanding.class_rules import check_summary
 
     env = source(
         "Your bank payment to Alex is confirmed. If Alex is registered, it arrives tomorrow. "
@@ -437,7 +437,7 @@ def test_partial_identifier_and_structured_url_are_not_support():
     ],
 )
 async def test_conflicting_entity_type_and_role_are_withheld_not_retyped(kind, role, accepted):
-    from hermione.understanding.entities import extract_mentions
+    from lucid.understanding.entities import extract_mentions
 
     class Runtime:
         async def entity_candidates(self, state):

@@ -5,8 +5,8 @@ import sys
 
 from sqlalchemy import select, text
 
-from hermione.db import async_session
-from hermione.models.knowledge import (
+from lucid.db import async_session
+from lucid.models.knowledge import (
     ChatConversation,
     ChatMessage,
     Chunk,
@@ -19,14 +19,14 @@ from hermione.models.knowledge import (
     StreamKind,
     Summary,
 )
-from hermione.secrets import new_encrypted_secret
+from lucid.secrets import new_encrypted_secret
 
 TOKEN = "synthetic-d4-offline-token"
 TEXT = "# D4 baseline\nCopper kestrels remember the private library."
 
 
 async def seed():
-    from hermione.chat.turns import claim_turn, create_turn, record_progress
+    from lucid.chat.turns import claim_turn, create_turn, record_progress
 
     async with async_session() as session:
         source = await session.scalar(select(Source).where(Source.name == "note"))
@@ -144,9 +144,9 @@ async def seed():
 
 
 async def verify():
-    from hermione.chat.service import _load_citations
-    from hermione.query import service as query
-    from hermione.streams.service import get_streams, resolve_stream_secret
+    from lucid.chat.service import _load_citations
+    from lucid.query import service as query
+    from lucid.streams.service import get_streams, resolve_stream_secret
 
     streams = await get_streams(kind=StreamKind.github)
     assert len(streams) == 1 and not streams[0].enabled
@@ -240,7 +240,7 @@ async def verify():
 async def consume():
     import procrastinate
 
-    from hermione.config import settings
+    from lucid.config import settings
 
     app = procrastinate.App(
         connector=procrastinate.PsycopgConnector(

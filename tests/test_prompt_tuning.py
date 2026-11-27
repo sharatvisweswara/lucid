@@ -4,9 +4,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from hermione.prompt_tuning.classification import Case, DecisionTask, load_cases, report
-from hermione.prompt_tuning.search import optimize
-from hermione.understanding.registry import definitions
+from lucid.prompt_tuning.classification import Case, DecisionTask, load_cases, report
+from lucid.prompt_tuning.search import optimize
+from lucid.understanding.registry import definitions
 
 SAMPLE = Path(__file__).resolve().parents[1] / "examples/prompt_tuning/documents.jsonl"
 
@@ -52,7 +52,7 @@ def test_invalid_runtime_aborts():
 
 def test_gepa_search_with_scripted_reflection():
     pytest.importorskip("gepa")
-    from hermione.prompt_tuning.search import Observation
+    from lucid.prompt_tuning.search import Observation
 
     reflections = []
 
@@ -81,7 +81,7 @@ def test_cli_keeps_test_out_of_search(tmp_path, monkeypatch, validation_scores):
     import json
     import sys
 
-    from hermione.prompt_tuning import __main__ as cli
+    from lucid.prompt_tuning import __main__ as cli
 
     output = tmp_path / "report.json"
 
@@ -119,7 +119,7 @@ def test_cli_keeps_test_out_of_search(tmp_path, monkeypatch, validation_scores):
 
 def test_reflection_failure_aborts_search():
     pytest.importorskip("gepa")
-    from hermione.prompt_tuning.search import Observation
+    from lucid.prompt_tuning.search import Observation
 
     def reflect(prompt):
         raise ConnectionError("offline")

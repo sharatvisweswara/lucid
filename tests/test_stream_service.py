@@ -8,9 +8,9 @@ from unittest.mock import AsyncMock, patch
 import pytest
 from sqlalchemy import select
 
-from hermione.db import async_session
-from hermione.ingest.acquire import AcquiredContent
-from hermione.models.knowledge import (
+from lucid.db import async_session
+from lucid.ingest.acquire import AcquiredContent
+from lucid.models.knowledge import (
     Document,
     DocumentStatus,
     Source,
@@ -18,7 +18,7 @@ from hermione.models.knowledge import (
     StreamKind,
     TriageDisposition,
 )
-from hermione.streams.service import (
+from lucid.streams.service import (
     create_stream,
     delete_stream,
     get_streams,
@@ -78,7 +78,7 @@ async def test_ingest_stream_item_sets_stream_fields():
         await session.commit()
 
     with patch(
-        "hermione.streams.service.ingest_and_process",
+        "lucid.streams.service.ingest_and_process",
         new=AsyncMock(return_value=(doc_uuid, DocumentStatus.ready)),
     ) as mock_ingest:
         returned_id = await ingest_stream_item(_ACQUIRED, "rss", stream.id, external_id)
@@ -115,7 +115,7 @@ async def test_ingest_stream_item_patches_even_on_failed_status():
         await session.commit()
 
     with patch(
-        "hermione.streams.service.ingest_and_process",
+        "lucid.streams.service.ingest_and_process",
         new=AsyncMock(return_value=(doc_uuid, DocumentStatus.failed)),
     ):
         returned_id = await ingest_stream_item(_ACQUIRED, "rss", stream.id, external_id)
@@ -130,7 +130,7 @@ async def test_ingest_stream_item_patches_even_on_failed_status():
 
 @pytest.mark.asyncio
 async def test_triage_and_ingest_processes_email_attachments():
-    from hermione.streams.service import _triage_and_ingest
+    from lucid.streams.service import _triage_and_ingest
 
     stream = await create_stream(kind=StreamKind.email, url="imap://mail.example.com")
     doc_uuid = uuid.uuid4()
@@ -151,11 +151,11 @@ async def test_triage_and_ingest_processes_email_attachments():
 
     with (
         patch(
-            "hermione.streams.service.ingest_stream_item",
+            "lucid.streams.service.ingest_stream_item",
             new=AsyncMock(return_value=doc_uuid),
         ) as mock_ingest,
         patch(
-            "hermione.streams.service.ingest_email_attachments",
+            "lucid.streams.service.ingest_email_attachments",
             new=AsyncMock(return_value=[uuid.uuid4()]),
         ) as mock_attachments,
     ):
@@ -209,7 +209,7 @@ async def test_ingest_stream_item_dedup_skips_pipeline():
     # With the (stream_id, external_id) already present, ingest_stream_item must
     # short-circuit via the pre-flight SELECT and not call ingest_and_process at all.
     with patch(
-        "hermione.streams.service.ingest_and_process",
+        "lucid.streams.service.ingest_and_process",
         new=AsyncMock(return_value=(uuid.uuid4(), DocumentStatus.ready)),
     ) as mock_ingest:
         returned_id = await ingest_stream_item(_ACQUIRED, "rss", stream.id, external_id)

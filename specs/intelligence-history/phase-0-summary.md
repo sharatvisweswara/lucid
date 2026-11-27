@@ -3,7 +3,7 @@
 ## Status: ✅ COMPLETE
 
 ## What was built
-- `IntelligenceSession` SQLAlchemy model in `src/hermione/models/knowledge.py` with
+- `IntelligenceSession` SQLAlchemy model in `src/lucid/models/knowledge.py` with
   id, mode, query, preview, created_at, updated_at columns plus a unique constraint
   on (mode, query) and an index on updated_at
 - Alembic migration `c7f2d9e1a4b8_intelligence_sessions.py` (additive, safe to downgrade)

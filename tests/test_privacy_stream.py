@@ -8,13 +8,13 @@ import httpx
 import pytest
 from sqlalchemy import func, select, text
 
-from hermione.api.app import app as api
-from hermione.config import settings
-from hermione.db import async_session
-from hermione.ingest.policy import require_processing_policy
-from hermione.ingest.streams import privacy
-from hermione.llm import SummaryResult
-from hermione.models.knowledge import (
+from lucid.api.app import app as api
+from lucid.config import settings
+from lucid.db import async_session
+from lucid.ingest.policy import require_processing_policy
+from lucid.ingest.streams import privacy
+from lucid.llm import SummaryResult
+from lucid.models.knowledge import (
     Document,
     DocumentStatus,
     EncryptedSecret,
@@ -23,10 +23,10 @@ from hermione.models.knowledge import (
     Stream,
     StreamKind,
 )
-from hermione.secrets import reveal_encrypted_secret
-from hermione.streams import setup
-from hermione.streams.observations import latest_observation, store_observation
-from hermione.streams.service import create_stream
+from lucid.secrets import reveal_encrypted_secret
+from lucid.streams import setup
+from lucid.streams.observations import latest_observation, store_observation
+from lucid.streams.service import create_stream
 
 KEY = "r7gp2N-4eaDeTHgrkh4KvQaM2MQv5c0A6A5jDFR5wJ0="
 TOKEN = "private-fixture-api-key"
@@ -77,7 +77,7 @@ def transaction(**changes):
 
 @pytest.fixture(autouse=True)
 def local_models(monkeypatch):
-    monkeypatch.setenv("HERMIONE_ENCRYPTION_KEY", KEY)
+    monkeypatch.setenv("LUCID_ENCRYPTION_KEY", KEY)
     for key, value in {
         "understanding_enabled": False,
         "associations_enabled": False,
@@ -87,14 +87,14 @@ def local_models(monkeypatch):
     }.items():
         monkeypatch.setattr(settings, key, value)
     with (
-        patch("hermione.ingest.service.embed_texts", new_callable=AsyncMock) as embed,
+        patch("lucid.ingest.service.embed_texts", new_callable=AsyncMock) as embed,
         patch(
-            "hermione.ingest.service.summarize",
+            "lucid.ingest.service.summarize",
             new_callable=AsyncMock,
             return_value=SummaryResult(summary="Fixture card activity.", abstract=None),
         ),
-        patch("hermione.ingest.service.derive_title", new_callable=AsyncMock, return_value=None),
-        patch("hermione.ingest.service.extract_entities", new_callable=AsyncMock, return_value=[]),
+        patch("lucid.ingest.service.derive_title", new_callable=AsyncMock, return_value=None),
+        patch("lucid.ingest.service.extract_entities", new_callable=AsyncMock, return_value=[]),
     ):
         embed.side_effect = lambda texts: [[0.1] * 768 for _ in texts]
         yield
@@ -185,7 +185,7 @@ async def test_validation_failure_never_persists_or_leaks(client, monkeypatch, s
 
 async def test_queue_failure_rolls_back_connection_and_secret(client, monkeypatch):
     provider(monkeypatch, lambda req: httpx.Response(200, json=page([])))
-    from hermione.streams.queue import SyncQueueError
+    from lucid.streams.queue import SyncQueueError
 
     monkeypatch.setattr(
         setup, "enqueue_stream_poll", AsyncMock(side_effect=SyncQueueError("Unavailable"))
@@ -285,7 +285,7 @@ async def test_poll_updates_same_document_keeps_versions_and_replays_idempotentl
             json=page([current] if req.url.path.endswith("transactions") else [current["card"]]),
         ),
     )
-    from hermione.workers.streams import poll_stream
+    from lucid.workers.streams import poll_stream
 
     await privacy.poll_privacy_stream(stream)
     async with async_session() as s:
@@ -423,7 +423,7 @@ async def test_local_policy_blocks_before_provider_or_pipeline_io(client, monkey
     response = await client.post("/api/streams/privacy", json=BODY)
     assert response.status_code == 400 and "local model" in response.text
     fetch.assert_not_awaited()
-    from hermione.ingest.service import ingest_and_process
+    from lucid.ingest.service import ingest_and_process
 
     document_id, status = await ingest_and_process(
         privacy.transaction_content(privacy.transaction_facts(transaction())), "privacy"
@@ -453,9 +453,9 @@ async def test_generic_observations_preserve_reversion_and_connection_scope():
 async def test_hosted_answer_and_chat_tools_cannot_disclose_local_only_documents(monkeypatch):
     from types import SimpleNamespace
 
-    from hermione.chat.tools import ToolEvidenceCollector, build_tools
-    from hermione.ingest.policy import ProcessingPolicyError, require_document_context
-    from hermione.query import service as query
+    from lucid.chat.tools import ToolEvidenceCollector, build_tools
+    from lucid.ingest.policy import ProcessingPolicyError, require_document_context
+    from lucid.query import service as query
 
     stream = await source()
     await privacy._save_transaction(stream, privacy.transaction_facts(transaction()))
@@ -466,7 +466,7 @@ async def test_hosted_answer_and_chat_tools_cannot_disclose_local_only_documents
     with pytest.raises(ProcessingPolicyError):
         await require_document_context([doc.id], settings.llm_provider_config)
     llm = AsyncMock()
-    monkeypatch.setattr("hermione.llm.answer", llm)
+    monkeypatch.setattr("lucid.llm.answer", llm)
     monkeypatch.setattr(
         query,
         "search_chunks",
@@ -489,10 +489,10 @@ async def test_hosted_answer_and_chat_tools_cannot_disclose_local_only_documents
         await tools["open_document"](str(doc.id))
     assert collector.document_ids == []
     # Read-only corpus APIs still work without invoking any model.
-    from hermione.docs.service import get_document
+    from lucid.docs.service import get_document
 
     assert (await get_document(doc.id)).document_id == doc.id
-    from hermione.chat.agent import ChatAgentMessage, stream_chat_turn
+    from lucid.chat.agent import ChatAgentMessage, stream_chat_turn
 
     with pytest.raises(ProcessingPolicyError):
         async for _ in stream_chat_turn(
@@ -545,8 +545,8 @@ def test_model_input_contains_decimal_money_without_raw_cents(minor, expected):
             ],
         )
     )
-    from hermione.ingest.normalize import NormalizedDocument
-    from hermione.understanding.evidence import build_envelope
+    from lucid.ingest.normalize import NormalizedDocument
+    from lucid.understanding.evidence import build_envelope
 
     acquired = privacy.transaction_content(facts)
     env = build_envelope(
@@ -578,7 +578,7 @@ async def test_native_worker_consumes_initial_poll_and_activity_is_visible(clien
 
     import procrastinate
 
-    from hermione.workers.streams import poll_stream
+    from lucid.workers.streams import poll_stream
 
     provider(
         monkeypatch,
@@ -608,7 +608,7 @@ async def test_native_worker_consumes_initial_poll_and_activity_is_visible(clien
     assert body["sync_coverage"]["history_start"] == "2026-11-01"
     assert body["sync_coverage"]["checked_before"]
     assert TOKEN not in listing.text
-    from hermione.models.knowledge import ActivityEvent
+    from lucid.models.knowledge import ActivityEvent
 
     async with async_session() as s:
         events = (await s.scalars(select(ActivityEvent))).all()

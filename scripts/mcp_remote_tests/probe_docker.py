@@ -80,7 +80,7 @@ async def lifecycle(bundle, compose, container):
     async def no_mcp_processes():
         for _ in range(50):
             top = await asyncio.to_thread(command, "docker", "top", container, "-eo", "pid,args")
-            if "hermione-mcp" not in top.stdout and "/mcp-probe.py" not in top.stdout:
+            if "lucid-mcp" not in top.stdout and "/mcp-probe.py" not in top.stdout:
                 return
             await asyncio.sleep(0.1)
         raise AssertionError("orphan MCP process after exec detach/EOF: " + top.stdout)
@@ -162,12 +162,12 @@ def main():
     parser.add_argument("--image", required=True)
     args = parser.parse_args()
     image = json.loads(command("docker", "image", "inspect", args.image).stdout)[0]
-    token = "hermione-mcp-probe-" + uuid.uuid4().hex[:12]
-    with tempfile.TemporaryDirectory(prefix="hermione-mcp-docker-") as directory:
+    token = "lucid-mcp-probe-" + uuid.uuid4().hex[:12]
+    with tempfile.TemporaryDirectory(prefix="lucid-mcp-docker-") as directory:
         bundle = Path(directory)
         shutil.copy2(ROOT / "scripts/mcp-stdio.sh", bundle)
         shutil.copy2(Path(__file__).with_name("stdio_fixture.py"), bundle / "mcp-probe.py")
-        (bundle / "release.env").write_text(f"HERMIONE_PROJECT={token}\n")
+        (bundle / "release.env").write_text(f"LUCID_PROJECT={token}\n")
         (bundle / "operator.env").write_text("# No credentials in this fixture.\n")
         (bundle / "compose.yaml").write_text(
             json.dumps(
@@ -178,7 +178,7 @@ def main():
                             "pull_policy": "never",
                             "container_name": token,
                             "network_mode": "none",
-                            "labels": {"hermione.mcp-probe": token},
+                            "labels": {"lucid.mcp-probe": token},
                             "entrypoint": ["/app/.venv/bin/python"],
                             "command": ["-c", "import time; time.sleep(600)"],
                             "volumes": [
@@ -212,7 +212,7 @@ def main():
         try:
             command(*compose, "up", "-d", "--no-build", "--pull", "never", "api")
             container = json.loads(command("docker", "inspect", token).stdout)[0]
-            assert container["Config"]["Labels"]["hermione.mcp-probe"] == token
+            assert container["Config"]["Labels"]["lucid.mcp-probe"] == token
             assert container["HostConfig"]["NetworkMode"] == "none"
             assert not container["HostConfig"]["PortBindings"]
             version = command(
@@ -229,7 +229,7 @@ def main():
             inspected = command("docker", "inspect", token, check=False)
             if inspected.returncode == 0:
                 owned = json.loads(inspected.stdout)[0]
-                if owned["Config"]["Labels"].get("hermione.mcp-probe") != token:
+                if owned["Config"]["Labels"].get("lucid.mcp-probe") != token:
                     raise RuntimeError("refusing to remove a container without this probe's label")
                 command("docker", "rm", "--force", owned["Id"])
                 print("Removed own fixture container; no volumes, networks or ports created.")

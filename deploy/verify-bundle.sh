@@ -2,29 +2,29 @@
 # Developer-only offline fixture check, using prebuilt local images; never build/pull.
 set -eu
 umask 077
-: "${HERMIONE_BUNDLE_TEST_BACKEND:?Select an already local backend image}"
-: "${HERMIONE_BUNDLE_TEST_WEB:?Select an already local web image}"
-docker image inspect "$HERMIONE_BUNDLE_TEST_BACKEND" "$HERMIONE_BUNDLE_TEST_WEB" >/dev/null
+: "${LUCID_BUNDLE_TEST_BACKEND:?Select an already local backend image}"
+: "${LUCID_BUNDLE_TEST_WEB:?Select an already local web image}"
+docker image inspect "$LUCID_BUNDLE_TEST_BACKEND" "$LUCID_BUNDLE_TEST_WEB" >/dev/null
 repo=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
-fixture=$(mktemp -d "${TMPDIR:-/tmp}/hermione-bundle.XXXXXX")
-project="hermione-bundle-$(date +%s)-$$"
-platform=$(docker image inspect "$HERMIONE_BUNDLE_TEST_BACKEND" --format '{{.Os}}/{{.Architecture}}')
+fixture=$(mktemp -d "${TMPDIR:-/tmp}/lucid-bundle.XXXXXX")
+project="lucid-bundle-$(date +%s)-$$"
+platform=$(docker image inspect "$LUCID_BUNDLE_TEST_BACKEND" --format '{{.Os}}/{{.Architecture}}')
 postgres_image=pgvector/pgvector@sha256:b513c48566e4777cd3370451400000c78eda6a08131d68f4c31d4a76f27bd8fd
 docker image inspect "$postgres_image" >/dev/null
-cp "$repo"/deploy/compose.yaml "$repo"/deploy/hermione "$repo"/deploy/provision.py "$repo"/deploy/operator.env.example "$fixture/"
+cp "$repo"/deploy/compose.yaml "$repo"/deploy/lucid "$repo"/deploy/provision.py "$repo"/deploy/operator.env.example "$fixture/"
 # All fixture databases are explicitly test-named, even in disposable volumes.
-sed -e 's@postgres:5432/hermione@postgres:5432/hermione_bundle_test@g' \
-    -e 's@POSTGRES_DB: hermione$@POSTGRES_DB: hermione_bundle_test@' \
-    -e 's@-d hermione]@-d hermione_bundle_test]@' \
+sed -e 's@postgres:5432/lucid@postgres:5432/lucid_bundle_test@g' \
+    -e 's@POSTGRES_DB: lucid$@POSTGRES_DB: lucid_bundle_test@' \
+    -e 's@-d lucid]@-d lucid_bundle_test]@' \
     "$repo/deploy/compose.yaml" > "$fixture/compose.yaml"
 cat > "$fixture/release.env" <<ENV
-HERMIONE_PROJECT=$project
-HERMIONE_PLATFORM=$platform
-HERMIONE_BACKEND_IMAGE=$HERMIONE_BUNDLE_TEST_BACKEND
-HERMIONE_WEB_IMAGE=$HERMIONE_BUNDLE_TEST_WEB
-HERMIONE_POSTGRES_IMAGE=$postgres_image
-HERMIONE_API_PORT=0
-HERMIONE_WEB_PORT=0
+LUCID_PROJECT=$project
+LUCID_PLATFORM=$platform
+LUCID_BACKEND_IMAGE=$LUCID_BUNDLE_TEST_BACKEND
+LUCID_WEB_IMAGE=$LUCID_BUNDLE_TEST_WEB
+LUCID_POSTGRES_IMAGE=$postgres_image
+LUCID_API_PORT=0
+LUCID_WEB_PORT=0
 ENV
 cd "$fixture"
 compose() { docker compose --env-file release.env --env-file operator.env -f compose.yaml -f fixture.yaml "$@"; }
@@ -34,14 +34,14 @@ cleanup() {
 }
 trap cleanup EXIT HUP INT TERM
 check_backup() {
-    : "${HERMIONE_BUNDLE_TEST_BACKUP_SCRIPT:?Select the unchanged integrated D4 script}"
+    : "${LUCID_BUNDLE_TEST_BACKUP_SCRIPT:?Select the unchanged integrated D4 script}"
     for service in api worker; do
         [ -n "$(compose ps --status running -q "$service")" ]
     done
     COMPOSE_ENV_FILES="$PWD/release.env,$PWD/operator.env" \
-      python3 "$HERMIONE_BUNDLE_TEST_BACKUP_SCRIPT" backup --project "$project" \
-      --compose-file "$PWD/compose.yaml" --env "$PWD/operator.env" --database hermione_bundle_test \
-      --image "$HERMIONE_BUNDLE_TEST_BACKEND" --archive "$fixture/library-backup.tar"
+      python3 "$LUCID_BUNDLE_TEST_BACKUP_SCRIPT" backup --project "$project" \
+      --compose-file "$PWD/compose.yaml" --env "$PWD/operator.env" --database lucid_bundle_test \
+      --image "$LUCID_BUNDLE_TEST_BACKEND" --archive "$fixture/library-backup.tar"
     # Validate the private archive without extracting or printing its secrets.
     python3 - <<'PY_BACKUP'
 import hashlib, json, stat, tarfile
@@ -81,20 +81,31 @@ PY_RESUME
 }
 cat > fixture.yaml <<ENV
 services:
+  api:
+    command: [/app/.venv/bin/python, /fixture.py, api]
+    volumes:
+      - $repo/scripts/docker/deployment_fixture.py:/fixture.py:ro
+  worker:
+    command: [/app/.venv/bin/python, /fixture.py, worker]
+    volumes:
+      - $repo/scripts/docker/deployment_fixture.py:/fixture.py:ro
   fixture:
-    image: $HERMIONE_BUNDLE_TEST_BACKEND
+    image: $LUCID_BUNDLE_TEST_BACKEND
     pull_policy: never
     command: [/app/.venv/bin/python, /fixture.py, serve]
     volumes:
       - $repo/scripts/docker/deployment_fixture.py:/fixture.py:ro
 ENV
-./hermione setup
+cp fixture.yaml compose.teller.yaml
+# The operator wrapper uses its supported override filename; keep it identical
+# to the explicit developer compose view so provider doubles are always applied.
+./lucid setup
 sed 's@http://host.docker.internal:11434/v1@http://fixture:8080/v1@g' operator.env > models.env
 mv models.env operator.env
 cp operator.env original.env
-./hermione setup
+./lucid setup
 cmp operator.env original.env
-./hermione config
+./lucid config
 # Inspect resolved topology privately; never print its secret environment.
 compose config --format json > resolved.json
 python3 - <<'PY'
@@ -110,20 +121,20 @@ for name in ('api', 'web'):
 assert 'env_file' not in s['web']
 assert not s['web'].get('environment')
 for name in ('api','worker','migrate'):
-    assert s[name]['environment']['HF_HOME'] == '/var/cache/hermione/huggingface'
-    assert s[name]['environment']['DOCLING_CACHE_DIR'] == '/var/cache/hermione/docling'
+    assert s[name]['environment']['HF_HOME'] == '/var/cache/lucid/huggingface'
+    assert s[name]['environment']['DOCLING_CACHE_DIR'] == '/var/cache/lucid/docling'
 assert s['api']['depends_on']['migrate']['condition'] == 'service_completed_successfully'
 assert stat.S_IMODE(Path('operator.env').stat().st_mode) == 0o600
 PY
 compose up -d --no-build --pull never fixture
-./hermione start
+./lucid start
 compose exec -T api /app/.venv/bin/python - create < "$repo/scripts/docker/deployment_fixture.py"
 compose exec -T worker /app/.venv/bin/python - use < "$repo/scripts/docker/deployment_fixture.py"
-if [ "${HERMIONE_BUNDLE_TEST_BACKUP_ONLY:-0}" = 1 ]; then
+if [ "${LUCID_BUNDLE_TEST_BACKUP_ONLY:-0}" = 1 ]; then
     check_backup
     exit 0
 fi
-./hermione check-models
+./lucid check-models
 # Actual D2 report; fixture lists models without running paid/cloud inference.
 compose exec -T api /app/.venv/bin/python - <<'PY'
 import time
@@ -147,20 +158,20 @@ curl --fail --silent "http://$web_address/library" > page.html
 grep -q '<div id="root"' page.html
 # shellcheck disable=SC2016 # Expand cache paths inside the worker container.
 compose exec -T worker sh -c 'echo fixture-parser-cache > "$DOCLING_CACHE_DIR-marker"; echo fixture-model-cache > "$HF_HOME-marker"'
-./hermione stop
-./hermione start
+./lucid stop
+./lucid start
 cmp operator.env original.env
 compose exec -T worker /app/.venv/bin/python - use < "$repo/scripts/docker/deployment_fixture.py"
 # shellcheck disable=SC2016 # Expand cache paths inside the worker container.
 compose exec -T worker sh -c 'test "$(cat "$DOCLING_CACHE_DIR-marker")" = fixture-parser-cache; test "$(cat "$HF_HOME-marker")" = fixture-model-cache'
 # Optional integration check of the coordinator-owned, unmodified D4 utility.
-if [ -n "${HERMIONE_BUNDLE_TEST_BACKUP_SCRIPT:-}" ]; then
+if [ -n "${LUCID_BUNDLE_TEST_BACKUP_SCRIPT:-}" ]; then
     check_backup
 fi
 # Force real migration failure AFTER an earlier success; stop applications before it.
 cp compose.yaml successful.yaml
 sed 's@command: \[sh, /app/scripts/docker/migrate.sh\]@command: [sh, -c, "exit 73"]@' successful.yaml > compose.yaml
-if ./hermione start > failure.log 2>&1; then
+if ./lucid start > failure.log 2>&1; then
     echo 'Failed migration unexpectedly allowed start' >&2
     exit 1
 fi
@@ -168,13 +179,13 @@ for service in api worker web; do
     [ -z "$(compose ps --status running -q "$service")" ] || { echo "$service running after migration failure" >&2; exit 1; }
 done
 mv successful.yaml compose.yaml
-./hermione start
+./lucid start
 compose exec -T worker /app/.venv/bin/python - use < "$repo/scripts/docker/deployment_fixture.py"
 # Check parser libraries respect configured paths without downloading any assets.
 compose exec -T worker /app/.venv/bin/python - <<'PY'
 from docling.datamodel.settings import settings
 from huggingface_hub.constants import HF_HOME
-assert str(settings.cache_dir) == '/var/cache/hermione/docling'
-assert HF_HOME == '/var/cache/hermione/huggingface'
+assert str(settings.cache_dir) == '/var/cache/lucid/docling'
+assert HF_HOME == '/var/cache/lucid/huggingface'
 PY
 printf 'PASS: %s (%s): source-free setup, migration failure ordering, loopback HTTP/SPA, fixture D2 readiness, credential/database/key/cache restart persistence; disposable resources removed on exit.\n' "$project" "$platform"

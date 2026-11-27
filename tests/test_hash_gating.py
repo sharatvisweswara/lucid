@@ -5,11 +5,11 @@ from unittest.mock import AsyncMock, patch
 import pytest
 from sqlalchemy import select
 
-from hermione.db import async_session
-from hermione.ingest.acquire import AcquiredContent
-from hermione.ingest.service import compute_content_hash, update_document_source_meta
-from hermione.llm import SummaryResult
-from hermione.models.knowledge import (
+from lucid.db import async_session
+from lucid.ingest.acquire import AcquiredContent
+from lucid.ingest.service import compute_content_hash, update_document_source_meta
+from lucid.llm import SummaryResult
+from lucid.models.knowledge import (
     Chunk,
     Document,
     DocumentStatus,
@@ -17,8 +17,8 @@ from hermione.models.knowledge import (
     StreamTriageLedger,
     TriageDisposition,
 )
-from hermione.streams.service import create_stream, upsert_stream_item
-from hermione.triage.service import write_ledger_entry
+from lucid.streams.service import create_stream, upsert_stream_item
+from lucid.triage.service import write_ledger_entry
 
 
 def _fake_embeddings(texts: list[str]) -> list[list[float]]:
@@ -29,22 +29,22 @@ def _fake_embeddings(texts: list[str]) -> list[list[float]]:
 def _mock_ai_services():
     with (
         patch(
-            "hermione.ingest.service.summarize",
+            "lucid.ingest.service.summarize",
             new_callable=AsyncMock,
             return_value=SummaryResult(summary="Test summary.", abstract=None),
         ),
         patch(
-            "hermione.ingest.service.embed_texts",
+            "lucid.ingest.service.embed_texts",
             new_callable=AsyncMock,
             side_effect=_fake_embeddings,
         ),
         patch(
-            "hermione.ingest.service.derive_title",
+            "lucid.ingest.service.derive_title",
             new_callable=AsyncMock,
             return_value="Doc",
         ),
         patch(
-            "hermione.ingest.service.extract_entities",
+            "lucid.ingest.service.extract_entities",
             new_callable=AsyncMock,
             return_value=[],
         ),

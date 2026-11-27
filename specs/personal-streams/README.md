@@ -2,10 +2,10 @@
 
 ## Context
 
-Hermione currently ingests content one shot at a time (URL, file, note). This milestone
+Lucid currently ingests content one shot at a time (URL, file, note). This milestone
 adds *ongoing* sources: RSS feeds and IMAP email. Each source is polled on a schedule;
 new items are deduplicated and fed into the existing pipeline unchanged. Success means
-`hermione feed add <url>` subscribes, the worker polls autonomously, and RSS items appear
+`lucid feed add <url>` subscribes, the worker polls autonomously, and RSS items appear
 in search/answer results just like manually ingested documents. Email follows the same path
 with IMAP credentials stored in the OS keyring.
 
@@ -14,12 +14,12 @@ with IMAP credentials stored in the OS keyring.
 **In:**
 - `streams` table (subscription registry) and dedup columns on `documents`
 - RSS acquire adapter (`feedparser`, conditional GET, per-entry article fetch via `acquire_url`)
-- `hermione feed add/list/remove/poll` CLI
+- `lucid feed add/list/remove/poll` CLI
 - Procrastinate periodic scheduler tick + per-stream poll tasks
 - Conditional GET (ETag/Last-Modified), backfill bound, failure backoff + auto-disable
 - MCP tools: `add_feed`, `list_feeds`, `remove_feed`
 - IMAP acquire adapter (`aioimaplib`, UID incremental fetch, RFC822 parse, keyring creds)
-- `hermione mailbox add/list/remove/poll` CLI
+- `lucid mailbox add/list/remove/poll` CLI
 - MCP tool: `list_mailboxes`
 - Config additions for stream defaults (poll interval, backfill count, failure threshold, etc.)
 - Tests for: RSS adapter, IMAP adapter, stream model/dedup, stream service functions
@@ -77,14 +77,14 @@ with IMAP credentials stored in the OS keyring.
 ```
 CLI surface              MCP surface
 ─────────────────────    ─────────────────────
-hermione feed add        add_feed
-hermione feed list       list_feeds
-hermione feed remove     remove_feed
-hermione feed poll
-hermione mailbox add     (no MCP — needs keyring)
-hermione mailbox list    list_mailboxes
-hermione mailbox remove
-hermione mailbox poll
+lucid feed add        add_feed
+lucid feed list       list_feeds
+lucid feed remove     remove_feed
+lucid feed poll
+lucid mailbox add     (no MCP — needs keyring)
+lucid mailbox list    list_mailboxes
+lucid mailbox remove
+lucid mailbox poll
 ```
 
 ```
@@ -139,11 +139,11 @@ documents (additions)
 
 **Files modified:**
 - `migrations/versions/<hash>_personal_streams_schema.py` (new)
-- `src/hermione/models/knowledge.py` — Stream model, Document columns
-- `src/hermione/ingest/service.py` — fix return type annotation
-- `src/hermione/config.py` — new stream settings
-- `src/hermione/cli/app.py` — db_seed update
-- `src/hermione/workers/__init__.py` — worker_defaults
+- `src/lucid/models/knowledge.py` — Stream model, Document columns
+- `src/lucid/ingest/service.py` — fix return type annotation
+- `src/lucid/config.py` — new stream settings
+- `src/lucid/cli/app.py` — db_seed update
+- `src/lucid/workers/__init__.py` — worker_defaults
 
 **Tests added:**
 - `tests/test_stream_models.py` — Stream creation, unique(kind,url) constraint, Document dedup partial index (stream_id IS NOT NULL)
@@ -160,8 +160,8 @@ Full rollback requires rolling back later phases first.
 **Goal:** Implement RSS polling logic (pure Python, no CLI/MCP/worker wiring yet) with full TDD.
 
 **Steps:**
-1. Create `src/hermione/ingest/streams/__init__.py`.
-2. Create `src/hermione/ingest/streams/rss.py`:
+1. Create `src/lucid/ingest/streams/__init__.py`.
+2. Create `src/lucid/ingest/streams/rss.py`:
    - `fetch_feed(url, etag, last_modified, timeout)` → `(entries, new_etag, new_last_modified, not_modified: bool)`
      — RSS adapter owns its own `httpx.AsyncClient` fetch (not via `acquire_url`); needs response headers for ETag.
      — SSRF guard runs at fetch time (not just at subscription time): resolves hostname, validates resolved IP is not RFC1918/loopback/link-local. Also guards against DNS rebinding.
@@ -174,7 +174,7 @@ Full rollback requires rolling back later phases first.
      - Article fetch via `acquire_url(entry.link)` where link exists; fallback to inline `entry.content` / `entry.summary`
      - `source_meta`: feed_title, stream_id, author, published, updated, original_link, categories
      - Check feedparser `feed.bozo` flag; log DEBUG if set (non-fatal, entries still usable)
-3. Create `src/hermione/streams/service.py`:
+3. Create `src/lucid/streams/service.py`:
    - `ingest_stream_item(acquired, source_name, stream_id, external_id)`:
      - Pre-flight SELECT: if `(stream_id, external_id)` already exists in documents, return existing doc_id immediately (skip pipeline).
      - Call `ingest_and_process(acquired, source_name)` → unpack as `doc_id, status = ...`
@@ -201,10 +201,10 @@ Full rollback requires rolling back later phases first.
 
 **Files modified:**
 - `pyproject.toml` — add feedparser
-- `src/hermione/ingest/streams/__init__.py` (new)
-- `src/hermione/ingest/streams/rss.py` (new)
-- `src/hermione/streams/__init__.py` (new)
-- `src/hermione/streams/service.py` (new)
+- `src/lucid/ingest/streams/__init__.py` (new)
+- `src/lucid/ingest/streams/rss.py` (new)
+- `src/lucid/streams/__init__.py` (new)
+- `src/lucid/streams/service.py` (new)
 
 **Tests added:**
 - `tests/test_rss_acquire.py`:
@@ -231,25 +231,25 @@ Full rollback requires rolling back later phases first.
 
 ---
 
-### Phase 2 — Feed CLI (`hermione feed add/list/remove/poll/reset-cursor`)
+### Phase 2 — Feed CLI (`lucid feed add/list/remove/poll/reset-cursor`)
 
 **Goal:** Expose RSS stream management on the CLI.
 
 **Steps:**
 1. Add `feed_app = typer.Typer()` to `cli/app.py`.
-2. `hermione feed add <url> [--backfill N]` — fetch feed, create stream row (if duplicate url+kind, update and inform user), bounded backfill.
-3. `hermione feed list` — table with id, title, enabled, last_polled, failures.
-4. `hermione feed remove <id>` — delete stream row (ON DELETE SET NULL means existing documents are retained but unlinked, shown in help text).
-5. `hermione feed poll [<id>]` — synchronous poll for testing.
-6. `hermione feed reset-cursor <id>` — clear ETag/Last-Modified from cursor so next poll re-fetches all entries (recovery for ETag-advance-before-ingest crash window).
+2. `lucid feed add <url> [--backfill N]` — fetch feed, create stream row (if duplicate url+kind, update and inform user), bounded backfill.
+3. `lucid feed list` — table with id, title, enabled, last_polled, failures.
+4. `lucid feed remove <id>` — delete stream row (ON DELETE SET NULL means existing documents are retained but unlinked, shown in help text).
+5. `lucid feed poll [<id>]` — synchronous poll for testing.
+6. `lucid feed reset-cursor <id>` — clear ETag/Last-Modified from cursor so next poll re-fetches all entries (recovery for ETag-advance-before-ingest crash window).
 
 **Files modified:**
-- `src/hermione/cli/app.py` — feed_app typer commands
+- `src/lucid/cli/app.py` — feed_app typer commands
 
 **Tests added:**
 - `tests/test_feed_cli.py` — typer CLI runner tests for add/list/remove/poll
 
-**Verification:** `hermione feed add https://example.com/rss` creates a streams row; `hermione feed list` shows it; `hermione feed poll` ingests entries synchronously.
+**Verification:** `lucid feed add https://example.com/rss` creates a streams row; `lucid feed list` shows it; `lucid feed poll` ingests entries synchronously.
 
 **Rollback:** remove feed_app from cli/app.py. Phases after this one must be rolled back first.
 
@@ -260,7 +260,7 @@ Full rollback requires rolling back later phases first.
 **Goal:** Wire the RSS poll into procrastinate so the worker autonomously polls feeds.
 
 **Steps:**
-1. Create `src/hermione/workers/streams.py`:
+1. Create `src/lucid/workers/streams.py`:
    - `@app.periodic(cron="* * * * *", queue="poll")` `scheduler_tick(timestamp: int)` — lists enabled
      streams due for polling, enqueues one poll job per stream using `per-call queueing_lock`:
      ```python
@@ -281,16 +281,16 @@ Full rollback requires rolling back later phases first.
      - Eliminates tmp_path from job args (no path serialized into Postgres, no cross-restart fragility).
      - Attachment temp files are created and cleaned up within this task's execution only.
      - Also validates resolved IMAP host is not RFC1918/loopback before connecting (defence-in-depth).
-2. Add `"hermione.workers.streams"` to `app.import_paths` in `workers/__init__.py`.
+2. Add `"lucid.workers.streams"` to `app.import_paths` in `workers/__init__.py`.
 
 **Files modified:**
-- `src/hermione/workers/streams.py` (new)
-- `src/hermione/workers/__init__.py` — add import_paths
+- `src/lucid/workers/streams.py` (new)
+- `src/lucid/workers/__init__.py` — add import_paths
 
 **Tests added:**
 - `tests/test_stream_workers.py` — scheduler_tick enqueues correct jobs; poll_stream handles 304, new items, failures; ingest task calls ingest_stream_item
 
-**Verification:** `hermione worker run` picks up stream tasks; `hermione feed poll` exercises the same logic synchronously.
+**Verification:** `lucid worker run` picks up stream tasks; `lucid feed poll` exercises the same logic synchronously.
 
 **Rollback:** remove workers/streams.py; revert import_paths. Phases after this one must be rolled back first.
 
@@ -307,9 +307,9 @@ Full rollback requires rolling back later phases first.
 4. On successful poll: reset `consecutive_failures`, update `last_success_at`.
 
 **Files modified:**
-- `src/hermione/ingest/streams/rss.py` — ETag headers, 304 handling
-- `src/hermione/streams/service.py` — failure backoff logic
-- `src/hermione/cli/app.py` — backfill in feed add
+- `src/lucid/ingest/streams/rss.py` — ETag headers, 304 handling
+- `src/lucid/streams/service.py` — failure backoff logic
+- `src/lucid/cli/app.py` — backfill in feed add
 
 **Tests added:** Extended in `tests/test_rss_acquire.py` for conditional GET; `tests/test_stream_service.py` for failure threshold auto-disable.
 
@@ -333,7 +333,7 @@ Full rollback requires rolling back later phases first.
    prompt injection via crafted feed titles).
 
 **Files modified:**
-- `src/hermione/mcp/server.py` — 3 new tools
+- `src/lucid/mcp/server.py` — 3 new tools
 
 **Tests added:**
 - `tests/test_feed_mcp.py` — MCP tool unit tests including SSRF-blocked URL test
@@ -350,7 +350,7 @@ Full rollback requires rolling back later phases first.
 
 **Steps:**
 1. Add `keyring` and `aioimaplib` to `pyproject.toml`.
-2. Create `src/hermione/ingest/streams/imap.py`:
+2. Create `src/lucid/ingest/streams/imap.py`:
    - `connect_imap(config, password)` → `aioimaplib.IMAP4_SSL` connection
    - `poll_imap_mailbox(conn, mailbox, cursor_for_mailbox)` → `(messages: list[FetchedMessage], new_uidvalidity, new_highest_uid)`:
      - Reads UIDVALIDITY from SELECT response; if changed from cursor, resets cursor to `{"uidvalidity": new, "highest_uid": 0}`
@@ -372,8 +372,8 @@ Full rollback requires rolling back later phases first.
 
 **Files modified:**
 - `pyproject.toml` — add keyring, aioimaplib
-- `src/hermione/ingest/streams/imap.py` (new)
-- `src/hermione/streams/service.py` — poll_email_stream
+- `src/lucid/ingest/streams/imap.py` (new)
+- `src/lucid/streams/service.py` — poll_email_stream
 
 **Tests added:**
 - `tests/test_imap_acquire.py`:
@@ -402,24 +402,24 @@ Full rollback requires rolling back later phases first.
 
 **Steps:**
 1. Add `mailbox_app = typer.Typer()` to `cli/app.py`.
-2. `hermione mailbox add <host> <user>`:
+2. `lucid mailbox add <host> <user>`:
    - Prompt for password (no echo).
    - Verify keyring round-trip: call `keyring.set_password`, then `keyring.get_password`. If returns
      None or raises `NoKeyringError`, print clear error "No keyring backend found — install
      libsecret on Linux or check Keychain on macOS" and exit non-zero WITHOUT creating streams row.
    - `secret_ref` = `f"{settings.imap_keyring_prefix}/{str(stream.id)}"` — opaque UUID path.
    - Detect duplicate (kind=email, same host+user in config): update existing stream row, inform user.
-3. `hermione mailbox list` / `remove` / `poll` / `reset-cursor`.
+3. `lucid mailbox list` / `remove` / `poll` / `reset-cursor`.
 4. Add `list_mailboxes()` MCP tool (no credential entry — strips secret_ref from output).
 
 **Files modified:**
-- `src/hermione/cli/app.py` — mailbox_app commands
-- `src/hermione/mcp/server.py` — list_mailboxes tool
+- `src/lucid/cli/app.py` — mailbox_app commands
+- `src/lucid/mcp/server.py` — list_mailboxes tool
 
 **Tests added:**
 - `tests/test_mailbox_cli.py` — CLI runner tests for add (with mocked keyring), list, remove
 
-**Verification:** `hermione mailbox add` creates a streams row with kind=email; keyring called correctly; `hermione mailbox list` shows it; `list_mailboxes` MCP tool returns streams.
+**Verification:** `lucid mailbox add` creates a streams row with kind=email; keyring called correctly; `lucid mailbox list` shows it; `list_mailboxes` MCP tool returns streams.
 
 **Rollback:** remove mailbox_app; revert MCP tool. Phase 6 must be rolled back first.
 
@@ -485,17 +485,17 @@ persistence tests. AI services are mocked as in `test_pipeline.py`.
 - **Keyring round-trip verify** in `mailbox add` before creating stream row.
 - **`secret_ref` is `imap_keyring_prefix/stream_uuid`** — opaque, unguessable, not human-readable credentials path.
 - **SSRF guard runs at subscription time AND at each fetch** — guards against DNS rebinding.
-  Applies to `add_feed` MCP tool, `hermione feed add` CLI, and `fetch_feed` in `rss.py` before opening the connection.
+  Applies to `add_feed` MCP tool, `lucid feed add` CLI, and `fetch_feed` in `rss.py` before opening the connection.
 - **`ingest_email_message` task passes only `(stream_id, mailbox, uid, uidvalidity)`** — no tmp_path in Postgres.
   Task re-fetches the UID via IMAP at execution time. Eliminates cross-restart file fragility and path-injection risk.
 - **Feed title Markdown sanitization** in MCP list_feeds response.
 
 ## Verification criteria
 
-- `hermione feed add <url>` subscribes, `hermione feed poll` ingests entries, they appear in `hermione query search`.
+- `lucid feed add <url>` subscribes, `lucid feed poll` ingests entries, they appear in `lucid query search`.
 - `source_type="rss"` filter returns only RSS documents.
-- `hermione worker run` (left running) polls feeds autonomously every interval.
-- `hermione mailbox add` stores credential in keyring (never in DB), `hermione mailbox poll` ingests email.
+- `lucid worker run` (left running) polls feeds autonomously every interval.
+- `lucid mailbox add` stores credential in keyring (never in DB), `lucid mailbox poll` ingests email.
 - Email HTML bodies are parsed via Docling (not trafilatura).
 - PDF attachments become separate linked documents.
 - `In-Reply-To` threading creates `reply-to` links between email documents.

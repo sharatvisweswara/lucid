@@ -25,9 +25,9 @@ No critical issues found.
 
 **R2-W1: Circular import risk when `inbox.py` imports `_url_from_meta` from `ingest/service.py`**
 
-`ingest/service.py` has a heavy import footprint (acquire_url, docling pipeline, etc.). Phase 2 step 5 plans to import `_url_from_meta` into `api/routers/inbox.py` from there. If `ingest/service.py` imports anything from `hermione.api.*` (directly or transitively), this creates a circular import at module load time.
+`ingest/service.py` has a heavy import footprint (acquire_url, docling pipeline, etc.). Phase 2 step 5 plans to import `_url_from_meta` into `api/routers/inbox.py` from there. If `ingest/service.py` imports anything from `lucid.api.*` (directly or transitively), this creates a circular import at module load time.
 
-The plan already calls out the escape hatch: "import from `ingest/service.py` or move to a shared util." That's the right instinct. Make it an explicit implementation step: verify the import compiles before shipping, and extract `_url_from_meta` to `hermione.ingest.utils` (or a shared util module) if the circular import fires.
+The plan already calls out the escape hatch: "import from `ingest/service.py` or move to a shared util." That's the right instinct. Make it an explicit implementation step: verify the import compiles before shipping, and extract `_url_from_meta` to `lucid.ingest.utils` (or a shared util module) if the circular import fires.
 
 ## Suggestions
 

@@ -43,11 +43,11 @@ The actual change matches the description.
 
 | Promised file | Modified? | Notes |
 |---|---|---|
-| `src/hermione/api/schemas.py` | ✓ | 5 new Pydantic models as promised |
-| `src/hermione/api/routers/intelligence.py` (new) | ✓ | 2 endpoints present |
-| `src/hermione/api/routers/__init__.py` | ✓ | intelligence import added |
-| `src/hermione/api/app.py` | ✓ | router registered |
-| `src/hermione/api/routers/query.py` | ✓ | BackgroundTasks + record_session calls |
+| `src/lucid/api/schemas.py` | ✓ | 5 new Pydantic models as promised |
+| `src/lucid/api/routers/intelligence.py` (new) | ✓ | 2 endpoints present |
+| `src/lucid/api/routers/__init__.py` | ✓ | intelligence import added |
+| `src/lucid/api/app.py` | ✓ | router registered |
+| `src/lucid/api/routers/query.py` | ✓ | BackgroundTasks + record_session calls |
 | `web/src/pages/IntelligencePage.tsx` (out of scope) | ✓ | ACKNOWLEDGED in evidence.md; minimal cache-invalidation glue + rail mount; no new components created |
 
 ## Test contract
@@ -81,9 +81,9 @@ Test discipline:
 ## Rollback safety
 
 Updated rollback in evidence.md now lists:
-> Revert: `src/hermione/api/app.py`, `src/hermione/api/routers/query.py`,
-> `src/hermione/api/schemas.py`, `web/src/pages/IntelligencePage.tsx`.
-> Delete: `src/hermione/api/routers/intelligence.py`.
+> Revert: `src/lucid/api/app.py`, `src/lucid/api/routers/query.py`,
+> `src/lucid/api/schemas.py`, `web/src/pages/IntelligencePage.tsx`.
+> Delete: `src/lucid/api/routers/intelligence.py`.
 
 This covers all modified files. No irreversible artifacts (DB migration is phase 0,
 not phase 2). Rollback path is intact.

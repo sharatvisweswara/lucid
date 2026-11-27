@@ -1,6 +1,6 @@
-Hermione Apollo Project Checklist
+Lucid Apollo Project Checklist
 
-Hermione stores Apollo Project notes so Ada Lovelace can compare uploads, captured pages, and inbox material inside one deterministic test corpus.
+Lucid stores Apollo Project notes so Ada Lovelace can compare uploads, captured pages, and inbox material inside one deterministic test corpus.
 
 Verify the launch checklist is current.
 Confirm the field research matches the standup notes.

@@ -5,7 +5,7 @@ Implementation baseline: `7d121fe` on local `main`, including the approved
 directly in `/Users/sharat/Projects/hermione`, without helper agents. Nothing was
 pushed or published; no app GitHub resources, personal/work sources, live
 providers, models, walkthrough containers, operator configuration or installed
-Hermione application were changed or consumed.
+Lucid application were changed or consumed.
 
 ## Implementation provenance
 
@@ -175,7 +175,7 @@ tests. The worker's 201 frontend tests and browser verification above remain
 applicable; the review correction changed no frontend files.
 
 Current native macOS Tauri production build passed and was staged with its
-Hermione icon and verified local signature. Full frozen Linux/arm64 backend and
+Lucid icon and verified local signature. Full frozen Linux/arm64 backend and
 nginx web builds passed using the existing bounded M4 builder and source revision
 `4e33d0a1fda7706c1c0ca9a8ad1f5d772e6c02f2`:
 

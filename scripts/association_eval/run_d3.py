@@ -10,8 +10,8 @@ from urllib.parse import urlsplit
 
 from protocol import QUESTIONS, VERSION, fingerprint, score
 
-from hermione.config import settings
-from hermione.understanding.runtime import LocalRuntime, RuntimeFailure
+from lucid.config import settings
+from lucid.understanding.runtime import LocalRuntime, RuntimeFailure
 
 
 def private_json(path, value):

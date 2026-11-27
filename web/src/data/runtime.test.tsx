@@ -7,7 +7,7 @@ import { useBackendRuntime, type BackendRuntimeValue } from "./runtime-context";
 import { BackendRuntimeProvider } from "./runtime";
 
 const bootstrap = {
-  product_name: "Hermione",
+  product_name: "Lucid",
   backend_version: "0.1.0",
   api_version: "2026-06-16",
   capabilities: {
@@ -83,14 +83,14 @@ describe("BackendRuntimeProvider", () => {
       await runtime.setBackendOrigin(" http://localhost:8000/api/ ");
     });
 
-    expect(window.localStorage.getItem("hermione-backend-origin")).toBe("http://localhost:8000");
+    expect(window.localStorage.getItem("lucid-backend-origin")).toBe("http://localhost:8000");
     expect(runtime.backendOrigin).toBe("http://localhost:8000");
     expect(runtime.connectionState).toBe("connected");
     await view.unmount();
   });
 
   it("revalidates a saved origin before exposing the app", async () => {
-    window.localStorage.setItem("hermione-backend-origin", "http://localhost:8000");
+    window.localStorage.setItem("lucid-backend-origin", "http://localhost:8000");
     const fetchMock = vi.fn().mockResolvedValue(response());
     vi.stubGlobal("fetch", fetchMock);
     let runtime!: BackendRuntimeValue;
@@ -112,7 +112,7 @@ describe("BackendRuntimeProvider", () => {
   });
 
   it("finishes saved-origin startup and reload after StrictMode effect replay", async () => {
-    window.localStorage.setItem("hermione-backend-origin", "http://localhost:8000");
+    window.localStorage.setItem("lucid-backend-origin", "http://localhost:8000");
     const pending: ((value: Response) => void)[] = [];
     const fetchMock = vi.fn(() => new Promise<Response>((resolve) => pending.push(resolve)));
     vi.stubGlobal("fetch", fetchMock);
@@ -149,7 +149,7 @@ describe("BackendRuntimeProvider", () => {
     ["unreachable", () => Promise.reject(new TypeError("offline")), "network_error"],
     ["incompatible", () => Promise.resolve(response(200, { ...bootstrap, api_version: "unsupported" })), "incompatible_backend"],
   ])("recovers a saved %s origin under StrictMode", async (state, fail, code) => {
-    window.localStorage.setItem("hermione-backend-origin", "http://localhost:8000");
+    window.localStorage.setItem("lucid-backend-origin", "http://localhost:8000");
     const fetchMock = vi.fn(fail);
     vi.stubGlobal("fetch", fetchMock);
     let runtime!: BackendRuntimeValue;
@@ -158,7 +158,7 @@ describe("BackendRuntimeProvider", () => {
 
     expect(runtime.connectionState).toBe(state);
     expect(runtime.connectionError).toMatchObject({ code });
-    expect(window.localStorage.getItem("hermione-backend-origin")).toBe("http://localhost:8000");
+    expect(window.localStorage.getItem("lucid-backend-origin")).toBe("http://localhost:8000");
 
     fetchMock.mockImplementation(() => Promise.resolve(response()));
     await act(async () => { await runtime.retryBackendOrigin(); });
@@ -168,7 +168,7 @@ describe("BackendRuntimeProvider", () => {
   });
 
   it("keeps the old endpoint active when a replacement probe fails", async () => {
-    window.localStorage.setItem("hermione-backend-origin", "http://localhost:8000");
+    window.localStorage.setItem("lucid-backend-origin", "http://localhost:8000");
     const fetchMock = vi
       .fn()
       .mockResolvedValueOnce(response())
@@ -194,12 +194,12 @@ describe("BackendRuntimeProvider", () => {
     expect(thrown).toMatchObject({ code: "bootstrap_http_error", state: "http_error" });
     expect(runtime.backendOrigin).toBe("http://localhost:8000");
     expect(runtime.connectionState).toBe("connected");
-    expect(window.localStorage.getItem("hermione-backend-origin")).toBe("http://localhost:8000");
+    expect(window.localStorage.getItem("lucid-backend-origin")).toBe("http://localhost:8000");
     await view.unmount();
   });
 
   it("ignores retired startup results after clearing the saved origin", async () => {
-    window.localStorage.setItem("hermione-backend-origin", "http://localhost:8000");
+    window.localStorage.setItem("lucid-backend-origin", "http://localhost:8000");
     const pending: ((value: Response) => void)[] = [];
     vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>((resolve) => pending.push(resolve))));
     let runtime!: BackendRuntimeValue;
@@ -215,12 +215,12 @@ describe("BackendRuntimeProvider", () => {
     expect(runtime.connectionState).toBe("needs_setup");
     expect(runtime.connectionError).toBeNull();
     expect(runtime.backendOrigin).toBeNull();
-    expect(window.localStorage.getItem("hermione-backend-origin")).toBeNull();
+    expect(window.localStorage.getItem("lucid-backend-origin")).toBeNull();
     await view.unmount();
   });
 
   it("changes the endpoint client/cache key only after a replacement is saved", async () => {
-    window.localStorage.setItem("hermione-backend-origin", "http://localhost:8000");
+    window.localStorage.setItem("lucid-backend-origin", "http://localhost:8000");
     const fetchMock = vi.fn().mockImplementation(() => Promise.resolve(response()));
     vi.stubGlobal("fetch", fetchMock);
     let runtime!: BackendRuntimeValue;
@@ -230,13 +230,13 @@ describe("BackendRuntimeProvider", () => {
 
     await act(async () => { await runtime.testBackendOrigin("http://other-host:8000"); });
     expect(runtime.endpointKey).toBe("http://localhost:8000");
-    expect(window.localStorage.getItem("hermione-backend-origin")).toBe("http://localhost:8000");
+    expect(window.localStorage.getItem("lucid-backend-origin")).toBe("http://localhost:8000");
 
     await act(async () => { await runtime.setBackendOrigin("http://other-host:8000/api/"); });
     expect(runtime.connectionState).toBe("connected");
     expect(runtime.endpointKey).toBe("http://other-host:8000");
     expect(runtime.dataClient).not.toBe(oldClient);
-    expect(window.localStorage.getItem("hermione-backend-origin")).toBe("http://other-host:8000");
+    expect(window.localStorage.getItem("lucid-backend-origin")).toBe("http://other-host:8000");
     // Saving an already validated endpoint does not launch another startup probe.
     expect(fetchMock).toHaveBeenCalledTimes(4);
     await view.unmount();
@@ -262,7 +262,7 @@ describe("BackendRuntimeProvider", () => {
       }
     });
 
-    expect(setItem).toHaveBeenCalledWith("hermione-backend-origin", "http://localhost:8000");
+    expect(setItem).toHaveBeenCalledWith("lucid-backend-origin", "http://localhost:8000");
     expect(thrown).toMatchObject({ code: "storage_error", state: "storage_error" });
     expect(runtime.backendOrigin).toBeNull();
     expect(runtime.connectionState).toBe("storage_error");
@@ -285,7 +285,7 @@ describe("BackendRuntimeProvider", () => {
       code: "invalid_origin",
     });
     expect(fetchMock).not.toHaveBeenCalled();
-    expect(setItem).not.toHaveBeenCalledWith("hermione-backend-origin", expect.any(String));
+    expect(setItem).not.toHaveBeenCalledWith("lucid-backend-origin", expect.any(String));
     await view.unmount();
   });
 });

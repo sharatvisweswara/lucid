@@ -15,7 +15,7 @@ against the full frozen arm64 build on 2026-11-15; see
 Support **local stdio launched through authenticated SSH into the existing
 backend API container first**. Both Claude Desktop and Cursor Desktop launch
 `ssh` as their local MCP subprocess; a fixed server-owned command executes
-`/app/.venv/bin/hermione-mcp` in the running container with stdin attached and
+`/app/.venv/bin/lucid-mcp` in the running container with stdin attached and
 no pseudo-terminal. The existing 18 tools, services and serialization remain
 unchanged. No local Python, SDK, backend package, database credentials, model
 runtime, HTTP bridge package or new network endpoint is needed on the client.
@@ -24,7 +24,7 @@ runtime, HTTP bridge package or new network endpoint is needed on the client.
 flowchart LR
     D[Claude Desktop or Cursor Desktop] -->|Local stdio| C[SSH subprocess]
     C -->|Authenticated SSH stdio channel| L[Fixed server launcher]
-    L -->|Container exec, no TTY| M[Existing hermione-mcp process]
+    L -->|Container exec, no TTY| M[Existing lucid-mcp process]
     M --> S[Existing Python services]
     S --> P[Private Postgres and model endpoints]
 ```
@@ -54,7 +54,7 @@ Checked primary client documentation on the audit date:
 |---|---|---|
 | Claude Desktop local MCP | [Claude's connector documentation](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp) distinguishes locally configured servers in `claude_desktop_config.json` from cloud connectors. [Desktop extension documentation](https://support.claude.com/en/articles/10949351-getting-started-with-local-mcp-servers-on-claude-desktop) also supports local MCP packaging. | Configure `/usr/bin/ssh` as the local command with fixed args; no extension or local backend install is required for this design. |
 | Cursor Desktop | [Cursor MCP docs](https://cursor.com/docs/mcp) list local stdio and local/remote Streamable HTTP and show both command and localhost URL configurations. | Use the same SSH stdio command initially; a future direct HTTP path could use the D3-forwarded URL. Do not extend this claim to Cursor cloud agents or remote execution environments. |
-| Claude Desktop remote connector | The same Claude documentation says remote connectors originate in Anthropic's cloud and need public HTTPS reachability, even when configured in Desktop. | This cannot reach a private loopback SSH forward. Do not publish Hermione to make it work. Direct private HTTP in Desktop's local configuration is not established by these docs. |
+| Claude Desktop remote connector | The same Claude documentation says remote connectors originate in Anthropic's cloud and need public HTTPS reachability, even when configured in Desktop. | This cannot reach a private loopback SSH forward. Do not publish Lucid to make it work. Direct private HTTP in Desktop's local configuration is not established by these docs. |
 
 No desktop application was launched in this audit. These are documented
 capabilities, not an end-to-end client certification. Record exact desktop
@@ -65,7 +65,7 @@ establishes direct HTTP support for a particular client.
 
 ## Exact existing surface to retain
 
-Authority: [server.py](../../src/hermione/mcp/server.py), not the abbreviated
+Authority: [server.py](../../src/lucid/mcp/server.py), not the abbreviated
 guide, which omits feed/mailbox tools. An in-process SDK enumeration found
 **18 tools, zero resources, zero resource templates, and zero prompts**. Preserve
 empty lists and initialization capabilities; do not invent resource URIs or
@@ -191,7 +191,7 @@ of the proposed installation contract, not already installed artifacts):
 ```json
 {
   "mcpServers": {
-    "hermione": {
+    "lucid": {
       "command": "/usr/bin/ssh",
       "args": [
         "-T", "-a", "-x",
@@ -201,7 +201,7 @@ of the proposed installation contract, not already installed artifacts):
         "-o", "ConnectTimeout=10",
         "-o", "ServerAliveInterval=15",
         "-o", "ServerAliveCountMax=3",
-        "hermione-server", "/opt/hermione/mcp-stdio.sh"
+        "lucid-server", "/opt/lucid/mcp-stdio.sh"
       ]
     }
   }
@@ -232,7 +232,7 @@ The implemented [launcher](../../scripts/mcp-stdio.sh) is installed beside
 directory or through a symlink from elsewhere. The operator owns the script
 and directory. It rejects all arguments and fails before Docker if any adjacent
 file is missing/unreadable. It reads exactly one unquoted literal
-`HERMIONE_PROJECT=<name>` from `release.env` without sourcing either env file;
+`LUCID_PROJECT=<name>` from `release.env` without sourcing either env file;
 the name must match `[a-z0-9][a-z0-9_-]*`. Duplicate/missing/quoted/expanded or
 invalid values fail on stderr. The final command is:
 
@@ -243,7 +243,7 @@ exec docker compose \
   --env-file "$bundle_dir/operator.env" \
   --file "$bundle_dir/compose.yaml" \
   --project-name "$project" \
-  exec -T --interactive api /app/.venv/bin/hermione-mcp
+  exec -T --interactive api /app/.venv/bin/lucid-mcp
 ```
 
 `--project-name` explicitly overrides ambient `COMPOSE_PROJECT_NAME` and the
@@ -354,7 +354,7 @@ results; do not create a second `ClientSession` or re-register tools locally.
 The raw HTTP primitive was probed successfully. Use the preferred underscored
 `streamable_http_client`; the old spelling exists but is deprecated. Pin the
 verified SDK version; its Python requirement is >=3.10 and its dependency set
-includes HTTPX/AnyIO/Pydantic/Starlette/Uvicorn, but no Hermione/Docling/torch or
+includes HTTPX/AnyIO/Pydantic/Starlette/Uvicorn, but no Lucid/Docling/torch or
 DB driver. This is lighter than the backend, yet more client installation than
 SSH. Avoid a runtime package download in desktop configuration.
 
@@ -496,7 +496,7 @@ that suite or contact a database/provider.
 
 Ran ephemeral stdin Python probes with `PYTHONPATH=src` and
 `PYTHONDONTWRITEBYTECODE=1`, using the already installed interpreter at
-`/Users/sharat/orca/workspaces/hermione/hermione-d0-connection/.venv/bin/python`:
+`/Users/sharat/orca/workspaces/lucid/lucid-d0-connection/.venv/bin/python`:
 
 1. `importlib.metadata.version("mcp")` reported `1.27.1`, matching `uv.lock`.
    Inspected signatures, settings, public listings and installed implementation.
@@ -517,12 +517,12 @@ Ran ephemeral stdin Python probes with `PYTHONPATH=src` and
    not a finished stdio subprocess, cancellation, live SSE socket, SSH tunnel
    or desktop-client implementation.
 
-4. Started the actual `python -m hermione.mcp.server` stdio subprocess with
+4. Started the actual `python -m lucid.mcp.server` stdio subprocess with
    pipes, initialized it, listed all 18 tools, and called merge without
    confirmation. Stdout contained only valid MCP JSON and the full refusal
    envelope; closing stdin exited code 0 within five seconds.
 5. In a separate real stdio subprocess, substituted only an ephemeral in-memory
-   `hermione.query.service` double whose search awaited a 30-second sleep.
+   `lucid.query.service` double whose search awaited a 30-second sleep.
    A `notifications/cancelled` with the original string request ID stopped
    the awaited function within five seconds; a subsequent ping succeeded and
    EOF exited code 0. No application file or real service state was changed.
@@ -531,7 +531,7 @@ At initial audit time the SSH/container path was not exercised: no remote host
 or released D3 bundle was supplied; the later local container probe is recorded below. Local EOF/cancellation tests establish SDK behavior, not
 Docker exec teardown or desktop certification. Inspected the current Dockerfile,
 API startup/config validation, DB engine and queue connector as well: the image
-contains `/app/.venv/bin/hermione-mcp`; exec inherits container configuration;
+contains `/app/.venv/bin/lucid-mcp`; exec inherits container configuration;
 all current MCP tools avoid Procrastinate enqueue operations. Checked official
 [OpenSSH command behavior](https://man.openbsd.org/ssh.1),
 [SSH configuration](https://man.openbsd.org/ssh_config.5) and
@@ -552,7 +552,7 @@ defaults without verifying the release actually being shipped.
 The 11 isolated tests passed using the already-installed Python environment:
 
 ```sh
-PYTHONDONTWRITEBYTECODE=1 /Users/sharat/orca/workspaces/hermione/hermione-d0-connection/.venv/bin/python \
+PYTHONDONTWRITEBYTECODE=1 /Users/sharat/orca/workspaces/lucid/lucid-d0-connection/.venv/bin/python \
   -m unittest discover -s scripts/mcp_remote_tests -v
 ```
 
@@ -570,8 +570,8 @@ Shell syntax, Ruff lint/format, document JSON/local links and diff checks passed
 The optional actual Docker probe passed with:
 
 ```sh
-PYTHONDONTWRITEBYTECODE=1 /Users/sharat/orca/workspaces/hermione/hermione-d0-connection/.venv/bin/python \
-  scripts/mcp_remote_tests/probe_docker.py --image hermione-d3-bundle-smoke-api:latest
+PYTHONDONTWRITEBYTECODE=1 /Users/sharat/orca/workspaces/lucid/lucid-d0-connection/.venv/bin/python \
+  scripts/mcp_remote_tests/probe_docker.py --image lucid-d3-bundle-smoke-api:latest
 ```
 
 Recorded local image ID:
@@ -579,7 +579,7 @@ Recorded local image ID:
 (linux/arm64, SDK 1.27.1); the Docker-compatible server reports version 6.0.2
 and was subsequently identified as Podman Engine 6.0.2, with Docker CLI 28.1.1
 and Compose 2.35.1. This is not Docker Desktop acceptance.
-Fixture `hermione-mcp-probe-7fed254c0899` had network mode `none`, no published
+Fixture `lucid-mcp-probe-7fed254c0899` had network mode `none`, no published
 ports and only a readonly test helper bind. Its PID 1 was a sleeping Python
 fixture, **not an actual API/worker deployment**. Existing image code and the
 real launcher returned 18 tools and the intact merge refusal; idle EOF exited

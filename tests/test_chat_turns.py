@@ -7,8 +7,8 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from hermione.chat.agent import ChatAgentResult, ChatAgentStreamUpdate
-from hermione.chat.turns import (
+from lucid.chat.agent import ChatAgentResult, ChatAgentStreamUpdate
+from lucid.chat.turns import (
     ChatTurnConflict,
     claim_turn,
     complete_turn,
@@ -20,7 +20,7 @@ from hermione.chat.turns import (
     request_cancellation,
     retry_turn,
 )
-from hermione.models.knowledge import ChatTurn, ChatTurnEvent
+from lucid.models.knowledge import ChatTurn, ChatTurnEvent
 
 
 def test_chat_turn_models_exist():
@@ -172,7 +172,7 @@ async def test_running_cancellation_is_acknowledged_by_worker_finalizer():
 
 
 async def test_retry_cursor_excludes_prior_terminal_attempt():
-    from hermione.chat.turns import fail_turn
+    from lucid.chat.turns import fail_turn
 
     submission = await create_turn(
         conversation_id=None,
@@ -197,7 +197,7 @@ async def test_retry_cursor_excludes_prior_terminal_attempt():
 
 
 async def test_worker_completes_turn_after_request_independent_stream():
-    from hermione.workers.chat import run_chat_turn_job
+    from lucid.workers.chat import run_chat_turn_job
 
     submission = await create_turn(
         conversation_id=None,
@@ -219,8 +219,8 @@ async def test_worker_completes_turn_after_request_independent_stream():
 
     context = SimpleNamespace(job=SimpleNamespace(id=91, attempts=0))
     with (
-        patch("hermione.workers.chat.stream_chat_turn", fake_stream_chat_turn),
-        patch("hermione.workers.chat._load_citations", new_callable=AsyncMock) as citations,
+        patch("lucid.workers.chat.stream_chat_turn", fake_stream_chat_turn),
+        patch("lucid.workers.chat._load_citations", new_callable=AsyncMock) as citations,
     ):
         citations.return_value = []
         await run_chat_turn_job(context, str(submission.turn.id))
@@ -232,7 +232,7 @@ async def test_worker_completes_turn_after_request_independent_stream():
 
 
 async def test_worker_schedules_only_one_safe_pre_output_retry():
-    from hermione.workers.chat import RetryableChatTurnError, run_chat_turn_job
+    from lucid.workers.chat import RetryableChatTurnError, run_chat_turn_job
 
     submission = await create_turn(
         conversation_id=None,
@@ -247,7 +247,7 @@ async def test_worker_schedules_only_one_safe_pre_output_retry():
 
     context = SimpleNamespace(job=SimpleNamespace(id=92, attempts=0))
     with (
-        patch("hermione.workers.chat.stream_chat_turn", failing_stream_chat_turn),
+        patch("lucid.workers.chat.stream_chat_turn", failing_stream_chat_turn),
         pytest.raises(RetryableChatTurnError),
     ):
         await run_chat_turn_job(context, str(submission.turn.id))
@@ -259,20 +259,20 @@ async def test_worker_schedules_only_one_safe_pre_output_retry():
 
 
 async def test_worker_enforces_output_budget_with_stable_error(monkeypatch):
-    from hermione.workers.chat import run_chat_turn_job
+    from lucid.workers.chat import run_chat_turn_job
 
     submission = await create_turn(
         conversation_id=None,
         content="Be concise",
         idempotency_key=str(uuid.uuid4()),
     )
-    monkeypatch.setattr("hermione.workers.chat.settings.chat_turn_max_output_chars", 5)
+    monkeypatch.setattr("lucid.workers.chat.settings.chat_turn_max_output_chars", 5)
 
     async def oversized_stream(**_kwargs):
         yield ChatAgentStreamUpdate(kind="assistant_delta", content="too much output")
 
     context = SimpleNamespace(job=SimpleNamespace(id=93, attempts=0))
-    with patch("hermione.workers.chat.stream_chat_turn", oversized_stream):
+    with patch("lucid.workers.chat.stream_chat_turn", oversized_stream):
         await run_chat_turn_job(context, str(submission.turn.id))
 
     turn = await get_turn(submission.turn.id)

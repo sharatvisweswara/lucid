@@ -66,15 +66,15 @@ inline first sync, or new database schema/model.
 
 Never use personal credentials or provider endpoints for these checks. The
 fixture below refuses any database except
-`127.0.0.1:19432/hermione_source_connection_test`. Stop its API before running
+`127.0.0.1:19432/lucid_source_connection_test`. Stop its API before running
 pytest again; pytest recreates only the explicitly named test database.
 
 From the repo root:
 
 ```sh
-TEST_DATABASE_URL=postgresql+psycopg://hermione:hermione@127.0.0.1:19432/hermione_source_connection_test .venv/bin/pytest tests/test_source_setup.py -q
-DATABASE_URL=postgresql+psycopg://hermione:hermione@127.0.0.1:19432/hermione_source_connection_test HERMIONE_ENCRYPTION_KEY=r7gp2N-4eaDeTHgrkh4KvQaM2MQv5c0A6A5jDFR5wJ0= .venv/bin/python scripts/source_connection/fixture.py
-DATABASE_URL=postgresql+psycopg://hermione:hermione@127.0.0.1:19432/hermione_source_connection_test HERMIONE_ENCRYPTION_KEY=r7gp2N-4eaDeTHgrkh4KvQaM2MQv5c0A6A5jDFR5wJ0= CORS_ORIGINS='["http://127.0.0.1:5178"]' .venv/bin/uvicorn scripts.source_connection.fixture:app --host 127.0.0.1 --port 8018
+TEST_DATABASE_URL=postgresql+psycopg://lucid:lucid@127.0.0.1:19432/lucid_source_connection_test .venv/bin/pytest tests/test_source_setup.py -q
+DATABASE_URL=postgresql+psycopg://lucid:lucid@127.0.0.1:19432/lucid_source_connection_test LUCID_ENCRYPTION_KEY=r7gp2N-4eaDeTHgrkh4KvQaM2MQv5c0A6A5jDFR5wJ0= .venv/bin/python scripts/source_connection/fixture.py
+DATABASE_URL=postgresql+psycopg://lucid:lucid@127.0.0.1:19432/lucid_source_connection_test LUCID_ENCRYPTION_KEY=r7gp2N-4eaDeTHgrkh4KvQaM2MQv5c0A6A5jDFR5wJ0= CORS_ORIGINS='["http://127.0.0.1:5178"]' .venv/bin/uvicorn scripts.source_connection.fixture:app --host 127.0.0.1 --port 8018
 ```
 
 The key above is a disposable, published fixture key; never use it for real data.

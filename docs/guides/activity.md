@@ -140,9 +140,9 @@ Activity integration tests use only local deterministic provider doubles and
 an explicitly disposable Postgres database. For example:
 
 ```sh
-env -u DATABASE_URL -u HERMIONE_OLLAMA_E2E \
-  TEST_DATABASE_URL=postgresql+psycopg://hermione:hermione@127.0.0.1:19432/hermione_activity_test \
-  HERMIONE_ENV_FILE=/dev/null .venv/bin/pytest tests/test_activity.py -q
+env -u DATABASE_URL -u LUCID_OLLAMA_E2E \
+  TEST_DATABASE_URL=postgresql+psycopg://lucid:lucid@127.0.0.1:19432/lucid_activity_test \
+  LUCID_ENV_FILE=/dev/null .venv/bin/pytest tests/test_activity.py -q
 ```
 
 The fixture recreates only the named test database. Never point it at a real

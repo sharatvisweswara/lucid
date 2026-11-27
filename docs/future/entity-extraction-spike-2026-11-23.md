@@ -240,11 +240,11 @@ configuration change.
   pressure. Swap remains above the early headroom snapshot; normal pressure and
   released models do not imply that the OS immediately discarded swapped pages.
 - [Standalone harness](../../scripts/entity_spike/README.md).
-- [Private side-by-side source review](</Users/sharat/Library/Application Support/Hermione/Experiments/entity-spike-2026-11-23/review.private.html>).
-- [Private candidate CSV](</Users/sharat/Library/Application Support/Hermione/Experiments/entity-spike-2026-11-23/candidates.private.csv>).
-- [Final protocol](</Users/sharat/Library/Application Support/Hermione/Experiments/entity-spike-2026-11-23/protocol.json>).
-- [Final audit and resource metrics](</Users/sharat/Library/Application Support/Hermione/Experiments/entity-spike-2026-11-23/final-audit.json>).
-- [Full private evidence archive](</Users/sharat/Library/Application Support/Hermione/Experiments/entity-spike-2026-11-23/evidence.private.tar.gz>),
+- [Private side-by-side source review](</Users/sharat/Library/Application Support/Lucid/Experiments/entity-spike-2026-11-23/review.private.html>).
+- [Private candidate CSV](</Users/sharat/Library/Application Support/Lucid/Experiments/entity-spike-2026-11-23/candidates.private.csv>).
+- [Final protocol](</Users/sharat/Library/Application Support/Lucid/Experiments/entity-spike-2026-11-23/protocol.json>).
+- [Final audit and resource metrics](</Users/sharat/Library/Application Support/Lucid/Experiments/entity-spike-2026-11-23/final-audit.json>).
+- [Full private evidence archive](</Users/sharat/Library/Application Support/Lucid/Experiments/entity-spike-2026-11-23/evidence.private.tar.gz>),
   3,015,440 bytes, 108 payload files; SHA-256
   `9ba60566799c1219492509fe6c878726fc3fdb9385c29a637d147bf188c8a6bf`.
   Every archived payload passed read-back checksum verification. The exact

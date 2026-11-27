@@ -1,6 +1,8 @@
+> Identity transition: the historical acceptance records and hashes below predate Lucid 0.1.1. They are not checksums or release acceptance claims for renamed artifacts; rebuild and verify the new source before installation.
+
 # Preparing and installing a private server bundle
 
-This is the D3 **preparation** contract. No Hermione images or release tags were
+This is the D3 **preparation** contract. No Lucid images or release tags were
 published by this work. The selected first server is the current Apple M4 Mac running linux/arm64
 containers; publication is private GHCR under personal sharatvisweswara only.
 Remote package permissions and released-artifact acceptance still need verification. The bundle is
@@ -8,7 +10,7 @@ for one trusted operator on one trusted server, using an existing private model
 endpoint. It contains no Ollama, accelerator stack, application login, or public
 reverse proxy. The bundle includes the fixed MCP stdio launcher; its remote
 transport/client contract is documented in the
-[MCP guide](https://github.com/sharatvisweswara/hermione/blob/c4a46f7bf90165d80412e66851b52771eea7cfd5/docs/guides/mcp.md).
+[MCP guide](https://github.com/sharatvisweswara/lucid/blob/c4a46f7bf90165d80412e66851b52771eea7cfd5/docs/guides/mcp.md).
 
 ## What is prepared
 
@@ -16,7 +18,7 @@ The source definitions live in `deploy/`; the isolated install artifact contains
 
 | File | Purpose |
 | --- | --- |
-| `compose.yaml`, `hermione`, `provision.py` | Separate Postgres, migration, API, worker and static web services; operator lifecycle commands. No source checkout/build contexts. |
+| `compose.yaml`, `lucid`, `provision.py` | Separate Postgres, migration, API, worker and static web services; operator lifecycle commands. No source checkout/build contexts. |
 | `mcp-stdio.sh` | Unmodified executable D5 launcher beside the configuration/Compose files; starts an MCP process in the already running API container. |
 | `release.env` | Version/source revision, selected architecture, immutable backend/web/Postgres image references, stable project name, loopback host ports. Contains no keys. |
 | `operator.env.example` | Small private configuration template; setup creates `operator.env` beside it. |
@@ -38,9 +40,9 @@ for exact findings, emitted-bundle checks, and the deferred Vitest major migrati
 
 ## Before enabling publication
 
-The selected packages are **ghcr.io/sharatvisweswara/hermione-backend** and
-**ghcr.io/sharatvisweswara/hermione-web**, associated with the private personal
-repository **sharatvisweswara/hermione**. Never use a work organization or public
+The selected packages are **ghcr.io/sharatvisweswara/lucid-backend** and
+**ghcr.io/sharatvisweswara/lucid-web**, associated with the private personal
+repository **sharatvisweswara/lucid**. Never use a work organization or public
 package. Repository privacy alone does not establish package privacy. GitHub
 [documents that newly published container packages default to private](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry#pushing-container-images).
 The workflow never changes visibility.
@@ -63,7 +65,7 @@ The workflow `.github/workflows/server-images.yml`:
   separate Actions artifact, including on failure when the helper wrote it.
 - Publishes only after the personal owner explicitly dispatches `publish=true`,
   selects a reviewed ref, supplies its exact 40-character `source_revision` and
-  version, and sets repository variable `HERMIONE_PUBLICATION_ENABLED=true`.
+  version, and sets repository variable `LUCID_PUBLICATION_ENABLED=true`.
   The helper compares the supplied revision with the workflow SHA and verifies
   the repository API reports a private repository owned by a personal User.
 - Hardcodes the two personal package names. Before publication it requires a
@@ -92,7 +94,7 @@ Repository settings must allow `contents:read` and `packages:write` for publishi
 and package Actions
 access for this repository if a package already exists. Publication uses the job's
 `GITHUB_TOKEN` for private repository identity, registry login and publication.
-Optional `HERMIONE_PACKAGE_READ_TOKEN` is passed only to the Python metadata steps
+Optional `LUCID_PACKAGE_READ_TOKEN` is passed only to the Python metadata steps
 and selected only for fixed personal package list/direct/versions GET endpoints.
 It is never passed to build/login actions, repository checks, another owner/host,
 or writes. If absent, metadata uses the job token and still fails closed on
@@ -119,8 +121,8 @@ For a local review artifact, after the coordinator integrates D4:
 
 ```sh
 python3 deploy/package.py --version v0.1.0-rc.1 --platform linux/arm64 \
-  --backend ghcr.io/sharatvisweswara/hermione-backend@sha256:ACTUAL_64_HEX_DIGEST \
-  --web ghcr.io/sharatvisweswara/hermione-web@sha256:ACTUAL_64_HEX_DIGEST \
+  --backend ghcr.io/sharatvisweswara/lucid-backend@sha256:ACTUAL_64_HEX_DIGEST \
+  --web ghcr.io/sharatvisweswara/lucid-web@sha256:ACTUAL_64_HEX_DIGEST \
   --output /private/review/install.tar.gz
 ```
 
@@ -144,7 +146,7 @@ none established package absence or successful metadata access. See the exact
 The separate `.github/workflows/package-access-diagnostics.yml` is manual-only,
 read-only and guarded to the personal owner/private repository and exact reviewed
 source SHA. It has no image build, login or publication path. It can now use the
-optional `HERMIONE_PACKAGE_READ_TOKEN` for its same six fixed package probes,
+optional `LUCID_PACKAGE_READ_TOKEN` for its same six fixed package probes,
 while GH_TOKEN remains the job token for the private-repository guard. The report
 labels the credential mode without its value. Output remains bounded/redacted;
 single-page results never prove complete inventory or package absence. All
@@ -165,7 +167,7 @@ the interactive prompts for these commands, never into chat or a command-line
 argument containing the token:
 
 ```sh
-gh secret set HERMIONE_PACKAGE_READ_TOKEN --repo sharatvisweswara/hermione
+gh secret set LUCID_PACKAGE_READ_TOKEN --repo sharatvisweswara/lucid
 docker login ghcr.io -u sharatvisweswara
 ```
 
@@ -204,22 +206,22 @@ older-engine localhost publishing caveat in
 
 Obtain the approved artifact and verify its outer checksum through the trusted
 distribution path. Extract into a private persistent directory, such as
-`/srv/hermione/releases/v0.1.0-rc.1-linux-arm64`, owned by the operator:
+`/srv/lucid/releases/v0.1.0-rc.1-linux-arm64`, owned by the operator:
 
 ```sh
 umask 077
 # From the extracted artifact directory:
 sha256sum -c SHA256SUMS
 # Authenticate Docker to GHCR first if the selected packages are private.
-./hermione pull
-./hermione setup
+./lucid pull
+./lucid setup
 # Edit operator.env: select reachable private endpoints and installed model names.
-./hermione config
-./hermione check-models
+./lucid config
+./lucid check-models
 # Explicit download; contacts parser model repositories and may be substantial:
-./hermione download-parser-models
-./hermione start
-./hermione diagnose
+./lucid download-parser-models
+./lucid start
+./lucid diagnose
 ```
 
 `pull` downloads only the three prebuilt images in `release.env`. `setup` requires
@@ -233,7 +235,7 @@ Optional provider/OAuth secrets belong only in `operator.env`.
 Use literal settings, not shell snippets or `${...}` interpolation, in the
 operator file. Never source either dotenv file into a shell. Never print resolved
 Compose configuration, Docker inspection environment or the private operator
-file into tickets/logs. `./hermione config` only validates silently.
+file into tickets/logs. `./lucid config` only validates silently.
 
 The model profile is an **existing operator-managed OpenAI-compatible endpoint**,
 not a bundled accelerator choice. Configure `EMBEDDING_BASE_URL`, model/dimensions
@@ -248,24 +250,24 @@ not inference quality/throughput. It contacts only the explicitly selected endpo
 
 ## Migration ordering and failure behavior
 
-Use `./hermione start` for every first install and upgrade. It stops API, worker
+Use `./lucid start` for every first install and upgrade. It stops API, worker
 and web, starts/waits for Postgres, runs the explicit one-shot migration command,
 and starts application services **only if migration exits zero**. Migrations run
-Alembic first and then Procrastinate's queue schema. `./hermione migrate` performs
+Alembic first and then Procrastinate's queue schema. `./lucid migrate` performs
 only the stop/database/migration steps. Compose also declares migration-success
 dependencies; startup never hides migrations inside API/worker entrypoints.
 
 A migration failure returns nonzero and leaves API, worker and web stopped,
-while preserving Postgres, volumes and configuration. Inspect `./hermione logs`
+while preserving Postgres, volumes and configuration. Inspect `./lucid logs`
 and the migration output privately. A failed migration may have already committed
 schema changes: there is no automatic schema/image rollback. Resolve the error
 and rerun the matching candidate, or follow the verified backup restore process
 into an isolated target. Never use `docker compose down --volumes` on an install.
 Do not bypass the wrapper with `up --no-deps` in normal operation.
 
-`./hermione stop` preserves all data. `./hermione start` reruns idempotent migrations;
+`./lucid stop` preserves all data. `./lucid start` reruns idempotent migrations;
 container/host restarts use the already selected images and do not pull or rotate
-keys. `./hermione status`, `logs [service]`, and `diagnose` show container status,
+keys. `./lucid status`, `logs [service]`, and `diagnose` show container status,
 bounded Docker logs and D2 readiness respectively. Docker log rotation is 3 x
 10 MB per service. API container health uses `/api/health/live`; missing models
 or a stopped worker make `/api/health/ready` fail without blocking library routes.
@@ -294,7 +296,7 @@ Open `http://127.0.0.1:4173` on the Mac and choose
 SSH to the remote server, so the image's initial loopback suggestion works without
 rebuilding web assets for each hostname. Existing independent desktop/HTTP CLI
 clients can select that same loopback API origin. For MCP, use the
-[MCP guide](https://github.com/sharatvisweswara/hermione/blob/c4a46f7bf90165d80412e66851b52771eea7cfd5/docs/guides/mcp.md)
+[MCP guide](https://github.com/sharatvisweswara/lucid/blob/c4a46f7bf90165d80412e66851b52771eea7cfd5/docs/guides/mcp.md)
 and the fixed `mcp-stdio.sh` launcher. It does not expose a remote HTTP MCP endpoint.
 
 If local ports conflict, use different client-side forwarding ports (for example
@@ -319,9 +321,9 @@ make those externally accessible.
 
 | State | Policy |
 | --- | --- |
-| `${HERMIONE_PROJECT}_database` Docker volume | Required durable Postgres data, corpus bytes, vectors, queue, connector ciphertext and schema. Keep stable project name across release directories. |
+| `${LUCID_PROJECT}_database` Docker volume | Required durable Postgres data, corpus bytes, vectors, queue, connector ciphertext and schema. Keep stable project name across release directories. |
 | Private `operator.env` | Required durable encryption key, DB password, model/provider/OAuth settings; back up privately with database. Never package a live file into install artifacts. |
-| `${HERMIONE_PROJECT}_parser-cache` Docker volume | Rebuildable parser/model assets; shared by migration/API/worker. `DOCLING_CACHE_DIR`, `HF_HOME`, `TORCH_HOME` and `XDG_CACHE_HOME` point under `/var/cache/hermione`. |
+| `${LUCID_PROJECT}_parser-cache` Docker volume | Rebuildable parser/model assets; shared by migration/API/worker. `DOCLING_CACHE_DIR`, `HF_HOME`, `TORCH_HOME` and `XDG_CACHE_HOME` point under `/var/cache/lucid`. |
 | External inference model server | Separately persisted weights/configuration and model IDs/digests; not a Compose-managed cache or backup payload. |
 | `release.env` / original artifact | Retain selected image digests, source revision, architecture, project/port choices and checksums with private deployment records. Keep matching image IDs available for D4 restore. |
 
@@ -334,7 +336,7 @@ HybridChunker also requires tokenizer/config files from
 revision `1110a243fdf4706b3f48f1d95db1a4f5529b4d41`: `config.json`,
 `sentence_bert_config.json`, `special_tokens_map.json`, `tokenizer.json`,
 `tokenizer_config.json`, and `vocab.txt` (698,882 bytes total, no model weights).
-It also selected `DOCLING_ARTIFACTS_PATH=/var/cache/hermione/docling/models` for the
+It also selected `DOCLING_ARTIFACTS_PATH=/var/cache/lucid/docling/models` for the
 downloaded layout/table/OCR assets. Put that setting in the private operator file
 when using this warmed profile; the API and worker must use the same cache.
 
@@ -379,8 +381,8 @@ The artifact includes the D4 script unchanged. From the install directory use:
 
 ```sh
 COMPOSE_ENV_FILES="$PWD/release.env,$PWD/operator.env" \
-python3 backup_restore.py backup --project hermione --compose-file "$PWD/compose.yaml" \
-  --env "$PWD/operator.env" --database hermione --image YOUR_EXACT_INSTALLED_BACKEND_IMAGE \
+python3 backup_restore.py backup --project lucid --compose-file "$PWD/compose.yaml" \
+  --env "$PWD/operator.env" --database lucid --image YOUR_EXACT_INSTALLED_BACKEND_IMAGE \
   --archive /private/backups/library-candidate.tar
 ```
 
@@ -430,11 +432,11 @@ and web
 these are local image IDs, not published registry manifest digests:
 
 ```sh
-HERMIONE_BUNDLE_TEST_BACKEND=hermione-d3-bundle-smoke-api \
-HERMIONE_BUNDLE_TEST_WEB=hermione-d3-bundle-smoke-web deploy/verify-bundle.sh
+LUCID_BUNDLE_TEST_BACKEND=lucid-d3-bundle-smoke-api \
+LUCID_BUNDLE_TEST_WEB=lucid-d3-bundle-smoke-web deploy/verify-bundle.sh
 deploy/verify-cold-install.sh
 actionlint .github/workflows/server-images.yml
-shellcheck deploy/hermione deploy/verify-bundle.sh deploy/verify-cold-install.sh
+shellcheck deploy/lucid deploy/verify-bundle.sh deploy/verify-cold-install.sh
 ```
 
 Both amd64/arm64 **template** artifacts also passed `compose config --quiet` and
@@ -447,21 +449,21 @@ The final narrow D4 bundle backup smoke passed with the unchanged script from
 mode-0600 archive, all backup payload checksums, the exact operator file including
 JSON CORS, source API/worker resume, API bootstrap availability and retained
 worker credential decryptability. The disposable project was
-`hermione-bundle-1794726615-57701`; its containers, volumes and private fixture
+`lucid-bundle-1794726615-57701`; its containers, volumes and private fixture
 files were removed. It reused the same backend/web image IDs above and Postgres
 local image ID
 `sha256:ea96e1a928194d1e68177f53a4d05cf972ce6bbf2eeff6d7e94b447b95c6395c`.
 No image builds, pulls, real sources or paid calls were needed:
 
 ```sh
-HERMIONE_BUNDLE_TEST_BACKEND=hermione-d3-bundle-smoke-api \
-HERMIONE_BUNDLE_TEST_WEB=hermione-d3-bundle-smoke-web \
-HERMIONE_BUNDLE_TEST_BACKUP_ONLY=1 \
-HERMIONE_BUNDLE_TEST_BACKUP_SCRIPT=/Users/sharat/Projects/hermione/scripts/backup_restore/backup_restore.py \
+LUCID_BUNDLE_TEST_BACKEND=lucid-d3-bundle-smoke-api \
+LUCID_BUNDLE_TEST_WEB=lucid-d3-bundle-smoke-web \
+LUCID_BUNDLE_TEST_BACKUP_ONLY=1 \
+LUCID_BUNDLE_TEST_BACKUP_SCRIPT=/Users/sharat/Projects/lucid/scripts/backup_restore/backup_restore.py \
   deploy/verify-bundle.sh
 ```
 
-`HERMIONE_BUNDLE_TEST_BACKUP_ONLY=1` skips the already completed broad lifecycle checks after creating
+`LUCID_BUNDLE_TEST_BACKUP_ONLY=1` skips the already completed broad lifecycle checks after creating
 a fresh synthetic credential fixture. The unchanged current D4 script and guide
 also passed byte-preservation and every install payload checksum check, using
 synthetic registry manifest references solely to exercise packaging. The private

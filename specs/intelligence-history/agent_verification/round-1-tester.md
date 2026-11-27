@@ -129,7 +129,7 @@ fall back to `text[:120].strip()`.
     ("A" * 200, "A" * 120),              # long, no period
 ])
 def test_first_sentence(text, expected):
-    from hermione.intelligence.service import first_sentence
+    from lucid.intelligence.service import first_sentence
     assert first_sentence(text) == expected
 ```
 
@@ -221,7 +221,7 @@ returns JSON. Looking at the existing code: `register_error_handlers` is called;
 **Test:**
 ```python
 async def test_post_chat_answer_raises(client):
-    with patch("hermione.query.service.answer", side_effect=RuntimeError("boom")):
+    with patch("lucid.query.service.answer", side_effect=RuntimeError("boom")):
         resp = await client.post(
             "/api/intelligence/chat",
             json={"messages": [{"role": "user", "content": "hello"}]},

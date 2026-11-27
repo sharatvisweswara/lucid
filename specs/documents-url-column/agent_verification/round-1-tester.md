@@ -12,7 +12,7 @@
 
 #### EC-1: Stream dedup NULL-url wildcard match
 
-**File:** `src/hermione/streams/service.py:87-95`
+**File:** `src/lucid/streams/service.py:87-95`
 
 **Trigger:** An RSS entry has no `url` key in meta (e.g., email, or RSS fallback where `original_link` is also absent) so `url = None`. The plan adds `OR Document.url == url` to the dedup query. In SQLAlchemy, `Document.url == None` compiles to `url IS NULL`, which matches every row whose `url` column is null — i.e., every file, note, and email document. The pre-flight check returns one of them and the real item never gets ingested.
 
@@ -28,7 +28,7 @@
 
 #### EC-2: `process_url_document` does not set `doc.url`
 
-**File:** `src/hermione/ingest/service.py:420-451`
+**File:** `src/lucid/ingest/service.py:420-451`
 
 **Trigger:** User submits a URL via the API. `create_pending_url_document` creates the row (plan says to add `url=url` there). The background worker `process_url_document` then re-fetches and re-runs the pipeline. It sets `doc.raw_content`, `doc.content_type`, and `doc.title`, but the plan does NOT include setting `doc.url` inside `process_url_document`.
 
@@ -48,7 +48,7 @@ More importantly: the plan says `process_url_document` is one of the 4 call site
 
 #### EC-3: `_url_from_meta` with empty string returns None but `""` is truthy in some contexts
 
-**File:** `src/hermione/ingest/service.py` (helper to be added)
+**File:** `src/lucid/ingest/service.py` (helper to be added)
 
 **Trigger:** Some meta dicts carry `{"url": ""}` — e.g., a GitHub PR where `html_url` is absent returns `url = ""` in `_pr_to_acquired_content`. The proposed helper is:
 
@@ -70,7 +70,7 @@ However: if `meta.get("url")` returns `"  "` (whitespace only), the helper store
 
 #### EC-4: `reprocess_document` (non-stream path) never sets `doc.url`
 
-**File:** `src/hermione/ingest/service.py:252-302`
+**File:** `src/lucid/ingest/service.py:252-302`
 
 **Trigger:** `reprocess_document` (the standalone reprocess, not from stream) reconstructs `AcquiredContent` from `doc.source_meta`. It does not set `doc.url`. The spec explicitly excludes this path: "Set `doc.url` alongside `doc.source_meta` in `reprocess_document_from_stream`" — but `reprocess_document` is a separate function.
 
@@ -86,7 +86,7 @@ For a document that was ingested before the migration (so `doc.url` is NULL), a 
 
 #### EC-5: Inbox `url` field is read from `source_meta` at the router layer, not from `doc.url`
 
-**File:** `src/hermione/api/routers/inbox.py:30-58` and `src/hermione/triage/service.py:33-51`
+**File:** `src/lucid/api/routers/inbox.py:30-58` and `src/lucid/triage/service.py:33-51`
 
 **Trigger:** The spec's Phase 2 step 5 says the inbox router gets `url` from `item.source_meta` (short-term). `FeedItem.source_meta` carries the full dict. The `_to_inbox_item` function constructs `InboxDocumentModel`, which is supposed to gain a `url` field. The plan says to do `item.source_meta.get("url") or item.source_meta.get("original_link")` inside the router.
 
@@ -123,7 +123,7 @@ The spec_audit (F8) noted the partial index. The migration plan says "single tra
 
 #### EC-7: RSS full-fetch path meta key collision
 
-**File:** `src/hermione/ingest/streams/rss.py:171-178`
+**File:** `src/lucid/ingest/streams/rss.py:171-178`
 
 **Trigger:** When the full-fetch path succeeds, `acquire_url(link)` returns `AcquiredContent` with `meta={"url": link}`. Then `acquired.meta.update(meta)` is called where `meta` contains `"original_link": link`. After the update, both `"url"` and `"original_link"` are set and point to the same URL.
 
@@ -143,7 +143,7 @@ However: the RSS fallback path sets `meta = {"original_link": link, ...}` with n
 
 #### EC-8: `ingest_and_process` does not set `doc.url` — the field is simply absent in the `Document(...)` constructor call
 
-**File:** `src/hermione/ingest/service.py:173-180`
+**File:** `src/lucid/ingest/service.py:173-180`
 
 **Trigger:** `ingest_and_process` creates the `Document` object without a `url=` kwarg. After Phase 0, `Document.url` defaults to `NULL`. Phase 1 adds `url=_url_from_meta(acquired.meta)` to this call. If that line is omitted from the implementation (easy to miss — the constructor has no validation), every document ingested via `ingest_and_process` will have `url = NULL` regardless of meta.
 

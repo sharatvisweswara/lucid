@@ -99,7 +99,7 @@ def main():
     # The class registry is snapshotted as data, without importing project settings/secrets.
     import ast
 
-    module = ast.parse(Path("src/hermione/understanding/registry.py").read_text())
+    module = ast.parse(Path("src/lucid/understanding/registry.py").read_text())
     registry = next(
         n.value
         for n in module.body
@@ -119,7 +119,7 @@ def main():
         "models": {
             "llama": "llama3.2:3b",
             "nuextract": "numind/nuextract3:Q4_K_M",
-            "classifier": "hermione-d3-8k",
+            "classifier": "lucid-d3-8k",
         },
         "arms": [
             "llama_raw",

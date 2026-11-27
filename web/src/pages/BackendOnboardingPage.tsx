@@ -41,7 +41,7 @@ export function BackendOnboardingPage() {
     try {
       await setBackendOrigin(origin);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Hermione could not connect to that backend.");
+      setError(err instanceof Error ? err.message : "Lucid could not connect to that backend.");
     } finally {
       setTesting(false);
     }
@@ -61,12 +61,12 @@ export function BackendOnboardingPage() {
           id="backend-onboarding-heading"
           className="mt-3 font-display text-display-sm font-semibold text-on-surface"
         >
-          {isReconnect ? "Reconnect Hermione to its backend." : "Point Hermione at a backend."}
+          {isReconnect ? "Reconnect Lucid to its backend." : "Point Lucid at a backend."}
         </h1>
         <p className="mt-3 max-w-lg font-body text-body text-on-surface-variant">
           {isReconnect
-            ? "Hermione could not reach the saved backend. Check that it is running, retry the connection, or choose another backend origin."
-            : "The app is a pure client. Choose the backend origin once, verify it, and Hermione will reconnect there on the next launch."}
+            ? "Lucid could not reach the saved backend. Check that it is running, retry the connection, or choose another backend origin."
+            : "The app is a pure client. Choose the backend origin once, verify it, and Lucid will reconnect there on the next launch."}
         </p>
 
         <form className="mt-8 space-y-3" onSubmit={(event) => void submit(event)} noValidate>
@@ -110,7 +110,7 @@ export function BackendOnboardingPage() {
                   "Checking backend…"
                 ) : (
                   <>
-                    Hermione verifies <code className="font-mono">/api/bootstrap</code> before
+                    Lucid verifies <code className="font-mono">/api/bootstrap</code> before
                     saving.
                   </>
                 )}

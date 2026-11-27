@@ -54,10 +54,10 @@ combine the Ollama entry above with the following command entry in the same arra
   "model": "convaiinnovations/laya",
   "revision": "85cc74ddae6109077ebe2853a9b3077fb6606a78",
   "command": [
-    "/absolute/path/hermione/scripts/decision_eval/.venv/bin/python",
-    "/absolute/path/hermione/scripts/decision_eval/shadow_bridge.py",
+    "/absolute/path/lucid/scripts/decision_eval/.venv/bin/python",
+    "/absolute/path/lucid/scripts/decision_eval/shadow_bridge.py",
     "--adapter", "laya",
-    "--cache", "/absolute/path/hermione/scripts/decision_eval/.cache/hub"
+    "--cache", "/absolute/path/lucid/scripts/decision_eval/.cache/hub"
   ]
 }
 ```

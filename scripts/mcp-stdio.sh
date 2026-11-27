@@ -4,7 +4,7 @@
 set -eu
 
 fail() {
-    echo "Hermione MCP: $*" >&2
+    echo "Lucid MCP: $*" >&2
     exit 64
 }
 
@@ -17,21 +17,21 @@ for filename in release.env operator.env compose.yaml; do
 done
 
 # Pin the install's project even if the SSH environment has COMPOSE_PROJECT_NAME.
-# The generated release format uses exactly one unquoted HERMIONE_PROJECT line.
+# The generated release format uses exactly one unquoted LUCID_PROJECT line.
 project=
 project_found=false
 while IFS= read -r line || [ -n "$line" ]; do
     case "$line" in
-        HERMIONE_PROJECT=*)
-            [ "$project_found" = false ] || fail 'duplicate HERMIONE_PROJECT in release.env.'
-            project=${line#HERMIONE_PROJECT=}
+        LUCID_PROJECT=*)
+            [ "$project_found" = false ] || fail 'duplicate LUCID_PROJECT in release.env.'
+            project=${line#LUCID_PROJECT=}
             project_found=true
             ;;
     esac
 done < "$bundle_dir/release.env"
 case "$project" in
     ''|[!a-z0-9]*|*[!a-z0-9_-]*)
-        fail 'release.env needs one literal HERMIONE_PROJECT=[a-z0-9][a-z0-9_-]*.'
+        fail 'release.env needs one literal LUCID_PROJECT=[a-z0-9][a-z0-9_-]*.'
         ;;
 esac
 
@@ -41,4 +41,4 @@ exec docker compose \
     --env-file "$bundle_dir/operator.env" \
     --file "$bundle_dir/compose.yaml" \
     --project-name "$project" \
-    exec -T --interactive api /app/.venv/bin/hermione-mcp
+    exec -T --interactive api /app/.venv/bin/lucid-mcp

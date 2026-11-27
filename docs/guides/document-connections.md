@@ -12,7 +12,7 @@ without confirming them. Changed evidence requires fresh review.
 **Suggestions** is a separate review list, with pending, confirmed, not-related
 and later tabs. There is no bulk confirmation. **Source updates** shows each
 confirmed participant's own observations, retaining reported date roles and
-Added to Hermione time rather than interpreting ambiguous dates as a chronology.
+Added to Lucid time rather than interpreting ambiguous dates as a chronology.
 
 ## Enable a bounded cohort
 

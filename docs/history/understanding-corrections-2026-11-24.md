@@ -2,7 +2,7 @@
 
 2026-11-24. The user authorized continuing the reviewed pilot plan without
 stopping for routine implementation choices. Phase 2 is implemented, merged into local main and installed in the walkthrough;
-Hermione was relaunched successfully.
+Lucid was relaunched successfully.
 This includes the preceding phase 1 quality fixes. No corpus rerun, hosted model
 call, new source or automatic connection is part of this change.
 
@@ -102,7 +102,7 @@ two preexisting warnings. No inference was needed for correction verification.
   was started. No GitHub push/publication or hosted/private-data disclosure occurred.
 
 A private installation receipt and synthetic verification artifacts are retained
-under Hermione's Application Support directory. All-class-negative and child-move
+under Lucid's Application Support directory. All-class-negative and child-move
 flows were verified through the real isolated API at 1440 and 360 pixels with no
 browser errors. The desktop's particular native-window interaction has not been
 separately user-certified.

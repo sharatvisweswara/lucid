@@ -2,7 +2,7 @@
 
 ## What the user asked for
 
-Add ongoing stream ingestion to hermione: RSS feeds and IMAP email. Each
+Add ongoing stream ingestion to lucid: RSS feeds and IMAP email. Each
 subscribed source is polled on a schedule; new items flow through the existing
 `ingest_and_process` pipeline unchanged. The streams machinery lives upstream of
 acquire and adds four new concerns: subscription state (`streams` table), scheduling
@@ -107,10 +107,10 @@ The design in the architecture doc follows all four of these patterns correctly.
 #### F6. `db_seed` only seeds url/file/note sources; rss and email sources need seeding
 
 - **Spec said:** One shared Source per stream kind (`rss`, `email`).
-- **Problem:** `hermione db seed` hardcodes `("url", "file", "note")`. After the migration,
+- **Problem:** `lucid db seed` hardcodes `("url", "file", "note")`. After the migration,
   stream items tagged with `source_name="rss"` will trigger `_get_or_create_source` inside
   `ingest_and_process`, which creates the source lazily — but only if the DB user has write
-  access and the call path allows it. This is fine, but `hermione db seed` should be updated
+  access and the call path allows it. This is fine, but `lucid db seed` should be updated
   to include `rss` and `email` so the CLI/MCP `list_feeds` output can show source correctly.
 - **Recommendation:** Add `rss` and `email` to the `db_seed` command's source list.
 
@@ -158,9 +158,9 @@ The design in the architecture doc follows all four of these patterns correctly.
   index on just `external_id` for cross-stream lookups (though in practice, threading is always
   within the same stream).
 
-#### F12. `hermione mailbox add` must handle duplicate adds gracefully
+#### F12. `lucid mailbox add` must handle duplicate adds gracefully
 
-- If `hermione mailbox add <host> <user>` is called twice with the same host/user, it should
+- If `lucid mailbox add <host> <user>` is called twice with the same host/user, it should
   update the existing streams row (or print an error) rather than creating a duplicate entry.
 
 ---
@@ -170,7 +170,7 @@ The design in the architecture doc follows all four of these patterns correctly.
 #### F13. Config additions need env-var naming
 
 - Pydantic Settings reads from env vars. New settings like `stream_poll_interval_seconds`
-  become `HERMIONE_STREAM_POLL_INTERVAL_SECONDS` by default (if a prefix is configured) or
+  become `LUCID_STREAM_POLL_INTERVAL_SECONDS` by default (if a prefix is configured) or
   just `STREAM_POLL_INTERVAL_SECONDS`. Verify the env_file mapping is correct and document
   in the phase spec.
 

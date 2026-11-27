@@ -21,7 +21,7 @@ function data(): DocumentUnderstanding {
       id: "body", text: "Order 001 contains Mug. Order 002 contains Cable.", author: null, timestamp: null,
     }] },
     report: {
-      classifier: { model: "hermione-tev-8k", context: 8192 },
+      classifier: { model: "lucid-tev-8k", context: 8192 },
       classification: { status: "succeeded", labels: {
         "commerce.order": { probability: 0.91, cutoff: 0.5, declared: false, decision: "selected", aggregation: "native" },
       } },

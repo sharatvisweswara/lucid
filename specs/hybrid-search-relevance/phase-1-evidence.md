@@ -27,7 +27,7 @@ Observed after implementation: 4 passed in 0.74s.
 Command:
 
 ```bash
-uv run ruff check src/hermione/query/service.py src/hermione/models/knowledge.py tests/test_query_service.py migrations/versions/5d7b8e9c1a2f_search_relevance_fts_indexes.py
+uv run ruff check src/lucid/query/service.py src/lucid/models/knowledge.py tests/test_query_service.py migrations/versions/5d7b8e9c1a2f_search_relevance_fts_indexes.py
 ```
 
 Observed: All checks passed.

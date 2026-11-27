@@ -1,4 +1,4 @@
-# Hermione — Project Scaffold Proposal
+# Lucid — Project Scaffold Proposal
 
 ## Package Management
 

@@ -756,8 +756,8 @@ wheels = [
 ]
 
 [[package]]
-name = "hermione"
-version = "0.1.0"
+name = "lucid"
+version = "0.1.1"
 source = { editable = "." }
 dependencies = [
     { name = "agno" },

@@ -11,9 +11,9 @@ from unittest.mock import AsyncMock, patch
 import pytest
 from sqlalchemy import select, update
 
-from hermione.db import async_session
-from hermione.ingest.streams.imap import ImapMessageMetadata, ImapMetadataPoll
-from hermione.models.knowledge import (
+from lucid.db import async_session
+from lucid.ingest.streams.imap import ImapMessageMetadata, ImapMetadataPoll
+from lucid.models.knowledge import (
     Document,
     EmailMessageLocation,
     Source,
@@ -21,13 +21,13 @@ from hermione.models.knowledge import (
     StreamTriageLedger,
     TriageDisposition,
 )
-from hermione.streams.service import create_stream
+from lucid.streams.service import create_stream
 
 
 @pytest.mark.asyncio
 async def test_metadata_upsert_creates_privacy_safe_skipped_ledger_and_location():
     """An unflagged discovery stores only a recheckable ledger location."""
-    from hermione.triage.service import upsert_email_metadata
+    from lucid.triage.service import upsert_email_metadata
 
     stream = await create_stream(kind=StreamKind.email, url="imap://metadata.example.com")
     record = ImapMessageMetadata(
@@ -61,7 +61,7 @@ async def test_metadata_upsert_creates_privacy_safe_skipped_ledger_and_location(
 @pytest.mark.asyncio
 async def test_metadata_upsert_is_atomic_under_concurrent_observation():
     """Concurrent force-poll reconciliation creates one ledger and one location."""
-    from hermione.triage.service import upsert_email_metadata
+    from lucid.triage.service import upsert_email_metadata
 
     stream = await create_stream(kind=StreamKind.email, url="imap://atomic.example.com")
     record = ImapMessageMetadata(
@@ -90,7 +90,7 @@ async def test_metadata_upsert_is_atomic_under_concurrent_observation():
 @pytest.mark.asyncio
 async def test_metadata_upsert_deduplicates_message_id_locations_and_reopens_on_flag():
     """A flag at any present location changes one ledger row to pending exactly once."""
-    from hermione.triage.service import upsert_email_metadata
+    from lucid.triage.service import upsert_email_metadata
 
     stream = await create_stream(kind=StreamKind.email, url="imap://locations.example.com")
     message_id = "<multi-location@example.com>"
@@ -125,7 +125,7 @@ async def test_metadata_upsert_deduplicates_message_id_locations_and_reopens_on_
 @pytest.mark.asyncio
 async def test_pending_signal_decision_is_monotonic_after_flag_removal():
     """Once observed, capture intent survives a later unflagged metadata refresh."""
-    from hermione.triage.service import upsert_email_metadata
+    from lucid.triage.service import upsert_email_metadata
 
     stream = await create_stream(kind=StreamKind.email, url="imap://monotonic.example.com")
     flagged = ImapMessageMetadata(
@@ -154,7 +154,7 @@ async def test_pending_signal_decision_is_monotonic_after_flag_removal():
 @pytest.mark.asyncio
 async def test_metadata_upsert_preserves_historical_terminal_decisions():
     """Selective discovery must not reinterpret legacy all-mail ledger rows."""
-    from hermione.triage.service import upsert_email_metadata, write_ledger_entry
+    from lucid.triage.service import upsert_email_metadata, write_ledger_entry
 
     stream = await create_stream(kind=StreamKind.email, url="imap://terminal.example.com")
     ledger_id = await write_ledger_entry(
@@ -193,7 +193,7 @@ async def test_claim_pending_email_captures_due_rows_in_oldest_retry_order():
     """Retries claim only due pending work and leave not-yet-due rows untouched."""
     from datetime import UTC, datetime, timedelta
 
-    from hermione.triage.service import claim_pending_email_captures, upsert_email_metadata
+    from lucid.triage.service import claim_pending_email_captures, upsert_email_metadata
 
     stream = await create_stream(kind=StreamKind.email, url="imap://pending.example.com")
     due_id = await upsert_email_metadata(
@@ -224,7 +224,7 @@ async def test_claim_pending_email_captures_due_rows_in_oldest_retry_order():
 @pytest.mark.asyncio
 async def test_pending_rows_without_locations_do_not_starve_claimable_work():
     """The SQL limit applies only after excluding rows that cannot be fetched."""
-    from hermione.triage.service import claim_pending_email_captures, upsert_email_metadata
+    from lucid.triage.service import claim_pending_email_captures, upsert_email_metadata
 
     stream = await create_stream(kind=StreamKind.email, url="imap://claimable.example.com")
     async with async_session() as session:
@@ -253,7 +253,7 @@ async def test_pending_rows_without_locations_do_not_starve_claimable_work():
 @pytest.mark.asyncio
 async def test_concurrent_pending_claimers_receive_one_capture_attempt():
     """Row locking and the lease prevent duplicate body work across force polls."""
-    from hermione.triage.service import claim_pending_email_captures, upsert_email_metadata
+    from lucid.triage.service import claim_pending_email_captures, upsert_email_metadata
 
     stream = await create_stream(kind=StreamKind.email, url="imap://claim-race.example.com")
     ledger_id = await upsert_email_metadata(
@@ -273,7 +273,7 @@ async def test_concurrent_pending_claimers_receive_one_capture_attempt():
 @pytest.mark.asyncio
 async def test_recheck_budget_selects_oldest_location_first():
     """A bounded scan eventually gives the stalest skipped location a turn."""
-    from hermione.triage.service import select_skipped_email_locations, upsert_email_metadata
+    from lucid.triage.service import select_skipped_email_locations, upsert_email_metadata
 
     stream = await create_stream(kind=StreamKind.email, url="imap://fairness.example.com")
     first_id = await upsert_email_metadata(
@@ -305,7 +305,7 @@ async def test_recheck_budget_selects_oldest_location_first():
 @pytest.mark.asyncio
 async def test_completion_rejects_a_non_pending_ledger_transition():
     """A stale capture result cannot overwrite a terminal or skipped decision."""
-    from hermione.triage.service import complete_pending_email_capture, upsert_email_metadata
+    from lucid.triage.service import complete_pending_email_capture, upsert_email_metadata
 
     stream = await create_stream(kind=StreamKind.email, url="imap://completion.example.com")
     ledger_id = await upsert_email_metadata(
@@ -326,7 +326,7 @@ async def test_completion_rejects_a_non_pending_ledger_transition():
 @pytest.mark.asyncio
 async def test_capture_failure_uses_sanitized_backoff_capped_at_24_hours():
     """Per-item retries persist no credential and never exceed the planned cap."""
-    from hermione.triage.service import fail_pending_email_capture, upsert_email_metadata
+    from lucid.triage.service import fail_pending_email_capture, upsert_email_metadata
 
     stream = await create_stream(kind=StreamKind.email, url="imap://backoff.example.com")
     ledger_id = await upsert_email_metadata(
@@ -355,7 +355,7 @@ async def test_capture_failure_uses_sanitized_backoff_capped_at_24_hours():
 @pytest.mark.asyncio
 async def test_uidvalidity_reset_retires_old_locations_before_reconciliation():
     """Old UID namespaces stop participating in rechecks after a mailbox reset."""
-    from hermione.triage.service import (
+    from lucid.triage.service import (
         mark_stale_email_locations,
         select_skipped_email_locations,
         upsert_email_metadata,
@@ -384,7 +384,7 @@ async def test_uidvalidity_reset_retires_old_locations_before_reconciliation():
 @pytest.mark.asyncio
 async def test_starred_poll_never_fetches_a_body_for_unflagged_metadata():
     """The default strategy persists an unflagged message without AI/body work."""
-    from hermione.streams.service import _poll_email_stream
+    from lucid.streams.service import _poll_email_stream
 
     stream = await create_stream(
         kind=StreamKind.email,
@@ -399,17 +399,17 @@ async def test_starred_poll_never_fetches_a_body_for_unflagged_metadata():
 
     with (
         patch(
-            "hermione.streams.service.resolve_stream_secret",
+            "lucid.streams.service.resolve_stream_secret",
             new=AsyncMock(return_value="secret"),
         ),
-        patch("hermione.ingest.streams.imap.connect_imap", new=AsyncMock(return_value=conn)),
+        patch("lucid.ingest.streams.imap.connect_imap", new=AsyncMock(return_value=conn)),
         patch(
-            "hermione.ingest.streams.imap.poll_imap_metadata",
+            "lucid.ingest.streams.imap.poll_imap_metadata",
             new=AsyncMock(return_value=metadata),
         ),
-        patch("hermione.ingest.streams.imap.refresh_imap_flags", new=AsyncMock(return_value={})),
-        patch("hermione.streams.service._capture_pending_email", new=AsyncMock()) as capture,
-        patch("hermione.streams.service.record_stream_success", new=AsyncMock()),
+        patch("lucid.ingest.streams.imap.refresh_imap_flags", new=AsyncMock(return_value={})),
+        patch("lucid.streams.service._capture_pending_email", new=AsyncMock()) as capture,
+        patch("lucid.streams.service.record_stream_success", new=AsyncMock()),
     ):
         await _poll_email_stream(stream)
 
@@ -427,15 +427,15 @@ async def test_starred_poll_never_fetches_a_body_for_unflagged_metadata():
 @pytest.mark.asyncio
 async def test_disabled_email_stream_does_not_enter_the_poller():
     """A force-poll job queued before disablement must become a no-op."""
-    from hermione.models.knowledge import Stream
-    from hermione.streams.service import poll_email_stream
+    from lucid.models.knowledge import Stream
+    from lucid.streams.service import poll_email_stream
 
     stream = await create_stream(kind=StreamKind.email, url="imap://disabled.example.com")
     async with async_session() as session:
         await session.execute(update(Stream).where(Stream.id == stream.id).values(enabled=False))
         await session.commit()
 
-    with patch("hermione.streams.service._poll_email_stream", new=AsyncMock()) as poller:
+    with patch("lucid.streams.service._poll_email_stream", new=AsyncMock()) as poller:
         await poll_email_stream(stream)
 
     poller.assert_not_awaited()
@@ -444,7 +444,7 @@ async def test_disabled_email_stream_does_not_enter_the_poller():
 @pytest.mark.asyncio
 async def test_selective_poll_counts_multiple_mailbox_errors_as_one_failed_poll():
     """Failure thresholds count consecutive polls, not mailboxes within one poll."""
-    from hermione.streams.service import _poll_email_stream
+    from lucid.streams.service import _poll_email_stream
 
     stream = await create_stream(
         kind=StreamKind.email,
@@ -458,16 +458,16 @@ async def test_selective_poll_counts_multiple_mailbox_errors_as_one_failed_poll(
 
     with (
         patch(
-            "hermione.streams.service.resolve_stream_secret",
+            "lucid.streams.service.resolve_stream_secret",
             new=AsyncMock(return_value="secret"),
         ),
-        patch("hermione.ingest.streams.imap.connect_imap", new=AsyncMock(return_value=conn)),
+        patch("lucid.ingest.streams.imap.connect_imap", new=AsyncMock(return_value=conn)),
         patch(
-            "hermione.ingest.streams.imap.poll_imap_metadata",
+            "lucid.ingest.streams.imap.poll_imap_metadata",
             new=AsyncMock(side_effect=RuntimeError("mailbox unavailable")),
         ),
-        patch("hermione.streams.service.record_stream_failure", new=AsyncMock()) as failure,
-        patch("hermione.streams.service.record_stream_success", new=AsyncMock()) as success,
+        patch("lucid.streams.service.record_stream_failure", new=AsyncMock()) as failure,
+        patch("lucid.streams.service.record_stream_success", new=AsyncMock()) as success,
     ):
         await _poll_email_stream(stream)
 
@@ -478,8 +478,8 @@ async def test_selective_poll_counts_multiple_mailbox_errors_as_one_failed_poll(
 @pytest.mark.asyncio
 async def test_pending_capture_completes_existing_document_without_second_ingest():
     """The post-document crash boundary links an existing document and skips enrichment."""
-    from hermione.streams.service import _capture_pending_email
-    from hermione.triage.service import claim_pending_email_captures, upsert_email_metadata
+    from lucid.streams.service import _capture_pending_email
+    from lucid.triage.service import claim_pending_email_captures, upsert_email_metadata
 
     stream = await create_stream(
         kind=StreamKind.email,
@@ -508,7 +508,7 @@ async def test_pending_capture_completes_existing_document_without_second_ingest
         )
         await session.commit()
 
-    with patch("hermione.streams.service.ingest_stream_item", new=AsyncMock()) as ingest:
+    with patch("lucid.streams.service.ingest_stream_item", new=AsyncMock()) as ingest:
         result = await _capture_pending_email(stream, claims[0], conn=SimpleNamespace())
 
     ingest.assert_not_awaited()
@@ -524,7 +524,7 @@ async def test_pending_capture_completes_existing_document_without_second_ingest
 @pytest.mark.asyncio
 async def test_signal_recheck_fetches_flags_only_and_never_a_message_body():
     """Rechecks must use a flags-only UID FETCH over a quoted logical mailbox."""
-    from hermione.ingest.streams.imap import refresh_imap_flags
+    from lucid.ingest.streams.imap import refresh_imap_flags
 
     conn = SimpleNamespace(
         select=AsyncMock(
@@ -553,7 +553,7 @@ async def test_signal_recheck_fetches_flags_only_and_never_a_message_body():
 @pytest.mark.asyncio
 async def test_signal_recheck_rejects_a_stale_uidvalidity_namespace():
     """An old locator UID must never be interpreted in a replacement mailbox epoch."""
-    from hermione.ingest.streams.imap import refresh_imap_flags
+    from lucid.ingest.streams.imap import refresh_imap_flags
 
     conn = SimpleNamespace(
         select=AsyncMock(
@@ -573,8 +573,8 @@ async def test_signal_recheck_rejects_a_stale_uidvalidity_namespace():
 @pytest.mark.asyncio
 async def test_selective_body_capture_validates_uidvalidity_and_uses_peek():
     """Claimed bodies are read from the recorded UID namespace without setting Seen."""
-    from hermione.streams.service import _capture_pending_email
-    from hermione.triage.service import claim_pending_email_captures, upsert_email_metadata
+    from lucid.streams.service import _capture_pending_email
+    from lucid.triage.service import claim_pending_email_captures, upsert_email_metadata
 
     stream = await create_stream(kind=StreamKind.email, url="imap://body.example.com")
     ledger_id = await upsert_email_metadata(
@@ -600,18 +600,18 @@ async def test_selective_body_capture_validates_uidvalidity_and_uses_peek():
 
     with (
         patch(
-            "hermione.ingest.streams.imap.acquire_email_message",
+            "lucid.ingest.streams.imap.acquire_email_message",
             new=AsyncMock(return_value=acquired),
         ),
         patch(
-            "hermione.streams.service.ingest_stream_item",
+            "lucid.streams.service.ingest_stream_item",
             new=AsyncMock(return_value=document_id),
         ),
         patch(
-            "hermione.streams.service.ingest_email_attachments", new=AsyncMock(return_value=[])
+            "lucid.streams.service.ingest_email_attachments", new=AsyncMock(return_value=[])
         ) as attachments,
         patch(
-            "hermione.triage.service.complete_pending_email_capture", new=AsyncMock()
+            "lucid.triage.service.complete_pending_email_capture", new=AsyncMock()
         ) as complete,
     ):
         result = await _capture_pending_email(stream, claim, conn=conn)
@@ -630,7 +630,7 @@ async def test_selective_body_capture_validates_uidvalidity_and_uses_peek():
 @pytest.mark.asyncio
 async def test_explicit_capture_all_retains_the_existing_triage_poller():
     """Only an explicit opt-in reaches the legacy all-mail path."""
-    from hermione.streams.service import _poll_email_stream
+    from lucid.streams.service import _poll_email_stream
 
     stream = await create_stream(
         kind=StreamKind.email,
@@ -638,9 +638,9 @@ async def test_explicit_capture_all_retains_the_existing_triage_poller():
         config={"email_capture": {"strategy": "all"}},
     )
     with (
-        patch("hermione.streams.service._poll_all_email_stream", new=AsyncMock()) as all_poller,
+        patch("lucid.streams.service._poll_all_email_stream", new=AsyncMock()) as all_poller,
         patch(
-            "hermione.streams.service._poll_selective_email_stream", new=AsyncMock()
+            "lucid.streams.service._poll_selective_email_stream", new=AsyncMock()
         ) as selective,
     ):
         await _poll_email_stream(stream)

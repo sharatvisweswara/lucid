@@ -10,19 +10,19 @@ from urllib.request import Request, urlopen
 
 import pytest
 
-from hermione.config import settings
-from hermione.db import async_session
-from hermione.embed import embed_query
-from hermione.models.knowledge import Chunk, Document, DocumentStatus, Source, Summary
+from lucid.config import settings
+from lucid.db import async_session
+from lucid.embed import embed_query
+from lucid.models.knowledge import Chunk, Document, DocumentStatus, Source, Summary
 
-_OPT_IN_ENV = "HERMIONE_OLLAMA_E2E"
+_OPT_IN_ENV = "LUCID_OLLAMA_E2E"
 _RETRIEVAL_TOOLS = {"retrieve_context", "search_documents"}
 _QUESTION = (
-    "Use Hermione's retrieve_context tool before answering this corpus question: "
-    "What is the Hermione smoke-test constellation codeword?"
+    "Use Lucid's retrieve_context tool before answering this corpus question: "
+    "What is the Lucid smoke-test constellation codeword?"
 )
 _CORPUS_TEXT = (
-    "The Hermione smoke-test constellation codeword is ORBIT-417. "
+    "The Lucid smoke-test constellation codeword is ORBIT-417. "
     "This sentence is seeded only for the real Ollama chat smoke test."
 )
 
@@ -110,7 +110,7 @@ async def _seed_corpus_document() -> Document:
         await session.flush()
 
         document = Document(
-            title="Hermione Ollama smoke corpus",
+            title="Lucid Ollama smoke corpus",
             content_type="text/plain",
             normalized_content=_CORPUS_TEXT,
             source_id=source.id,
@@ -136,7 +136,7 @@ async def _seed_corpus_document() -> Document:
 
 async def test_ollama_chat_retrieves_and_persists_citations():
     """A real Ollama turn must call retrieval and persist its evidence citation."""
-    from hermione.chat.service import create_conversation, get_conversation
+    from lucid.chat.service import create_conversation, get_conversation
 
     document = await _seed_corpus_document()
     conversation = await create_conversation(_QUESTION)

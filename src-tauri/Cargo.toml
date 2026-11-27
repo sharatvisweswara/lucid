@@ -1,12 +1,12 @@
 [package]
-name = "hermione-tauri"
-version = "0.1.0"
-description = "Hermione desktop shell"
-authors = ["Hermione"]
+name = "lucid-tauri"
+version = "0.1.1"
+description = "Lucid desktop shell"
+authors = ["Lucid"]
 edition = "2021"
 
 [[bin]]
-name = "hermione"
+name = "lucid"
 path = "src/main.rs"
 
 [build-dependencies]

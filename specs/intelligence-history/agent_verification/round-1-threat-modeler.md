@@ -25,7 +25,7 @@ user message to pass to `answer()`. It assumes the caller is the browser UI
 and that message content is benign user input.
 
 **How an attacker violates this:** The API has no auth. Any process on
-localhost that can reach port 8000 (or whatever `HERMIONE_API_PORT` is set
+localhost that can reach port 8000 (or whatever `LUCID_API_PORT` is set
 to) can POST to `/intelligence/chat`. In dev mode the CORS policy only
 restricts browser clients — non-browser callers (curl, scripts, malicious
 local processes) bypass CORS entirely. A caller can send:

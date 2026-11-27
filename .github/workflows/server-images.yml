@@ -57,14 +57,14 @@ jobs:
           PY
           python3 -m py_compile deploy/package.py deploy/provision.py deploy/verify-publication.py
           python3 deploy/test-publication-policy.py
-          sh -n deploy/hermione deploy/verify-bundle.sh deploy/verify-cold-install.sh
+          sh -n deploy/lucid deploy/verify-bundle.sh deploy/verify-cold-install.sh
           deploy/verify-cold-install.sh
       - name: Preflight personal private publication before image builds
         if: github.event_name == 'workflow_dispatch' && inputs.publish
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          HERMIONE_PACKAGE_READ_TOKEN: ${{ secrets.HERMIONE_PACKAGE_READ_TOKEN }}
-          HERMIONE_PUBLICATION_ENABLED: ${{ vars.HERMIONE_PUBLICATION_ENABLED }}
+          LUCID_PACKAGE_READ_TOKEN: ${{ secrets.LUCID_PACKAGE_READ_TOKEN }}
+          LUCID_PUBLICATION_ENABLED: ${{ vars.LUCID_PUBLICATION_ENABLED }}
           VERSION: ${{ inputs.version }}
           REVISION: ${{ inputs.source_revision }}
         run: |
@@ -74,7 +74,7 @@ jobs:
         if: always() && github.event_name == 'workflow_dispatch' && inputs.publish
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: hermione-${{ inputs.version }}-arm64-preflight
+          name: lucid-${{ inputs.version }}-arm64-preflight
           path: artifacts/privacy-early-preflight.json
           if-no-files-found: warn
           retention-days: 30
@@ -116,7 +116,7 @@ jobs:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
     concurrency:
-      group: hermione-personal-private-publication
+      group: lucid-personal-private-publication
       cancel-in-progress: false
     permissions:
       contents: read
@@ -137,8 +137,8 @@ jobs:
       - name: Recheck personal private destination and unused candidate version
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          HERMIONE_PACKAGE_READ_TOKEN: ${{ secrets.HERMIONE_PACKAGE_READ_TOKEN }}
-          HERMIONE_PUBLICATION_ENABLED: ${{ vars.HERMIONE_PUBLICATION_ENABLED }}
+          LUCID_PACKAGE_READ_TOKEN: ${{ secrets.LUCID_PACKAGE_READ_TOKEN }}
+          LUCID_PUBLICATION_ENABLED: ${{ vars.LUCID_PUBLICATION_ENABLED }}
           VERSION: ${{ inputs.version }}
           REVISION: ${{ inputs.source_revision }}
         run: |
@@ -152,38 +152,38 @@ jobs:
           platforms: linux/arm64
           push: true
           build-args: |
-            HERMIONE_REVISION=${{ github.sha }}
-            HERMIONE_VERSION=${{ inputs.version }}
-          tags: ghcr.io/sharatvisweswara/hermione-backend:${{ inputs.version }}-arm64
+            LUCID_REVISION=${{ github.sha }}
+            LUCID_VERSION=${{ inputs.version }}
+          tags: ghcr.io/sharatvisweswara/lucid-backend:${{ inputs.version }}-arm64
           labels: |
-            org.opencontainers.image.source=https://github.com/sharatvisweswara/hermione
+            org.opencontainers.image.source=https://github.com/sharatvisweswara/lucid
             org.opencontainers.image.revision=${{ github.sha }}
             org.opencontainers.image.version=${{ inputs.version }}
           provenance: mode=max
           sbom: generator=docker/buildkit-syft-scanner@sha256:873a7458c3c8ac8e32c7b796c10e1600b07b963d2aa000a72a2d97aaaa2d6315
           cache-from: type=gha,scope=server-backend-${{ inputs.platform }}
-      - name: Verify published hermione-backend privacy and digest
+      - name: Verify published lucid-backend privacy and digest
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          HERMIONE_PACKAGE_READ_TOKEN: ${{ secrets.HERMIONE_PACKAGE_READ_TOKEN }}
-          HERMIONE_PUBLICATION_ENABLED: ${{ vars.HERMIONE_PUBLICATION_ENABLED }}
+          LUCID_PACKAGE_READ_TOKEN: ${{ secrets.LUCID_PACKAGE_READ_TOKEN }}
+          LUCID_PUBLICATION_ENABLED: ${{ vars.LUCID_PUBLICATION_ENABLED }}
           VERSION: ${{ inputs.version }}
           REVISION: ${{ inputs.source_revision }}
           DIGEST: ${{ steps.backend.outputs.digest }}
         run: |
           python3 deploy/verify-publication.py --phase post --version "$VERSION" \
-            --revision "$REVISION" --package hermione-backend --digest "$DIGEST" \
+            --revision "$REVISION" --package lucid-backend --digest "$DIGEST" \
             --evidence artifacts/privacy-backend.json
       - name: Recheck web destination immediately before its push
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          HERMIONE_PACKAGE_READ_TOKEN: ${{ secrets.HERMIONE_PACKAGE_READ_TOKEN }}
-          HERMIONE_PUBLICATION_ENABLED: ${{ vars.HERMIONE_PUBLICATION_ENABLED }}
+          LUCID_PACKAGE_READ_TOKEN: ${{ secrets.LUCID_PACKAGE_READ_TOKEN }}
+          LUCID_PUBLICATION_ENABLED: ${{ vars.LUCID_PUBLICATION_ENABLED }}
           VERSION: ${{ inputs.version }}
           REVISION: ${{ inputs.source_revision }}
         run: |
           python3 deploy/verify-publication.py --phase pre --version "$VERSION" \
-            --revision "$REVISION" --package hermione-web --evidence artifacts/privacy-web-preflight.json
+            --revision "$REVISION" --package lucid-web --evidence artifacts/privacy-web-preflight.json
       - name: Publish selected web platform
         id: web
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
@@ -193,34 +193,34 @@ jobs:
           platforms: linux/arm64
           push: true
           build-args: |
-            HERMIONE_REVISION=${{ github.sha }}
-            HERMIONE_VERSION=${{ inputs.version }}
-          tags: ghcr.io/sharatvisweswara/hermione-web:${{ inputs.version }}-arm64
+            LUCID_REVISION=${{ github.sha }}
+            LUCID_VERSION=${{ inputs.version }}
+          tags: ghcr.io/sharatvisweswara/lucid-web:${{ inputs.version }}-arm64
           labels: |
-            org.opencontainers.image.source=https://github.com/sharatvisweswara/hermione
+            org.opencontainers.image.source=https://github.com/sharatvisweswara/lucid
             org.opencontainers.image.revision=${{ github.sha }}
             org.opencontainers.image.version=${{ inputs.version }}
           provenance: mode=max
           sbom: generator=docker/buildkit-syft-scanner@sha256:873a7458c3c8ac8e32c7b796c10e1600b07b963d2aa000a72a2d97aaaa2d6315
           cache-from: type=gha,scope=server-web-${{ inputs.platform }}
-      - name: Verify published hermione-web privacy and digest
+      - name: Verify published lucid-web privacy and digest
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          HERMIONE_PACKAGE_READ_TOKEN: ${{ secrets.HERMIONE_PACKAGE_READ_TOKEN }}
-          HERMIONE_PUBLICATION_ENABLED: ${{ vars.HERMIONE_PUBLICATION_ENABLED }}
+          LUCID_PACKAGE_READ_TOKEN: ${{ secrets.LUCID_PACKAGE_READ_TOKEN }}
+          LUCID_PUBLICATION_ENABLED: ${{ vars.LUCID_PUBLICATION_ENABLED }}
           VERSION: ${{ inputs.version }}
           REVISION: ${{ inputs.source_revision }}
           DIGEST: ${{ steps.web.outputs.digest }}
         run: |
           python3 deploy/verify-publication.py --phase post --version "$VERSION" \
-            --revision "$REVISION" --package hermione-web --digest "$DIGEST" \
+            --revision "$REVISION" --package lucid-web --digest "$DIGEST" \
             --evidence artifacts/privacy-web.json
       - name: Assemble immutable install artifact
         env:
           VERSION: ${{ inputs.version }}
           PLATFORM: linux/arm64
-          BACKEND: ghcr.io/sharatvisweswara/hermione-backend@${{ steps.backend.outputs.digest }}
-          WEB: ghcr.io/sharatvisweswara/hermione-web@${{ steps.web.outputs.digest }}
+          BACKEND: ghcr.io/sharatvisweswara/lucid-backend@${{ steps.backend.outputs.digest }}
+          WEB: ghcr.io/sharatvisweswara/lucid-web@${{ steps.web.outputs.digest }}
         run: |
           python3 deploy/package.py --version "$VERSION" --platform "$PLATFORM" \
             --backend "$BACKEND" --web "$WEB" --output artifacts/install.tar.gz
@@ -228,7 +228,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
-          name: hermione-${{ inputs.version }}-arm64-install
+          name: lucid-${{ inputs.version }}-arm64-install
           path: artifacts/
           if-no-files-found: error
           retention-days: 30

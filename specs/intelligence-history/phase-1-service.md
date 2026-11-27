@@ -3,13 +3,13 @@
 ## Goal
 
 Implement `record_session` (upsert) and `list_recent` (query) functions in a new
-`hermione.intelligence` service module.
+`lucid.intelligence` service module.
 
 ## Scope
 
 **In:**
-- `src/hermione/intelligence/__init__.py` (new, empty)
-- `src/hermione/intelligence/service.py` (new — record_session, list_recent, first_sentence)
+- `src/lucid/intelligence/__init__.py` (new, empty)
+- `src/lucid/intelligence/service.py` (new — record_session, list_recent, first_sentence)
 
 **Out (explicitly):**
 - API routes (Phase 2)
@@ -17,8 +17,8 @@ Implement `record_session` (upsert) and `list_recent` (query) functions in a new
 
 ## Files to be modified (exhaustive)
 
-- `src/hermione/intelligence/__init__.py` — package marker
-- `src/hermione/intelligence/service.py` — service functions
+- `src/lucid/intelligence/__init__.py` — package marker
+- `src/lucid/intelligence/service.py` — service functions
 
 ## Tests to be added (all already in test_intelligence.py from Phase 0 commit)
 
@@ -41,4 +41,4 @@ Implement `record_session` (upsert) and `list_recent` (query) functions in a new
 
 | Action | Time | Data risk |
 |---|---|---|
-| Delete `src/hermione/intelligence/` directory | 1 min | None — DB not touched |
+| Delete `src/lucid/intelligence/` directory | 1 min | None — DB not touched |

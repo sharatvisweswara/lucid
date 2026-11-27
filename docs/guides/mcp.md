@@ -1,9 +1,9 @@
 # MCP Server
 
-Hermione exposes 18 tools through the existing Python MCP stdio server, with
+Lucid exposes 18 tools through the existing Python MCP stdio server, with
 no resources or prompts. For an independent Mac client, the first private
 connection path launches that server inside the installed backend container
-through SSH. The client needs SSH and its desktop app; it needs no Hermione,
+through SSH. The client needs SSH and its desktop app; it needs no Lucid,
 Python SDK, Postgres credentials or model runtime.
 
 The launcher and local transport checks are implemented. D3 bundle inclusion
@@ -21,18 +21,18 @@ contract, HTTP alternatives and remaining checks.
 The server must already be installed, configured and running through D3's
 operator deployment path. The release artifact must install `mcp-stdio.sh`
 **beside** `release.env`, `operator.env` and `compose.yaml`, for example at
-`/opt/hermione/mcp-stdio.sh`. The D3 packager includes it in that layout.
+`/opt/lucid/mcp-stdio.sh`. The D3 packager includes it in that layout.
 Keep the launcher/config directory writable only by the
 operator; make the launcher executable. Do not install it under a separate
 `bin` directory or run a symlink from elsewhere: it locates its adjacent files
 from its invocation path.
 
 The launcher rejects arguments, requires all three files, reads exactly one
-literal `HERMIONE_PROJECT=<name>` from `release.env`, and pins that project
+literal `LUCID_PROJECT=<name>` from `release.env`, and pins that project
 explicitly. Project names must start with a lowercase letter/digit and contain
 only lowercase letters, digits, `_` or `-`; quoting, expansion and duplicate
 assignments are refused. Env files are never sourced as shell programs. It
-executes only the running `api` service's `/app/.venv/bin/hermione-mcp`, with
+executes only the running `api` service's `/app/.venv/bin/lucid-mcp`, with
 stdin attached and no TTY. It starts no server, worker, migration, build or
 package download. Failed Docker/Compose/container commands preserve their exit
 status and diagnostics on stderr. Keep Docker available in the remote
@@ -46,7 +46,7 @@ for untrusted clients. No system SSH daemon setup is performed by the launcher.
 A dedicated local alias avoids a forwarding-only profile:
 
 ```sshconfig
-Host hermione-server
+Host lucid-server
     HostName your-private-server
     User your-operator
     IdentityFile ~/.ssh/id_ed25519
@@ -69,7 +69,7 @@ adding the desktop config:
 
 ```sh
 /usr/bin/ssh -T -o BatchMode=yes -o StrictHostKeyChecking=yes \
-  -o ClearAllForwardings=yes hermione-server true
+  -o ClearAllForwardings=yes lucid-server true
 ```
 
 Unknown/changed keys or unavailable credentials must fail immediately with an
@@ -85,7 +85,7 @@ replacing the alias and fixed remote launcher path with the installed values:
 ```json
 {
   "mcpServers": {
-    "hermione": {
+    "lucid": {
       "command": "/usr/bin/ssh",
       "args": [
         "-T", "-a", "-x",
@@ -95,7 +95,7 @@ replacing the alias and fixed remote launcher path with the installed values:
         "-o", "ConnectTimeout=10",
         "-o", "ServerAliveInterval=15",
         "-o", "ServerAliveCountMax=3",
-        "hermione-server", "/opt/hermione/mcp-stdio.sh"
+        "lucid-server", "/opt/lucid/mcp-stdio.sh"
       ]
     }
   }
@@ -115,7 +115,7 @@ Use this in the Mac's `~/.cursor/mcp.json` (or a private project MCP config):
 ```json
 {
   "mcpServers": {
-    "hermione": {
+    "lucid": {
       "type": "stdio",
       "command": "/usr/bin/ssh",
       "args": [
@@ -126,7 +126,7 @@ Use this in the Mac's `~/.cursor/mcp.json` (or a private project MCP config):
         "-o", "ConnectTimeout=10",
         "-o", "ServerAliveInterval=15",
         "-o", "ServerAliveCountMax=3",
-        "hermione-server", "/opt/hermione/mcp-stdio.sh"
+        "lucid-server", "/opt/lucid/mcp-stdio.sh"
       ]
     }
   }
@@ -134,7 +134,7 @@ Use this in the Mac's `~/.cursor/mcp.json` (or a private project MCP config):
 ```
 
 [Cursor documents local stdio and Streamable HTTP](https://cursor.com/docs/mcp).
-This first path uses stdio for both named desktops. Hermione currently mounts
+This first path uses stdio for both named desktops. Lucid currently mounts
 no HTTP MCP endpoint; a Cursor URL entry is not supported by this launcher.
 Do not infer cloud-agent/private-network behavior from desktop support.
 
@@ -185,8 +185,8 @@ ingestion; cancellation/disconnect does not promise rollback.
 
 ## Local development
 
-From a configured backend checkout, `task mcp` or `uv run hermione-mcp` starts
-the existing stdio server. The entry point remains `hermione.mcp.server:main`.
+From a configured backend checkout, `task mcp` or `uv run lucid-mcp` starts
+the existing stdio server. The entry point remains `lucid.mcp.server:main`.
 This developer path has the full backend/database dependencies; the remote Mac
 connection above does not. Neither command runs a daemon listening on a port.
 

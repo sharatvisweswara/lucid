@@ -3,7 +3,7 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from hermione.ingest.normalize import normalize
+from lucid.ingest.normalize import normalize
 
 
 def _text_pdf(text: str) -> bytes:
@@ -42,7 +42,7 @@ def _text_pdf(text: str) -> bytes:
 
 
 def main() -> None:
-    marker = "Hermione PDF runtime check"
+    marker = "Lucid PDF runtime check"
     with TemporaryDirectory() as directory:
         pdf_path = Path(directory) / "runtime-check.pdf"
         pdf_path.write_bytes(_text_pdf(marker))

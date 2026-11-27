@@ -35,10 +35,10 @@ WORKDIR /app
 
 COPY --from=builder /app /app
 
-ARG HERMIONE_REVISION=unknown
-ARG HERMIONE_VERSION=dev
-LABEL org.opencontainers.image.source="https://github.com/sharatvisweswara/hermione" \
-      org.opencontainers.image.revision="${HERMIONE_REVISION}" \
-      org.opencontainers.image.version="${HERMIONE_VERSION}"
+ARG LUCID_REVISION=unknown
+ARG LUCID_VERSION=dev
+LABEL org.opencontainers.image.source="https://github.com/sharatvisweswara/lucid" \
+      org.opencontainers.image.revision="${LUCID_REVISION}" \
+      org.opencontainers.image.version="${LUCID_VERSION}"
 
 EXPOSE 8000

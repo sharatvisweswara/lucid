@@ -14,7 +14,7 @@
     {
       "id": "TM-9",
       "verdict": "FIXED",
-      "evidence": "Phase 1 fetch_feed spec says SSRF guard runs at fetch time (not just subscription time), resolves hostname and validates IP before opening connection. Decisions section confirms guard runs at subscription time AND at each fetch, covering add_feed MCP tool, hermione feed add CLI, and fetch_feed in rss.py."
+      "evidence": "Phase 1 fetch_feed spec says SSRF guard runs at fetch time (not just subscription time), resolves hostname and validates IP before opening connection. Decisions section confirms guard runs at subscription time AND at each fetch, covering add_feed MCP tool, lucid feed add CLI, and fetch_feed in rss.py."
     }
   ],
   "findings": []

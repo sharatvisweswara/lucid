@@ -13,7 +13,7 @@ Evidence: The architecture diagram now shows `ingest_email_message(stream_id, ma
 ### TM-9 (MEDIUM) — DNS rebinding bypasses single-point SSRF guard
 **Verdict: FIXED**
 
-Evidence: Phase 1 `fetch_feed` spec (step 2) now states: "SSRF guard runs at fetch time (not just at subscription time): resolves hostname, validates resolved IP is not RFC1918/loopback/link-local. Also guards against DNS rebinding." The Decisions section confirms: "SSRF guard runs at subscription time AND at each fetch — guards against DNS rebinding. Applies to `add_feed` MCP tool, `hermione feed add` CLI, and `fetch_feed` in `rss.py` before opening the connection." The dual-guard closes the rebinding window.
+Evidence: Phase 1 `fetch_feed` spec (step 2) now states: "SSRF guard runs at fetch time (not just at subscription time): resolves hostname, validates resolved IP is not RFC1918/loopback/link-local. Also guards against DNS rebinding." The Decisions section confirms: "SSRF guard runs at subscription time AND at each fetch — guards against DNS rebinding. Applies to `add_feed` MCP tool, `lucid feed add` CLI, and `fetch_feed` in `rss.py` before opening the connection." The dual-guard closes the rebinding window.
 
 ## New findings
 

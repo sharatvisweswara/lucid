@@ -4,7 +4,7 @@
 x-teller-files: &teller-files
   type: bind
   source: ${TELLER_CERT_DIRECTORY:?Choose the private Teller certificate directory}
-  target: /run/hermione/teller
+  target: /run/lucid/teller
   read_only: true
   bind:
     create_host_path: false

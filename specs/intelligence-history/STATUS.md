@@ -58,14 +58,14 @@ record_session: INSERT ... ON CONFLICT (mode, query) DO UPDATE SET preview, upda
 | File | Change |
 |---|---|
 | `migrations/versions/c7f2d9e1a4b8_*` | New migration — intelligence_sessions table |
-| `src/hermione/models/knowledge.py` | IntelligenceSession model |
-| `src/hermione/intelligence/__init__.py` | New package |
-| `src/hermione/intelligence/service.py` | record_session, list_recent, first_sentence |
-| `src/hermione/api/schemas.py` | 5 new Pydantic models |
-| `src/hermione/api/routers/intelligence.py` | New router (2 endpoints) |
-| `src/hermione/api/routers/__init__.py` | intelligence added |
-| `src/hermione/api/app.py` | intelligence registered |
-| `src/hermione/api/routers/query.py` | BackgroundTasks + session recording |
+| `src/lucid/models/knowledge.py` | IntelligenceSession model |
+| `src/lucid/intelligence/__init__.py` | New package |
+| `src/lucid/intelligence/service.py` | record_session, list_recent, first_sentence |
+| `src/lucid/api/schemas.py` | 5 new Pydantic models |
+| `src/lucid/api/routers/intelligence.py` | New router (2 endpoints) |
+| `src/lucid/api/routers/__init__.py` | intelligence added |
+| `src/lucid/api/app.py` | intelligence registered |
+| `src/lucid/api/routers/query.py` | BackgroundTasks + session recording |
 | `web/src/pages/IntelligencePage.tsx` | Cache invalidation after submit |
 | `tests/test_intelligence.py` | 20 new tests |
 

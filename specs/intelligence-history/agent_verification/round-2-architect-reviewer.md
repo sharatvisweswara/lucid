@@ -6,7 +6,7 @@ Seven of nine round-1 findings are fully fixed. Two residues (A5, A8) are minor 
 ## Prior Finding Verdicts
 
 ### A1 — FIXED
-Phase 2 Step 3 now explicitly names `src/hermione/api/routers/__init__.py` as a required edit (add `intelligence` to imports and `__all__`), as a distinct step before `app.py`.
+Phase 2 Step 3 now explicitly names `src/lucid/api/routers/__init__.py` as a required edit (add `intelligence` to imports and `__all__`), as a distinct step before `app.py`.
 
 ### A2 — FIXED
 Architecture diagram and Phase 1 implementation requirements both state `record_session` is session-autonomous. Test notes include `await asyncio.sleep(0)` with ASGI lifecycle comment.

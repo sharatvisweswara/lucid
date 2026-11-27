@@ -4,7 +4,7 @@ The shared pipeline uses structured source fields and original acquired text to
 classify content, extract lists of objects, and guide summaries. It applies to
 captured notes/files/URLs, RSS, email, GitHub, Jira and Slack. Source acquisition
 and capture rules stay in stream adapters. Class definitions and summary profiles
-live in `src/hermione/understanding/registry.py`.
+live in `src/lucid/understanding/registry.py`.
 
 The active personal topics are **finance** and **travel**, with object extraction
 for orders and actual travel reservations.
@@ -17,7 +17,7 @@ issues and software releases are deferred. Cutoffs remain 0.5; context remains 8
 
 ## Local configuration
 
-The walkthrough now uses the selected D3 4B alias `hermione-d3-8k` at **8,192
+The walkthrough now uses the selected D3 4B alias `lucid-d3-8k` at **8,192
 tokens**. The original Tev bootstrap recipe below remains available for a fresh
 Tev installation; it does not describe the selected walkthrough classifier. Extraction uses
 `numind/nuextract3:Q4_K_M`; summarization uses the normal configured LLM. There
@@ -26,7 +26,7 @@ and its fixed four-label shadow experiment.
 
 With the source Tev model already cached in Ollama, prepare the app-specific
 Tev variant without loading a model or downloading weights. This optional
-historical recipe does not create `hermione-d3-8k` and is unnecessary for the
+historical recipe does not create `lucid-d3-8k` and is unnecessary for the
 current walkthrough, where that D3 alias is already cached:
 
 ```sh
@@ -38,7 +38,7 @@ Set the API and worker's shared operator configuration:
 ```dotenv
 UNDERSTANDING_ENABLED=true
 UNDERSTANDING_BASE_URL=http://host.docker.internal:11434
-UNDERSTANDING_CLASSIFIER_MODEL=hermione-d3-8k
+UNDERSTANDING_CLASSIFIER_MODEL=lucid-d3-8k
 UNDERSTANDING_CLASSIFIER_CONTEXT=8192
 UNDERSTANDING_EXTRACTOR_MODEL=numind/nuextract3:Q4_K_M
 UNDERSTANDING_TIMEOUT_SECONDS=90
@@ -63,7 +63,7 @@ Model admission is coordinated through a shared, transaction-free database lock.
 Interactive requests take priority over pending background calls. The feature
 does not reset the server's global model settings or forcibly unload unrelated
 models. It does not guarantee exclusion against unrelated applications that do
-not participate in Hermione's admission control. Native classifier questions
+not participate in Lucid's admission control. Native classifier questions
 run sequentially. Classifier and extractor requests set `keep_alive=0`, releasing
 their own model after each request to reduce overlapping residency.
 
@@ -175,10 +175,10 @@ cannot be matched safely after a retry, the saved view stays visible; **Model
 results** exposes the new result separately. New source content or incompatible
 schemas require review. **Your edits** shows before/after values and **Undo edit**.
 If another save or analysis changes the document while the editor is open,
-Hermione rejects the old save and keeps the draft open.
+Lucid rejects the old save and keeps the draft open.
 
 An edit makes the old summary outdated. **Refresh summary** uses the saved view;
-Hermione hides the old summary until a current refresh succeeds. Category filters
+Lucid hides the old summary until a current refresh succeeds. Category filters
 in Library and scoped retrieval use the same saved categories. These controls do
 not confirm connections to other documents or start a library backfill.
 

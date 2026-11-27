@@ -16,22 +16,22 @@ that review.
 
 Slack remains subject to the lower-noise triage and capacity release gate.
 Bounded channel/thread summaries preserve the existing enrichment pipeline and
-avoid treating Hermione as a full Slack archive. The implementation review
+avoid treating Lucid as a full Slack archive. The implementation review
 uses `docs/architecture/personal-streams.md`, `docs/plans/stream-triage.md`, and
 `docs/plans/dev-streams.md` as related design context.
 
 ## User outcome
 
 After the gate is met, a user can connect one Slack workspace read-only, choose
-a small set of channels, and retain only meaningful conversations in Hermione.
-Every 15 minutes, Hermione reads recent activity in explicitly selected channels
+a small set of channels, and retain only meaningful conversations in Lucid.
+Every 15 minutes, Lucid reads recent activity in explicitly selected channels
 and stores only a bounded current summary of each qualifying conversation or
 thread—never individual Slack messages or a raw transcript. A reply, edit, or
 deletion refreshes or removes that summary without producing duplicate
 documents. The user can inspect why a summary was admitted or quarantined, and
-can always keep Slack data out of Hermione by disabling or removing the stream.
+can always keep Slack data out of Lucid by disabling or removing the stream.
 
-Slack is a knowledge signal, not a replacement Slack client: Hermione never
+Slack is a knowledge signal, not a replacement Slack client: Lucid never
 posts, reacts, marks messages read, changes channel membership, sends DMs, or
 attempts to mirror a workspace.
 
@@ -107,7 +107,7 @@ channels and 15-minute, summary-only thread snapshots**.
   explicitly choose `inbox` mode for a very small, proven-useful configuration.
 
 This is useful for remembering conversations the user was involved in, while
-avoiding the false promise that Hermione has complete Slack history.
+avoiding the false promise that Lucid has complete Slack history.
 
 ### Explicit non-goals
 
@@ -262,7 +262,7 @@ than persist a malformed or unbounded result.
 
 The fetched thread body exists only until the source-version/hash, triage, and
 summary result have been committed or discarded. The persisted `raw_content`,
-`normalized_content`, chunks, and generated Hermione summary contain only the
+`normalized_content`, chunks, and generated Lucid summary contain only the
 structured Slack conversation summary. The generic later pipeline may summarize
 that record again, but must never receive the fetched transcript.
 
@@ -302,7 +302,7 @@ Current-state fidelity is the v1 rule, not version history:
 - A deleted reply is omitted from the next regenerated summary and records a
   non-content deletion marker in metadata. If it leaves the thread empty,
   process it as a deleted root.
-- A deleted root deletes the Hermione document (and cascading chunks, summary,
+- A deleted root deletes the Lucid document (and cascading chunks, summary,
   entities, and links), clears `ledger.document_id` and retained content, and
   records a terminal `rejected` ledger row with `decided_by_rule =
   "slack_deleted"`. The ledger retains only identity, timing, and a redacted
@@ -435,7 +435,7 @@ summary, or compute a hash over an incomplete thread. Instead:
    `decided_by_rule = "slack_thread_over_limit"`, a count/version hint, and no
    message payload.
 2. If a previously indexed thread crosses the cap, purge its document and
-   derived rows before recording that decision, so Hermione never presents a
+   derived rows before recording that decision, so Lucid never presents a
    stale summary as current.
 3. Keep only the stable identity, count/version hint, timestamp, and rule. A
    future product-approved cap increase plus an explicit `resync-recent` is
@@ -518,7 +518,7 @@ contract provider-neutral:
   sent to the configured summary model. Setup must clearly distinguish local
   Ollama from an OpenRouter configuration; a user who chooses a remote provider
   is choosing to send the selected-channel thread to that provider transiently
-  for summarization, even though Hermione retains only the summary.
+  for summarization, even though Lucid retains only the summary.
 - Respect the provider's current authorization and retention outcomes: do not
   try to retrieve inaccessible/private/external content through another API, and
   purge detected deletions as described above. The bounded-poll limitation is

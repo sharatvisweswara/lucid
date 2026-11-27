@@ -53,7 +53,7 @@ export function TellerConfig({ onIngested }: { onIngested: () => void }) {
   return <div className="space-y-4">
     <p className="font-body text-body-sm text-on-surface-variant">
       Connect your bank through Teller, then choose the accounts to sync.
-      Hermione reads transactions and balances; it cannot move money.
+      Lucid reads transactions and balances; it cannot move money.
     </p>
     {config.isLoading && <p role="status">Checking bank connection setup…</p>}
     {config.data && !config.data.configured && <p role="status">

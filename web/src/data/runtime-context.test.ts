@@ -10,7 +10,7 @@ import {
 } from "./runtime-context";
 
 const validBootstrap = {
-  product_name: "Hermione",
+  product_name: "Lucid",
   backend_version: "0.1.0",
   api_version: "2026-06-16",
   capabilities: {
@@ -97,7 +97,7 @@ describe("bootstrap probing", () => {
   it("keeps an HTML non-2xx response in the HTTP error state", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn().mockResolvedValue(new Response("<html>not Hermione</html>", { status: 404 })),
+      vi.fn().mockResolvedValue(new Response("<html>not Lucid</html>", { status: 404 })),
     );
 
     await expect(probeBackendOrigin("http://localhost:8000")).rejects.toMatchObject({

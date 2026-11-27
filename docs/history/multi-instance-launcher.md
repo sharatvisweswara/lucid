@@ -44,7 +44,7 @@ For completeness, a comparison of the three credible options:
 | Concurrent write model | MVCC, multiple writers | WAL with one writer at a time | Single-writer |
 | Task-queue coupling | Procrastinate runs natively | No Postgres-backed queue; full rewrite required | Same problem as SQLite |
 
-sqlite-vec becomes worth revisiting only if Hermione later commits to a
+sqlite-vec becomes worth revisiting only if Lucid later commits to a
 zero-dependency desktop app for non-technical users — and even then the
 procrastinate rewrite has to be budgeted explicitly.
 
@@ -164,7 +164,7 @@ than the hardcoded `_DEV_ORIGINS` pointing at port 5173.
 files mounted at `/`. The UI is then same-origin with the API, no CORS config is
 needed, and the port is irrelevant to the UI — it just calls `/api/...` relative
 to its own origin. This removes `_DEV_ORIGINS` from the concern entirely for
-deployed usage and is the recommended path for distributing Hermione to
+deployed usage and is the recommended path for distributing Lucid to
 collaborators. `app.py` would gain an optional `StaticFiles` mount that activates
 when `web/dist/` is present.
 
@@ -187,7 +187,7 @@ Each instance gets:
 - Its own API port
 
 A dev DB reset (`hermione reset --instance dev`) only calls `docker compose
-down -v` with `COMPOSE_PROJECT_NAME=hermione-dev`. The prod volume lives in
+down -v` with `COMPOSE_PROJECT_NAME=lucid-dev`. The prod volume lives in
 `COMPOSE_PROJECT_NAME=hermione-prod` and is untouched.
 
 ## Required code changes
@@ -215,7 +215,7 @@ down -v` with `COMPOSE_PROJECT_NAME=hermione-dev`. The prod volume lives in
 **Tauri native bundle for non-technical users.** A `.dmg` that requires no
 Docker or `uv` would need: embedded Postgres (via a Rust crate such as
 `pg-embed` or a vendored binary), pgvector compiled in, a PyInstaller-frozen
-Python sidecar for the Hermione process, and macOS codesigning/notarization. The
+Python sidecar for the Lucid process, and macOS codesigning/notarization. The
 Python and Postgres packaging alone is weeks of work, and the sqlite-vec option
 (replacing Postgres entirely) doesn't escape that unless the procrastinate
 dependency is also replaced. This is explicitly out of scope here. When the

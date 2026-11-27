@@ -6,8 +6,8 @@ import pytest
 from sqlalchemy import func, select, text
 from sqlalchemy.exc import IntegrityError
 
-from hermione.db import async_session
-from hermione.models.knowledge import (
+from lucid.db import async_session
+from lucid.models.knowledge import (
     Document,
     DocumentStatus,
     EmailMessageLocation,

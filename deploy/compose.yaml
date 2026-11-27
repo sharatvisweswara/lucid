@@ -1,18 +1,18 @@
 # Install artifact: no build contexts, source mounts, or public service ports.
-name: ${HERMIONE_PROJECT:-hermione}
+name: ${LUCID_PROJECT:-lucid}
 x-backend: &backend
-  image: ${HERMIONE_BACKEND_IMAGE:?Select a prebuilt backend image}
-  platform: ${HERMIONE_PLATFORM:?Select linux/amd64 or linux/arm64}
+  image: ${LUCID_BACKEND_IMAGE:?Select a prebuilt backend image}
+  platform: ${LUCID_PLATFORM:?Select linux/amd64 or linux/arm64}
   env_file: operator.env
   environment: &environment
-    DATABASE_URL: postgresql+psycopg://hermione:${HERMIONE_DB_PASSWORD:?Run setup first}@postgres:5432/hermione
-    HERMIONE_API_HOST: 0.0.0.0
-    XDG_CACHE_HOME: /var/cache/hermione
-    HF_HOME: /var/cache/hermione/huggingface
-    TORCH_HOME: /var/cache/hermione/torch
-    DOCLING_CACHE_DIR: /var/cache/hermione/docling
+    DATABASE_URL: postgresql+psycopg://lucid:${LUCID_DB_PASSWORD:?Run setup first}@postgres:5432/lucid
+    LUCID_API_HOST: 0.0.0.0
+    XDG_CACHE_HOME: /var/cache/lucid
+    HF_HOME: /var/cache/lucid/huggingface
+    TORCH_HOME: /var/cache/lucid/torch
+    DOCLING_CACHE_DIR: /var/cache/lucid/docling
   volumes:
-    - parser-cache:/var/cache/hermione
+    - parser-cache:/var/cache/lucid
   extra_hosts:
     - host.docker.internal:host-gateway
   logging: &logging
@@ -23,17 +23,17 @@ x-backend: &backend
 
 services:
   postgres:
-    image: ${HERMIONE_POSTGRES_IMAGE:?Select the bundled Postgres image}
-    platform: ${HERMIONE_PLATFORM}
+    image: ${LUCID_POSTGRES_IMAGE:?Select the bundled Postgres image}
+    platform: ${LUCID_PLATFORM}
     restart: unless-stopped
     environment:
-      POSTGRES_USER: hermione
-      POSTGRES_DB: hermione
-      POSTGRES_PASSWORD: ${HERMIONE_DB_PASSWORD:?Run setup first}
+      POSTGRES_USER: lucid
+      POSTGRES_DB: lucid
+      POSTGRES_PASSWORD: ${LUCID_DB_PASSWORD:?Run setup first}
     volumes:
       - database:/var/lib/postgresql/data
     healthcheck:
-      test: [CMD-SHELL, pg_isready -U hermione -d hermione]
+      test: [CMD-SHELL, pg_isready -U lucid -d lucid]
       interval: 2s
       timeout: 3s
       retries: 30
@@ -57,7 +57,7 @@ services:
       migrate:
         condition: service_completed_successfully
     ports:
-      - "127.0.0.1:${HERMIONE_API_PORT:-8000}:8000"
+      - "127.0.0.1:${LUCID_API_PORT:-8000}:8000"
     # Dependency-free liveness keeps a recoverable library online when models fail.
     healthcheck:
       test: [CMD, /app/.venv/bin/python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health/live', timeout=3)"]
@@ -78,11 +78,11 @@ services:
     stop_grace_period: 60s
 
   web:
-    image: ${HERMIONE_WEB_IMAGE:?Select a prebuilt web image}
-    platform: ${HERMIONE_PLATFORM}
+    image: ${LUCID_WEB_IMAGE:?Select a prebuilt web image}
+    platform: ${LUCID_PLATFORM}
     restart: unless-stopped
     ports:
-      - "127.0.0.1:${HERMIONE_WEB_PORT:-4173}:4173"
+      - "127.0.0.1:${LUCID_WEB_PORT:-4173}:4173"
     logging: *logging
 
 volumes:

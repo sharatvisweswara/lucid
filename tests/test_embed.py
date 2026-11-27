@@ -2,7 +2,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from hermione.embed import embed_query, embed_texts
+from lucid.embed import embed_query, embed_texts
 
 
 def _mock_embedding(dims: int = 768) -> list[float]:
@@ -17,14 +17,14 @@ def _mock_response(texts: list[str]) -> MagicMock:
 
 @pytest.fixture(autouse=True)
 def _reset_client():
-    import hermione.embed as mod
+    import lucid.embed as mod
 
     mod._client = None
     yield
     mod._client = None
 
 
-@patch("hermione.embed._get_client")
+@patch("lucid.embed._get_client")
 async def test_embed_texts(mock_get_client):
     client = AsyncMock()
     client.embeddings.create = AsyncMock(return_value=_mock_response(["single"]))
@@ -37,14 +37,14 @@ async def test_embed_texts(mock_get_client):
     assert client.embeddings.create.await_count == 2
 
 
-@patch("hermione.embed._get_client")
+@patch("lucid.embed._get_client")
 async def test_embed_texts_empty(mock_get_client):
     result = await embed_texts([])
     assert result == []
     mock_get_client.assert_not_called()
 
 
-@patch("hermione.embed._get_client")
+@patch("lucid.embed._get_client")
 async def test_embed_query(mock_get_client):
     client = AsyncMock()
     client.embeddings.create = AsyncMock(return_value=_mock_response(["query"]))

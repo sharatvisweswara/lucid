@@ -2,7 +2,7 @@ import tempfile
 
 import pytest
 
-from hermione.ingest.acquire import acquire_file, acquire_note
+from lucid.ingest.acquire import acquire_file, acquire_note
 
 
 def test_acquire_note():

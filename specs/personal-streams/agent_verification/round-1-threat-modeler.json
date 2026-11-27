@@ -22,7 +22,7 @@
       "file": "architecture",
       "line": null,
       "finding": "The add_feed MCP tool accepts a free-form URL from an AI client with no SSRF constraint. The worker's RSS fetch will connect to whatever host the URL resolves to, including loopback, link-local (169.254.x.x), and RFC1918 private ranges. A confused or prompt-injected AI agent calling add_feed with an internal URL causes the worker to probe internal services. The response content, even if malformed XML, may be written to last_error or logged.",
-      "suggested_fix": "In the RSS adapter's fetch path (and as early validation in the add_feed tool), resolve the URL's host and reject any address in 127.0.0.0/8, ::1, 169.254.0.0/16, 10.0.0.0/8, 172.16.0.0/12, or 192.168.0.0/16. The CLI hermione feed add is lower priority (direct user input), but the MCP tool path requires this guard. Add it as an explicit requirement in the Phase 5 plan."
+      "suggested_fix": "In the RSS adapter's fetch path (and as early validation in the add_feed tool), resolve the URL's host and reject any address in 127.0.0.0/8, ::1, 169.254.0.0/16, 10.0.0.0/8, 172.16.0.0/12, or 192.168.0.0/16. The CLI lucid feed add is lower priority (direct user input), but the MCP tool path requires this guard. Add it as an explicit requirement in the Phase 5 plan."
     },
     {
       "id": "TM-3",
@@ -39,7 +39,7 @@
       "category": "auth",
       "file": "architecture",
       "line": null,
-      "finding": "secret_ref is stored as plaintext in the streams table. If the keyring service name is a predictable constant (e.g., 'hermione') and secret_ref is a user-visible string like 'user@host', anyone with DB read access can trivially reconstruct the exact keyring.get_password call to retrieve the IMAP password. On macOS, after one Keychain approval for the process, no further prompting occurs.",
+      "finding": "secret_ref is stored as plaintext in the streams table. If the keyring service name is a predictable constant (e.g., 'lucid') and secret_ref is a user-visible string like 'user@host', anyone with DB read access can trivially reconstruct the exact keyring.get_password call to retrieve the IMAP password. On macOS, after one Keychain approval for the process, no further prompting occurs.",
       "suggested_fix": "Use a random UUID as secret_ref (not a human-readable identifier). Document the keyring service name constant in the implementation so it is auditable. This is low-friction and closes the trivial enumeration path. Add to Phase 6 plan."
     },
     {

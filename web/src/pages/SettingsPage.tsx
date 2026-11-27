@@ -139,7 +139,7 @@ export function SettingsPage() {
               <section className="rounded-2xl border border-border bg-surface-container-low p-5">
                 <h2 className="text-heading font-semibold">Backend endpoint</h2>
                 <p className="mt-2 text-body text-muted-foreground">
-                  Hermione is running as a separate backend now. This client stores one backend
+                  Lucid is running as a separate backend now. This client stores one backend
                   origin locally and reconnects there on the next launch.
                 </p>
                 <div className="mt-5 space-y-3">

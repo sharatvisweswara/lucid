@@ -1,12 +1,12 @@
 # CLI Reference
 
-Entry point: `hermione` (or `task cli` during development).
+Entry point: `lucid` (or `task cli` during development).
 
 ---
 
 ## ingest
 
-### `hermione ingest file <path>`
+### `lucid ingest file <path>`
 
 Ingest a local file into the knowledge base.
 
@@ -19,12 +19,12 @@ Ingest a local file into the knowledge base.
 **Example**
 
 ```
-hermione ingest file ~/Downloads/paper.pdf
+lucid ingest file ~/Downloads/paper.pdf
 ```
 
 ---
 
-### `hermione ingest url <url>`
+### `lucid ingest url <url>`
 
 Fetch and ingest a URL into the knowledge base.
 
@@ -37,12 +37,12 @@ Fetch and ingest a URL into the knowledge base.
 **Example**
 
 ```
-hermione ingest url https://example.com/article
+lucid ingest url https://example.com/article
 ```
 
 ---
 
-### `hermione ingest note <text>`
+### `lucid ingest note <text>`
 
 Ingest a short text note into the knowledge base.
 
@@ -61,14 +61,14 @@ Ingest a short text note into the knowledge base.
 **Example**
 
 ```
-hermione ingest note "Meeting notes from 2026-06-06" --title "Weekly sync"
+lucid ingest note "Meeting notes from 2026-06-06" --title "Weekly sync"
 ```
 
 ---
 
 ## docs
 
-### `hermione docs list`
+### `lucid docs list`
 
 List all indexed documents, showing ID, title, and processing status.
 
@@ -82,25 +82,25 @@ List all indexed documents, showing ID, title, and processing status.
 **Example**
 
 ```
-hermione docs list
-hermione docs list --status ready --limit 20
+lucid docs list
+lucid docs list --status ready --limit 20
 ```
 
 ---
 
 ## inbox
 
-### `hermione inbox list --segment snoozed`
+### `lucid inbox list --segment snoozed`
 
 List Focus, Archive, or Snoozed Inbox items. Snoozed rows include their canonical
 UTC schedule.
 
-### `hermione inbox snooze <document-id> --until <RFC3339>`
+### `lucid inbox snooze <document-id> --until <RFC3339>`
 
 Snooze an active Inbox item until an absolute future timestamp with an explicit
 UTC offset.
 
-### `hermione inbox unsnooze <document-id> --expected-until <RFC3339>`
+### `lucid inbox unsnooze <document-id> --expected-until <RFC3339>`
 
 Cancel the exact schedule returned by `inbox list`. A stale value safely returns
 a conflict instead of cancelling a newer reminder.
@@ -109,7 +109,7 @@ a conflict instead of cancelling a newer reminder.
 
 ## query
 
-### `hermione query search <query>`
+### `lucid query search <query>`
 
 Search the knowledge base using hybrid retrieval. Returns ranked results with titles, scores, summaries, and best-matching chunk.
 
@@ -129,12 +129,12 @@ Search the knowledge base using hybrid retrieval. Returns ranked results with ti
 **Example**
 
 ```
-hermione query search "transformer attention mechanism" --limit 10 --source url
+lucid query search "transformer attention mechanism" --limit 10 --source url
 ```
 
 ---
 
-### `hermione query answer <question>`
+### `lucid query answer <question>`
 
 Ask a question and receive an answer grounded in the knowledge base. Retrieves relevant chunks as context and generates a response.
 
@@ -154,14 +154,14 @@ Ask a question and receive an answer grounded in the knowledge base. Retrieves r
 **Example**
 
 ```
-hermione query answer "What did the paper say about fine-tuning?" --source file
+lucid query answer "What did the paper say about fine-tuning?" --source file
 ```
 
 ---
 
 ## graph
 
-### `hermione graph entities`
+### `lucid graph entities`
 
 List extracted entities, sorted by document count (most referenced first).
 
@@ -176,13 +176,13 @@ List extracted entities, sorted by document count (most referenced first).
 **Example**
 
 ```
-hermione graph entities --type person --limit 50
-hermione graph entities --query "OpenAI"
+lucid graph entities --type person --limit 50
+lucid graph entities --query "OpenAI"
 ```
 
 ---
 
-### `hermione graph entity <entity-id>`
+### `lucid graph entity <entity-id>`
 
 Show all documents that mention a given entity.
 
@@ -198,12 +198,12 @@ reports the canonical entity ID before showing its documents.
 **Example**
 
 ```
-hermione graph entity 42
+lucid graph entity 42
 ```
 
 ---
 
-### `hermione graph entity merge <source-id> <target-id> --yes`
+### `lucid graph entity merge <source-id> <target-id> --yes`
 
 Merge an exact duplicate source entity into the exact canonical entity to keep.
 This transfers the source's document evidence and retains the source ID as a
@@ -219,13 +219,13 @@ same-source/same-target replay behavior.
 **Example**
 
 ```
-hermione graph entity merge 7 9 --yes
-hermione graph entity merge 7 9 --yes --idempotency-key merge-open-ai-7-9
+lucid graph entity merge 7 9 --yes
+lucid graph entity merge 7 9 --yes --idempotency-key merge-open-ai-7-9
 ```
 
 ---
 
-### `hermione graph entity alias add <entity-id> <name>`
+### `lucid graph entity alias add <entity-id> <name>`
 
 Add an alternate spelling to an exact canonical entity ID. Quote names that
 contain spaces. Alias addition does not change existing document mentions.
@@ -233,12 +233,12 @@ contain spaces. Alias addition does not change existing document mentions.
 **Example**
 
 ```
-hermione graph entity alias add 9 "Open AI Labs"
+lucid graph entity alias add 9 "Open AI Labs"
 ```
 
 ---
 
-### `hermione graph entity alias list <entity-id>`
+### `lucid graph entity alias list <entity-id>`
 
 List manual aliases and retained merged-source spellings. A retired entity ID
 is resolved and reported as its canonical ID.
@@ -246,12 +246,12 @@ is resolved and reported as its canonical ID.
 **Example**
 
 ```
-hermione graph entity alias list 7
+lucid graph entity alias list 7
 ```
 
 ---
 
-### `hermione graph entity alias remove <entity-id> <alias-id> --yes`
+### `lucid graph entity alias remove <entity-id> <alias-id> --yes`
 
 Remove one manual alias by its exact canonical entity and alias IDs. This
 operation refuses unless `--yes` is supplied. Merged-source spellings are
@@ -260,12 +260,12 @@ provenance records and have no removable alias ID.
 **Example**
 
 ```
-hermione graph entity alias remove 9 11 --yes
+lucid graph entity alias remove 9 11 --yes
 ```
 
 ---
 
-### `hermione graph doc-entities <document-id>`
+### `lucid graph doc-entities <document-id>`
 
 List entities extracted from a specific document.
 
@@ -278,12 +278,12 @@ List entities extracted from a specific document.
 **Example**
 
 ```
-hermione graph doc-entities 550e8400-e29b-41d4-a716-446655440000
+lucid graph doc-entities 550e8400-e29b-41d4-a716-446655440000
 ```
 
 ---
 
-### `hermione graph links <document-id>`
+### `lucid graph links <document-id>`
 
 Show typed document-to-document relationships for a given document. Each link shows direction (`outgoing`/`incoming`), relationship type, score, the related document title, and supporting evidence.
 
@@ -296,22 +296,22 @@ Show typed document-to-document relationships for a given document. Each link sh
 **Example**
 
 ```
-hermione graph links 550e8400-e29b-41d4-a716-446655440000
+lucid graph links 550e8400-e29b-41d4-a716-446655440000
 ```
 
 ---
 
 ## Backend operations
 
-The `hermione` CLI is a client: every command above talks to a backend over
+The `lucid` CLI is a client: every command above talks to a backend over
 HTTP. Running and migrating the backend is done with separate entrypoints, not
 through this CLI:
 
 | Entrypoint | Purpose |
 |---|---|
-| `hermione-api` | Serve the FastAPI HTTP API. |
-| `hermione-worker` | Run the background worker (parsing, embedding, summarization, entity extraction, stream polling). |
-| `hermione-migrate` | Apply all backend schema — relational migrations (which seed the source types) plus procrastinate's task-queue schema. Idempotent. |
+| `lucid-api` | Serve the FastAPI HTTP API. |
+| `lucid-worker` | Run the background worker (parsing, embedding, summarization, entity extraction, stream polling). |
+| `lucid-migrate` | Apply all backend schema — relational migrations (which seed the source types) plus procrastinate's task-queue schema. Idempotent. |
 
 Source-type seeding is part of the migrations, so a freshly migrated database
 is ready to ingest with no extra step. For local development these run via

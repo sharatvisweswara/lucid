@@ -4,8 +4,8 @@ from unittest.mock import patch
 
 from typer.testing import CliRunner
 
-from hermione.cli.api_client import CLIAPIError
-from hermione.cli.app import app
+from lucid.cli.api_client import CLIAPIError
+from lucid.cli.app import app
 
 runner = CliRunner()
 
@@ -81,7 +81,7 @@ class _FakeClient:
 
 
 def test_graph_entity_merge_refuses_without_yes():
-    with patch("hermione.cli.app._require_api_client") as client:
+    with patch("lucid.cli.app._require_api_client") as client:
         result = runner.invoke(app, ["graph", "entity", "merge", "7", "9"])
 
     assert result.exit_code == 1
@@ -91,7 +91,7 @@ def test_graph_entity_merge_refuses_without_yes():
 
 def test_graph_entity_legacy_read_invocation_reports_canonical_resolution():
     fake = _FakeClient()
-    with patch("hermione.cli.app._require_api_client", return_value=fake):
+    with patch("lucid.cli.app._require_api_client", return_value=fake):
         result = runner.invoke(app, ["graph", "entity", "7"])
 
     assert result.exit_code == 0, result.output
@@ -101,7 +101,7 @@ def test_graph_entity_legacy_read_invocation_reports_canonical_resolution():
 
 def test_graph_entities_passes_one_total_limit_to_the_api():
     fake = _FakeClient()
-    with patch("hermione.cli.app._require_api_client", return_value=fake):
+    with patch("lucid.cli.app._require_api_client", return_value=fake):
         result = runner.invoke(
             app,
             ["graph", "entities", "--query", "Open", "--type", "organization", "--limit", "7"],
@@ -113,7 +113,7 @@ def test_graph_entities_passes_one_total_limit_to_the_api():
 
 def test_graph_entity_merge_reports_source_and_canonical_ids():
     fake = _FakeClient()
-    with patch("hermione.cli.app._require_api_client", return_value=fake):
+    with patch("lucid.cli.app._require_api_client", return_value=fake):
         result = runner.invoke(app, ["graph", "entity", "merge", "7", "9", "--yes"])
 
     assert result.exit_code == 0, result.output
@@ -123,7 +123,7 @@ def test_graph_entity_merge_reports_source_and_canonical_ids():
 
 def test_graph_entity_alias_add_list_and_remove_confirmation():
     fake = _FakeClient()
-    with patch("hermione.cli.app._require_api_client", return_value=fake):
+    with patch("lucid.cli.app._require_api_client", return_value=fake):
         added = runner.invoke(app, ["graph", "entity", "alias", "add", "9", "Open AI"])
         listed = runner.invoke(app, ["graph", "entity", "alias", "list", "7"])
         refused = runner.invoke(app, ["graph", "entity", "alias", "remove", "9", "11"])
@@ -144,7 +144,7 @@ def test_graph_entity_alias_add_list_and_remove_confirmation():
 def test_graph_entity_curation_renders_api_errors():
     fake = _FakeClient()
     fake.error = CLIAPIError("alias_conflict", "alias is owned", 409)
-    with patch("hermione.cli.app._require_api_client", return_value=fake):
+    with patch("lucid.cli.app._require_api_client", return_value=fake):
         result = runner.invoke(app, ["graph", "entity", "alias", "add", "9", "Open AI"])
 
     assert result.exit_code == 1
@@ -153,7 +153,7 @@ def test_graph_entity_curation_renders_api_errors():
 
 def test_graph_entity_merge_passes_optional_idempotency_key():
     fake = _FakeClient()
-    with patch("hermione.cli.app._require_api_client", return_value=fake):
+    with patch("lucid.cli.app._require_api_client", return_value=fake):
         result = runner.invoke(
             app,
             [
@@ -197,7 +197,7 @@ def test_graph_entity_commands_reject_non_positive_ids_without_api_calls():
         ["graph", "entity", "alias", "remove", "9", "0", "--yes"],
     ]
 
-    with patch("hermione.cli.app._require_api_client") as client:
+    with patch("lucid.cli.app._require_api_client") as client:
         results = [runner.invoke(app, command) for command in invalid_commands]
 
     assert all(result.exit_code == 2 for result in results)

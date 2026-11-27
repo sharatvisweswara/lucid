@@ -10,7 +10,7 @@
 ### EC-1 (MEDIUM) — Zero-entry feed on feed add produces no user feedback
 **Verdict: PARTIALLY**
 
-The fixes doc does not address EC-1. The updated README Phase 2 says `hermione feed add`
+The fixes doc does not address EC-1. The updated README Phase 2 says `lucid feed add`
 will "fetch feed, create stream row ... bounded backfill" and prints that the stream was
 created, but there is no mention of printing entry count or warning on zero entries.
 EC-1 was MEDIUM so it was not required to be fixed, but it was also not explicitly addressed.
@@ -242,7 +242,7 @@ the new uidvalidity, and there is no operator guidance on whether to delete them
 in some IMAP server migrations). Low production risk; medium documentation risk.
 **Fix:** One sentence in the README risk audit or Phase 6 spec: "Documents ingested under
 the previous UIDVALIDITY namespace are retained as orphans; no dedup against the new namespace
-occurs. Run `hermione mailbox reset-cursor` followed by remove-and-re-add to clear them
+occurs. Run `lucid mailbox reset-cursor` followed by remove-and-re-add to clear them
 if desired."
 **Test:** Not required for this severity.
 

@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from hermione.ingest.streams.imap import (
+from lucid.ingest.streams.imap import (
     acquire_email_message,
     external_id_for_message,
     extract_attachments,

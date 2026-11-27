@@ -14,15 +14,15 @@ from httpx import ASGITransport, AsyncClient
 from pydantic import ValidationError
 from sqlalchemy import text
 
-import hermione.db as db_mod
-from hermione.config import Settings, settings
-from hermione.db import async_session
-from hermione.decisions import service as decisions
-from hermione.ingest.streams import triage
-from hermione.models.knowledge import EmailTriageConfig, StreamKind, StreamTriageLedger
-from hermione.models.knowledge import TriageDisposition as Disposition
-from hermione.streams import service as streams
-from hermione.triage.service import get_ledger_entries, write_ledger_entry
+import lucid.db as db_mod
+from lucid.config import Settings, settings
+from lucid.db import async_session
+from lucid.decisions import service as decisions
+from lucid.ingest.streams import triage
+from lucid.models.knowledge import EmailTriageConfig, StreamKind, StreamTriageLedger
+from lucid.models.knowledge import TriageDisposition as Disposition
+from lucid.streams import service as streams
+from lucid.triage.service import get_ledger_entries, write_ledger_entry
 
 
 def decider(index=1):
@@ -129,7 +129,7 @@ async def test_single_and_multiple_deciders_attach_separate_report(count, monkey
 
 @pytest.mark.parametrize("count", [1, 3])
 async def test_core_ensemble_integration_with_controlled_adapter(count, monkeypatch, shadow):
-    from hermione.decisions.contract import OLLAMA_SEMANTICS
+    from lucid.decisions.contract import OLLAMA_SEMANTICS
 
     configs = [decider(i) for i in range(count)]
     monkeypatch.setattr(settings, "decision_shadow_deciders", configs)
@@ -279,7 +279,7 @@ def test_settings_example_inventory_contract():
 
 
 async def test_ledger_create_upsert_clear_and_api_detail():
-    from hermione.api.app import app
+    from lucid.api.app import app
 
     stream = await streams.create_stream(kind=StreamKind.email, url="imap://fixture")
     report = {"version": 1, "status": "unknown", "code": "busy"}
@@ -352,9 +352,9 @@ async def test_full_email_poll_writes_report_without_open_transaction(monkeypatc
 
     monkeypatch.setattr(streams, "engine", db_mod.engine)
     monkeypatch.setattr(streams, "resolve_stream_secret", AsyncMock(return_value="fixture"))
-    monkeypatch.setattr("hermione.ingest.streams.imap.connect_imap", AsyncMock(return_value=conn))
+    monkeypatch.setattr("lucid.ingest.streams.imap.connect_imap", AsyncMock(return_value=conn))
     monkeypatch.setattr(
-        "hermione.ingest.streams.imap.poll_imap_mailbox", AsyncMock(return_value=([1], 10, 1))
+        "lucid.ingest.streams.imap.poll_imap_mailbox", AsyncMock(return_value=([1], 10, 1))
     )
     monkeypatch.setattr(decisions, "evaluate_shadow", AsyncMock(side_effect=evaluate))
     await streams.poll_email_stream(stream)

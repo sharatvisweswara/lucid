@@ -13,8 +13,8 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 
-from hermione.config import settings
-from hermione.ingest.streams import teller_client
+from lucid.config import settings
+from lucid.ingest.streams import teller_client
 
 
 async def test_real_mutual_tls_keeps_server_verification_and_presents_client_certificate(
@@ -22,7 +22,7 @@ async def test_real_mutual_tls_keeps_server_verification_and_presents_client_cer
 ):
     root_key = ec.generate_private_key(ec.SECP256R1())
     leaf_key = ec.generate_private_key(ec.SECP256R1())
-    root_name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "Hermione test CA")])
+    root_name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "Lucid test CA")])
     leaf_name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "localhost")])
     now = datetime.now(UTC)
 
@@ -111,7 +111,7 @@ async def test_real_mutual_tls_keeps_server_verification_and_presents_client_cer
     context.load_cert_chain(cert_path, key_path)
     context.load_verify_locations(ca_path)
     context.verify_mode = ssl.CERT_REQUIRED
-    # Hermione's truststore hook is a TLS-client wrapper. Use its underlying
+    # Lucid's truststore hook is a TLS-client wrapper. Use its underlying
     # stdlib context for the test server, keeping mutual verification required.
     server.socket = getattr(context, "_ctx", context).wrap_socket(server.socket, server_side=True)
     thread = threading.Thread(target=server.serve_forever, daemon=True)

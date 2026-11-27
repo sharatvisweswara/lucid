@@ -14,7 +14,7 @@ block approval — explained below.
 **FIXED.**
 
 `tests/test_intelligence.py:224-225` now patches
-`hermione.api.routers.query._answer` and `hermione.api.routers.query._search`
+`lucid.api.routers.query._answer` and `lucid.api.routers.query._search`
 respectively. The mocks now intercept the actual call site (the module-level bound
 alias in query.py) rather than the source module. Both tests exercise the full
 `record_session` code path intentionally, not by accident.
@@ -22,13 +22,13 @@ alias in query.py) rather than the source module. Both tests exercise the full
 ### W2 — Deferred local import of `sqlalchemy.text` inside `record_session`
 **FIXED.**
 
-`src/hermione/intelligence/service.py:6` now has `from sqlalchemy import select,
+`src/lucid/intelligence/service.py:6` now has `from sqlalchemy import select,
 text as _text` at the module level, consistent with every other import in the file.
 
 ### W3 — `IntelligenceSession` ORM model missing CheckConstraint
 **FIXED.**
 
-`src/hermione/models/knowledge.py:322` now includes:
+`src/lucid/models/knowledge.py:322` now includes:
 ```python
 CheckConstraint("mode in ('ask', 'search', 'chat')", name="ck_intelligence_sessions_mode"),
 ```
@@ -43,7 +43,7 @@ Single-user local tool; the tradeoff is documented. No change required.
 ### W5 — Migration creates DESC index; ORM model declares plain (ASC) index
 **NOT FIXED.**
 
-`src/hermione/models/knowledge.py:324` still declares:
+`src/lucid/models/knowledge.py:324` still declares:
 ```python
 Index("ix_intelligence_sessions_updated_at", "updated_at"),
 ```
@@ -80,8 +80,8 @@ None. No new issues were identified during this round.
 
 | File | Changed lines | Test file | Coverage |
 |---|---|---|---|
-| `src/hermione/models/knowledge.py` | 321-325 | `tests/test_intelligence.py` | CheckConstraint present — covered via conftest `create_all` path |
-| `src/hermione/intelligence/service.py` | 6 | `tests/test_intelligence.py` | Import-level change; all 20 service tests continue to pass |
+| `src/lucid/models/knowledge.py` | 321-325 | `tests/test_intelligence.py` | CheckConstraint present — covered via conftest `create_all` path |
+| `src/lucid/intelligence/service.py` | 6 | `tests/test_intelligence.py` | Import-level change; all 20 service tests continue to pass |
 | `tests/test_intelligence.py` | 224-225, 255 | self | Patch paths corrected; tests now test claimed behavior |
 
 ---

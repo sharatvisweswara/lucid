@@ -9,22 +9,22 @@ import httpx
 import pytest
 from sqlalchemy import func, select, text
 
-from hermione.config import settings
-from hermione.db import async_session
-from hermione.ingest.acquire import acquire_note
-from hermione.ingest.normalize import NormalizedDocument
-from hermione.ingest.service import ingest_and_process
-from hermione.models.knowledge import Document, DocumentStatus, Summary, UnderstandingRun
-from hermione.understanding.evaluate import evaluate, windows
-from hermione.understanding.evidence import build_envelope
-from hermione.understanding.registry import definitions
-from hermione.understanding.runtime import LocalRuntime, RuntimeFailure
-from hermione.understanding.service import (
+from lucid.config import settings
+from lucid.db import async_session
+from lucid.ingest.acquire import acquire_note
+from lucid.ingest.normalize import NormalizedDocument
+from lucid.ingest.service import ingest_and_process
+from lucid.models.knowledge import Document, DocumentStatus, Summary, UnderstandingRun
+from lucid.understanding.evaluate import evaluate, windows
+from lucid.understanding.evidence import build_envelope
+from lucid.understanding.registry import definitions
+from lucid.understanding.runtime import LocalRuntime, RuntimeFailure
+from lucid.understanding.service import (
     get_understanding,
     process_understanding,
     queue_understanding,
 )
-from hermione.understanding.validation import objects, probabilities, strict_json
+from lucid.understanding.validation import objects, probabilities, strict_json
 
 
 class RuntimeDouble:
@@ -105,7 +105,7 @@ def test_object_lists_preserve_identifiers_and_child_grouping():
 
 
 def test_short_summary_has_no_links_but_keeps_link_labels_and_body_links():
-    from hermione.llm import SummaryResult
+    from lucid.llm import SummaryResult
 
     result = SummaryResult(
         "Delivery complete: [order details](https://example.invalid/very-long-token) https://example.invalid/tracking",
@@ -126,7 +126,7 @@ def test_windows_cover_every_character_and_respect_utf8_boundaries():
 
 
 def test_summary_excerpts_include_late_content_and_use_only_original_source():
-    from hermione.understanding.summaries import summary_input
+    from lucid.understanding.summaries import summary_input
 
     quote = "Reservation BK-42 is cancelled."
     source = (
@@ -233,8 +233,8 @@ async def test_native_transport_refuses_wrong_context():
 
 @pytest.fixture
 async def document(monkeypatch):
-    import hermione.ingest.service as ingest
-    from hermione.llm import SummaryResult
+    import lucid.ingest.service as ingest
+    from lucid.llm import SummaryResult
 
     monkeypatch.setattr(
         ingest, "embed_texts", AsyncMock(side_effect=lambda texts: [[0.1] * 768 for _ in texts])
@@ -249,7 +249,7 @@ async def document(monkeypatch):
     )
     monkeypatch.setattr(settings, "understanding_enabled", True)
     monkeypatch.setattr(
-        "hermione.llm.summarize", AsyncMock(return_value=SummaryResult("New summary", None))
+        "lucid.llm.summarize", AsyncMock(return_value=SummaryResult("New summary", None))
     )
     return document_id
 
@@ -334,7 +334,7 @@ async def test_cancellation_is_recorded_and_propagates(document):
 
 
 async def test_model_admission_serializes_nested_tools_and_releases_on_cancellation(monkeypatch):
-    from hermione.understanding.admission import model_slot
+    from lucid.understanding.admission import model_slot
 
     monkeypatch.setattr(settings, "understanding_enabled", True)
     active = peak = 0
@@ -367,7 +367,7 @@ async def test_model_admission_serializes_nested_tools_and_releases_on_cancellat
 
 
 async def test_inspection_api_and_selective_retry(document):
-    from hermione.api.app import app
+    from lucid.api.app import app
 
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app), base_url="http://test"
@@ -415,8 +415,8 @@ async def test_provider_assertions_and_text_merge_without_overwriting_current_fi
 
 @pytest.mark.parametrize("requested_stage", ["summary", "extraction"])
 async def test_retry_only_calls_requested_model_stage(document, requested_stage):
-    import hermione.llm as llm
-    from hermione.understanding.service import retry_understanding
+    import lucid.llm as llm
+    from lucid.understanding.service import retry_understanding
 
     first = RuntimeDouble(["commerce.order"], {"commerce.order": [order()]})
     run_id = await queued(document)
@@ -438,7 +438,7 @@ async def test_retry_only_calls_requested_model_stage(document, requested_stage)
 async def test_retried_request_fences_an_old_execution_even_with_the_same_source(document):
     from datetime import UTC, datetime, timedelta
 
-    from hermione.understanding.service import retry_understanding
+    from lucid.understanding.service import retry_understanding
 
     run_id = await queued(document)
     runtime = RuntimeDouble()
@@ -498,8 +498,8 @@ async def test_retry_committing_during_final_publication_cannot_be_overwritten(
     from contextlib import asynccontextmanager
     from datetime import UTC, datetime, timedelta
 
-    import hermione.understanding.service as service
-    from hermione.llm import SummaryResult
+    import lucid.understanding.service as service
+    from lucid.llm import SummaryResult
 
     real_sessions = service.async_session
     publication_ready = False
@@ -585,7 +585,7 @@ async def test_retry_committing_during_final_publication_cannot_be_overwritten(
 
 @pytest.fixture
 async def retained_document():
-    from hermione.models.knowledge import Source
+    from lucid.models.knowledge import Source
 
     async def create(source="email", content_type="text/plain", raw=b"Order 001 for Store: Mug"):
         async with async_session() as session:
@@ -626,8 +626,8 @@ async def retained_document():
 async def test_analyze_pre_snapshot_email_uses_retained_original_and_coalesces_requests(
     retained_document, monkeypatch, content_type, raw
 ):
-    from hermione.api.app import app
-    from hermione.models.knowledge import EvidenceVersion
+    from lucid.api.app import app
+    from lucid.models.knowledge import EvidenceVersion
 
     monkeypatch.setattr(settings, "understanding_enabled", True)
     identifier = await retained_document(content_type=content_type, raw=raw)
@@ -658,8 +658,8 @@ async def test_analyze_pre_snapshot_email_uses_retained_original_and_coalesces_r
 async def test_unretained_original_is_an_explicit_conflict_not_a_backend_failure(
     retained_document, monkeypatch, source, raw
 ):
-    from hermione.api.app import app
-    from hermione.models.knowledge import EvidenceVersion
+    from lucid.api.app import app
+    from lucid.models.knowledge import EvidenceVersion
 
     monkeypatch.setattr(settings, "understanding_enabled", True)
     identifier = await retained_document(source=source, raw=raw)
@@ -676,7 +676,7 @@ async def test_unretained_original_is_an_explicit_conflict_not_a_backend_failure
 
 
 async def test_retained_note_analysis_prepares_only_original_text(retained_document, monkeypatch):
-    from hermione.understanding.service import retry_understanding
+    from lucid.understanding.service import retry_understanding
 
     monkeypatch.setattr(settings, "understanding_enabled", True)
     identifier = await retained_document(source="note", content_type="text/x-note")
@@ -689,8 +689,8 @@ async def test_retained_note_analysis_prepares_only_original_text(retained_docum
 async def test_changed_source_cannot_publish_a_prepared_snapshot(retained_document, monkeypatch):
     import threading
 
-    import hermione.ingest.retained as retained
-    from hermione.understanding.service import retry_understanding
+    import lucid.ingest.retained as retained
+    from lucid.understanding.service import retry_understanding
 
     monkeypatch.setattr(settings, "understanding_enabled", True)
     identifier = await retained_document()
@@ -724,7 +724,7 @@ async def test_changed_source_cannot_publish_a_prepared_snapshot(retained_docume
 async def test_retained_analysis_waits_for_active_source_processing(
     retained_document, monkeypatch
 ):
-    from hermione.api.app import app
+    from lucid.api.app import app
 
     monkeypatch.setattr(settings, "understanding_enabled", True)
     identifier = await retained_document()
@@ -743,7 +743,7 @@ async def test_retained_analysis_waits_for_active_source_processing(
 def test_retained_parsed_file_uses_canonical_source_not_a_display_summary():
     from docling_core.types.doc import DocItemLabel, DoclingDocument
 
-    from hermione.ingest.retained import retained_envelope
+    from lucid.ingest.retained import retained_envelope
 
     document = DoclingDocument(name="Captured file")
     document.add_text(label=DocItemLabel.TEXT, text="Original order 001 and its Mug")

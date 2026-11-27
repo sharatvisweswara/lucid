@@ -1,5 +1,5 @@
 /**
- * Opens an external URL only when Hermione is running in its Tauri desktop
+ * Opens an external URL only when Lucid is running in its Tauri desktop
  * shell. Browser deployments deliberately retain their native anchor behavior.
  */
 export function isTauriRuntime(): boolean {

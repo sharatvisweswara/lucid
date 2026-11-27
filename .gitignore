@@ -6,7 +6,17 @@ dist/
 build/
 .venv/
 .env
+.env.*
+*.env
+*.env.*
+# Keep deliberately shareable templates, including deploy/operator.env.example.
+!.env.example
+!.env.*.example
+!*.env.example
+!*.env.*.example
 *.db
+*.sqlite
+*.sqlite3
 .ruff_cache/
 .pytest_cache/
 .mypy_cache/
@@ -14,12 +24,62 @@ web/node_modules/
 web/dist/
 .DS_Store
 .crush.json
+.crush/
+.claude/settings.local.json
+.claude/history.jsonl
+.claude/projects/
 .claude/worktrees/
+/.codex/
+/.orca/
+/.mcp.json
+/mcp.json
+.aider.chat.history.md
+.aider.input.history
 node_modules/
 specs/.tlmforge_active_feature
 .playwright-cli/
 .e2e-artifacts/
 web/test-results/
+playwright-report/
+blob-report/
+test-results/
+
+# Personal instance data, reports, transcripts and automation output.
+# These rules must travel with the repo rather than rely on global ignores.
+/local/
+/logs/
+/transcripts/
+/.hermione/
+/.lucid/
+
+# Local secret stores and conventional private-key names; public certificates
+# and intentional JSON fixtures remain eligible for version control.
+.secrets
+.secrets.*
+.credentials
+.credentials.*
+/secrets/
+/credentials/
+/credentials.json
+/token.json
+/tokens.json
+/.aws/
+/.ssh/
+/.gnupg/
+id_rsa
+id_dsa
+id_ecdsa
+id_ed25519
+*.key
+*.p12
+*.pfx
+*.keystore
+private*.pem
+*-private.pem
+*_private.pem
+*.key.pem
+*-key.pem
+*_key.pem
 
 # Tauri generated artifacts
 src-tauri/target/

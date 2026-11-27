@@ -23,7 +23,7 @@ interface ReaderPreferenceGroup<Key extends keyof ReaderPreferences> {
 
 const FONT_SIZE_CHOICES: readonly ReaderChoice<ReaderFontSize>[] = [
   { value: "small", label: "Small", description: "More text on each line" },
-  { value: "standard", label: "Standard", description: "Matches Hermione’s default" },
+  { value: "standard", label: "Standard", description: "Matches Lucid’s default" },
   { value: "large", label: "Large", description: "Larger article text" },
 ];
 
@@ -35,7 +35,7 @@ const TEXT_WIDTH_CHOICES: readonly ReaderChoice<ReaderTextWidth>[] = [
 
 const SPACING_CHOICES: readonly ReaderChoice<ReaderSpacing>[] = [
   { value: "compact", label: "Compact", description: "Tighter prose rhythm" },
-  { value: "comfortable", label: "Comfortable", description: "Matches Hermione’s default" },
+  { value: "comfortable", label: "Comfortable", description: "Matches Lucid’s default" },
   { value: "relaxed", label: "Relaxed", description: "More breathing room" },
 ];
 

@@ -16,7 +16,7 @@ integration.
 ## User outcome
 
 A user can add a read-only calendar subscription and have useful meeting records
-appear in Hermione alongside email, RSS, GitHub, and Jira. They can search and
+appear in Lucid alongside email, RSS, GitHub, and Jira. They can search and
 ask about meeting titles, descriptions, people, locations, time ranges, status,
 and recurrence, while retaining a linkable document identity as the event is
 edited or cancelled upstream. Calendar data defaults to Library/Ask capture;
@@ -33,7 +33,7 @@ than Google, Apple, Microsoft, or a specific CalDAV server.
 
 - Parse standard `VCALENDAR` / `VEVENT` data using a maintained iCalendar
   parser (`icalendar` is the proposed dependency).
-- Materialize one mutable Hermione document per iCalendar `UID` (a recurring
+- Materialize one mutable Lucid document per iCalendar `UID` (a recurring
   series and its detached exceptions remain one document). This keeps document
   identity stable and avoids creating an unbounded document for every recurrence
   occurrence.
@@ -215,7 +215,7 @@ cursor in place so the next poll safely retries the snapshot. Transient failures
 use `record_stream_failure`; malformed UID-less components are isolated item
 diagnostics, not a reason to block all other valid events forever.
 
-If a server does not send validators, Hermione may poll the full bounded feed
+If a server does not send validators, Lucid may poll the full bounded feed
 again; ledger version/hash gates make this correct, though less efficient.
 `reset-cursor` clears only these validators and intentionally does not delete
 documents or ledger identity.
@@ -303,7 +303,7 @@ than being silently marked indexed.
 
 ### CLI and MCP
 
-- Add a `hermione calendar` group: `add --url-file PATH [--title ...]`, `list`,
+- Add a `lucid calendar` group: `add --url-file PATH [--title ...]`, `list`,
   `poll [STREAM_ID]`, `reset-cursor STREAM_ID`, `rotate-url --url-file PATH
   STREAM_ID`, and `remove STREAM_ID`. `--url-file` avoids placing private feed
   URLs in shell history; require a regular, owner-readable file and clear the
@@ -331,7 +331,7 @@ than being silently marked indexed.
 
 ## Security and secret handling
 
-- Require `HERMIONE_ENCRYPTION_KEY` before calendar creation or URL rotation;
+- Require `LUCID_ENCRYPTION_KEY` before calendar creation or URL rotation;
   create/rotate must fail closed if it is unavailable. Reuse `secret_id` and
   Fernet helpers, replacing and deleting the old encrypted secret transactionally
   only after the replacement is durable.
@@ -352,7 +352,7 @@ than being silently marked indexed.
   are intentionally personal corpus data. They are stored locally and searchable
   but never sent to a calendar provider beyond the source GET. Existing model
   providers may receive normalized content during enrichment; this follows
-  Hermione's configured local-first/OpenRouter policy and must be stated in the
+  Lucid's configured local-first/OpenRouter policy and must be stated in the
   setup copy.
 
 ## Dependencies and migration strategy
@@ -460,7 +460,7 @@ than being silently marked indexed.
    exposing only an opaque digest, which requires a configured encryption key
    and rules out generic stream creation/MCP setup for calendar URLs. Also
    approve iCloud's published-link prerequisite: its "Public Calendar" link is
-   bearer-accessible to anyone who obtains it, even though Hermione stores it
+   bearer-accessible to anyone who obtains it, even though Lucid stores it
    locally as a secret; private iCloud sharing needs later CalDAV support.
 3. **History and horizon:** approve the recommended 30-day lookback, 90-day
    lookahead, 5,000-event default cap, and one-document-per-UID/series model

@@ -173,7 +173,7 @@ git rev-parse main origin/main
 Proceed only when the two revisions match.
 
 ```bash
-/usr/local/bin/orca repo show --repo path:/Users/sharat/Projects/hermione --json
+/usr/local/bin/orca repo show --repo path:/Users/sharat/Projects/lucid --json
 /usr/local/bin/orca worktree create --repo id:<repo_id> --name <task-name> --no-parent --agent codex --json
 /usr/local/bin/orca terminal wait --terminal <startupTerminal.handle> --for tui-idle --timeout-ms 60000 --json
 /usr/local/bin/orca orchestration task-create --spec '<scoped task brief, including worktree path and branch>' --json

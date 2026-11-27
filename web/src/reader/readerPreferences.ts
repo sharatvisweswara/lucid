@@ -13,9 +13,9 @@ interface ReaderPreferencesEnvelope {
   values: ReaderPreferences;
 }
 
-export const READER_PREFERENCES_STORAGE_KEY = "hermione-reader-preferences";
+export const READER_PREFERENCES_STORAGE_KEY = "lucid-reader-preferences";
 export const READER_PREFERENCES_STORAGE_VERSION = 1;
-export const READER_PREFERENCES_CHANGE_EVENT = "hermione:reader-preferences-change";
+export const READER_PREFERENCES_CHANGE_EVENT = "lucid:reader-preferences-change";
 
 export const DEFAULT_READER_PREFERENCES: Readonly<ReaderPreferences> = Object.freeze({
   fontSize: "standard",

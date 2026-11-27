@@ -9,7 +9,7 @@ This plan is mostly implemented.
 - Added durable `chat_conversations` and `chat_messages` tables.
 - Added an Alembic merge migration so chat migrations do not leave the repo on
   multiple heads.
-- Added a dedicated `src/hermione/chat/` package for prompt construction, tool
+- Added a dedicated `src/lucid/chat/` package for prompt construction, tool
   wiring, Agno orchestration, and conversation persistence.
 - Replaced the single-turn chat placeholder with durable chat conversation
   endpoints.
@@ -32,7 +32,7 @@ This plan is mostly implemented.
 
 - Added the `agno` dependency and locked supporting packages in `uv.lock`.
 - Switched the Ollama path to Agno `OpenAILike` instead of Agno's separate
-  Ollama adapter, because Hermione already talks to Ollama through the
+  Ollama adapter, because Lucid already talks to Ollama through the
   OpenAI-compatible `/v1` surface and this avoids an extra Python dependency.
 - Surfaced underlying provider/model errors directly in failed assistant
   messages instead of hiding them behind a generic placeholder.
@@ -45,7 +45,7 @@ This plan is mostly implemented.
 - Switched the default local model to `qwen3.5:4b` after validating that
   `gemma4:12b-mlx` was correct but too slow for this synchronous chat path.
 - Added `/no_think` prompt prefixing for thinking-style local models in chat,
-  matching the rest of Hermione's existing LLM path.
+  matching the rest of Lucid's existing LLM path.
 - Raised the local model timeout and disabled silent OpenAI SDK retries so hangs
   fail visibly in logs instead of stalling with no explanation.
 - Split chat-specific model, base URL, API key, and timeout settings from the
@@ -72,7 +72,7 @@ The smallest useful product is:
 
 1. The user starts or opens a chat from the Intelligence page.
 2. Each user message is stored.
-3. Hermione runs one Agno agent with a small set of safe corpus tools.
+3. Lucid runs one Agno agent with a small set of safe corpus tools.
 4. The assistant response is stored with document citations.
 5. Reloading the page restores the conversation.
 6. The Recent Intelligence rail includes chat conversations alongside ask/search
@@ -85,7 +85,7 @@ query results.
 ## Original Starting State
 
 - `POST /api/intelligence/chat` exists, but it is a single-turn RAG placeholder.
-  It answers the last user message through `hermione.query.service.answer()` and
+  It answers the last user message through `lucid.query.service.answer()` and
   does not persist anything.
 - `intelligence_sessions` is intentionally ask/search-only. The ORM check
   constraint allows only `mode in ('ask', 'search')`.
@@ -124,7 +124,7 @@ Primary references:
 
 ### Selected Design
 
-Use one Hermione chat conversation resource backed by Hermione tables, with Agno
+Use one Lucid chat conversation resource backed by Lucid tables, with Agno
 as the agent runtime.
 
 This keeps the product model simple:
@@ -139,7 +139,7 @@ This keeps the product model simple:
 - **Reuse `intelligence_sessions` for chat.** It would mix single-query caching
   with append-only conversation state and force special cases into every service.
 - **Let Agno's `PostgresDb` own chat history.** That creates a second history
-  store with a schema the UI does not own. Hermione should own the user-visible
+  store with a schema the UI does not own. Lucid should own the user-visible
   data model.
 - **Give the agent raw Postgres or Python tools.** Too much power for v1. The
   agent only needs corpus retrieval and document navigation tools.
@@ -164,25 +164,25 @@ This keeps the product model simple:
 
 Add a focused chat package:
 
-- `src/hermione/chat/models.py` or ORM classes in `models/knowledge.py`
-- `src/hermione/chat/service.py` - conversation/message CRUD and run orchestration
-- `src/hermione/chat/agent.py` - Agno agent construction and model factory
-- `src/hermione/chat/tools.py` - safe Hermione corpus tools exposed to Agno
-- `src/hermione/chat/prompts.py` - agent instructions
+- `src/lucid/chat/models.py` or ORM classes in `models/knowledge.py`
+- `src/lucid/chat/service.py` - conversation/message CRUD and run orchestration
+- `src/lucid/chat/agent.py` - Agno agent construction and model factory
+- `src/lucid/chat/tools.py` - safe Lucid corpus tools exposed to Agno
+- `src/lucid/chat/prompts.py` - agent instructions
 
-Keep FastAPI routes thin in `src/hermione/api/routers/intelligence.py` or split
-chat routes into `src/hermione/api/routers/chat.py` and mount under
+Keep FastAPI routes thin in `src/lucid/api/routers/intelligence.py` or split
+chat routes into `src/lucid/api/routers/chat.py` and mount under
 `/api/intelligence/chat`.
 
 ### Model Factory
 
 Add `agno` to Python dependencies.
 
-Build one small factory that maps existing Hermione settings to Agno models:
+Build one small factory that maps existing Lucid settings to Agno models:
 
 - If explicitly configured for OpenRouter, use `agno.models.openrouter.OpenRouter`.
 - If using a local Ollama host, still use `agno.models.openai.like.OpenAILike`
-  against Hermione's existing OpenAI-compatible Ollama `/v1` endpoint.
+  against Lucid's existing OpenAI-compatible Ollama `/v1` endpoint.
 - Otherwise use `agno.models.openai.like.OpenAILike` with
   `settings.llm_model`, `settings.llm_base_url`, and `settings.llm_api_key`.
 
@@ -193,7 +193,7 @@ express the selected backend.
 
 The agent should be boring and strict:
 
-- Answer using Hermione corpus evidence whenever the question is about stored
+- Answer using Lucid corpus evidence whenever the question is about stored
   knowledge.
 - Use tools before answering factual corpus questions.
 - If the corpus has no evidence, say that directly.
@@ -208,13 +208,13 @@ The agent should be boring and strict:
 Expose only a small whitelist:
 
 1. `retrieve_context(query: str, limit: int = 8) -> list[dict]`
-   - Wraps `hermione.query.service.search_chunks`.
+   - Wraps `lucid.query.service.search_chunks`.
    - Returns chunk id, document id, title, score, section path, page, and a capped
      content excerpt.
    - This is the primary RAG tool.
 
 2. `search_documents(query: str, limit: int = 5) -> list[dict]`
-   - Wraps `hermione.query.service.search(expand=True)`.
+   - Wraps `lucid.query.service.search(expand=True)`.
    - Returns document id, title, score, summary, source metadata.
    - Useful when the user asks "what do I have about X?"
 
@@ -225,7 +225,7 @@ Expose only a small whitelist:
      noise.
 
 4. `related_documents(document_id: str) -> list[dict]`
-   - Wraps `hermione.graph.service.get_document_links`.
+   - Wraps `lucid.graph.service.get_document_links`.
    - Useful for follow-up questions like "what else is connected to that?"
 
 Defer entity-specific tools until a real user need appears. The document and
@@ -248,7 +248,7 @@ tool evidence, not from parsed Markdown.
 
 ### History Handling
 
-For v1, keep history in Hermione and pass a compact recent transcript into the
+For v1, keep history in Lucid and pass a compact recent transcript into the
 Agno run:
 
 - Include the last 8-12 messages, capped by character budget.
@@ -344,7 +344,7 @@ Compatibility:
 2. Create or load conversation.
 3. Insert user message at the next position.
 4. Build compact transcript from prior messages.
-5. Run `HermioneChatAgent.run(...)`.
+5. Run `LucidChatAgent.run(...)`.
 6. Insert assistant message with content, citations, and tool trace.
 7. Update conversation preview and `updated_at`.
 8. Return the updated conversation or appended message pair.
@@ -525,7 +525,7 @@ Validation commands:
   required for acceptance.
 - A chat can survive page reload and app restart.
 - A follow-up question receives prior conversation context.
-- The assistant uses Hermione tools for corpus questions.
+- The assistant uses Lucid tools for corpus questions.
 - Assistant citations come from tool evidence and open the existing document
   detail pane.
 - Recent Intelligence shows chat conversations and restores them when clicked.
@@ -541,7 +541,7 @@ Validation commands:
   latency and tool support, so model selection is now part of the product
   behavior, not just an infra detail.
 - Chat now supports chat-only endpoint/model/key/timeout overrides with tests,
-  while the rest of Hermione still resolves through `settings.llm_provider_config`.
+  while the rest of Lucid still resolves through `settings.llm_provider_config`.
 - The biggest remaining product gap is not correctness. It is user feedback
   during long-running local model turns.
 

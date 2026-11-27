@@ -1,6 +1,6 @@
 # Tev → NuExtract: object cardinality spike
 
-**Result: the multiple-object template preserves multiple orders and their item groups on the controlled Amazon-style cases.** Single-object extraction correctly has a lower capacity: it can keep one order and all of that order’s items, but cannot represent several orders without discarding or conflating them. This is an isolated local spike, not a Hermione core change. Larger classifier testing was cancelled at the user’s request.
+**Result: the multiple-object template preserves multiple orders and their item groups on the controlled Amazon-style cases.** Single-object extraction correctly has a lower capacity: it can keep one order and all of that order’s items, but cannot represent several orders without discarding or conflating them. This is an isolated local spike, not a Lucid core change. Larger classifier testing was cancelled at the user’s request.
 
 ## What ran
 
@@ -131,11 +131,11 @@ Memory pressure and swap were monitored across requests. The guard stopped on cr
 
 All raw requests, responses, exact model digests, native usage/stop reasons, timing, pressure/swap/model-allocation samples, controls, gold, classifier decisions, coverage, analysis amendments and failures are private and outside Git. No application code, production DB, source credentials, runtime provider settings or factual associations were changed. The proposal remains a supervised extraction path: displayed values and inferred associations require confirmation before factual use.
 
-- [Private side-by-side review with original text](/private/tmp/hermione-tev-nuextract-pipeline-20261122/review.private.html)
-- [Executable isolated spike and offline analysis instructions](/private/tmp/hermione-tev-nuextract-pipeline-20261122/README.md)
-- [All analysis views and per-case metrics](/private/tmp/hermione-tev-nuextract-pipeline-20261122/analysis.private.json)
-- [Safe unconfirmed pipeline proposals](/private/tmp/hermione-tev-nuextract-pipeline-20261122/pipeline-proposals.private.json)
-- [Offline provenance audit](/private/tmp/hermione-tev-nuextract-pipeline-20261122/audit.json)
+- [Private side-by-side review with original text](/private/tmp/lucid-tev-nuextract-pipeline-20261122/review.private.html)
+- [Executable isolated spike and offline analysis instructions](/private/tmp/lucid-tev-nuextract-pipeline-20261122/README.md)
+- [All analysis views and per-case metrics](/private/tmp/lucid-tev-nuextract-pipeline-20261122/analysis.private.json)
+- [Safe unconfirmed pipeline proposals](/private/tmp/lucid-tev-nuextract-pipeline-20261122/pipeline-proposals.private.json)
+- [Offline provenance audit](/private/tmp/lucid-tev-nuextract-pipeline-20261122/audit.json)
 
 Documentation consulted: [NuExtract3 native Ollama roles and structured templates](https://ollama.com/numind/nuextract3), [NuExtract template arrays and missing values](https://github.com/numindai/nuextract).
 
@@ -143,4 +143,4 @@ Documentation consulted: [NuExtract3 native Ollama roles and structured template
 
 All32 isolated offline tests passed. The audit verified15 frozen files,51 unchanged source inputs,51 control request/response pairs, cached and new routing scores,97 NuExtract attempts and all three byte-identical resource recoveries. The JSON audit retained five malformed responses and three responses with duplicate class keys; neither is silently repaired into usable facts. Receipt lineage for all 94 completed local extraction responses is indexed by request/response hashes, including recovered attempts. At postflight, pressure was normal, no model remained loaded, and backend readiness and its idle queue were verified.
 
-The [private evidence packet](/private/tmp/hermione-tev-nuextract-pipeline-20261122/evidence.private.tar.gz) contains1,473 checksum-verified payload files (1,330,822 bytes), excluding weights, environments and credentials. SHA-256: `6542cc3c5856a2878c6b9d5df577a1459549e1a06e968661454e361ce4240173`. Configured-secret scanning passed. The archive includes the pre-footer report snapshot and all raw evidence; this locator is external to avoid a self-referential checksum. Preserve this packet before temporary-directory cleanup.
+The [private evidence packet](/private/tmp/lucid-tev-nuextract-pipeline-20261122/evidence.private.tar.gz) contains1,473 checksum-verified payload files (1,330,822 bytes), excluding weights, environments and credentials. SHA-256: `6542cc3c5856a2878c6b9d5df577a1459549e1a06e968661454e361ce4240173`. Configured-secret scanning passed. The archive includes the pre-footer report snapshot and all raw evidence; this locator is external to avoid a self-referential checksum. Preserve this packet before temporary-directory cleanup.

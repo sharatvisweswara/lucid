@@ -7,12 +7,12 @@ import httpx
 import pytest
 from sqlalchemy import func, select
 
-from hermione.config import settings
-from hermione.db import async_session
-from hermione.ingest.acquire import acquire_note
-from hermione.ingest.normalize import NormalizedDocument
-from hermione.ingest.service import _get_or_create_source, store_evidence
-from hermione.models.knowledge import (
+from lucid.config import settings
+from lucid.db import async_session
+from lucid.ingest.acquire import acquire_note
+from lucid.ingest.normalize import NormalizedDocument
+from lucid.ingest.service import _get_or_create_source, store_evidence
+from lucid.models.knowledge import (
     CorrectionDecision,
     Document,
     DocumentStatus,
@@ -22,22 +22,22 @@ from hermione.models.knowledge import (
     UnderstandingRun,
     UnderstandingState,
 )
-from hermione.understanding.corrections import (
+from lucid.understanding.corrections import (
     CorrectionError,
     contracts,
     effective,
     project,
     snapshot,
 )
-from hermione.understanding.evidence import build_envelope
-from hermione.understanding.registry import definitions
-from hermione.understanding.service import (
+from lucid.understanding.evidence import build_envelope
+from lucid.understanding.registry import definitions
+from lucid.understanding.service import (
     correct_understanding,
     get_understanding,
     policy_generation,
     stage_generations,
 )
-from hermione.understanding.validation import annotate
+from lucid.understanding.validation import annotate
 
 CLASS = "commerce.order"
 
@@ -150,7 +150,7 @@ async def test_null_edit_undo_and_model_immutability(source_doc):
     assert row["support"]["order_id"] == []
     assert row["field_origins"]["order_id"] == "user"
     assert after["summary_stale"]
-    from hermione.docs.service import get_document
+    from lucid.docs.service import get_document
 
     assert (await get_document(doc_id)).summary is None
     async with async_session() as session:
@@ -283,7 +283,7 @@ async def test_user_added_name_projection_no_fake_quote_and_removal(source_doc):
     assert (
         mention["source_span"] is None and mention["support"] == [] and mention["evidence"] is None
     )
-    from hermione.graph.service import get_document_entities
+    from lucid.graph.service import get_document_entities
 
     assert len(await get_document_entities(doc_id)) == 1
     await publish(doc_id, source, report(source))
@@ -314,7 +314,7 @@ async def test_categories_all_negative_filters_and_source_invalidation(source_do
             ],
         ),
     )
-    from hermione.docs.service import query_library
+    from lucid.docs.service import query_library
 
     assert await query_library(category=CLASS) == []
     assert view["report"]["selected_classes"] == []
@@ -347,7 +347,7 @@ async def test_contract_change_invalidates_only_affected_edits(source_doc, monke
     doc_id, _ = source_doc
     before = await get_understanding(doc_id)
     await correct_understanding(doc_id, request(before, [edit(before, status="saved")]))
-    import hermione.understanding.corrections as module
+    import lucid.understanding.corrections as module
 
     original = contracts()
     monkeypatch.setattr(module, "contracts", lambda: {**original, "travel": "changed"})
@@ -391,7 +391,7 @@ async def test_deleted_document_cascades_private_revision_history(source_doc):
     doc_id, _ = source_doc
     view = await get_understanding(doc_id)
     await correct_understanding(doc_id, request(view, [edit(view, status="private")]))
-    from hermione.docs.service import delete_document
+    from lucid.docs.service import delete_document
 
     await delete_document(doc_id)
     async with async_session() as session:
@@ -406,7 +406,7 @@ async def test_deleted_document_cascades_private_revision_history(source_doc):
 
 async def test_api_reports_stale_conflict_and_safe_fields(source_doc):
     doc_id, _ = source_doc
-    from hermione.api.app import create_app
+    from lucid.api.app import create_app
 
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=create_app()), base_url="http://test"
@@ -432,8 +432,8 @@ async def test_api_reports_stale_conflict_and_safe_fields(source_doc):
 async def test_summary_only_uses_corrections_and_edit_during_summary_cannot_publish(
     source_doc, monkeypatch
 ):
-    from hermione.llm import SummaryResult
-    from hermione.understanding.service import process_understanding
+    from lucid.llm import SummaryResult
+    from lucid.understanding.service import process_understanding
 
     doc_id, _ = source_doc
     before = await get_understanding(doc_id)
@@ -455,10 +455,10 @@ async def test_summary_only_uses_corrections_and_edit_during_summary_cannot_publ
         )
         return SummaryResult("Obsolete summary", None)
 
-    monkeypatch.setattr("hermione.llm.summarize", summary)
+    monkeypatch.setattr("lucid.llm.summarize", summary)
     await process_understanding(run_id, requested_stage="summary")
     assert called[0]["saved_details"]["details"][CLASS][0]["status"] == "saved"
-    from hermione.docs.service import get_document
+    from lucid.docs.service import get_document
 
     assert (await get_document(doc_id)).summary is None
     current = await get_understanding(doc_id)
@@ -474,7 +474,7 @@ async def test_summary_only_uses_corrections_and_edit_during_summary_cannot_publ
     from unittest.mock import AsyncMock
 
     monkeypatch.setattr(
-        "hermione.llm.summarize", AsyncMock(return_value=SummaryResult("Current summary", None))
+        "lucid.llm.summarize", AsyncMock(return_value=SummaryResult("Current summary", None))
     )
     await process_understanding(run_id, requested_stage="summary")
     assert (await get_document(doc_id)).summary == "Current summary"
@@ -485,8 +485,8 @@ async def test_summary_only_uses_corrections_and_edit_during_summary_cannot_publ
 async def test_added_class_extraction_preserves_other_stages_and_native_labels(
     source_doc, monkeypatch
 ):
-    from hermione.understanding.evaluate import evaluate
-    from hermione.understanding.service import process_understanding
+    from lucid.understanding.evaluate import evaluate
+    from lucid.understanding.service import process_understanding
     from tests.test_understanding import RuntimeDouble
 
     doc_id, source = source_doc

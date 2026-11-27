@@ -30,11 +30,11 @@ from dotenv import dotenv_values
 try:
     data = json.load(sys.stdin)
     values = dotenv_values(stream=io.StringIO(data['env']), interpolate=False)
-    key = values.get('HERMIONE_ENCRYPTION_KEY')
+    key = values.get('LUCID_ENCRYPTION_KEY')
     if not key or '${' in data['env']:
         raise ValueError('missing key or interpolation')
     f = Fernet(key.encode('ascii'))
-    from hermione.config import Settings
+    from lucid.config import Settings
     from pydantic_settings.sources import InitSettingsSource
     decoder = InitSettingsSource(Settings, {})
 
@@ -64,7 +64,7 @@ try:
             raise ValueError('key binding mismatch')
     environment = {k.upper(): json.dumps(v) if isinstance(v, (list, dict)) else str(v)
                    for k, v in expected.items() if v is not None}
-    print(json.dumps({'app_version': version('hermione'),
+    print(json.dumps({'app_version': version('lucid'),
                       'proof': f.encrypt(binding).decode(), 'environment': environment}))
 except Exception:
     sys.exit(42)
@@ -175,7 +175,7 @@ class Compose:
     def call(self, *args, **kwargs):
         return run(self.prefix + list(args), **kwargs)
 
-    def sql(self, database, sql, user="hermione"):
+    def sql(self, database, sql, user="lucid"):
         return (
             self.call(
                 "exec",
@@ -272,7 +272,7 @@ def backup(args):
     resume = [service for service in ("api", "worker") if service in running]
     if "postgres" not in running:
         raise BackupError("Source Postgres must already be running")
-    with tempfile.TemporaryDirectory(prefix=".hermione-backup-", dir=archive.parent) as temp:
+    with tempfile.TemporaryDirectory(prefix=".lucid-backup-", dir=archive.parent) as temp:
         work = Path(temp)
         write_private(work / "operator.env", env.read_bytes())
         write_private(work / "deployment.json", json.dumps(deployment).encode())
@@ -368,7 +368,7 @@ def require_fresh_project(project):
 
 def topology(image, database, postgres_image, environment=None):
     password = secrets.token_urlsafe(32)
-    db_url = f"postgresql+psycopg://hermione:{password}@postgres:5432/{database}"
+    db_url = f"postgresql+psycopg://lucid:{password}@postgres:5432/{database}"
     # Source acceptance fixture may use env_file; actual restore uses only the
     # known Settings allowlist parsed offline, never arbitrary archived env keys.
     if environment is None:
@@ -381,7 +381,7 @@ def topology(image, database, postgres_image, environment=None):
     backend = {
         "image": image,
         **backend_env,
-        "environment": {**configured, "DATABASE_URL": db_url, "HERMIONE_API_HOST": "0.0.0.0"},
+        "environment": {**configured, "DATABASE_URL": db_url, "LUCID_API_HOST": "0.0.0.0"},
         "restart": "no",
     }
     return {
@@ -389,13 +389,13 @@ def topology(image, database, postgres_image, environment=None):
             "postgres": {
                 "image": postgres_image,
                 "environment": {
-                    "POSTGRES_USER": "hermione",
+                    "POSTGRES_USER": "lucid",
                     "POSTGRES_PASSWORD": password,
                     "POSTGRES_DB": database,
                 },
                 "volumes": ["postgres-data:/var/lib/postgresql/data"],
                 "healthcheck": {
-                    "test": ["CMD-SHELL", f"pg_isready -U hermione -d {database}"],
+                    "test": ["CMD-SHELL", f"pg_isready -U lucid -d {database}"],
                     "interval": "1s",
                     "timeout": "3s",
                     "retries": 60,
@@ -419,7 +419,7 @@ def restore(args):
         raise BackupError("Target directory must not exist")
     compose = Compose(args.project, [target / "compose.json"])
     image = image_id(args.image)  # Explicitly trusted local image, never archive-selected.
-    with tempfile.TemporaryDirectory(prefix=".hermione-validate-", dir=target.parent) as temp:
+    with tempfile.TemporaryDirectory(prefix=".lucid-validate-", dir=target.parent) as temp:
         work = Path(temp)
         manifest = unpack(Path(args.archive), work)
         postgres_image = image_id(args.postgres_image)
@@ -466,7 +466,7 @@ def restore(args):
                     "postgres",
                     "pg_restore",
                     "-U",
-                    "hermione",
+                    "lucid",
                     "-d",
                     args.database,
                     "--single-transaction",
@@ -510,7 +510,7 @@ def main():
     create = sub.add_parser("backup")
     create.add_argument("--env", required=True)
     create.add_argument("--compose-file", action="append", required=True)
-    create.add_argument("--db-user", default="hermione")
+    create.add_argument("--db-user", default="lucid")
     recover = sub.add_parser("restore")
     recover.add_argument("--target", required=True)
     recover.add_argument("--postgres-image", default="pgvector/pgvector:pg17")

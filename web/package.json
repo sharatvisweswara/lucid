@@ -1,13 +1,13 @@
 {
-  "name": "web",
+  "name": "lucid-web",
   "private": true,
   "version": "0.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "icons:build": "node scripts/derive-icons.mjs",
-    "build": "VITE_DATA_CLIENT=http npm run icons:build && tsc -p tsconfig.app.json --noEmit && vite build",
-    "build:mock": "VITE_DATA_CLIENT=mock npm run icons:build && tsc -p tsconfig.app.json --noEmit && vite build",
+    "build": "npm run icons:build && tsc -p tsconfig.app.json --noEmit && VITE_DATA_CLIENT=http vite build",
+    "build:mock": "npm run icons:build && tsc -p tsconfig.app.json --noEmit && VITE_DATA_CLIENT=mock vite build",
     "build:desktop": "npm run build",
     "test": "vitest run --config vitest.config.ts",
     "test:watch": "vitest --config vitest.config.ts",

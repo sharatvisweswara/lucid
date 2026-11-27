@@ -85,7 +85,7 @@ def current_baseline_source():
     This follows the checkout's actual baseline, and records its source hash.
     Never execute imports, module initialization, model clients, or repository tests.
     """
-    path = ROOT.parents[1] / "src/hermione/ingest/streams/triage.py"
+    path = ROOT.parents[1] / "src/lucid/ingest/streams/triage.py"
     source = path.read_text()
     tree = ast.parse(source)
     names = {

@@ -331,7 +331,7 @@ wheels = [
 ]
 
 [[package]]
-name = "hermione-decision-eval"
+name = "lucid-decision-eval"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [

@@ -24,16 +24,16 @@ requirements.
 ## Critical Issues (must fix before proceeding)
 
 ### A1 [CRITICAL] — Router __init__.py not updated
-**Location:** `specs/intelligence-history/README.md` Phase 2, Step 3; `src/hermione/api/routers/__init__.py`
+**Location:** `specs/intelligence-history/README.md` Phase 2, Step 3; `src/lucid/api/routers/__init__.py`
 
-`app.py` imports routers via `from hermione.api.routers import (capabilities, ..., query, ...)`.
-Those names resolve through `src/hermione/api/routers/__init__.py`, which has an explicit import
+`app.py` imports routers via `from lucid.api.routers import (capabilities, ..., query, ...)`.
+Those names resolve through `src/lucid/api/routers/__init__.py`, which has an explicit import
 list and `__all__`. The plan says "Add intelligence import + entry in the router loop in app.py"
 but does not mention updating `routers/__init__.py`. If only `app.py` is changed, Python raises
 `ImportError` at startup because `intelligence` is not exported from the package init.
 
 **Fix:** Add `intelligence` to both the import block and `__all__` in
-`src/hermione/api/routers/__init__.py` as part of Phase 2, Step 3. Name this file explicitly in
+`src/lucid/api/routers/__init__.py` as part of Phase 2, Step 3. Name this file explicitly in
 the "Files modified" list.
 
 ---
@@ -41,7 +41,7 @@ the "Files modified" list.
 ## Warnings (should fix)
 
 ### A2 [HIGH] — BackgroundTask session lifecycle is unspecified
-**Location:** `specs/intelligence-history/README.md` Architecture diagram; `src/hermione/db.py`
+**Location:** `specs/intelligence-history/README.md` Architecture diagram; `src/lucid/db.py`
 
 FastAPI BackgroundTasks run after the response is sent on the same event loop. `record_session`
 must open its own DB session. The plan does not state whether `record_session` accepts a session
@@ -97,7 +97,7 @@ may either create a misnamed file or create a duplicate revision conflict.
 intelligence_sessions\"` to generate the file. Define the table schema as described below."
 
 ### A6 [MEDIUM] — RecentIntelligenceItemModel fields are not enumerated
-**Location:** `specs/intelligence-history/README.md` Phase 2, Step 1; `src/hermione/api/schemas.py`
+**Location:** `specs/intelligence-history/README.md` Phase 2, Step 1; `src/lucid/api/schemas.py`
 
 `schemas.py` docstring states: "Field names and shapes here are canonical — they match the
 TypeScript types in `web/src/data/types.ts` exactly." The plan names

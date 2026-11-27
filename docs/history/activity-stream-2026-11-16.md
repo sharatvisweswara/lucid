@@ -4,7 +4,7 @@ Status: installed and verified for the walkthrough on 2026-11-16 after user-appr
 
 ## Outcome
 
-Hermione explains what it is doing without requiring backend logs. A permanent Activity page shows current work and chronological, durable records of source polls/syncs, document processing stages and outcomes, including no-result checks and failures. A link/status in the application shell keeps work discoverable from every page.
+Lucid explains what it is doing without requiring backend logs. A permanent Activity page shows current work and chronological, durable records of source polls/syncs, document processing stages and outcomes, including no-result checks and failures. A link/status in the application shell keeps work discoverable from every page.
 
 ## Scope
 

@@ -1,6 +1,6 @@
 # Supervised document connections
 
-Hermione suggests connections between effective, source-supported objects. A
+Lucid suggests connections between effective, source-supported objects. A
 separate personal decision or an explicitly user-approved rule decision establishes
 each factual connection. The shared
 engine has no input-mode, provider or finance-specific branch. Stream adapters
@@ -137,6 +137,6 @@ confirmation control.
 
 Source updates list only observations joined through explicit confirmed edges.
 Reported date strings retain their roles. Ordering uses the separately labeled
-Added to Hermione time, without inventing precision from ambiguous source dates.
+Added to Lucid time, without inventing precision from ambiguous source dates.
 Originals open inline without losing review position. Unknown/incomplete coverage
 is visible; a missing card does not establish that no counterpart exists.

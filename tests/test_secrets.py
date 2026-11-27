@@ -4,21 +4,21 @@ import uuid
 
 import pytest
 
-from hermione.db import async_session
-from hermione.models.knowledge import EncryptedSecret, StreamKind
-from hermione.secrets import (
+from lucid.db import async_session
+from lucid.models.knowledge import EncryptedSecret, StreamKind
+from lucid.secrets import (
     ENCRYPTION_KEY_ENV_VAR,
     decrypt_value,
     ensure_encryption_key,
     generate_encryption_key,
     reveal_encrypted_secret,
 )
-from hermione.streams.service import create_stream, delete_stream
+from lucid.streams.service import create_stream, delete_stream
 
 
 def test_ensure_encryption_key_writes_env_file(tmp_path, monkeypatch):
     env_file = tmp_path / "instance.env"
-    monkeypatch.setenv("HERMIONE_ENV_FILE", str(env_file))
+    monkeypatch.setenv("LUCID_ENV_FILE", str(env_file))
     monkeypatch.delenv(ENCRYPTION_KEY_ENV_VAR, raising=False)
 
     key, path, created = ensure_encryption_key()
@@ -62,7 +62,7 @@ async def test_delete_stream_removes_encrypted_secret(monkeypatch):
     stream = await create_stream(
         kind=StreamKind.github,
         url=f"https://api.github.com/repos/acme/{uuid.uuid4()}",
-        config={"repos": ["acme/hermione"]},
+        config={"repos": ["acme/lucid"]},
         secret_value="ghp-secret",
     )
     secret_id = stream.secret_id
@@ -75,7 +75,7 @@ async def test_delete_stream_removes_encrypted_secret(monkeypatch):
 
 def test_ensure_key_rejects_invalid_file_without_replacing(tmp_path, monkeypatch):
     env_file = tmp_path / "instance.env"
-    original = "HERMIONE_ENCRYPTION_KEY=not-a-key\nOTHER=value\n"
+    original = "LUCID_ENCRYPTION_KEY=not-a-key\nOTHER=value\n"
     env_file.write_text(original)
     monkeypatch.delenv(ENCRYPTION_KEY_ENV_VAR, raising=False)
     with pytest.raises(RuntimeError, match="not a valid Fernet key") as exc:
@@ -86,7 +86,7 @@ def test_ensure_key_rejects_invalid_file_without_replacing(tmp_path, monkeypatch
 
 def test_ensure_key_rejects_conflicting_override(tmp_path, monkeypatch):
     env_file = tmp_path / "instance.env"
-    original = f"HERMIONE_ENCRYPTION_KEY={generate_encryption_key()}\n"
+    original = f"LUCID_ENCRYPTION_KEY={generate_encryption_key()}\n"
     env_file.write_text(original)
     monkeypatch.setenv(ENCRYPTION_KEY_ENV_VAR, generate_encryption_key())
     with pytest.raises(RuntimeError, match="differs between"):
@@ -97,7 +97,7 @@ def test_ensure_key_rejects_conflicting_override(tmp_path, monkeypatch):
 def test_ensure_key_preserves_exported_quoted_key_and_private_permissions(tmp_path, monkeypatch):
     key = generate_encryption_key()
     env_file = tmp_path / "instance.env"
-    original = f'export HERMIONE_ENCRYPTION_KEY = "{key}" # preserved\n'
+    original = f'export LUCID_ENCRYPTION_KEY = "{key}" # preserved\n'
     env_file.write_text(original)
     monkeypatch.delenv(ENCRYPTION_KEY_ENV_VAR, raising=False)
     result, _, created = ensure_encryption_key(env_file)
@@ -116,7 +116,7 @@ def test_ensure_key_persists_supplied_key_privately(tmp_path, monkeypatch):
 
 
 def test_wrong_valid_key_cannot_decrypt(monkeypatch):
-    from hermione.secrets import encrypt_value
+    from lucid.secrets import encrypt_value
 
     monkeypatch.setenv(ENCRYPTION_KEY_ENV_VAR, generate_encryption_key())
     ciphertext = encrypt_value("fixture-credential")

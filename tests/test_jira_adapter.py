@@ -5,16 +5,16 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from hermione.ingest.acquire import AcquiredContent
-from hermione.ingest.streams.jira import (
+from lucid.ingest.acquire import AcquiredContent
+from lucid.ingest.streams.jira import (
     _issue_to_acquired_content,
     compute_issue_content_hash,
     fetch_issues,
     issue_external_id,
     poll_jira_stream,
 )
-from hermione.models.knowledge import StreamKind
-from hermione.streams.service import create_stream
+from lucid.models.knowledge import StreamKind
+from lucid.streams.service import create_stream
 
 
 def _make_issue(
@@ -76,7 +76,7 @@ async def test_fetch_issues_returns_issues():
     }
 
     with patch(
-        "hermione.ingest.streams.jira._get_issues_page",
+        "lucid.ingest.streams.jira._get_issues_page",
         new=AsyncMock(return_value=(payload, False)),
     ) as mock_page:
         issues = await fetch_issues(
@@ -104,7 +104,7 @@ async def test_fetch_issues_respects_cursor():
     }
 
     with patch(
-        "hermione.ingest.streams.jira._get_issues_page",
+        "lucid.ingest.streams.jira._get_issues_page",
         new=AsyncMock(return_value=(payload, False)),
     ):
         issues = await fetch_issues(
@@ -134,19 +134,19 @@ async def test_poll_jira_stream_ingests_new_issues():
 
     with (
         patch(
-            "hermione.ingest.streams.jira._resolve_auth",
+            "lucid.ingest.streams.jira._resolve_auth",
             new=AsyncMock(return_value=("user@example.com", "fake-token")),
         ),
         patch(
-            "hermione.ingest.streams.jira.fetch_issues",
+            "lucid.ingest.streams.jira.fetch_issues",
             new=AsyncMock(return_value=[_make_issue("ABC-5")]),
         ),
         patch(
-            "hermione.ingest.streams.jira.upsert_stream_item",
+            "lucid.ingest.streams.jira.upsert_stream_item",
             new=AsyncMock(return_value=uuid.uuid4()),
         ) as mock_upsert,
         patch(
-            "hermione.ingest.streams.jira.write_ledger_entry",
+            "lucid.ingest.streams.jira.write_ledger_entry",
             new=AsyncMock(return_value=1),
         ),
     ):
@@ -167,11 +167,11 @@ async def test_poll_jira_stream_missing_auth_disables():
 
     with (
         patch(
-            "hermione.ingest.streams.jira._resolve_auth",
+            "lucid.ingest.streams.jira._resolve_auth",
             new=AsyncMock(return_value=(None, None)),
         ),
         patch(
-            "hermione.ingest.streams.jira.disable_stream_immediately",
+            "lucid.ingest.streams.jira.disable_stream_immediately",
             new=AsyncMock(),
         ) as mock_disable,
     ):

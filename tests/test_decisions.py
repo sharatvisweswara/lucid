@@ -1,6 +1,6 @@
 """Deterministic shadow-core tests; no model downloads or inference.
 
-Run with TEST_DATABASE_URL ending /hermione_shadow_core_test because the shared
+Run with TEST_DATABASE_URL ending /lucid_shadow_core_test because the shared
 conftest recreates its database even though this module's production code is DB-free.
 """
 
@@ -15,9 +15,9 @@ import time
 import httpx
 import pytest
 
-from hermione.decisions import adapters, service
-from hermione.decisions.contract import LABELS, OLLAMA_SEMANTICS, ProtocolError
-from hermione.decisions.service import evaluate_shadow, validate_deciders
+from lucid.decisions import adapters, service
+from lucid.decisions.contract import LABELS, OLLAMA_SEMANTICS, ProtocolError
+from lucid.decisions.service import evaluate_shadow, validate_deciders
 
 SEMANTICS = "deterministic_binary_indicator_not_probability"
 

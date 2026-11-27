@@ -9,8 +9,8 @@ import time
 
 import httpx
 
-from hermione.db import engine
-from hermione.understanding.admission import model_slot
+from lucid.db import engine
+from lucid.understanding.admission import model_slot
 
 DATA = json.loads("__DATA_JSON__")
 PROTOCOL = DATA["protocol"]

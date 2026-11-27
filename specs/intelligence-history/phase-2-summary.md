@@ -4,13 +4,13 @@
 
 ## What was built
 
-- `src/hermione/api/schemas.py` — added `RecentIntelligenceItemModel`,
+- `src/lucid/api/schemas.py` — added `RecentIntelligenceItemModel`,
   `ChatMessageModel`, `ChatRequest`, `ChatResponseModel`, `ChatMessageResponseModel`
-- `src/hermione/api/routers/intelligence.py` — new router with
+- `src/lucid/api/routers/intelligence.py` — new router with
   `GET /intelligence/recent` and `POST /intelligence/chat`
-- `src/hermione/api/routers/__init__.py` — added `intelligence` import + `__all__`
-- `src/hermione/api/app.py` — registered `intelligence` router
-- `src/hermione/api/routers/query.py` — added `BackgroundTasks` to `answer` and
+- `src/lucid/api/routers/__init__.py` — added `intelligence` import + `__all__`
+- `src/lucid/api/app.py` — registered `intelligence` router
+- `src/lucid/api/routers/query.py` — added `BackgroundTasks` to `answer` and
   `search`; both call `record_session` as a background task after each response
 - `web/src/pages/IntelligencePage.tsx` — added `useQueryClient` import;
   `submit()` schedules a 500ms-delayed invalidation of `recentIntelligence` cache
@@ -27,8 +27,8 @@
 
 ## Deviations from plan
 
-1. Test mock patch path: test used `hermione.intelligence.router` but the router
-   lives at `hermione.api.routers.intelligence`. Fixed in the test.
+1. Test mock patch path: test used `lucid.intelligence.router` but the router
+   lives at `lucid.api.routers.intelligence`. Fixed in the test.
 2. Frontend: used a 500ms `setTimeout` before invalidation to give the BackgroundTask
    time to commit before the React Query refetch fires. Without this delay, the
    refetch races the background task and may return a stale empty list.

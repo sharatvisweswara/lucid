@@ -3,7 +3,7 @@
   <channel>
     <title>Apollo Project RSS Stream</title>
     <link>http://127.0.0.1/</link>
-    <description>Deterministic local RSS fixture for Hermione e2e coverage.</description>
+    <description>Deterministic local RSS fixture for Lucid e2e coverage.</description>
     <item>
       <guid>apollo-rss-field-report-2026-08-09</guid>
       <title>Apollo Project RSS Field Report</title>

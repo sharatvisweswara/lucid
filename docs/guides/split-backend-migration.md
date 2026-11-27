@@ -1,6 +1,6 @@
 # Migration Note: `local-legacy` → `split-backend`
 
-Hermione moved from a single packaged local unit to a standalone backend with
+Lucid moved from a single packaged local unit to a standalone backend with
 independent frontend clients. This note records what changed and which
 capabilities differ between the old and new models, so behavior that is
 intentionally dropped is not mistaken for a regression.
@@ -49,7 +49,7 @@ mean those sources are unsupported.
 ## Shared secrets and deployment
 
 Connector secrets now live encrypted in Postgres. Both API and worker resolve
-them through `hermione.secrets` using `HERMIONE_ENCRYPTION_KEY`; backend OS
+them through `lucid.secrets` using `LUCID_ENCRYPTION_KEY`; backend OS
 keyring lookup remains a legacy fallback, not the required deployment model.
 
 The stock Compose file does not yet provision or pass the encryption key and
@@ -65,7 +65,7 @@ automatic container injection. See [backend deployment](backend-deployment.md).
   client and drop or namespace caches keyed by endpoint, so data from one
   backend never leaks into a session pointed at another.
 - Never assume a co-started backend. The web app and desktop shell both start as
-  clients and prompt for an origin; the CLI requires `hermione endpoint set`
+  clients and prompt for an origin; the CLI requires `lucid endpoint set`
   before user-facing commands run.
 
 See [backend-deployment.md](backend-deployment.md) for running the backend and

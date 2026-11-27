@@ -13,7 +13,7 @@
 
 ```sh
 git clone <repo-url>
-cd hermione
+cd lucid
 ```
 
 **2. Install dependencies**
@@ -38,7 +38,7 @@ settings are documented in `.env.example` and
 [backend-deployment.md](backend-deployment.md).
 
 For manual non-Docker Python runs, copy `.env.example` to `.env`, run
-`uv run hermione secrets ensure-key`, and set `EMBEDDING_BASE_URL` and
+`uv run lucid secrets ensure-key`, and set `EMBEDDING_BASE_URL` and
 `LLM_OLLAMA_BASE_URL` to `http://127.0.0.1:11434/v1` when models run on the same
 host. Keep the provisioned file out of git and back it up with the database.
 
@@ -114,7 +114,7 @@ task test:db
 | `task db:migrate` | Apply migrations to the current `DATABASE_URL` |
 | `task backend:migrate` | Apply migrations through Docker Compose |
 | `task db:migrate:new -- "description"` | Create new migration |
-| `task cli` | Run the Hermione CLI |
+| `task cli` | Run the Lucid CLI |
 | `task web:dev` | Run the web frontend |
 | `task desktop:dev` | Run the Tauri desktop client |
 | `task mcp` | Run the MCP server |
@@ -122,7 +122,7 @@ task test:db
 ## Code Layout
 
 ```
-src/hermione/
+src/lucid/
   ingest/     # content acquisition and normalization
   query/      # hybrid retrieval and answer generation
   graph/      # entity and relationship extraction
@@ -147,15 +147,15 @@ task check
 ## End-To-End Tests
 
 `task e2e` starts its default Docker Postgres service and resets only the
-disposable `hermione_e2e` database. When a local Postgres container is already
+disposable `lucid_e2e` database. When a local Postgres container is already
 running on a different host port, point the harness at it instead; it will not
 start a second container:
 
 ```sh
-E2E_DATABASE_URL=postgresql+psycopg://hermione:hermione@127.0.0.1:19532/hermione_e2e task e2e
+E2E_DATABASE_URL=postgresql+psycopg://lucid:lucid@127.0.0.1:19532/lucid_e2e task e2e
 ```
 
-The harness rejects any database name other than `hermione_e2e` before reset.
+The harness rejects any database name other than `lucid_e2e` before reset.
 
 ## Style Notes
 

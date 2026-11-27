@@ -48,7 +48,7 @@
       "id": "NEW-1",
       "severity": "LOW",
       "title": "Citation type dependency not declared in spec",
-      "location": "src/hermione/api/schemas.py — ChatMessageResponseModel",
+      "location": "src/lucid/api/schemas.py — ChatMessageResponseModel",
       "description": "ChatMessageResponseModel includes citations: list[Citation] but the spec does not state whether Citation already exists in schemas.py or must be added. If absent, module import fails at startup and all endpoints return 500.",
       "recommendation": "Phase 2 Step 1 should note whether Citation is pre-existing or new. If new, list its fields alongside the other new models."
     },
@@ -56,7 +56,7 @@
       "id": "NEW-2",
       "severity": "LOW",
       "title": "updated_at clock source unspecified in upsert",
-      "location": "src/hermione/intelligence/service.py — record_session() upsert set_ dict",
+      "location": "src/lucid/intelligence/service.py — record_session() upsert set_ dict",
       "description": "The spec requires updating updated_at on conflict but does not specify SQL func.now() vs Python datetime.utcnow(). Using Python-side time is fine, but a mismatch with the column's timezone expectations could cause subtle display issues.",
       "recommendation": "State explicitly: prefer set_={\"updated_at\": func.now()} so the DB controls the clock and timezone handling is consistent."
     }

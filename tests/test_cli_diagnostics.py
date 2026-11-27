@@ -6,8 +6,8 @@ import httpx
 import pytest
 from typer.testing import CliRunner
 
-from hermione.cli.api_client import CLIAPIError, HermioneAPIClient
-from hermione.cli.app import app
+from lucid.cli.api_client import CLIAPIError, LucidAPIClient
+from lucid.cli.app import app
 
 
 @pytest.mark.parametrize("ready", [True, False])
@@ -15,7 +15,7 @@ def test_diagnostics_report_preserves_503_and_cli_exit(monkeypatch, ready):
     payload = {
         "ready": ready,
         "components": {
-            "worker": {"status": "ok" if ready else "error", "message": "Start hermione-worker."}
+            "worker": {"status": "ok" if ready else "error", "message": "Start lucid-worker."}
         },
     }
     original = httpx.Client
@@ -37,7 +37,7 @@ def test_diagnostics_report_preserves_503_and_cli_exit(monkeypatch, ready):
 
 @pytest.mark.parametrize("status,body", [(500, "secret-provider-body"), (503, "secret-token")])
 def test_diagnostics_invalid_proxy_response_is_redacted(status, body):
-    with HermioneAPIClient("http://fixture.test") as client:
+    with LucidAPIClient("http://fixture.test") as client:
         client._client.close()
         client._client = httpx.Client(
             transport=httpx.MockTransport(lambda request: httpx.Response(status, text=body)),
@@ -50,7 +50,7 @@ def test_diagnostics_invalid_proxy_response_is_redacted(status, body):
 
 
 def test_diagnostics_uses_saved_origin(monkeypatch):
-    monkeypatch.setattr("hermione.cli.app.load_backend_origin", lambda: None)
+    monkeypatch.setattr("lucid.cli.app.load_backend_origin", lambda: None)
     result = CliRunner().invoke(app, ["endpoint", "diagnostics"])
     assert result.exit_code == 1
     assert "No backend endpoint configured" in result.output

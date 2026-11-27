@@ -3,7 +3,7 @@ import type { DataClient } from "./client";
 import type { Bootstrap } from "./types";
 import { createHttpDataClient } from "./index";
 
-export const BACKEND_ORIGIN_KEY = "hermione-backend-origin";
+export const BACKEND_ORIGIN_KEY = "lucid-backend-origin";
 export const SUPPORTED_API_VERSIONS = ["2026-06-16"] as const;
 const BOOTSTRAP_TIMEOUT_MS = 10_000;
 
@@ -90,8 +90,8 @@ function incompatibleBootstrap(message: string): BackendConnectionError {
 /** Validate the exact bootstrap contract supported by this frontend. */
 export function validateBootstrap(value: unknown): Bootstrap {
   if (!isRecord(value)) throw incompatibleBootstrap("The backend returned an invalid bootstrap response.");
-  if (value.product_name !== "Hermione") {
-    throw incompatibleBootstrap("This URL did not return a Hermione backend.");
+  if (value.product_name !== "Lucid") {
+    throw incompatibleBootstrap("This URL did not return a Lucid backend.");
   }
   if (typeof value.backend_version !== "string" || !value.backend_version.trim()) {
     throw incompatibleBootstrap("The backend response is missing its version.");
@@ -162,7 +162,7 @@ function errorFromProbe(error: unknown): BackendConnectionError {
   return new BackendConnectionError(
     "network_error",
     "unreachable",
-    "Hermione could not reach that backend. Check the URL, backend status, and CORS configuration, then try again.",
+    "Lucid could not reach that backend. Check the URL, backend status, and CORS configuration, then try again.",
   );
 }
 

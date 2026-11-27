@@ -12,9 +12,9 @@ No model was called, downloaded or installed. No Splink, Graphiti, KAG, EDC, Lig
 
 ## Artifacts and reproducibility
 
-All executable code, public source snapshots and synthetic fixture data are outside Hermione:
+All executable code, public source snapshots and synthetic fixture data are outside Lucid:
 
-`/private/tmp/hermione-knowledge-spikes-n6rv06ca`
+`/private/tmp/lucid-knowledge-spikes-n6rv06ca`
 
 | File | Purpose |
 |---|---|
@@ -32,8 +32,8 @@ All executable code, public source snapshots and synthetic fixture data are outs
 Commands actually executed, from the existing system Python (no venv/install):
 
 ```sh
-python3 /private/tmp/hermione-knowledge-spikes-n6rv06ca/freeze.py
-python3 /private/tmp/hermione-knowledge-spikes-n6rv06ca/run.py
+python3 /private/tmp/lucid-knowledge-spikes-n6rv06ca/freeze.py
+python3 /private/tmp/lucid-knowledge-spikes-n6rv06ca/run.py
 ```
 
 The freeze authoring script was run twice **before** the resolver existed/ran: the scoring specification was corrected from 3 to 4 for exact-name agreement so its documented margin policy could accept a soft candidate. No results had been inspected and no fixture labels changed. The final frozen hashes used by the sole evaluation run were:

@@ -9,7 +9,7 @@
     {
       "id": "TM1",
       "status": "FIXED",
-      "evidence": "Phase 2 Step 2 now requires filtering messages by role==\"user\", raising HTTPException(422) if none remain, and passing only last_user_msg content to answer(). The messages array never reaches the LLM. System prompt stays hard-coded in hermione.llm.answer()."
+      "evidence": "Phase 2 Step 2 now requires filtering messages by role==\"user\", raising HTTPException(422) if none remain, and passing only last_user_msg content to answer(). The messages array never reaches the LLM. System prompt stays hard-coded in lucid.llm.answer()."
     },
     {
       "id": "TM2",

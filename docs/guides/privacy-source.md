@@ -16,7 +16,7 @@ documented live Privacy API only; automated acceptance uses provider fixtures,
 not an assumed sandbox endpoint.
 
 An API key comes from the user's own Privacy account. Do not paste it into chat,
-put it in a committed file, or copy one from Lucid automatically. No live account
+put it in a committed file, or copy one from Lucid Archive automatically. No live account
 was connected during implementation. The source is one account connection per
 environment; connecting another source over it returns an existing-source error.
 Credential rotation UI and multi-account enrollment are not included in this slice.
@@ -24,7 +24,7 @@ Credential rotation UI and multi-account enrollment are not included in this sli
 The adapter permits only `GET /v1/cards` and `GET /v1/transactions` at
 `https://api.privacy.com`. Redirects, arbitrary hosts/paths and mutation methods
 are unavailable. Adapter read-only behavior does not restrict the API key's
-powers outside Hermione. No individual-card lookup, PAN/CVV/expiry collection,
+powers outside Lucid. No individual-card lookup, PAN/CVV/expiry collection,
 card creation, payment action, CLI financial action or MCP mutation is added.
 The endpoint and authentication contracts are documented in Privacy's official
 [cards reference](https://developers.privacy.com/reference/get_cards-1) and
@@ -37,13 +37,13 @@ New email passwords, Jira/GitHub API tokens and Privacy keys use
 `secret_id`; ordinary API responses omit the secret. Native job arguments carry
 only the source ID. The worker decrypts credentials at execution time.
 
-API and worker must share the same `HERMIONE_ENCRYPTION_KEY` from the private
-backend environment file (selected by `HERMIONE_ENV_FILE`, otherwise `.env`).
+API and worker must share the same `LUCID_ENCRYPTION_KEY` from the private
+backend environment file (selected by `LUCID_ENV_FILE`, otherwise `.env`).
 Provisioning writes that file atomically with private permissions. Never replace
 the key casually: a different key cannot decrypt existing credentials. Restore
 requires the matching key as well as the database. Older existing connectors
 also support a keychain fallback via `secret_ref`; Privacy creates encrypted DB
-secrets and does not use Lucid's keychain. See
+secrets and does not use Lucid Archive's keychain. See
 [server configuration](../history/server-configuration-2026-11-14.md) and
 [backup/restore](backup-restore.md).
 

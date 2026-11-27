@@ -313,7 +313,7 @@ do not independently detect a tag being reassigned to different weights. Verify
 the selected images can reach host Ollama before installation. Do not install these runtimes into core
 dependencies merely because the isolated experiment used them.
 
-The existing `hermione.decisions` service implements a fixed four-label email
+The existing `lucid.decisions` service implements a fixed four-label email
 triage shadow rubric. Preserve that policy boundary; do not reinterpret its
 scores as content classes. Reuse suitable low-level transport/lifecycle ideas,
 with separate capability contracts and explicit native endpoint support.

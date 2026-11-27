@@ -3,8 +3,8 @@
 import pytest
 from pydantic import ValidationError
 
-from hermione.config import Settings, settings
-from hermione.ingest.streams.email_capture import (
+from lucid.config import Settings, settings
+from lucid.ingest.streams.email_capture import (
     EmailCaptureConfig,
     EmailCaptureStrategy,
     canonicalize_mailbox,

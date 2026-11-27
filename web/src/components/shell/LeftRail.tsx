@@ -139,14 +139,14 @@ export function LeftRail({
       <div className="mb-4 border-b border-outline-variant p-gutter">
         {!collapsed ? (
           <div>
-            <div className="font-display text-2xl font-bold text-primary">Hermione</div>
+            <div className="font-display text-2xl font-bold text-primary">Lucid</div>
             <div className="font-label text-caption uppercase tracking-widest text-on-surface-variant opacity-70">
               Knowledge Workbench
             </div>
           </div>
         ) : (
           <div className="flex justify-center">
-            <span className="font-display text-lg font-bold text-primary">H</span>
+            <img src="/favicon.svg" alt="Lucid" className="h-6 w-6" />
           </div>
         )}
       </div>

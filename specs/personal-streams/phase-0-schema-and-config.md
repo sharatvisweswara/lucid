@@ -19,11 +19,11 @@ No business logic. Everything downstream depends on this being correct.
 
 ## Files to be modified (exhaustive)
 - `migrations/versions/<hash>_personal_streams_schema.py` — new migration
-- `src/hermione/models/knowledge.py` — Stream model, Document stream_id/external_id columns
-- `src/hermione/ingest/service.py` — fix return type annotation only
-- `src/hermione/config.py` — stream config fields
-- `src/hermione/cli/app.py` — db_seed sources list
-- `src/hermione/workers/__init__.py` — worker_defaults
+- `src/lucid/models/knowledge.py` — Stream model, Document stream_id/external_id columns
+- `src/lucid/ingest/service.py` — fix return type annotation only
+- `src/lucid/config.py` — stream config fields
+- `src/lucid/cli/app.py` — db_seed sources list
+- `src/lucid/workers/__init__.py` — worker_defaults
 
 ## Tests to be added
 - `tests/test_stream_models.py`:

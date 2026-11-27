@@ -53,7 +53,7 @@ assert no exception escapes + WARNING logged) added to TDD plan.
 
 ### [NEW-1] Citation type dependency not declared in spec (LOW)
 
-**Location:** `src/hermione/api/schemas.py` — `ChatMessageResponseModel`
+**Location:** `src/lucid/api/schemas.py` — `ChatMessageResponseModel`
 
 `ChatMessageResponseModel` includes `citations: list[Citation]`. The spec does
 not state whether `Citation` already exists in `schemas.py` or whether it needs

@@ -41,7 +41,7 @@ Or, more subtly, a prompt that rewrites the entity extraction output to inject f
 
 **Scope note:** This is a single-user local tool, so the adversarial surface is narrower than a multi-tenant service. The realistic scenario here is a confused/hijacked AI agent calling `add_feed` with a URL it received from another source, not a direct network attacker. Still, the design should address it because the worker runs with the same OS privileges as the user and can reach anything the user's machine can reach.
 
-**Mitigation:** The `add_feed` tool (and the RSS adapter's fetch path) should reject URLs whose resolved host is a loopback address, link-local address (`169.254.x.x`), or private RFC1918 range. This is a standard SSRF defense for any server-side URL fetch triggered by external input. A simple allowlist check before the fetch is sufficient. The `hermione feed add` CLI variant is lower priority (the user is directly responsible for what they type) but the MCP tool path requires it.
+**Mitigation:** The `add_feed` tool (and the RSS adapter's fetch path) should reject URLs whose resolved host is a loopback address, link-local address (`169.254.x.x`), or private RFC1918 range. This is a standard SSRF defense for any server-side URL fetch triggered by external input. A simple allowlist check before the fetch is sufficient. The `lucid feed add` CLI variant is lower priority (the user is directly responsible for what they type) but the MCP tool path requires it.
 
 ---
 
@@ -59,11 +59,11 @@ Or, more subtly, a prompt that rewrites the entity extraction output to inject f
 
 **Assumption violated:** The design assumes `secret_ref` is safe to store in the DB because it's "just a reference, not the credential." This is true as far as DB confidentiality goes. But the design also assumes that possessing `secret_ref` is not sufficient to retrieve the credential.
 
-**Attack scenario:** `keyring.get_password(service, secret_ref)` (or equivalent) requires knowing the service name and the key/username. If the service name is a predictable constant (e.g., `"hermione"`) and the `secret_ref` is the key, then anyone who can read the `streams` table can construct the exact keyring call. On macOS, Keychain access prompts the user once per application — after the first approval, any process running as the same user can retrieve the credential without further prompting. In a compromised process, an attacker with DB read access (`select secret_ref from streams`) and the knowledge of the service name string (visible in source code) can directly extract all stored IMAP passwords.
+**Attack scenario:** `keyring.get_password(service, secret_ref)` (or equivalent) requires knowing the service name and the key/username. If the service name is a predictable constant (e.g., `"lucid"`) and the `secret_ref` is the key, then anyone who can read the `streams` table can construct the exact keyring call. On macOS, Keychain access prompts the user once per application — after the first approval, any process running as the same user can retrieve the credential without further prompting. In a compromised process, an attacker with DB read access (`select secret_ref from streams`) and the knowledge of the service name string (visible in source code) can directly extract all stored IMAP passwords.
 
 **Why this isn't already obvious:** The existing design treats DB access as the security boundary ("local adversarial access is out of scope"). What this finding adds: the design should not make the keyring call trivially constructible from public information. Using a random UUID as the `secret_ref` rather than a user-visible identifier (e.g., `"imap-user@host"`) increases the barrier slightly, though in a fully compromised local session this is defense-in-depth at best.
 
-**Mitigation:** Use a random UUID (not a user-readable string like `user@host`) as `secret_ref`. Document in the implementation that the keyring service name is a constant (`"hermione"`) so reviewers know what to audit. This is low-friction and closes the trivial enumeration path.
+**Mitigation:** Use a random UUID (not a user-readable string like `user@host`) as `secret_ref`. Document in the implementation that the keyring service name is a constant (`"lucid"`) so reviewers know what to audit. This is low-friction and closes the trivial enumeration path.
 
 ---
 

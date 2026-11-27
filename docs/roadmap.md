@@ -1,6 +1,6 @@
 # Roadmap
 
-Last PM review: 2026-11-25 (Privacy/Teller prioritized after the email association pilot)
+Last PM review: 2026-11-26 (Lucid rename active; Plaid replacement queued next)
 Repository audit: `4ff88df` baseline plus the 2026-11-23 documentation-only backfill review
 Status reconciliation commit: `7a93637`
 
@@ -15,7 +15,25 @@ The maintenance process is documented in `docs/guides/roadmap-management.md`.
 
 ### Current Focus
 
-Active product focus: **Milestone 3: Privacy and Teller source integration**, using
+Current implementation focus: **complete the Lucid rename**, including approved
+logo integration, independent review, instance cutover and final validation.
+Source implementation is in progress; no completed rollout is claimed. See the
+[rename plan](plans/lucid-rename.md).
+
+**Queued next, after the rename settles:** remove Teller.io integration and
+integrate Plaid into the app using the successful
+[Sandbox spike](history/plaid-sandbox-spike-2026-11-26.md). The user confirms
+Teller's API is shut down; do not attempt live Teller enrollment, reconnect or
+polling to validate this transition. The outcome is one supported Plaid financial
+source, with Teller setup/acquisition/configuration removed while preserving the
+generic ingestion architecture and unrelated sources. First reconcile the
+[finance-source plan](plans/finance-sources-and-reconciliation.md) with this
+replacement scope and define app-level acceptance; this is queued intake, not a
+new implementation-ready plan or completed integration. License selection is
+deferred; repository visibility remains private and live Plaid credentials
+require the separately outstanding rotation before reuse.
+
+Retained product context: **Milestone 3: Privacy and financial source integration**, using
 the installed generic understanding and association foundation. The user
 prioritized real cross-source evidence on 2026-11-25: order IDs often will not
 carry across email, card activity and bank postings, so matching must also use
@@ -31,13 +49,13 @@ Next execution sequence:
    documents, Activity/history coverage and local-only processing. App/backend
    restarted and healthy; selected live-account acceptance remains open.
    See [acceptance evidence](history/privacy-read-only-2026-11-25.md).
-3. **Teller read-only integration implemented and locally verified**: Lucid-adapted
+3. **Teller read-only integration implemented and locally verified**: Lucid Archive-adapted
    external-browser enrollment, mTLS, explicit account selection, balances and
    mutable postings use the same encrypted secrets, native queue and generic
-   pipeline. User authorized reuse of Lucid's application/certificate in
+   pipeline. User authorized reuse of Lucid Archive's application/certificate in
    development mode for real accounts on 2026-11-26. Backend update installed
    and healthy; signed app relaunched and native Teller setup verified. Bank
-   authorization/account selection and live acceptance remain open; no Lucid
+   authorization/account selection and live acceptance remain open; no Lucid Archive
    enrollment tokens copied.
    See [acceptance evidence](history/teller-read-only-2026-11-25.md).
    Subsequent provider research found customer-posted July 2026 API-withdrawal
@@ -47,8 +65,8 @@ Next execution sequence:
    deferred until the user's public naming/repository requirement is resolved;
    no current private repository publication is authorized. See
    [spike results](history/plaid-sandbox-spike-2026-11-26.md).
-4. Run a bounded cross-source pilot: email ↔ Privacy purchases, Privacy ↔ Teller
-   postings, then transfers between owned accounts. Narrow candidates with typed
+4. After Plaid replaces Teller, run a bounded cross-source pilot: email ↔ Privacy
+   purchases, Privacy ↔ Plaid postings, then transfers between owned accounts. Narrow candidates with typed
    evidence; assess ambiguous pairs with D3 and require review before factual use.
 
 See the [source integration plan](plans/finance-sources-and-reconciliation.md).
@@ -99,7 +117,7 @@ Deployment and model foundations (retained status):
    failed closed in the publication preflights and read-only diagnostic; no
    images were published. The optional personal `read:packages` credential path
    is integrated (`417ec66`, 34 focused checks). Next human action: configure
-   `HERMIONE_PACKAGE_READ_TOKEN` in this personal repository and personal GHCR
+   `LUCID_PACKAGE_READ_TOKEN` in this personal repository and personal GHCR
    login on the Mac, entering the token only in terminal prompts. Instructions:
    `docs/guides/server-release.md`.
    Native loopback SSH/MCP acceptance passed in `ec79bb9`, including strict key
@@ -178,7 +196,7 @@ The approved P1 sequence is **repair field roles/grouping and summaries →
 persistent corrections → supervised document connections → Privacy/Teller**.
 The first three foundations are installed; Privacy/Teller are now the next priority.
 The user approved continuing on 2026-11-24. Quality repairs and persistent
-corrections are merged into main and installed; Hermione has been relaunched. The
+corrections are merged into main and installed; Lucid has been relaunched. The
 plan replaces the older engineering/Tev pilot
 cohort with personal order/reservation correspondence and the installed D3 8K
 foundation. Source review identifies date-role, object-grouping and
@@ -257,7 +275,7 @@ implementation, still needs product shaping, or should be retired.
 | `docs/history/selective-email-capture.md` | Milestone 3 / Personal Streams | Shipped and verified on `origin/main` through `5aec5ff`: Starred / Flagged default, explicit Capture all opt-in, safe status/settings controls, deterministic backend coverage, and real-stack API/worker/web/Playwright coverage. Richer capture rules remain deferred. |
 | `docs/plans/calendar-integration.md` | Milestone 3 / Personal Streams | Deferred by product decision (2026-08-17). ICS-first planning and a provider assessment are complete; do not implement until the iCloud public-link versus authenticated CalDAV/Google OAuth decision is reopened. |
 | `docs/plans/dev-streams.md` | Milestone 3 / Personal Streams | GitHub/Jira mutable-item model and cross-source reference extraction shipped; broader developer-source scope remains deferred. |
-| `docs/plans/finance-sources-and-reconciliation.md` | Milestone 3 / Finance knowledge | Active P1: Privacy installed; Teller implemented, locally verified and installed in development mode with approved Lucid application/certificate reuse. Backend healthy and native setup verified after relaunch; bank enrollment/live acceptance open. Next: bounded cross-source matching and transfers using generic extraction/association/review. CSV excluded; fuzzy matches remain suggestions. |
+| `docs/plans/finance-sources-and-reconciliation.md` | Milestone 3 / Finance knowledge | Active P1: Privacy installed; Teller implemented, locally verified and installed in development mode with approved Lucid Archive application/certificate reuse. Backend healthy and native setup verified after relaunch; bank enrollment/live acceptance open. Next: bounded cross-source matching and transfers using generic extraction/association/review. CSV excluded; fuzzy matches remain suggestions. |
 | `docs/history/dev-streams-implementation.md` | Milestone 3 / Personal Streams | Completed as-built record for stages 1-5, including `7526d4a` cross-reference links. |
 | `docs/plans/stream-triage.md` | Milestone 3 / Personal Streams | Core ledger/quarantine/admit/reject flow and deterministic review e2e coverage shipped; feedback learning remains deferred. |
 | `docs/history/docling-integration.md` | Milestone 1 / Core Corpus | Shipped in `33217d8`: Docling canonical JSON, derived markdown, and structure-aware chunking. |
@@ -324,7 +342,7 @@ Expand the corpus beyond documents into ongoing activity.
   to existing order/receipt emails and documents, with reviewable cross-account
   transfers and no duplicate spending. Privacy read-only sync is implemented
   and fixture-verified; installed app/backend healthy. Teller is implemented,
-  tested and installed with approved Lucid application/certificate reuse in
+  tested and installed with approved Lucid Archive application/certificate reuse in
   development mode; native app relaunched with setup verified. Next: real enrollment and
   selected-account acceptance, then a bounded cross-source review pilot. CSV is
   out of scope; live enrollment/accounts/history remain an explicit gate. See
@@ -349,7 +367,7 @@ Expand the corpus beyond documents into ongoing activity.
 Purpose-built interface for navigating and discovering knowledge.
 
 - [x] UI approach decided: independent React web client and Tauri shell over the HTTP API; native UI deferred
-- [x] FastAPI HTTP API (`src/hermione/api/`) wrapping the service functions
+- [x] FastAPI HTTP API (`src/lucid/api/`) wrapping the service functions
 - [x] React web app: inbox-first three-pane shell, item detail, Ask, Library, entity pages
 - [x] Search and filter UI beyond what MCP clients provide
 - [x] Command Center drawer for note, URL, file, and stream setup entry
@@ -373,7 +391,7 @@ Shipped quality baseline:
 
 - [x] Deterministic end-to-end product harness via `task e2e` covering the real
   API, worker, web app, and browser with local fixtures, fake OpenAI-compatible
-  AI responses, a disposable `hermione_e2e` database, saved screenshots in
+  AI responses, a disposable `lucid_e2e` database, saved screenshots in
   `.e2e-artifacts/`, and seeded quarantine coverage.
 
 The earlier P0 workflow baseline has recorded verification. The saved-origin startup/reload blocker was repaired in `b829fd2`, and all
@@ -548,7 +566,7 @@ features stabilize.
 
 ## Milestone 6: Deployment & Operations
 
-Install and operate one private Hermione server without a source-code build or
+Install and operate one private Lucid server without a source-code build or
 ad hoc configuration repair. Keep independent clients and the current
 Python/Postgres/Procrastinate architecture.
 

@@ -9,23 +9,23 @@
 
 | File | What changed |
 |---|---|
-| `src/hermione/models/knowledge.py` | `IntelligenceSession` ORM model added |
+| `src/lucid/models/knowledge.py` | `IntelligenceSession` ORM model added |
 | `migrations/versions/c7f2d9e1a4b8_intelligence_sessions.py` | New migration for `intelligence_sessions` table |
-| `src/hermione/intelligence/__init__.py` | New package init (single docstring) |
-| `src/hermione/intelligence/service.py` | `record_session`, `list_recent`, `first_sentence` |
-| `src/hermione/api/schemas.py` | 4 new Pydantic models: `RecentIntelligenceItemModel`, `ChatMessageModel`, `ChatRequest`, `ChatMessageResponseModel`, `ChatResponseModel` |
-| `src/hermione/api/routers/intelligence.py` | New router: `GET /intelligence/recent`, `POST /intelligence/chat` |
-| `src/hermione/api/routers/__init__.py` | `intelligence` added to imports and `__all__` |
-| `src/hermione/api/app.py` | `intelligence` added to router loop |
-| `src/hermione/api/routers/query.py` | `BackgroundTasks` added; `record_session` called in `answer` and `search` |
+| `src/lucid/intelligence/__init__.py` | New package init (single docstring) |
+| `src/lucid/intelligence/service.py` | `record_session`, `list_recent`, `first_sentence` |
+| `src/lucid/api/schemas.py` | 4 new Pydantic models: `RecentIntelligenceItemModel`, `ChatMessageModel`, `ChatRequest`, `ChatMessageResponseModel`, `ChatResponseModel` |
+| `src/lucid/api/routers/intelligence.py` | New router: `GET /intelligence/recent`, `POST /intelligence/chat` |
+| `src/lucid/api/routers/__init__.py` | `intelligence` added to imports and `__all__` |
+| `src/lucid/api/app.py` | `intelligence` added to router loop |
+| `src/lucid/api/routers/query.py` | `BackgroundTasks` added; `record_session` called in `answer` and `search` |
 | `web/src/pages/IntelligencePage.tsx` | `useQueryClient` + cache invalidation on submit and chat success |
 | `tests/test_intelligence.py` | 20 new tests across all three phases |
 
 ## Context Checked
 
 - `tests/conftest.py` — test DB setup, auto-truncate between tests
-- `src/hermione/query/service.py` — `AnswerResult`, `DocumentSource`, `answer()` implementation
-- `src/hermione/api/routers/` (all existing routers) — pattern baseline
+- `src/lucid/query/service.py` — `AnswerResult`, `DocumentSource`, `answer()` implementation
+- `src/lucid/api/routers/` (all existing routers) — pattern baseline
 - `web/src/data/hooks.ts` — `queryKeys.recentIntelligence` definition
 
 ---
@@ -53,8 +53,8 @@ test-quality and minor divergence-from-spec items.
 
 **Location:** `tests/test_intelligence.py:225`, `tests/test_intelligence.py:255`
 
-`test_answer_records_session` patches `hermione.query.service.answer`. But `query.py` imports
-it as `from hermione.query.service import answer as _answer`, which creates a local binding at
+`test_answer_records_session` patches `lucid.query.service.answer`. But `query.py` imports
+it as `from lucid.query.service import answer as _answer`, which creates a local binding at
 import time. Patching the source module name does not affect the already-bound name `_answer`
 inside `query.py`. The mock is never called.
 
@@ -63,19 +63,19 @@ returns early with `"No relevant content found in the knowledge base."` — no L
 `record_session` then runs and writes a row, satisfying the assertion. The test is accidentally
 correct, not intentionally correct.
 
-The correct patch path is `hermione.api.routers.query._answer`. Same analysis applies to
-`test_search_records_session` patching `hermione.query.service.search` vs the bound
-`hermione.api.routers.query._search`.
+The correct patch path is `lucid.api.routers.query._answer`. Same analysis applies to
+`test_search_records_session` patching `lucid.query.service.search` vs the bound
+`lucid.api.routers.query._search`.
 
 **Fix:** Change the patch targets:
 ```python
-patch("hermione.api.routers.query._answer", new_callable=AsyncMock) as mock_answer
-patch("hermione.api.routers.query._search", new_callable=AsyncMock) as mock_search
+patch("lucid.api.routers.query._answer", new_callable=AsyncMock) as mock_answer
+patch("lucid.api.routers.query._search", new_callable=AsyncMock) as mock_search
 ```
 
 ### W2 — `_text` imported inside function body for no reason
 
-**Location:** `src/hermione/intelligence/service.py:50`
+**Location:** `src/lucid/intelligence/service.py:50`
 
 `from sqlalchemy import text as _text` is a deferred local import inside `record_session`.
 The module top already has `from sqlalchemy import select` so this is not avoiding a circular
@@ -83,7 +83,7 @@ import. It should be a top-level import like every other sqlalchemy symbol in th
 
 ### W3 — `IntelligenceSession` ORM model omits `CheckConstraint` that the migration defines
 
-**Location:** `src/hermione/models/knowledge.py:320`
+**Location:** `src/lucid/models/knowledge.py:320`
 
 The migration at line 46 adds:
 ```sql
@@ -170,15 +170,15 @@ Index("ix_intelligence_sessions_updated_at", IntelligenceSession.updated_at.desc
 
 | File | Changed lines | Test file | Coverage |
 |---|---|---|---|
-| `src/hermione/models/knowledge.py` | 308–323 (new model) | `tests/test_intelligence.py` | `test_model_exists` covers import + tablename + column set. ✓ |
+| `src/lucid/models/knowledge.py` | 308–323 (new model) | `tests/test_intelligence.py` | `test_model_exists` covers import + tablename + column set. ✓ |
 | `migrations/versions/c7f2d9e1a4b8_intelligence_sessions.py` | all | — | No migration test (consistent with rest of codebase). Acceptable. |
-| `src/hermione/intelligence/__init__.py` | all | — | Package init only; no test needed. |
-| `src/hermione/intelligence/service.py` | `record_session` | `tests/test_intelligence.py` | Insert, upsert, case-insensitive dedup, error swallowing — ✓. `".\n"` separator branch not tested — LOW. |
-| `src/hermione/intelligence/service.py` | `list_recent` | `tests/test_intelligence.py` | Ordering + limit — ✓ |
-| `src/hermione/intelligence/service.py` | `first_sentence` | `tests/test_intelligence.py` | 6 parametrize cases — ✓. `".\n"` branch not covered — LOW. |
-| `src/hermione/api/schemas.py` | lines 77–113 | `tests/test_intelligence.py` | Exercised via endpoint tests. ✓ |
-| `src/hermione/api/routers/intelligence.py` | `get_recent` | `tests/test_intelligence.py` | Empty + non-empty cases — ✓ |
-| `src/hermione/api/routers/intelligence.py` | `chat` | `tests/test_intelligence.py` | Happy path, empty messages, no-user-message — ✓ |
-| `src/hermione/api/routers/query.py` | `answer` BackgroundTask | `tests/test_intelligence.py:221` | Mock patch path is WRONG (W1) — test passes accidentally via empty-DB early exit. Behavior is correct; test is misleading. MEDIUM |
-| `src/hermione/api/routers/query.py` | `search` BackgroundTask | `tests/test_intelligence.py:253` | Same issue as above (W1). MEDIUM |
+| `src/lucid/intelligence/__init__.py` | all | — | Package init only; no test needed. |
+| `src/lucid/intelligence/service.py` | `record_session` | `tests/test_intelligence.py` | Insert, upsert, case-insensitive dedup, error swallowing — ✓. `".\n"` separator branch not tested — LOW. |
+| `src/lucid/intelligence/service.py` | `list_recent` | `tests/test_intelligence.py` | Ordering + limit — ✓ |
+| `src/lucid/intelligence/service.py` | `first_sentence` | `tests/test_intelligence.py` | 6 parametrize cases — ✓. `".\n"` branch not covered — LOW. |
+| `src/lucid/api/schemas.py` | lines 77–113 | `tests/test_intelligence.py` | Exercised via endpoint tests. ✓ |
+| `src/lucid/api/routers/intelligence.py` | `get_recent` | `tests/test_intelligence.py` | Empty + non-empty cases — ✓ |
+| `src/lucid/api/routers/intelligence.py` | `chat` | `tests/test_intelligence.py` | Happy path, empty messages, no-user-message — ✓ |
+| `src/lucid/api/routers/query.py` | `answer` BackgroundTask | `tests/test_intelligence.py:221` | Mock patch path is WRONG (W1) — test passes accidentally via empty-DB early exit. Behavior is correct; test is misleading. MEDIUM |
+| `src/lucid/api/routers/query.py` | `search` BackgroundTask | `tests/test_intelligence.py:253` | Same issue as above (W1). MEDIUM |
 | `web/src/pages/IntelligencePage.tsx` | invalidation logic | — | No widget test for IntelligencePage exists. Consistent with rest of web/ (no React tests in this project). Acceptable given single-user local tool context. |

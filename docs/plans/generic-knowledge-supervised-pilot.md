@@ -8,7 +8,7 @@ remains the integration target; no new matching or confirmation policy is enable
 
 Reviewed plan, updated **2026-11-25**. The user authorized continuing the approved
 sequence and stopping only for actual questions. **Phases 1–4 are implemented, locally verified, merged into main and installed.**
-Hermione was relaunched with backend readiness verified. The user then approved
+Lucid was relaunched with backend readiness verified. The user then approved
 the concrete phase-5 cohort: all 24 originals completed local analysis and ten
 suggestions were generated; the user confirmed all ten current Amazon exact-order
 pairs. Matching is enabled only for that cohort, with the narrow approved Amazon
@@ -438,11 +438,11 @@ transaction documents and bounded sync are implemented, locally verified and
 installed after the approved restart; selected live-account acceptance remains open. See
 [the Privacy guide](../guides/privacy-source.md). Teller setup, mTLS/enrollment,
 account selection, observations and generic transaction documents are now
-implemented and locally verified, then installed with approved Lucid
+implemented and locally verified, then installed with approved Lucid Archive
 application/certificate reuse in development mode on 2026-11-26. Backend healthy;
 native app relaunched with Teller setup verified; bank enrollment/live acceptance remain open. See
 [the Teller guide](../guides/teller-source.md). No CSV, duplicate email connector,
-payment/card-control actions, direct Lucid DB access or credential copying.
+payment/card-control actions, direct Lucid Archive DB access or credential copying.
 Reject/confirm/undo and confirmed-only reads are installed. Do not repeat that
 foundation work or require another email-only benchmark before source adapters.
 The 2026-11-25 hidden-ID experiment is diagnostic, not a natural financial match

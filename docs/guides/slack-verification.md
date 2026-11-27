@@ -1,7 +1,7 @@
 # Verify Slack integration
 
 This guide verifies the Slack OAuth setup flow and the channel-selection
-validation in a local Hermione development environment. The Tauri desktop
+validation in a local Lucid development environment. The Tauri desktop
 client is a frontend client; the API and worker run separately.
 
 ## Automated checks
@@ -71,7 +71,7 @@ onboarding, and open Command Center → Slack.
 2. Confirm the browser navigates to Slack's authorization page and the URL
    contains no access token.
 3. Approve the requested read-only scopes in a Slack development workspace.
-4. Confirm Slack redirects to the API callback and Hermione returns to the
+4. Confirm Slack redirects to the API callback and Lucid returns to the
    Slack setup view with a pending stream.
 5. Confirm the stream is disabled until channels are selected.
 6. Enter one to three channels the authorizing Slack user can access, then

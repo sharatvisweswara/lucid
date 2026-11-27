@@ -4,7 +4,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from hermione.ingest.streams.triage import TriageScores, _classify, _clean_classifier_json
+from lucid.ingest.streams.triage import TriageScores, _classify, _clean_classifier_json
 
 
 def _make_message() -> EmailMessage:

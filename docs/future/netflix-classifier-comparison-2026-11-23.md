@@ -83,7 +83,7 @@ the original Netflix source uses about 3,200 native input tokens.
 | Visa email | 0.31503 | 0.99303 | 0.02929 | 0.00457 | Travel |
 
 Checkpoint: `d3:4b-mxfp8`. The metadata-only, no-inference alias
-`hermione-d3-8k` is prepared with `num_ctx=8192` and `num_batch=128`, with the
+`lucid-d3-8k` is prepared with `num_ctx=8192` and `num_batch=128`, with the
 same weight layers and parameters as the tested 8K alias. It is cached and ready
 for a separately chosen live-model change. NuExtract and the summarization
 model were not changed or invoked by this classifier experiment.
@@ -112,7 +112,7 @@ pressure detection and sustained-warning/swap checks. Raw resource samples,
 failed attempts and recovery counts are retained; no resource recovery was needed.
 No unrelated model was forcibly unloaded. After cleanup, backend readiness returned HTTP 200, system memory pressure was
 normal (level 1; 63% reported free), and Ollama had no resident models. The live
-classifier remained `hermione-tev-8k`, enabled with context 8,192.
+classifier remained `lucid-tev-8k`, enabled with context 8,192.
 
 ## Size ceiling and stopping point
 
@@ -162,8 +162,8 @@ response; observed state was reconciled and only remaining owned aliases removed
 
 - Audited observations: **208 document/model/arm results**, including two reused baseline observations.
 - Native attempts retained: **1423**.
-- [Probability CSV](/private/tmp/hermione-netflix-classifier-comparison-20261122/probabilities.private.csv).
-- [Comparison summary](/private/tmp/hermione-netflix-classifier-comparison-20261122/comparison-summary.json).
-- [Final coverage/raw-score audit](/private/tmp/hermione-netflix-classifier-comparison-20261122/final-audit.json).
-- [Resource summary](/private/tmp/hermione-netflix-classifier-comparison-20261122/resource-summary.json).
-- [Private evidence archive](/private/tmp/hermione-netflix-classifier-comparison-20261122/evidence.private.tar.gz): 6,655,213 bytes, 287 payload files; SHA-256 `d5241244073b31b4a7100b07101b107ca5f3315c27cc8fdf0c8f48c102c6e351`.
+- [Probability CSV](/private/tmp/lucid-netflix-classifier-comparison-20261122/probabilities.private.csv).
+- [Comparison summary](/private/tmp/lucid-netflix-classifier-comparison-20261122/comparison-summary.json).
+- [Final coverage/raw-score audit](/private/tmp/lucid-netflix-classifier-comparison-20261122/final-audit.json).
+- [Resource summary](/private/tmp/lucid-netflix-classifier-comparison-20261122/resource-summary.json).
+- [Private evidence archive](/private/tmp/lucid-netflix-classifier-comparison-20261122/evidence.private.tar.gz): 6,655,213 bytes, 287 payload files; SHA-256 `d5241244073b31b4a7100b07101b107ca5f3315c27cc8fdf0c8f48c102c6e351`.

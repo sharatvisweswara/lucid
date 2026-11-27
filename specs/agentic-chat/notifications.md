@@ -4,7 +4,7 @@ Last updated: 2026-06-12T00:00:00Z
 ## OPEN
 | # | Timestamp | Severity | Agent | Phase | Finding | Status |
 |---|---|---|---|---|---|---|
-| - | 2026-06-12T00:00:00Z | INFO | main | stage-b | Diagram approved for durable Agno-backed chat with Hermione-owned conversation state. | INFO |
+| - | 2026-06-12T00:00:00Z | INFO | main | stage-b | Diagram approved for durable Agno-backed chat with Lucid-owned conversation state. | INFO |
 
 ## APPLIED
 | # | Timestamp | Severity | Agent | Phase | Finding | Applied at |

@@ -71,22 +71,24 @@ def upgrade():
     )
     op.create_index("ix_activity_parent_id", "activity_events", ["parent_run_id", "id"])
     # Existing installs already have the native queue; new installs get the
-    # trigger immediately after queue schema installation in hermione-migrate.
-    from hermione.activity.native import NATIVE_SQL
+    # trigger immediately after queue schema installation in lucid-migrate.
+    from lucid.activity.native import NATIVE_SQL
 
     op.execute(NATIVE_SQL)
 
 
 def downgrade():
-    op.execute("""DO $$ BEGIN
-        IF to_regclass('procrastinate_jobs') IS NOT NULL THEN
-            DROP TRIGGER IF EXISTS hermione_activity_queue ON procrastinate_jobs;
-        END IF;
-    END $$""")
-    op.execute("DROP FUNCTION IF EXISTS hermione_activity_queue_event()")
-    op.execute("DROP TRIGGER IF EXISTS hermione_activity_identifier ON activity_events")
-    op.execute("DROP FUNCTION IF EXISTS hermione_activity_allocate_id()")
-    op.execute("DROP TRIGGER IF EXISTS hermione_activity_projection ON activity_events")
-    op.execute("DROP FUNCTION IF EXISTS hermione_activity_project_run()")
+    # The identity migration can restore the original prefix on downgrade.
+    # Remove either historical spelling before dropping the Activity tables.
+    for prefix in ("lucid", "hermione"):
+        op.execute(f"""DO $$ BEGIN
+            IF to_regclass('procrastinate_jobs') IS NOT NULL THEN
+                DROP TRIGGER IF EXISTS {prefix}_activity_queue ON procrastinate_jobs;
+            END IF;
+        END $$""")
+        op.execute(f"DROP TRIGGER IF EXISTS {prefix}_activity_identifier ON activity_events")
+        op.execute(f"DROP TRIGGER IF EXISTS {prefix}_activity_projection ON activity_events")
+        for suffix in ("queue_event", "allocate_id", "project_run"):
+            op.execute(f"DROP FUNCTION IF EXISTS {prefix}_activity_{suffix}()")
     op.drop_table("activity_runs")
     op.drop_table("activity_events")

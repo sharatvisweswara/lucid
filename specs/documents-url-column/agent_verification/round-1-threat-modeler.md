@@ -20,7 +20,7 @@ Verdict: **needs_revision**
 
 ### HIGH — `acquire_url` has no SSRF guard; the API ingest path is unprotected
 
-**Where:** `src/hermione/ingest/acquire.py:32-47`, `src/hermione/api/routers/ingest.py:21-23`
+**Where:** `src/lucid/ingest/acquire.py:32-47`, `src/lucid/api/routers/ingest.py:21-23`
 
 The RSS adapter calls `_assert_public(url)` before fetching (rss.py:98). But `acquire_url` itself
 (acquire.py:35) uses `httpx.AsyncClient(follow_redirects=True)` with no IP validation.
@@ -85,7 +85,7 @@ Or equivalently in the backend: reject non-`http`/`https` URLs in `_url_from_met
 
 ### MEDIUM — Dedup `OR Document.url == url` lets a malicious feed silently hijack an existing document's stream tags
 
-**Where:** `src/hermione/streams/service.py:87-95` (proposed change adds `OR Document.url == url`)
+**Where:** `src/lucid/streams/service.py:87-95` (proposed change adds `OR Document.url == url`)
 
 The dedup query finds an existing document whose `url` column matches the feed item's URL and
 returns its ID. The caller then tags that document with the stream's `(stream_id, external_id)`.
@@ -120,8 +120,8 @@ author omits the scheme. feedparser resolves relative links against the feed's b
 can, but for some malformed feeds it returns the bare relative path.
 
 Storing a relative path in `Document.url` passes the partial index and the dedup query. The
-frontend then renders it as `<a href="/articles/123">`, which resolves against the Hermione
-localhost origin — not the original feed host. Clicking it navigates to a Hermione API path,
+frontend then renders it as `<a href="/articles/123">`, which resolves against the Lucid
+localhost origin — not the original feed host. Clicking it navigates to a Lucid API path,
 which may 404 or (if the path happens to match an API route) trigger an unintended action.
 
 The backfill runs once at migration time against all existing rows; there's no validation step.
@@ -138,7 +138,7 @@ where COALESCE(...) like 'http://%' or COALESCE(...) like 'https://%'
 
 ### LOW — `link` key in dedup query only checks `source_meta["url"]` legacy path; `original_link` items in pre-migration rows are missed
 
-**Where:** `src/hermione/streams/service.py:88-93`
+**Where:** `src/lucid/streams/service.py:88-93`
 
 The current dedup query checks `Document.source_meta["url"].as_string() == url` as the legacy
 fallback. Pre-migration rows whose URL was stored under `original_link` (RSS fallback path) are

@@ -6,13 +6,13 @@
       "severity": "MEDIUM",
       "location": "tests/test_intelligence.py:225,255",
       "title": "Wrong mock patch path in BackgroundTask integration tests",
-      "description": "test_answer_records_session patches hermione.query.service.answer, but query.py imports it as a local binding (_answer = hermione.query.service.answer at import time). Patching the source module name does not intercept calls through the already-bound local alias. The mock is never invoked. The test passes accidentally because the empty test DB causes answer() to return early with an empty-sources result, which still triggers record_session. Same issue in test_search_records_session patching hermione.query.service.search vs the bound _search in query.py.",
-      "recommendation": "Change patch targets to hermione.api.routers.query._answer and hermione.api.routers.query._search respectively. This makes the tests test what they claim to test and removes the accidental dependency on the empty-DB early-exit path."
+      "description": "test_answer_records_session patches lucid.query.service.answer, but query.py imports it as a local binding (_answer = lucid.query.service.answer at import time). Patching the source module name does not intercept calls through the already-bound local alias. The mock is never invoked. The test passes accidentally because the empty test DB causes answer() to return early with an empty-sources result, which still triggers record_session. Same issue in test_search_records_session patching lucid.query.service.search vs the bound _search in query.py.",
+      "recommendation": "Change patch targets to lucid.api.routers.query._answer and lucid.api.routers.query._search respectively. This makes the tests test what they claim to test and removes the accidental dependency on the empty-DB early-exit path."
     },
     {
       "id": "W2",
       "severity": "LOW",
-      "location": "src/hermione/intelligence/service.py:50",
+      "location": "src/lucid/intelligence/service.py:50",
       "title": "Deferred local import of sqlalchemy.text inside record_session",
       "description": "from sqlalchemy import text as _text is placed inside the function body. There is no circular-import reason for this; the file already has top-level sqlalchemy imports. This is inconsistent with every other import in the file.",
       "recommendation": "Move the import to the top of the file alongside the other sqlalchemy imports."
@@ -20,7 +20,7 @@
     {
       "id": "W3",
       "severity": "MEDIUM",
-      "location": "src/hermione/models/knowledge.py:320",
+      "location": "src/lucid/models/knowledge.py:320",
       "title": "IntelligenceSession ORM model missing CheckConstraint that migration defines",
       "description": "The migration adds CHECK (mode IN ('ask', 'search', 'chat')) but the ORM __table_args__ does not include a matching CheckConstraint. Base.metadata.create_all (used by conftest.py) creates the table without the constraint. Invalid mode values would pass ORM-level tests silently. Future alembic autogenerate will emit a spurious 'removed check constraint' diff.",
       "recommendation": "Add CheckConstraint(\"mode in ('ask', 'search', 'chat')\", name='ck_intelligence_sessions_mode') to IntelligenceSession.__table_args__. CheckConstraint is already imported in knowledge.py."
@@ -36,7 +36,7 @@
     {
       "id": "W5",
       "severity": "LOW",
-      "location": "migrations/versions/c7f2d9e1a4b8_intelligence_sessions.py:50 vs src/hermione/models/knowledge.py:322",
+      "location": "migrations/versions/c7f2d9e1a4b8_intelligence_sessions.py:50 vs src/lucid/models/knowledge.py:322",
       "title": "Migration creates DESC index; ORM model declares plain index",
       "description": "The migration creates ix_intelligence_sessions_updated_at with sa.text('updated_at DESC'). The ORM Index declaration has no sort order specified (defaults to ASC). These produce different index definitions. For ORDER BY updated_at DESC queries the DESC index is the correct one.",
       "recommendation": "Update the ORM Index to match: Index('ix_intelligence_sessions_updated_at', IntelligenceSession.updated_at.desc())"

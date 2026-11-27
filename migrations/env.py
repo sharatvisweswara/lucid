@@ -7,8 +7,8 @@ from sqlalchemy.ext.asyncio import async_engine_from_config
 
 from pgvector.sqlalchemy import Vector  # noqa: F401 — ensures autogenerate renders Vector
 
-from hermione.config import settings
-from hermione.models.knowledge import Base
+from lucid.config import settings
+from lucid.models.knowledge import Base
 
 config = context.config
 config.set_main_option("sqlalchemy.url", str(settings.database_url))

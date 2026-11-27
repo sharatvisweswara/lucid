@@ -3,8 +3,8 @@
 ## Status: ✅ COMPLETE
 
 ## What was built
-- `src/hermione/intelligence/__init__.py` — package marker
-- `src/hermione/intelligence/service.py` — `first_sentence`, `record_session`, `list_recent`
+- `src/lucid/intelligence/__init__.py` — package marker
+- `src/lucid/intelligence/service.py` — `first_sentence`, `record_session`, `list_recent`
   - `first_sentence`: splits on first `. ` or `.\n` after position 0; falls back to `[:120]`
   - `record_session`: normalises query (strip+lower+truncate 500), atomic upsert via
     `pg_insert().on_conflict_do_update()`, swallows exceptions with WARNING log

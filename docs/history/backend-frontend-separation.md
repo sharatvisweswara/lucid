@@ -33,7 +33,7 @@ Phase 9 docs landed:
 
 ## Problem
 
-Hermione is currently coupled around one local runtime:
+Lucid is currently coupled around one local runtime:
 
 - `src/hermione/launcher.py` owns embedded Postgres via `pgembed`, migrations,
   API startup, worker startup, and the dev UI launch path.
@@ -116,7 +116,7 @@ deployment mode, not the default architecture.
 
 ### 6. Credentialed connector setup stays backend-admin-only for this pass
 
-Hermione's email, GitHub, and Jira connectors currently depend on backend-local
+Lucid's email, GitHub, and Jira connectors currently depend on backend-local
 secret resolution through the OS keyring. That does not map cleanly to separate
 `api` and `worker` containers.
 
@@ -161,7 +161,7 @@ explicit reset command that removes the volume on purpose.
 
 Do not block the whole architecture change on connector-secret redesign.
 
-For a transition period, Hermione has two operating modes:
+For a transition period, Lucid has two operating modes:
 
 - `local-legacy`: existing local/runtime-owned behavior while the migration is in progress
 - `split-backend`: standalone backend plus clients, with narrower connector support
@@ -305,7 +305,7 @@ Goal: make the CLI a real frontend.
 
 Implement:
 
-- a small Python HTTP client for Hermione's API
+- a small Python HTTP client for Lucid's API
 - endpoint config storage under the user's app-data directory
 - explicit CLI onboarding commands such as:
   - `hermione endpoint set <url>`
@@ -441,7 +441,7 @@ Keep:
 - manual backend process commands (`task api`, `task worker`, migrations) for development
 - backend-side CLI operations that are still useful to operators
 
-At the end of this phase, Hermione should no longer imply that the desktop app
+At the end of this phase, Lucid should no longer imply that the desktop app
 or launcher owns the data store.
 
 ### Phase 9 — Repair tests and docs around the new split — DONE
@@ -582,7 +582,7 @@ This change is done when all of the following are true:
 - [x] Desktop app requires only a backend URL, not a sidecar.
 - [x] Credentialed connector setup is either explicitly admin-only or redesigned with a real backend secret store. (Email/GitHub/Jira setup is hard-disabled in the split backend.)
 - [x] `pgembed` is gone.
-- [x] The default documentation describes Hermione as separate backend plus clients.
+- [x] The default documentation describes Lucid as separate backend plus clients.
 
 All Definition-of-Done conditions are met. The remaining open items are the
 Phase 9 doc-cleanup tasks listed above, which do not block the architecture

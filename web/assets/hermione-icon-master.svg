@@ -1,8 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-label="Hermione minimal H app icon">
-  <rect width="1024" height="1024" fill="#F7F6F2"/>
-  <rect x="214" y="214" width="596" height="596" rx="168" fill="#28251D"/>
-  <line x1="356" y1="344" x2="356" y2="680" stroke="#F7F6F2" stroke-width="82" stroke-linecap="round"/>
-  <line x1="668" y1="344" x2="668" y2="680" stroke="#F7F6F2" stroke-width="82" stroke-linecap="round"/>
-  <line x1="356" y1="512" x2="668" y2="512" stroke="#F7F6F2" stroke-width="82" stroke-linecap="round"/>
-  <line x1="356" y1="512" x2="668" y2="512" stroke="#01696F" stroke-width="38" stroke-linecap="round"/>
-</svg>

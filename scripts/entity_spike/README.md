@@ -1,6 +1,6 @@
 # Isolated entity-quality spike
 
-This directory does not change Hermione's pipeline, graph, configuration or
+This directory does not change Lucid's pipeline, graph, configuration or
 scheduled work. It compares cached local Llama 3.2 3B and NuExtract3 Q4_K_M on
 identical original-source model views, with and without URLs. D3 4B at 8K supplies
 an additional class-guided NuExtract arm. No hosted inference or download occurs.

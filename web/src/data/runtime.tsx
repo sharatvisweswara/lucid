@@ -61,7 +61,7 @@ export function BackendRuntimeProvider({ children }: { children: ReactNode }) {
             : new BackendConnectionError(
                 "network_error",
                 "unreachable",
-                "Hermione could not reach that backend. Try again or choose another origin.",
+                "Lucid could not reach that backend. Try again or choose another origin.",
               );
         setConnectionError(backendError);
         setConnectionState(backendError.state);
@@ -89,7 +89,7 @@ export function BackendRuntimeProvider({ children }: { children: ReactNode }) {
         const storageError = new BackendConnectionError(
           "storage_error",
           "storage_error",
-          "Hermione reached the backend but could not save this origin locally. Check browser storage permissions and try again.",
+          "Lucid reached the backend but could not save this origin locally. Check browser storage permissions and try again.",
         );
         if (!hadActiveOrigin) {
           setConnectionError(storageError);
@@ -109,7 +109,7 @@ export function BackendRuntimeProvider({ children }: { children: ReactNode }) {
           : new BackendConnectionError(
               "network_error",
               "unreachable",
-              "Hermione could not reach that backend. Try again or choose another origin.",
+              "Lucid could not reach that backend. Try again or choose another origin.",
             );
       if (!hadActiveOrigin) {
         setConnectionError(backendError);
@@ -127,7 +127,7 @@ export function BackendRuntimeProvider({ children }: { children: ReactNode }) {
       throw new BackendConnectionError(
         "storage_error",
         "storage_error",
-        "Hermione could not clear the saved backend origin. Check browser storage permissions and try again.",
+        "Lucid could not clear the saved backend origin. Check browser storage permissions and try again.",
       );
     }
     setBackendOriginState(null);
@@ -157,7 +157,7 @@ export function BackendRuntimeProvider({ children }: { children: ReactNode }) {
           : new BackendConnectionError(
               "network_error",
               "unreachable",
-              "Hermione could not reach that backend. Try again or choose another origin.",
+              "Lucid could not reach that backend. Try again or choose another origin.",
             );
       setConnectionError(backendError);
       setConnectionState(backendError.state);

@@ -77,7 +77,7 @@ connection, transitive group, entity merge or spend aggregation was created.
 
 ## Review and limits
 
-The private run directory is under Hermione Application Support:
+The private run directory is under Lucid Application Support:
 `Pilots/document-connections-20261124/runs/20261124-215101`. It contains the frozen
 approved manifest, pre-run backup, before/final raw reports, model inventory,
 resource samples, coverage, suggestions, source-reference diagnostic, results and

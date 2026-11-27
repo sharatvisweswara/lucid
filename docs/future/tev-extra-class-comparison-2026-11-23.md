@@ -11,7 +11,7 @@ extraction behavior or cutoff was changed.
 
 ## Frozen experiment
 
-- Cached `hermione-tev-8k` (Tev1 0.8B), context 8,192; same four existing definitions and 0.5 cutoffs.
+- Cached `lucid-tev-8k` (Tev1 0.8B), context 8,192; same four existing definitions and 0.5 cutoffs.
 - Same original Netflix article and original visa email as the previous comparison,
   plus six authored controls: order, hotel booking, bank statement, dinner invitation,
   mixed order/booking, and membership application. Original source text, not generated summaries.
@@ -105,10 +105,10 @@ article request); it does not represent a single 20K source fitted into 8K conte
 The same complete source is supplied as in the prior study, around 3.2K tokens for
 Netflix, with no windowing or truncation introduced here.
 
-- [Frozen exact definitions/protocol](/private/tmp/hermione-tev-extra-classes-20261123/protocol.json).
-- [Per-document scores and audits](/private/tmp/hermione-tev-extra-classes-20261123/summary.json).
-- [Raw private requests and responses](/private/tmp/hermione-tev-extra-classes-20261123/raw.private.jsonl).
-- [Resource samples](/private/tmp/hermione-tev-extra-classes-20261123/resources.json).
-- [Private evidence archive](/private/tmp/hermione-tev-extra-classes-20261123/evidence.private.tar.gz).
+- [Frozen exact definitions/protocol](/private/tmp/lucid-tev-extra-classes-20261123/protocol.json).
+- [Per-document scores and audits](/private/tmp/lucid-tev-extra-classes-20261123/summary.json).
+- [Raw private requests and responses](/private/tmp/lucid-tev-extra-classes-20261123/raw.private.jsonl).
+- [Resource samples](/private/tmp/lucid-tev-extra-classes-20261123/resources.json).
+- [Private evidence archive](/private/tmp/lucid-tev-extra-classes-20261123/evidence.private.tar.gz).
 
 Archive: 47,941 bytes; 15 hashed payloads; SHA-256 `d12df0abb6332518818de764dea9ab4207727c2e1f97c0dcb8488778be133742`. Read-back checksum verification passed.

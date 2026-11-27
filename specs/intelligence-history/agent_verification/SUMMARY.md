@@ -9,7 +9,7 @@
 ## What was actually broken (categories from round 1)
 
 ### Category 1: Missing __init__.py registration gap (A1 CRITICAL)
-The plan said to update app.py but missed that src/hermione/api/routers/__init__.py
+The plan said to update app.py but missed that src/lucid/api/routers/__init__.py
 also needs intelligence added. Fixed: Phase 2 Step 3 now names both files explicitly.
 
 ### Category 2: Chat endpoint unvalidated user message extraction (A4/T1/T2 CRITICAL)

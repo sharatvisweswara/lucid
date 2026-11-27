@@ -26,7 +26,7 @@ processes.
 - Absent-file setup, exported-key preservation, conflicting-key rejection,
   invoking-host ownership, private mode, and unchanged repeated setup passed.
 - Lint, formatting, shell syntax, and diff checks passed.
-- Combined main verification: `TEST_DATABASE_URL=.../hermione_merge_test uv run
+- Combined main verification: `TEST_DATABASE_URL=.../lucid_merge_test uv run
   pytest -q` passed 516 tests, with 2 skipped. The explicit
   `E2E_DATABASE_URL=.../hermione_e2e uv run task e2e` run passed all five existing
   browser workflows after integrating D0 and D1.

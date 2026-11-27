@@ -25,7 +25,7 @@ A major architectural principle is to treat the MCP server as the interoperabili
 
 ## Current platform direction
 
-As of 2026-11-14, Hermione remains a private single-user client-server system:
+As of 2026-11-14, Lucid remains a private single-user client-server system:
 a Python/FastAPI/MCP backend with Postgres/pgvector and Procrastinate workers,
 used by independent React web, Tauri desktop, and CLI clients. Local-first means
 the operator controls the server, data, and model endpoints; the client need not

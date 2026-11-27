@@ -55,7 +55,7 @@ Implemented scope:
   examples, tie/failure semantics and how to inspect disagreement. No automatic
   activation on this Mac or changes to existing operator configuration.
 
-Shared implementation seam: `hermione.decisions.service.evaluate_shadow` is an
+Shared implementation seam: `lucid.decisions.service.evaluate_shadow` is an
 async keyword-only function accepting `subject`, `sender`, `body`, `deciders`
 (list of JSON configurations), `timeout_seconds`, `language` (default `und`),
 and `body_truncated` (default false), returning a JSON-serializable report.
@@ -98,7 +98,7 @@ plan to mutable upstream defaults.
 
 ## First task and contract
 
-`src/hermione/ingest/streams/triage.py` currently asks a chat model for four
+`src/lucid/ingest/streams/triage.py` currently asks a chat model for four
 floating-point scores in JSON, then maps scores into labels/admission policy.
 The shadow slice observes an independent ensemble alongside that classifier.
 Any future automatic replacement must preserve deterministic sender deny/allow,
@@ -150,7 +150,7 @@ for exact artifacts, metrics, limitations and remaining gates.
   abstention/coverage, Brier/log loss and calibration, cold/warm p50/p95 latency,
   memory, and concurrent ingest/chat impact on the actual server hardware.
   An aggregate leaderboard score or reported confidence is not an acceptance
-  threshold for Hermione.
+  threshold for Lucid.
 - Acceptance: produce a reproducible comparison and an explicit go/no-go
   decision. At a matched false-quarantine rate, a candidate must improve useful
   label quality, warm latency, or memory without violating deterministic rules

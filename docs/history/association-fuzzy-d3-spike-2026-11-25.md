@@ -36,7 +36,7 @@ question are conservatively capped at 7,000 UTF-8 bytes in the existing 8K conte
 use explicit excerpts. All hidden-ID order views retain full available text.
 
 The relation rubric is data (order/application/appointment definitions), not
-source/finance branching in Hermione core. This is document-pair existence, not
+source/finance branching in Lucid core. This is document-pair existence, not
 object-by-object alignment, group merging or candidate-retrieval recall.
 
 ## Local run
@@ -111,7 +111,7 @@ synthetic emails, fake positive counterpart or hosted reference labels were adde
 
 Private review packet, originals, exact model inputs, all raw responses, usage,
 input/rubric fingerprints, resource samples and receipts are retained under
-Hermione Application Support `Experiments/association-fuzzy-d3-20261125`.
+Lucid Application Support `Experiments/association-fuzzy-d3-20261125`.
 `README.md` summarizes findings; `review.md` and `pairs.md` support individual
 review. Analysis can be revised without any additional inference.
 

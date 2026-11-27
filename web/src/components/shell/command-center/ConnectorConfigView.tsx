@@ -79,7 +79,7 @@ function RssConfig({ onIngested }: { onIngested: () => void }) {
   return (
     <div className="space-y-4">
       <p className="font-body text-body-sm text-on-surface-variant">
-        Hermione polls the feed on a schedule and adds new items to your inbox.
+        Lucid polls the feed on a schedule and adds new items to your inbox.
       </p>
       <div>
         <label className="mb-1 block font-label text-caption uppercase tracking-wide text-outline">
@@ -168,7 +168,7 @@ function EmailConfig({ onIngested }: { onIngested: () => void }) {
   return (
     <form className="space-y-4" onSubmit={submit} noValidate>
       <p className="font-body text-body-sm text-on-surface-variant">
-        Hermione connects read-only over IMAP. Your password is used only to create this connection.
+        Lucid connects read-only over IMAP. Your password is used only to create this connection.
       </p>
       <label className="block">
         <span className="mb-1 block font-label text-caption uppercase tracking-wide text-outline">Host</span>
@@ -258,7 +258,7 @@ function GithubConfig({ onIngested }: { onIngested: () => void }) {
   return (
     <form className="space-y-4" onSubmit={submit} noValidate>
       <p className="font-body text-body-sm text-on-surface-variant">
-        Hermione checks pull requests with your token and stores only the connection details needed for this stream.
+        Lucid checks pull requests with your token and stores only the connection details needed for this stream.
       </p>
       <label className="block">
         <span className="mb-1 block font-label text-caption uppercase tracking-wide text-outline">Owner</span>
@@ -337,7 +337,7 @@ function JiraConfig({ onIngested }: { onIngested: () => void }) {
   return (
     <form className="space-y-4" onSubmit={submit} noValidate>
       <p className="font-body text-body-sm text-on-surface-variant">
-        Hermione checks issues from your Jira project using an API token stored only for this connection.
+        Lucid checks issues from your Jira project using an API token stored only for this connection.
       </p>
       <label className="block">
         <span className="mb-1 block font-label text-caption uppercase tracking-wide text-outline">Site URL</span>
@@ -453,7 +453,7 @@ function SlackConfig({ onIngested }: { onIngested: () => void }) {
   return (
     <div className="space-y-4">
       <p className="font-body text-body-sm text-on-surface-variant">
-        Connect a locally administered Slack workspace with read-only OAuth. Hermione snapshots
+        Connect a locally administered Slack workspace with read-only OAuth. Lucid snapshots
         selected channels every 15 minutes and stores summaries of eligible conversations, never
         individual messages.
       </p>
@@ -487,7 +487,7 @@ function PrivacyConfig({ onIngested }: { onIngested: () => void }) {
   return (
     <form onSubmit={submit} className="space-y-4">
       <p className="font-body text-body-sm text-on-surface-variant">
-        Import transaction history and keep status changes up to date. Hermione reads
+        Import transaction history and keep status changes up to date. Lucid reads
         your Privacy activity; it cannot create or change cards or make payments.
       </p>
       <label className="block space-y-1 font-label text-caption">

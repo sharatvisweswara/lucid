@@ -1,6 +1,6 @@
 # HTTP API
 
-Hermione exposes a JSON HTTP API (FastAPI + uvicorn) that the web UI calls in
+Lucid exposes a JSON HTTP API (FastAPI + uvicorn) that the web UI calls in
 all split deployments. Every endpoint is a thin adapter over an existing
 service function; the routes serve JSON only, mounted under `/api`.
 
@@ -14,8 +14,8 @@ task api -- --reload   # manual local API process against DATABASE_URL
 Equivalent direct invocations:
 
 ```bash
-uv run hermione-api
-uv run uvicorn hermione.api.app:app --host 127.0.0.1 --port 8000
+uv run lucid-api
+uv run uvicorn lucid.api.app:app --host 127.0.0.1 --port 8000
 ```
 
 For the normal local flow, use `task backend:up`. `task api` is the manual
@@ -81,7 +81,7 @@ All paths are prefixed with `/api`.
   new column on `documents` plus an Alembic migration, which is a separate pending
   decision. `POST /inbox/{id}/archive` is intentionally omitted and
   `GET /capabilities` returns `handled_state: false`. See the
-  `TODO(handled_state)` marker in `src/hermione/api/routers/inbox.py`.
+  `TODO(handled_state)` marker in `src/lucid/api/routers/inbox.py`.
 
 ## Running the web UI in HTTP mode
 

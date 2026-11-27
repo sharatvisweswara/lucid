@@ -7,7 +7,7 @@ coverage. Shared understanding remains generic; no financial matching or
 automatic confirmation is enabled. See [the guide](../guides/privacy-source.md).
 
 The provider contract was checked against official Privacy cards, transaction
-and authentication documentation. Lucid's small client was read as historical
+and authentication documentation. Lucid Archive's small client was read as historical
 context, without reading its database, runtime, credentials or configuration.
 No provider was called with a real key. No model was downloaded or loaded.
 

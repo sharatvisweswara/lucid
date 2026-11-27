@@ -40,7 +40,7 @@ rollback requires rolling back later phases first." Phases 1-7 rollback lines (2
 
 Phase 0 Step 3 (line 135) still lists only Python attribute names
 (stream_poll_interval_seconds, backfill_count, etc.). No env var names (e.g.
-`HERMIONE_STREAM_POLL_INTERVAL_SECONDS`) and no `.env.example` mention. Unchanged from
+`LUCID_STREAM_POLL_INTERVAL_SECONDS`) and no `.env.example` mention. Unchanged from
 round 2.
 
 ## Critical Issues

@@ -5,10 +5,10 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from hermione.db import async_session
-from hermione.graph.service import list_entity_aliases
-from hermione.mcp.server import mcp
-from hermione.models.knowledge import Entity
+from lucid.db import async_session
+from lucid.graph.service import list_entity_aliases
+from lucid.mcp.server import mcp
+from lucid.models.knowledge import Entity
 
 
 def _get_tool(name: str):
@@ -46,9 +46,9 @@ async def test_mutation_tools_refuse_without_confirmation_before_service_call():
     add = _get_tool("add_entity_alias")
     remove = _get_tool("remove_entity_alias")
     with (
-        patch("hermione.graph.service.merge_entities", new_callable=AsyncMock) as merged,
-        patch("hermione.graph.service.add_entity_alias", new_callable=AsyncMock) as added,
-        patch("hermione.graph.service.remove_entity_alias", new_callable=AsyncMock) as removed,
+        patch("lucid.graph.service.merge_entities", new_callable=AsyncMock) as merged,
+        patch("lucid.graph.service.add_entity_alias", new_callable=AsyncMock) as added,
+        patch("lucid.graph.service.remove_entity_alias", new_callable=AsyncMock) as removed,
     ):
         merge_result = await merge(7, 9)
         add_result = await add(9, "Open AI")
@@ -123,7 +123,7 @@ async def test_merge_tool_passes_optional_idempotency_key():
         idempotent=False,
     )
     with patch(
-        "hermione.graph.service.merge_entities",
+        "lucid.graph.service.merge_entities",
         new_callable=AsyncMock,
         return_value=service_result,
     ) as merged:

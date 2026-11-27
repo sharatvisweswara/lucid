@@ -14,15 +14,15 @@ promised functionality was delivered and all tests pass.
 | Promised file | Modified? | Notes |
 |---|---|---|
 | `migrations/versions/c7f2d9e1a4b8_intelligence_sessions.py` | yes | correct hex prefix; all columns present; CHECK and UNIQUE constraints present |
-| `src/hermione/models/knowledge.py` | yes | `IntelligenceSession` model added at line 308 |
+| `src/lucid/models/knowledge.py` | yes | `IntelligenceSession` model added at line 308 |
 | (out of scope) any existing table | not touched | no regressions |
 
 ### Phase 1
 
 | Promised file | Modified? | Notes |
 |---|---|---|
-| `src/hermione/intelligence/__init__.py` | yes | new file, present in diff |
-| `src/hermione/intelligence/service.py` | yes | `record_session`, `list_recent`, `first_sentence` all present |
+| `src/lucid/intelligence/__init__.py` | yes | new file, present in diff |
+| `src/lucid/intelligence/service.py` | yes | `record_session`, `list_recent`, `first_sentence` all present |
 
 Implementation specifics verified:
 - `pg_insert().on_conflict_do_update(index_elements=["mode","query"])` — present (service.py:56-69)
@@ -33,11 +33,11 @@ Implementation specifics verified:
 
 | Promised file | Modified? | Notes |
 |---|---|---|
-| `src/hermione/api/schemas.py` | yes | all 5 schemas present at lines 77-113 |
-| `src/hermione/api/routers/intelligence.py` | yes | new file; both endpoints present |
-| `src/hermione/api/routers/__init__.py` | yes | `intelligence` added to imports and `__all__` |
-| `src/hermione/api/app.py` | yes | `intelligence` added to router loop at line 75 |
-| `src/hermione/api/routers/query.py` | yes | `BackgroundTasks` added; `record_session` called in both `answer` and `search` |
+| `src/lucid/api/schemas.py` | yes | all 5 schemas present at lines 77-113 |
+| `src/lucid/api/routers/intelligence.py` | yes | new file; both endpoints present |
+| `src/lucid/api/routers/__init__.py` | yes | `intelligence` added to imports and `__all__` |
+| `src/lucid/api/app.py` | yes | `intelligence` added to router loop at line 75 |
+| `src/lucid/api/routers/query.py` | yes | `BackgroundTasks` added; `record_session` called in both `answer` and `search` |
 | (scope creep) `web/src/pages/IntelligencePage.tsx` | yes | MEDIUM — spec explicitly excludes "Any UI changes"; `RecentIntelligenceRail` wired in, layout restructured, `chunk` search param removed |
 
 Out-of-scope items from spec:
@@ -103,7 +103,7 @@ Test discipline:
 ## Rollback safety
 
 Phase 0: drop migration file + revert model change — purely additive; documented correctly.
-Phase 1: delete `src/hermione/intelligence/` — no DB changes; documented correctly.
+Phase 1: delete `src/lucid/intelligence/` — no DB changes; documented correctly.
 Phase 2: revert `app.py`, `query.py`, `schemas.py`; delete `intelligence.py` router — documented correctly.
 
 The UI change (`web/src/pages/IntelligencePage.tsx`) is not mentioned in the rollback section. If Phase 2 is rolled back at the API layer, the UI will reference a non-existent endpoint (`/api/intelligence/recent`) and import a component (`RecentIntelligenceRail`) that still calls it. The rollback path as documented is incomplete for the actual delivered changeset.

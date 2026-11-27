@@ -5,7 +5,7 @@ Status: complete
 ## Built
 
 - IMAP acquisition now chooses useful HTML over empty or stubby plain text.
-- `hermione ingest eml <file...>` now ingests local RFC822/EML files without
+- `lucid ingest eml <file...>` now ingests local RFC822/EML files without
   configuring an email account.
 - Email HTML now has a dedicated markdown normalization path.
 - Email HTML normalization strips hidden preheaders, Outlook/MSO conditional
@@ -32,7 +32,7 @@ Status: complete
 - PDF, DOC, and DOCX email attachments are ingested as normal documents, tagged
   with parent-email metadata, and linked to the parent email with `attachment`
   links.
-- `hermione ingest eml <file...>` now reports an attachment count for each local
+- `lucid ingest eml <file...>` now reports an attachment count for each local
   test import and automatically renders the ingested document details on success.
 - Pipeline tests that exercise stream ingestion now mock the AI boundary instead
   of calling a live model.
@@ -65,7 +65,7 @@ Status: complete
   - `gemma3:4b`: 3/3 passed.
   - `gemma4:12b-mlx`: stopped after no cleanup response within 150 seconds.
   - `llama3.2:3b`: 3/3 passed; selected as the default local LLM.
-- `uv run hermione ingest eml /Users/sharat/Projects/order-data-extractor/data/amazon-emails/11888.eml`
+- `uv run lucid ingest eml /Users/sharat/Projects/order-data-extractor/data/amazon-emails/11888.eml`
   — verified automatic show output includes a summary for the short cleaned
   email body and keeps abstract empty.
 - Sampled additional Amazon exports with the ingest CLI:

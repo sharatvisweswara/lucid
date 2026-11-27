@@ -15,9 +15,9 @@ construction.
 
 ## Files modified
 
-- `src/hermione/query/service.py`: direct-search default, wider candidates,
+- `src/lucid/query/service.py`: direct-search default, wider candidates,
   vector-distance thresholding, weighted full-text query, evidence-weighted RRF.
-- `src/hermione/models/knowledge.py`: ORM index metadata for chunk/title/section
+- `src/lucid/models/knowledge.py`: ORM index metadata for chunk/title/section
   full-text search.
 - `migrations/versions/5d7b8e9c1a2f_search_relevance_fts_indexes.py`: additive
   full-text indexes for document title and chunk section path.

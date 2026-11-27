@@ -6,14 +6,14 @@ from unittest.mock import AsyncMock
 import pytest
 from sqlalchemy import func, select
 
-from hermione.db import async_session
-from hermione.ingest import service
-from hermione.ingest.acquire import AcquiredContent, acquire_note
-from hermione.ingest.normalize import NormalizedDocument
-from hermione.ingest.streams import github, jira, slack
-from hermione.llm import SummaryResult
-from hermione.models.knowledge import Document, DocumentStatus, EvidenceVersion
-from hermione.understanding.evidence import SourceEnvelope, TextPart, build_envelope
+from lucid.db import async_session
+from lucid.ingest import service
+from lucid.ingest.acquire import AcquiredContent, acquire_note
+from lucid.ingest.normalize import NormalizedDocument
+from lucid.ingest.streams import github, jira, slack
+from lucid.llm import SummaryResult
+from lucid.models.knowledge import Document, DocumentStatus, EvidenceVersion
+from lucid.understanding.evidence import SourceEnvelope, TextPart, build_envelope
 
 
 @pytest.fixture
@@ -200,7 +200,7 @@ def test_file_snapshot_binds_deterministic_text_to_canonical_structure():
 
 
 def test_parsed_page_support_is_retained_without_guessing_ambiguous_spans():
-    from hermione.understanding.validation import anchors
+    from lucid.understanding.validation import anchors
 
     acquired = AcquiredContent(b"PDF bytes", "application/pdf", "Invoice", {})
     normalized = NormalizedDocument(
@@ -236,7 +236,7 @@ async def test_structured_input_with_no_text_is_still_ingestable():
 async def test_slack_passes_original_messages_to_shared_ingestion(monkeypatch):
     from types import SimpleNamespace
 
-    from hermione.models.knowledge import TriageDisposition
+    from lucid.models.knowledge import TriageDisposition
 
     stream = SimpleNamespace(id=uuid.uuid4(), config={})
     row = SimpleNamespace(

@@ -15,24 +15,24 @@ full suite is green with no regressions, and rollback paths are intact.
 | Promised file | Modified? | Notes |
 |---|---|---|
 | `migrations/versions/c7f2d9e1a4b8_intelligence_sessions.py` | yes | new file; upgrade/downgrade correct; CheckConstraint, UniqueConstraint, descending index all present |
-| `src/hermione/models/knowledge.py` | yes | `IntelligenceSession` added with all required columns and `__table_args__` |
+| `src/lucid/models/knowledge.py` | yes | `IntelligenceSession` added with all required columns and `__table_args__` |
 
 ### Phase 1 — Intelligence service
 
 | Promised file | Modified? | Notes |
 |---|---|---|
-| `src/hermione/intelligence/__init__.py` | yes | new file |
-| `src/hermione/intelligence/service.py` | yes | `record_session`, `list_recent`, `first_sentence` all present and match spec requirements |
+| `src/lucid/intelligence/__init__.py` | yes | new file |
+| `src/lucid/intelligence/service.py` | yes | `record_session`, `list_recent`, `first_sentence` all present and match spec requirements |
 
 ### Phase 2 — API router + schema + app registration
 
 | Promised file | Modified? | Notes |
 |---|---|---|
-| `src/hermione/api/schemas.py` | yes | `RecentIntelligenceItemModel`, `ChatMessageModel`, `ChatRequest`, `ChatMessageResponseModel`, `ChatResponseModel` all added |
-| `src/hermione/api/routers/intelligence.py` | yes | new file; `GET /intelligence/recent` and `POST /intelligence/chat` implemented correctly |
-| `src/hermione/api/routers/__init__.py` | yes | `intelligence` added to imports and `__all__` |
-| `src/hermione/api/app.py` | yes | `intelligence` included in router loop |
-| `src/hermione/api/routers/query.py` | yes | `BackgroundTasks` added to both `answer` and `search`; `record_session` called for each |
+| `src/lucid/api/schemas.py` | yes | `RecentIntelligenceItemModel`, `ChatMessageModel`, `ChatRequest`, `ChatMessageResponseModel`, `ChatResponseModel` all added |
+| `src/lucid/api/routers/intelligence.py` | yes | new file; `GET /intelligence/recent` and `POST /intelligence/chat` implemented correctly |
+| `src/lucid/api/routers/__init__.py` | yes | `intelligence` added to imports and `__all__` |
+| `src/lucid/api/app.py` | yes | `intelligence` included in router loop |
+| `src/lucid/api/routers/query.py` | yes | `BackgroundTasks` added to both `answer` and `search`; `record_session` called for each |
 
 ### Out-of-scope items
 
@@ -102,7 +102,7 @@ Total: 20 tests. All pass.
 
 **Phase 0:** Drop migration file; revert `knowledge.py`. Pure additive — no existing tables affected. Confirmed: `downgrade()` in the migration drops the index then the table cleanly.
 
-**Phase 1:** Delete `src/hermione/intelligence/__init__.py` and `service.py`. No DB changes in this phase. Confirmed: no other file depends on the module except phase-2 additions, which would be reverted together.
+**Phase 1:** Delete `src/lucid/intelligence/__init__.py` and `service.py`. No DB changes in this phase. Confirmed: no other file depends on the module except phase-2 additions, which would be reverted together.
 
 **Phase 2:** Revert `app.py`, `query.py`, `schemas.py`, `web/src/pages/IntelligencePage.tsx`; delete `routers/intelligence.py`. All files are standard Python/TypeScript with no compiled artifacts. Confirmed: rollback path is runnable. The `web/` file is not mentioned in the phase-2 rollback section of the master plan (because the spec declared UI out of scope), but the phase-2-evidence.md rollback section does include it. This is a minor documentation gap, not a blocker.
 

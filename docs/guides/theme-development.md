@@ -73,5 +73,5 @@ Theme tests are under `web/src/theme/__tests__/` and cover:
 
 - schema rejection of incomplete or invalid token packs
 - registry invariants for built-in themes
-- legacy storage migration from `hermione-theme` to `hermione-theme-id`
+- legacy storage migration from `lucid-theme` to `lucid-theme-id`
 - baseline contrast checks for required token pairs

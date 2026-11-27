@@ -18,10 +18,10 @@ for name, source in MODULES.items():
     sys.modules[name] = module
     exec(compile(source, module.__file__, "exec"), module.__dict__)
 
-from hermione.db import engine  # noqa: E402
-from hermione.understanding.entities import extract_view_mentions  # noqa: E402
-from hermione.understanding.runtime import LocalRuntime  # noqa: E402
-from hermione.understanding.views import View  # noqa: E402
+from lucid.db import engine  # noqa: E402
+from lucid.understanding.entities import extract_view_mentions  # noqa: E402
+from lucid.understanding.runtime import LocalRuntime  # noqa: E402
+from lucid.understanding.views import View  # noqa: E402
 
 
 def emit(value):

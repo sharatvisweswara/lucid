@@ -1,22 +1,22 @@
 # pgembed Postgres Plan
 
-> **Superseded.** Hermione moved back to Dockerized Postgres under the
+> **Superseded.** Lucid moved back to Dockerized Postgres under the
 > [backend/frontend separation plan](backend-frontend-separation.md).
 > `pgembed` and the embedded-runtime code were removed in commit `a3c24e9`. This
 > document is retained for historical context only.
 
 ## Feasibility
 
-Using `pgembed` instead of Dockerized Postgres is feasible for Hermione.
+Using `pgembed` instead of Dockerized Postgres is feasible for Lucid.
 
-Verified locally on macOS Apple Silicon with Hermione's active `uv` Python 3.13:
+Verified locally on macOS Apple Silicon with Lucid's active `uv` Python 3.13:
 
 - `pgembed==0.2.0` installs successfully.
 - It starts an embedded PostgreSQL server from a data directory under `/private/tmp`.
-- Hermione's existing Alembic migrations run successfully against a `pgembed` database using a Unix-socket SQLAlchemy URL.
+- Lucid's existing Alembic migrations run successfully against a `pgembed` database using a Unix-socket SQLAlchemy URL.
 - The initial migration's raw `create extension if not exists vector` works, and `pg_extension` contains `vector`.
 
-Important detail: `pgembed.list_extensions()` currently reports `pgvector: False` on macOS because its detector looks for `.so` names while the wheel ships `.dylib` files. That breaks `server.create_extension("vector")`, but it does not block Hermione because the migration uses raw SQL.
+Important detail: `pgembed.list_extensions()` currently reports `pgvector: False` on macOS because its detector looks for `.so` names while the wheel ships `.dylib` files. That breaks `server.create_extension("vector")`, but it does not block Lucid because the migration uses raw SQL.
 
 Current upstream facts:
 
@@ -28,11 +28,11 @@ Current upstream facts:
 
 Make `pgembed` the default and remove Docker from the normal local flow.
 
-Hermione is a private, single-user, local-first app. The cleanest user flow is:
+Lucid is a private, single-user, local-first app. The cleanest user flow is:
 
 1. Run `hermione up`.
-2. Hermione starts its own local Postgres.
-3. Hermione runs migrations.
+2. Lucid starts its own local Postgres.
+3. Lucid runs migrations.
 4. API, worker, and UI use the generated `DATABASE_URL`.
 5. `hermione reset --instance X` deletes that instance's embedded database directory.
 
@@ -57,7 +57,7 @@ Replace Docker-specific launcher helpers with a small embedded Postgres boundary
 - `stop_postgres(handle) -> None`
 - `delete_pgdata(data_root) -> None`
 
-Keep this simple. The rest of Hermione should only see a normal `DATABASE_URL`.
+Keep this simple. The rest of Lucid should only see a normal `DATABASE_URL`.
 
 ### 3. Use the Unix socket URL directly
 
@@ -131,7 +131,7 @@ Suggested task shape:
 
 - `task up` remains the main path.
 - `task db:reset INSTANCE=dev` remains destructive.
-- `task db:up`, `task db:down`, `task db:reset`, and `task db:logs` should either be removed or changed to call the new Hermione commands. Avoid keeping Docker-shaped names if they no longer describe the system.
+- `task db:up`, `task db:down`, `task db:reset`, and `task db:logs` should either be removed or changed to call the new Lucid commands. Avoid keeping Docker-shaped names if they no longer describe the system.
 
 ### 8. Update tests
 
@@ -156,7 +156,7 @@ If that is too heavy for every test run, mark it separately and document the com
 
 - `pgembed` is young: `0.2.0`, small GitHub footprint, and some README/package mismatch around extension wheels.
 - It is a binary supply-chain dependency. Pin versions in `uv.lock` and rely on PyPI trusted publishing metadata.
-- Its public helper `create_extension` has a macOS detection bug for `.dylib`, so do not build Hermione logic around `pgembed.has_extension()`.
+- Its public helper `create_extension` has a macOS detection bug for `.dylib`, so do not build Lucid logic around `pgembed.has_extension()`.
 - Unix-socket URLs are less familiar than TCP URLs, but they reduce port conflicts and matched the smoke test.
 
 ## Rollout

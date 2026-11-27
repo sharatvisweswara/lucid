@@ -5,8 +5,8 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from hermione.db import async_session
-from hermione.docs.service import (
+from lucid.db import async_session
+from lucid.docs.service import (
     InboxTransitionError,
     SnoozeChangedError,
     cancel_inbox_snooze,
@@ -15,8 +15,8 @@ from hermione.docs.service import (
     snooze_inbox_document,
     transition_inbox_documents,
 )
-from hermione.graph.service import merge_entities
-from hermione.models.knowledge import (
+from lucid.graph.service import merge_entities
+from lucid.models.knowledge import (
     Document,
     DocumentEntity,
     DocumentStatus,

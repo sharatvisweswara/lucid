@@ -4,7 +4,7 @@ import json
 import re
 from hashlib import sha256
 
-from hermione.understanding.views import bounded_view, model_view
+from lucid.understanding.views import bounded_view, model_view
 
 VERSION = "pair-assessment-v1"
 REFERENCE = re.compile(r"(?<!\d)\d{3}-\d{7}-\d{7}(?!\d)")

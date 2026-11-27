@@ -1,6 +1,6 @@
 # Backend Deployment (Local Docker)
 
-Hermione's backend is a standalone service: Postgres, the FastAPI API, and the
+Lucid's backend is a standalone service: Postgres, the FastAPI API, and the
 procrastinate worker. Frontends (web, desktop, CLI) connect to it over HTTP and
 never own its lifecycle. This guide covers running that backend locally with
 Docker Compose, plus the optional same-machine web client container.
@@ -15,9 +15,9 @@ For the broader rationale, see the
 
 | Service | Role |
 |---|---|
-| `postgres` | Postgres 17 + pgvector. Persists to the `hermione-postgres` named volume. |
+| `postgres` | Postgres 17 + pgvector. Persists to the `lucid-postgres` named volume. |
 | `migrate` | One-shot. Runs Alembic plus the procrastinate queue schema, explicitly before `api`/`worker`. |
-| `api` | FastAPI server. Binds `0.0.0.0:8000`, published on host port `8000`. |
+| `api` | FastAPI server. Binds `0.0.0.0:8000`, published on loopback host port `8000`. |
 | `worker` | procrastinate worker. Shares the same image and environment as `api`. |
 | `web` | Production web bundle served on host port `4173`. It remains a separate browser client and defaults to `http://127.0.0.1:8000` for first-run onboarding. |
 
@@ -30,7 +30,7 @@ and worker. Model/parser cache persistence is not yet defined by the stock Compo
 
 This slice still builds from a source checkout; versioned deployment images are
 future work. Install Docker with **Compose v2.24.4 or newer**. Python/uv on the
-host is optional: provisioning runs the image's existing `hermione secrets
+host is optional: provisioning runs the image's existing `lucid secrets
 ensure-key` command. Run these commands from the repository root:
 
 ```sh
@@ -53,11 +53,11 @@ For an operator file outside the checkout, use the same exported path for every
 Compose/setup command (including after a restart):
 
 ```sh
-export HERMIONE_ENV_FILE=/absolute/private/path/hermione.env
+export LUCID_ENV_FILE=/absolute/private/path/lucid.env
 scripts/docker/setup.sh
 ```
 
-Create that file's parent directory first. `HERMIONE_ENV_FILE` selects the
+Create that file's parent directory first. `LUCID_ENV_FILE` selects the
 backend env file; Compose's `--env-file` alone controls interpolation and does
 not select the injected operator file. Keep the file private and out of git.
 Never paste `docker compose config` or `docker inspect` output into diagnostics:
@@ -170,12 +170,12 @@ Point any client at the backend origin (not a full API path):
 - Web in Compose: open `http://127.0.0.1:4173` and keep the suggested default
   backend origin `http://127.0.0.1:8000`.
 - Desktop: `task desktop:dev`, same onboarding flow, no sidecar.
-- CLI: `hermione endpoint set http://127.0.0.1:8000`.
+- CLI: `lucid endpoint set http://127.0.0.1:8000`.
 
 ## Data persistence and reset
 
 Normal shutdown never deletes data. `task backend:down` stops containers but
-keeps the `hermione-postgres` volume.
+keeps the `lucid-postgres` volume.
 
 Destroying data is a separate, explicit action:
 
@@ -202,26 +202,26 @@ SHA-28 deliberately has no user-facing merge undo.
 ## Operator configuration inventory
 
 [`.env.example`](../../.env.example) is the complete operator inventory matching
-`Settings` in [`config.py`](../../src/hermione/config.py), including optional
+`Settings` in [`config.py`](../../src/lucid/config.py), including optional
 advanced tuning and chat overrides. All listed settings are backend-only.
 `migrate`, `api`, and `worker` receive the same file through Compose `env_file`;
 web receives no backend environment or connector credentials.
 
 | Settings | Requirement and sensitivity |
 |---|---|
-| `HERMIONE_ENCRYPTION_KEY` | Required by backend container startup; sensitive persistent Fernet key. Provision once. |
+| `LUCID_ENCRYPTION_KEY` | Required by backend container startup; sensitive persistent Fernet key. Provision once. |
 | `DATABASE_URL` | Required valid Postgres/psycopg URL; sensitive if it contains a password. Compose explicitly overrides the host example with its internal Postgres service URL. |
 | `EMBEDDING_BASE_URL`, `EMBEDDING_MODEL`, `EMBEDDING_DIMENSIONS` | Required model configuration with defaults in the inventory. Endpoint must be reachable from containers for ingest/query. |
 | `EMBEDDING_API_KEY` | Sensitive for authenticated endpoints; `ollama` is a local placeholder. |
 | `LLM_PROVIDER`, `LLM_OLLAMA_*`, `LLM_OPENROUTER_*` | Explicit selected provider, endpoint, and model. Provider API keys are sensitive; OpenRouter key is required only when selected. |
 | `CHAT_LLM_*`, `CHAT_TURN_*` | Optional chat endpoint/key/model overrides and bounded chat limits. Chat API key is sensitive. |
 | `CORS_ORIGINS`, `CORS_ORIGIN_REGEX` | Optional browser allowlist; exact origins use JSON array syntax. Add your client origin for remote browser clients. |
-| `HERMIONE_LOG_LEVEL`, `CHUNK_*` | Optional logging and chunking controls. |
+| `LUCID_LOG_LEVEL`, `CHUNK_*` | Optional logging and chunking controls. |
 | `STREAM_*`, `IMAP_*` | Optional polling, backfill, limits, and IMAP defaults. Connector credentials are stored through the API, not in these settings. |
 | `SLACK_OAUTH_CLIENT_ID`, `SLACK_OAUTH_CLIENT_SECRET`, `SLACK_OAUTH_REDIRECT_URI` | Optional OAuth app configuration. Leave both client fields empty to disable; configure both to enable. Client secret is sensitive; redirect must match the registered callback. |
 | Other `SLACK_*` | Optional bounded snapshot/polling controls; current defaults are in the inventory. |
 
-`HERMIONE_API_HOST` / `HERMIONE_API_PORT` are process-level bind settings read by
+`LUCID_API_HOST` / `LUCID_API_PORT` are process-level bind settings read by
 the API entrypoint outside `Settings`; defaults outside Compose are
 `127.0.0.1:8000`. Compose overrides the host to `0.0.0.0` inside its container
 and publishes port `8000`. `VITE_DEFAULT_BACKEND_ORIGIN` is a separate web build
@@ -235,7 +235,7 @@ Generic `POST /api/streams` remains RSS-only; credentialed connectors use their
 own endpoints and store ciphertext in the shared `encrypted_secrets` table.
 Clients receive stream metadata, not stored plaintext credentials.
 
-API and worker receive the same validated `HERMIONE_ENCRYPTION_KEY` through the
+API and worker receive the same validated `LUCID_ENCRYPTION_KEY` through the
 operator file. Credentialed connector passwords/tokens are encrypted in the
 backend `encrypted_secrets` table and are never returned in stream responses or
 baked into browser assets.
@@ -252,11 +252,11 @@ synthetic credentials and local HTTP fixtures:
 
 ```sh
 # Obtain the image tag with: docker compose images api
-HERMIONE_D1_IMAGE=<local-backend-image-tag> scripts/docker/verify-deployment.sh
+LUCID_D1_IMAGE=<local-backend-image-tag> scripts/docker/verify-deployment.sh
 ```
 
 The script creates a unique Compose project and Postgres volume, uses only the
-`hermione_d1_test` database, publishes no ports, and removes only its own resources
+`lucid_d1_test` database, publishes no ports, and removes only its own resources
 on exit. It exercises the supported setup path, migrations, API credentialed
 connector creation, separate worker decryption and fixture authentication,
 repeated setup and restart persistence, malformed/wrong keys, and missing or
@@ -271,3 +271,7 @@ readiness. The current API has no application authentication layer, and the
 Compose port mappings do not establish a private remote-access boundary.
 An authenticated access path, dependency diagnostics, worker health, release
 images, and repeatable backup/restore are still deployment work.
+
+## Development port bindings
+
+The source Compose stack publishes Postgres, API and web on 127.0.0.1 by default. Set LUCID_DB_PORT, LUCID_API_PORT or LUCID_WEB_PORT to choose host ports. LUCID_BIND_ADDRESS overrides the bind address explicitly; using a non-loopback address requires a separately configured trusted access boundary. This does not alter an installed server bundle.

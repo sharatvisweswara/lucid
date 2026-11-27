@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Isolated one-Item Plaid read-only spike. No Hermione imports or database."""
+"""Isolated one-Item Plaid read-only spike. No Lucid imports or database."""
 
 import argparse
 import copy
@@ -117,7 +117,7 @@ class Store:
         self.data = {
             "environment": environment,
             "client_id": client_id,
-            "user_id": "hermione-plaid-spike-" + uuid.uuid4().hex,
+            "user_id": "lucid-plaid-spike-" + uuid.uuid4().hex,
             "transactions": {},
             "observations": [],
             "cursor": None,
@@ -240,7 +240,7 @@ class Experiment:
             "/link/token/create",
             {
                 "user": {"client_user_id": state["user_id"]},
-                "client_name": "Hermione isolated Plaid spike",
+                "client_name": "Lucid isolated Plaid spike",
                 "products": ["transactions"],
                 "transactions": {"days_requested": 30},
                 "country_codes": ["US"],
@@ -518,7 +518,7 @@ def main():
     parser.add_argument(
         "--state-dir",
         type=Path,
-        default=Path.home() / "Library/Application Support/Hermione/Spikes/Plaid",
+        default=Path.home() / "Library/Application Support/Lucid/Spikes/Plaid",
     )
     parser.add_argument("--port", type=int, default=43331)
     parser.add_argument("--trial-approved", action="store_true")

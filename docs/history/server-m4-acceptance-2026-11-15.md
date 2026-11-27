@@ -35,8 +35,8 @@ The final report records local imported manifest aliases:
 
 The automatic `docker.io/library/hermione-m4-release-*` aliases in local inspect
 output identify imported build output; they do not establish Docker Hub
-publication or any GHCR digest. No Hermione image was pulled from or published
-to a registry by this worker. Any future Hermione publication/pull must use
+publication or any GHCR digest. No Lucid image was pulled from or published
+to a registry by this worker. Any future Lucid publication/pull must use
 private personal `ghcr.io/sharatvisweswara/hermione-*`, never a work organization.
 
 The source-free install payload comprised unchanged `compose.yaml`, `hermione`,

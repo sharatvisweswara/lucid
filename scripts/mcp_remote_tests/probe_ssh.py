@@ -163,7 +163,7 @@ async def lifecycle(ssh, bundle, container, guarded):
                 command, "docker", "top", container, "-eo", "pid,rss,args"
             )
             pids = [
-                line for line in top.stdout.splitlines() if "/app/.venv/bin/hermione-mcp" in line
+                line for line in top.stdout.splitlines() if "/app/.venv/bin/lucid-mcp" in line
             ]
             if len(pids) == expected:
                 if expected == 2:
@@ -427,9 +427,9 @@ def main():
     image = json.loads(command("docker", "image", "inspect", args.image).stdout)[0]
     print(f"Image: {image['Id']} ({image['Os']}/{image['Architecture']})", flush=True)
     print("OCI labels:", json.dumps(image["Config"].get("Labels"), sort_keys=True), flush=True)
-    token = "hermione-mcp-ssh-" + uuid.uuid4().hex[:12]
+    token = "lucid-mcp-ssh-" + uuid.uuid4().hex[:12]
     ssh = None
-    with tempfile.TemporaryDirectory(prefix="hermione-mcp-ssh-") as directory:
+    with tempfile.TemporaryDirectory(prefix="lucid-mcp-ssh-") as directory:
         base = Path(directory).resolve()
         bundle = base / "bundle with spaces"
         bundle.mkdir()
@@ -443,7 +443,7 @@ def main():
             "'/probe/stdio_fixture.py', 'exec'))\n"
         )
         entrypoint.chmod(0o755)
-        (bundle / "release.env").write_text(f"HERMIONE_PROJECT={token}\n")
+        (bundle / "release.env").write_text(f"LUCID_PROJECT={token}\n")
         (bundle / "operator.env").write_text(
             "# No credentials, database or provider in this fixture.\n"
         )
@@ -452,12 +452,12 @@ def main():
             "pull_policy": "never",
             "container_name": token,
             "network_mode": "none",
-            "labels": {"hermione.mcp-ssh-probe": token},
+            "labels": {"lucid.mcp-ssh-probe": token},
             "entrypoint": ["/app/.venv/bin/python"],
             "command": [
                 "-m",
                 "uvicorn",
-                "hermione.api.app:app",
+                "lucid.api.app:app",
                 "--host",
                 "127.0.0.1",
                 "--port",
@@ -518,14 +518,14 @@ def main():
                         {
                             "type": "bind",
                             "source": str(entrypoint),
-                            "target": "/app/.venv/bin/hermione-mcp",
+                            "target": "/app/.venv/bin/lucid-mcp",
                             "read_only": True,
                         }
                     )
                 (bundle / "compose.yaml").write_text(json.dumps({"services": {"api": service}}))
                 command(*compose, "up", "-d", "--no-build", "--pull", "never", "api")
                 own = json.loads(command("docker", "inspect", token).stdout)[0]
-                assert own["Config"]["Labels"]["hermione.mcp-ssh-probe"] == token
+                assert own["Config"]["Labels"]["lucid.mcp-ssh-probe"] == token
                 assert own["HostConfig"]["NetworkMode"] == "none"
                 assert not own["HostConfig"]["PortBindings"]
                 for _ in range(30):
@@ -567,7 +567,7 @@ def main():
                     "-T",
                     "--interactive",
                     "api",
-                    "/app/.venv/bin/hermione-mcp",
+                    "/app/.venv/bin/lucid-mcp",
                 ]
                 assert not record["tty"] and not record["ssh_tty"]
             print(
@@ -581,7 +581,7 @@ def main():
             inspected = command("docker", "inspect", token, check=False)
             if inspected.returncode == 0:
                 own = json.loads(inspected.stdout)[0]
-                if own["Config"]["Labels"].get("hermione.mcp-ssh-probe") != token:
+                if own["Config"]["Labels"].get("lucid.mcp-ssh-probe") != token:
                     raise RuntimeError("refusing cleanup without exact ownership label")
                 command("docker", "rm", "--force", own["Id"])
                 assert command("docker", "inspect", token, check=False).returncode != 0

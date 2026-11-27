@@ -7,15 +7,15 @@ import sys
 
 from sqlalchemy import select, text
 
-from hermione.db import async_session
-from hermione.models.knowledge import Stream, StreamKind
-from hermione.secrets import new_encrypted_secret
-from hermione.streams.service import resolve_stream_secret
+from lucid.db import async_session
+from lucid.models.knowledge import Stream, StreamKind
+from lucid.secrets import new_encrypted_secret
+from lucid.streams.service import resolve_stream_secret
 
 
 async def main(mode):
     if mode == "query-vector":
-        from hermione.embed import embed_query
+        from lucid.embed import embed_query
 
         vector = await embed_query("copper kestrel violet cabinet")
         assert len(vector) == 768
@@ -24,8 +24,8 @@ async def main(mode):
     if mode == "restore-retrieval":
         import base64
 
-        from hermione.chat.service import _load_citations
-        from hermione.query import service as query
+        from lucid.chat.service import _load_citations
+        from lucid.query import service as query
 
         vector = json.loads(base64.b64decode(sys.argv[2]))
         assert len(vector) == 768

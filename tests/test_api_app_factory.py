@@ -1,4 +1,4 @@
-"""Tests for the split-mode create_app() factory in hermione.api.app."""
+"""Tests for the split-mode create_app() factory in lucid.api.app."""
 
 from __future__ import annotations
 
@@ -34,7 +34,7 @@ def _has_static_mount(app, name: str = "static") -> bool:
 def test_split_mode_uses_default_cors_origins():
     import re
 
-    from hermione.api.app import create_app
+    from lucid.api.app import create_app
 
     application = create_app()
 
@@ -53,11 +53,11 @@ def test_split_mode_uses_default_cors_origins():
 
 def test_cors_origins_from_settings(monkeypatch):
     monkeypatch.setattr(
-        "hermione.config.settings.cors_origins",
+        "lucid.config.settings.cors_origins",
         ["http://127.0.0.1:9999"],
     )
 
-    from hermione.api.app import create_app
+    from lucid.api.app import create_app
 
     application = create_app()
 
@@ -65,7 +65,7 @@ def test_cors_origins_from_settings(monkeypatch):
 
 
 def test_split_mode_does_not_mount_static_files():
-    from hermione.api.app import create_app
+    from lucid.api.app import create_app
 
     application = create_app()
 

@@ -294,7 +294,7 @@ SHA `cd26a1b9fcd8101efb45a479d8eb45543e7ad701`, with the repository publication
 variable enabled and manual candidate `v0.1.0-rc.1`, platform linux/arm64 and
 `publish=true`. Read-only monitoring independently verified that head SHA and
 `workflow_dispatch` event on
-[run 43702149209](https://github.com/sharatvisweswara/hermione/actions/runs/43702149209).
+[run 43702149209](https://github.com/sharatvisweswara/lucid/actions/runs/43702149209).
 The run was created at 2026-11-15 10:02:48 UTC, started validation at 10:02:53,
 and settled **failure** at 10:03:02; there was no prolonged queue or stalled step.
 
@@ -395,7 +395,7 @@ unconfigured and explicitly deferred; no login or credential action was taken.
 ## Second remote run 43702888949 and one-shot request comparison
 
 Read-only inspection confirmed
-[run 43702888949](https://github.com/sharatvisweswara/hermione/actions/runs/43702888949)
+[run 43702888949](https://github.com/sharatvisweswara/lucid/actions/runs/43702888949)
 was a manual dispatch at reviewed SHA
 `c1bf72d8eff26f62f727a152cc5548d124c4f557`. It was created at
 2026-11-15 10:11:47 UTC and completed **failure** at 10:12:00. Validation job
@@ -459,7 +459,7 @@ and Bearer/Basic values are redacted before a printable single-line ASCII
 are logged.
 
 On HTTP 200 the probe emits only returned-page item count and metadata for the
-two fixed Hermione package names: verified personal ownership, visibility and
+two fixed Lucid package names: verified personal ownership, visibility and
 nonnegative version count when available. Unrelated package names never enter
 the report. Wrong-owner/non-private selected data and invalid JSON shapes fail
 validation. HTTP errors, transport failures and direct 404s retain failure
@@ -494,7 +494,7 @@ gates remain separate and open.
 ## Observed one-shot diagnostic 43703655330 and optional credential split
 
 Read-only inspection and the retained artifact independently confirmed
-[run 43703655330](https://github.com/sharatvisweswara/hermione/actions/runs/43703655330)
+[run 43703655330](https://github.com/sharatvisweswara/lucid/actions/runs/43703655330)
 at reviewed SHA `d3e32c29483e0b4e068bfce7c08001ac1ceb7a29`. It was created at
 2026-11-15 10:21:08 UTC and completed failure at 10:21:28. Diagnostic job
 `132779985649` passed its offline checks and private-personal/source guard
@@ -507,7 +507,7 @@ nonzero. Artifact upload succeeded. No build/publish job exists in this workflow
 | Same personal list, per_page=30 and page=1 | 2022-11-28 | 400 | Invalid argument. |
 | Same personal list, per_page=100 and page=1 | 2022-11-28 | 400 | Invalid argument. |
 | Same original page100 list | 2026-03-10 | 400 | Invalid argument. |
-| Direct personal hermione-backend metadata | 2022-11-28 | 404 | Package not found. |
+| Direct personal lucid-backend metadata | 2022-11-28 | 404 | Package not found. |
 | Authenticated-user container list, default pagination | 2022-11-28 | 400 | Invalid argument. |
 
 The comparison found no successful namespace-list request shape or API-version

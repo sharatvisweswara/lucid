@@ -1,8 +1,8 @@
 from unittest.mock import AsyncMock, patch
 
-from hermione.db import async_session
-from hermione.graph.service import merge_entities
-from hermione.models.knowledge import (
+from lucid.db import async_session
+from lucid.graph.service import merge_entities
+from lucid.models.knowledge import (
     Chunk,
     Document,
     DocumentEntity,
@@ -13,7 +13,7 @@ from hermione.models.knowledge import (
     Stream,
     StreamKind,
 )
-from hermione.query.service import search, search_chunks, search_page
+from lucid.query.service import search, search_chunks, search_page
 
 
 async def _source(name: str = "note") -> Source:
@@ -85,7 +85,7 @@ async def test_search_does_not_expand_related_documents_by_default():
         )
         await session.commit()
 
-    with patch("hermione.query.service.embed_query", new_callable=AsyncMock) as embed:
+    with patch("lucid.query.service.embed_query", new_callable=AsyncMock) as embed:
         embed.return_value = [1.0, 0.0, 0.0]
         results = await search("RRF full text", limit=2)
         expanded_results = await search("RRF full text", limit=2, expand=True)
@@ -103,7 +103,7 @@ async def test_search_chunks_rejects_weak_vector_only_neighbors():
         embedding=[0.0, 1.0, 0.0],
     )
 
-    with patch("hermione.query.service.embed_query", new_callable=AsyncMock) as embed:
+    with patch("lucid.query.service.embed_query", new_callable=AsyncMock) as embed:
         embed.return_value = [1.0, 0.0, 0.0]
         results = await search_chunks("hybrid retrieval", limit=5)
 
@@ -120,7 +120,7 @@ async def test_search_matches_document_title_as_full_text_signal():
         section_path="Architecture",
     )
 
-    with patch("hermione.query.service.embed_query", new_callable=AsyncMock) as embed:
+    with patch("lucid.query.service.embed_query", new_callable=AsyncMock) as embed:
         embed.return_value = [1.0, 0.0, 0.0]
         results = await search("pgvector", limit=5)
 
@@ -128,7 +128,7 @@ async def test_search_matches_document_title_as_full_text_signal():
 
 
 async def test_search_ignores_blank_queries():
-    with patch("hermione.query.service.embed_query", new_callable=AsyncMock) as embed:
+    with patch("lucid.query.service.embed_query", new_callable=AsyncMock) as embed:
         results = await search("  ", limit=5)
 
     embed.assert_not_awaited()
@@ -150,7 +150,7 @@ async def test_search_page_reports_total_count_and_offset():
         embedding=[0.9, 0.1, 0.0],
     )
 
-    with patch("hermione.query.service.embed_query", new_callable=AsyncMock) as embed:
+    with patch("lucid.query.service.embed_query", new_callable=AsyncMock) as embed:
         embed.return_value = [1.0, 0.0, 0.0]
         first_page = await search_page("hybrid retrieval", limit=1, offset=0)
         second_page = await search_page("hybrid retrieval", limit=1, offset=1)
@@ -169,7 +169,7 @@ async def test_search_scope_limits_results_by_stream_entity_and_date():
     """Scoped hybrid retrieval excludes otherwise matching documents."""
     from datetime import UTC, datetime, timedelta
 
-    from hermione.query.service import QueryScope
+    from lucid.query.service import QueryScope
 
     source = await _source()
     stream = Stream(kind=StreamKind.rss, url="https://example.test/scoped")
@@ -208,7 +208,7 @@ async def test_search_scope_limits_results_by_stream_entity_and_date():
         created_from=now - timedelta(days=1),
         created_to=now + timedelta(days=1),
     )
-    with patch("hermione.query.service.embed_query", new_callable=AsyncMock) as embed:
+    with patch("lucid.query.service.embed_query", new_callable=AsyncMock) as embed:
         embed.return_value = [1.0, 0.0, 0.0]
         results = await search("RRF retrieval", limit=10, scope=scope)
 
@@ -216,7 +216,7 @@ async def test_search_scope_limits_results_by_stream_entity_and_date():
 
 
 async def test_search_scope_resolves_retired_entity_id():
-    from hermione.query.service import QueryScope
+    from lucid.query.service import QueryScope
 
     source = await _source()
     document = await _document(
@@ -235,7 +235,7 @@ async def test_search_scope_resolves_retired_entity_id():
         await session.commit()
 
     await merge_entities(retired_id, canonical_id)
-    with patch("hermione.query.service.embed_query", new_callable=AsyncMock) as embed:
+    with patch("lucid.query.service.embed_query", new_callable=AsyncMock) as embed:
         embed.return_value = [1.0, 0.0, 0.0]
         results = await search(
             "RRF entity scope",
