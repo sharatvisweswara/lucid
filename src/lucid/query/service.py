@@ -13,6 +13,7 @@ from sqlalchemy.orm import joinedload
 from lucid.db import async_session
 from lucid.embed import embed_query
 from lucid.models.knowledge import Chunk, Document, DocumentEntity, DocumentStatus, StreamKind
+from lucid.title_text import decode_title_entities
 
 log = logging.getLogger(__name__)
 
@@ -37,6 +38,9 @@ class SearchResult:
     content_type: str = ""
     source_meta: dict = field(default_factory=dict)
     confirmed_connection_ids: list[str] = field(default_factory=list)
+
+    def __post_init__(self) -> None:
+        self.title = decode_title_entities(self.title)
 
 
 @dataclass
@@ -63,6 +67,9 @@ class ChunkResult:
     section_path: str | None = None
     chunk_type: str | None = None
     page: int | None = None
+
+    def __post_init__(self) -> None:
+        self.title = decode_title_entities(self.title)
 
 
 @dataclass(frozen=True)
@@ -280,6 +287,9 @@ class DocumentSource:
     page: int | None = None
     order: int | None = None
     text: str | None = None
+
+    def __post_init__(self) -> None:
+        self.title = decode_title_entities(self.title)
 
 
 @dataclass

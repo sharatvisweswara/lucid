@@ -10,6 +10,8 @@ from urllib.parse import parse_qs, unquote, urlencode, urlparse, urlunparse
 
 import trafilatura
 
+from lucid.title_text import decode_title_entities
+
 log = logging.getLogger(__name__)
 
 
@@ -46,7 +48,7 @@ def _extract_h1(md: str) -> str | None:
     for line in md.splitlines():
         line = line.strip()
         if line.startswith("# "):
-            return line[2:].strip() or None
+            return decode_title_entities(line[2:].strip()) or None
     return None
 
 
@@ -70,7 +72,7 @@ def _extract_html_title(raw: bytes) -> str | None:
             values = tree.xpath(xpath)
             text = " ".join(str(value).strip() for value in values if str(value).strip())
             if text:
-                return text
+                return decode_title_entities(text)
     except Exception:
         pass
     return None

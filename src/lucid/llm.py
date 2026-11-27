@@ -17,6 +17,7 @@ from lucid.entity_validation import (
     valid_extracted_name,
 )
 from lucid.summary_text import clean_summary_text
+from lucid.title_text import decode_title_entities
 
 log = logging.getLogger(__name__)
 
@@ -583,7 +584,7 @@ async def derive_title(summary: str, hint: str = "") -> str:
         operation="derive_title",
     )
     result = (resp.choices[0].message.content or "").strip().strip('"').strip()
-    return result or hint or "Untitled"
+    return decode_title_entities(result or hint or "Untitled")
 
 
 async def derive_titles(items: list[tuple[str, str]]) -> list[str]:
@@ -637,7 +638,7 @@ async def derive_titles(items: list[tuple[str, str]]) -> list[str]:
     }
     if json_text is None:
         _log_llm_warning("derive_titles_no_json_object", raw, **context)
-        return [hint or "Untitled" for _, hint in items]
+        return [decode_title_entities(hint or "Untitled") for _, hint in items]
     try:
         data = json.loads(json_text)
         if not isinstance(data, dict):
@@ -647,9 +648,11 @@ async def derive_titles(items: list[tuple[str, str]]) -> list[str]:
                 parsed_type=type(data).__name__,
                 **context,
             )
-            return [hint or "Untitled" for _, hint in items]
+            return [decode_title_entities(hint or "Untitled") for _, hint in items]
         return [
-            str(data.get(str(i), hint or "Untitled")).strip().strip('"') or hint or "Untitled"
+            decode_title_entities(
+                str(data.get(str(i), hint or "Untitled")).strip().strip('"') or hint or "Untitled"
+            )
             for i, (_, hint) in enumerate(items)
         ]
     except json.JSONDecodeError as exc:
@@ -659,7 +662,7 @@ async def derive_titles(items: list[tuple[str, str]]) -> list[str]:
             json_error=str(exc),
             **context,
         )
-        return [hint or "Untitled" for _, hint in items]
+        return [decode_title_entities(hint or "Untitled") for _, hint in items]
 
 
 async def clean_email_markdown(text: str, title: str = "") -> str:

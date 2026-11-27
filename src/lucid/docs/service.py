@@ -19,6 +19,7 @@ from lucid.models.knowledge import (
     Summary,
 )
 from lucid.summary_text import clean_summary_text
+from lucid.title_text import decode_title_entities
 
 
 @dataclass
@@ -28,6 +29,9 @@ class DocumentSummary:
     document_id: uuid.UUID
     title: str
     status: str
+
+    def __post_init__(self) -> None:
+        self.title = decode_title_entities(self.title)
 
 
 @dataclass
@@ -51,6 +55,7 @@ class LibraryRow:
     error_message: str | None = None
 
     def __post_init__(self) -> None:
+        self.title = decode_title_entities(self.title)
         self.abstract = clean_summary_text(self.abstract)
         self.summary = clean_summary_text(self.summary)
 
@@ -75,6 +80,7 @@ class DocumentDetail:
     url: str | None = None
 
     def __post_init__(self) -> None:
+        self.title = decode_title_entities(self.title)
         self.abstract = clean_summary_text(self.abstract)
         self.summary = clean_summary_text(self.summary)
 

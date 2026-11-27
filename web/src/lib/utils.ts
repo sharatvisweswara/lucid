@@ -1,4 +1,5 @@
 import { type ClassValue, clsx } from "clsx";
+import { decodeString } from "micromark-util-decode-string";
 import { extendTailwindMerge } from "tailwind-merge";
 
 const twMerge = extendTailwindMerge({
@@ -30,22 +31,23 @@ export function cn(...inputs: ClassValue[]) {
 }
 
 export function unescapeMarkdown(s: string): string {
-  return s.replace(/\\([_*`[\]()#+\-.!])/g, "$1");
+  // Decode escapes and character references as text; never render title HTML.
+  return decodeString(s);
 }
 
 /**
  * Avoid showing the same title twice in the detail pane when normalized
- * markdown starts with an H1 that matches the document title already rendered
+ * markdown starts with a heading that matches the document title already rendered
  * in the pane header.
  */
 export function stripDuplicateLeadingTitle(markdown: string, title: string | null | undefined): string {
-  const trimmedTitle = title?.trim();
+  const trimmedTitle = title ? unescapeMarkdown(title).trim() : "";
   if (!trimmedTitle) return markdown;
 
-  const match = markdown.match(/^#\s+(.+?)\r?\n(?:\r?\n)*/);
+  const match = markdown.match(/^ {0,3}#{1,6}[ \t]+(.+?)(?:[ \t]+#+)?[ \t]*(?:\r?\n|$)(?:\r?\n)*/);
   if (!match) return markdown;
 
-  const heading = match[1]?.trim();
+  const heading = unescapeMarkdown(match[1] ?? "").trim();
   if (heading !== trimmedTitle) return markdown;
 
   return markdown.slice(match[0].length);

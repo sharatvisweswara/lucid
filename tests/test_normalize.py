@@ -102,6 +102,19 @@ def test_normalize_email_html_preserves_message_structure():
     assert result.canonical_json is None
 
 
+def test_email_heading_title_decodes_entities_left_in_markdown():
+    # lxml decodes the HTML layer; the text still contains a numeric entity.
+    raw = (
+        b"<html><head><title>We&amp;#x27;re updating our website Terms of Service</title></head>"
+        b"<body><h2>We&amp;#x27;re updating our website Terms of Service</h2></body></html>"
+    )
+
+    result = normalize_email_html(raw)
+
+    assert result.extracted_title == "We're updating our website Terms of Service"
+    assert "&#x27;" not in result.markdown
+
+
 def test_normalize_email_html_strips_outlook_conditional_comments():
     raw = (
         b"<html><body>"

@@ -125,6 +125,38 @@ describe("ItemDetailPane actions", () => {
     expect(html).toContain("Deterministic summary for the detail pane.");
   });
 
+  it("shows an encoded email title once and retains the intelligence details", () => {
+    mocks.useDocument.mockReturnValue({
+      data: {
+        ...baseDoc,
+        title: "We&#x27;re updating our website Terms of Service",
+        source_name: "email",
+        summary: {
+          abstract: "# We're updating our website Terms of Service\n\nImportant terms changes.\n\n## Key changes\n\nAccount access rules.",
+          summary: null,
+        },
+      },
+      isLoading: false, isError: false, error: null,
+    });
+
+    const html = renderPane("library");
+
+    expect(html).not.toContain("&amp;#x27;");
+    expect(html.match(/updating our website Terms of Service/g)).toHaveLength(1);
+    expect(html).toContain("Important terms changes.");
+    expect(html).toContain("Key changes");
+    expect(html).not.toContain("text-4xl");
+    expect(html).toContain("[&amp;_h1]:text-xl");
+  });
+
+  it("omits an intelligence card containing only the repeated title", () => {
+    mocks.useDocument.mockReturnValue({
+      data: { ...baseDoc, summary: { abstract: `## ${baseDoc.title}`, summary: null } },
+      isLoading: false, isError: false, error: null,
+    });
+    expect(renderPane("library")).not.toContain("Automated Intelligence");
+  });
+
   it("exposes find only when normalized reader content is available", () => {
     mocks.useDocument.mockReturnValue({
       data: { ...baseDoc, normalized_content: "# Detail pane test document\n\nFindable reader text." },

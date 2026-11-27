@@ -22,6 +22,30 @@ const document: Document = {
 };
 
 describe("DocumentRow compact density", () => {
+  it("decodes saved title entities as safe text for the title and accessible name", () => {
+    const html = renderToStaticMarkup(
+      <DocumentRow
+        document={{ ...document, title: "We&#x27;re updating our website Terms of Service" }}
+        selected={false}
+        onClick={() => undefined}
+      />,
+    );
+    expect(html).not.toContain("&amp;#x27;");
+    expect(html.match(/updating our website Terms of Service/g)).toHaveLength(2);
+  });
+
+  it("keeps entity-decoded title markup inert", () => {
+    const html = renderToStaticMarkup(
+      <DocumentRow
+        document={{ ...document, title: "&lt;img src=x onerror=alert(1)&gt;" }}
+        selected={false}
+        onClick={() => undefined}
+      />,
+    );
+    expect(html).not.toContain("<img");
+    expect(html).toContain("&lt;img src=x onerror=alert(1)&gt;");
+  });
+
   it("reduces row spacing without removing row actions or keyboard access", () => {
     const html = renderToStaticMarkup(
       <DocumentRow

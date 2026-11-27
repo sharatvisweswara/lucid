@@ -157,7 +157,10 @@ export function ItemDetailPane({
   const articleContent = doc.normalized_content
     ? stripDuplicateLeadingTitle(doc.normalized_content, doc.title)
     : null;
-  const intelligenceSummary = doc.summary?.abstract ?? doc.summary?.summary ?? null;
+  const rawIntelligenceSummary = doc.summary?.abstract ?? doc.summary?.summary ?? null;
+  const intelligenceSummary = rawIntelligenceSummary
+    ? stripDuplicateLeadingTitle(rawIntelligenceSummary, doc.title).trim()
+    : null;
   const retryDocument = () => {
     setReprocessError(null);
     reprocess.mutate(doc.id, {
@@ -358,7 +361,7 @@ export function ItemDetailPane({
                   {[origin, formatRelativeTime(doc.created_at)].filter(Boolean).join(" · ")}
                 </span>
               </div>
-              <h2 className="font-display text-4xl font-bold leading-[1.1] text-on-surface">
+              <h2 className="font-display text-2xl font-bold leading-snug text-on-surface">
                 {unescapeMarkdown(doc.title ?? "")}
               </h2>
               {doc.status !== "ready" && (
@@ -396,11 +399,11 @@ export function ItemDetailPane({
             </header>
 
             {intelligenceSummary && (
-              <section className="relative overflow-hidden rounded-2xl border border-outline-variant bg-surface-container p-8">
+              <section className="relative overflow-hidden rounded-2xl border border-outline-variant bg-surface-container p-5 sm:p-6">
                 <div className="mb-4 flex items-center gap-2 font-label text-micro font-bold uppercase tracking-[0.2em] text-secondary">
                   Automated Intelligence
                 </div>
-                <MarkdownContent content={intelligenceSummary} className="text-body-md" />
+                <MarkdownContent content={intelligenceSummary} headingScale="compact" className="text-body-md" />
               </section>
             )}
 
@@ -409,7 +412,7 @@ export function ItemDetailPane({
 
             {articleContent ? (
               <section ref={readerContentRef} data-article-body>
-                <h3 className="mb-6 border-b border-outline-variant pb-3 font-display text-3xl text-on-surface">
+                <h3 className="mb-6 border-b border-outline-variant pb-3 font-display text-xl text-on-surface">
                   Full Article
                 </h3>
                 <div

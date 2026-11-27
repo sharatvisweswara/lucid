@@ -10,6 +10,7 @@ interface MarkdownContentProps {
   content: string;
   className?: string;
   components?: Components;
+  headingScale?: "reader" | "compact";
 }
 
 const HEADING_TAGS = ["h1", "h2", "h3", "h4"] as const;
@@ -99,12 +100,15 @@ function buildHeadingComponents(): Components {
   return headingComponents;
 }
 
-export function MarkdownContent({ content, className, components }: MarkdownContentProps) {
+export function MarkdownContent({ content, className, components, headingScale = "reader" }: MarkdownContentProps) {
   return (
     <div
       className={cn(
         "markdown-content prose prose-tokenized max-w-none font-body",
-        "[&_p]:my-2 [&_p]:leading-relaxed [&_h1]:font-display [&_h1]:text-display [&_h2]:font-display [&_h2]:text-headline-md [&_h3]:font-display [&_h3]:text-title [&_ul]:my-2",
+        "[&_p]:my-2 [&_p]:leading-relaxed [&_h1]:font-display [&_h2]:font-display [&_h3]:font-display [&_ul]:my-2",
+        headingScale === "compact"
+          ? "[&_h1]:text-xl [&_h1]:leading-snug [&_h2]:text-lg [&_h2]:leading-snug [&_h3]:text-base [&_h4]:text-base [&_h5]:text-base [&_h6]:text-base"
+          : "[&_h1]:text-display [&_h2]:text-headline-md [&_h3]:text-title",
         "[&_code]:rounded [&_code]:bg-surface-container [&_code]:px-1 [&_code]:font-label [&_code]:text-caption",
         "[&_pre]:rounded-xl [&_pre]:border [&_pre]:border-outline-variant [&_pre]:bg-surface-container-highest [&_pre]:p-4",
         className,
