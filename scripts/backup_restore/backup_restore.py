@@ -38,16 +38,21 @@ try:
     from pydantic_settings.sources import InitSettingsSource
     decoder = InitSettingsSource(Settings, {})
 
+    # Use the same environment names for the application's input and restored configuration.
+    env_names = {name: (field.validation_alias or name).upper()
+                 for name, field in Settings.model_fields.items()}
+
     def parse_settings(raw):
         normalized = {}
-        for key, value in raw.items():
-            name = key.lower()
-            field = Settings.model_fields.get(name)
-            if field is None:
+        by_name = {key.upper(): value for key, value in raw.items()}
+        for name, env_name in env_names.items():
+            if env_name not in by_name:
                 continue
+            value = by_name[env_name]
+            field = Settings.model_fields[name]
             if isinstance(value, str) and decoder.field_is_complex(field):
                 value = decoder.decode_complex_value(name, field, value)
-            normalized[name] = value
+            normalized[field.validation_alias or name] = value
         return Settings(_env_file=None, **normalized).model_dump(mode="json")
 
     expected = parse_settings(values)
@@ -62,7 +67,7 @@ try:
     if 'proof' in data:
         if f.decrypt(data['proof'].encode()) != binding:
             raise ValueError('key binding mismatch')
-    environment = {k.upper(): json.dumps(v) if isinstance(v, (list, dict)) else str(v)
+    environment = {env_names[k]: json.dumps(v) if isinstance(v, (list, dict)) else str(v)
                    for k, v in expected.items() if v is not None}
     print(json.dumps({'app_version': version('lucid'),
                       'proof': f.encrypt(binding).decode(), 'environment': environment}))

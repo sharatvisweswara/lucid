@@ -595,3 +595,39 @@ def test_offline_helper_preserves_typed_pilot_document_ids(cors_payload):
     )
     assert again.returncode == 0
     assert json.loads(again.stdout)["environment"] == restored
+
+
+def test_offline_helper_round_trips_plaid_aliases_and_rejects_runtime_drift(cors_payload):
+    import secrets
+
+    fields = {
+        "LUCID_PLAID_CLIENT_ID": secrets.token_hex(8),
+        "LUCID_PLAID_SECRET": secrets.token_hex(16),
+        "LUCID_PLAID_ENVIRONMENT": "production",
+        "LUCID_PLAID_REDIRECT_URI": "https://fixture.invalid/api/streams/plaid/browser/enroll",
+    }
+    ignored = {"PLAID_SECRET": "ignored-fixture"}
+    cors_payload["env"] += "\n" + "\n".join(f"{k}={v}" for k, v in (fields | ignored).items())
+    for runtime in cors_payload["runtime_envs"]:
+        runtime.update(fields)
+    result = run_offline_helper(cors_payload)
+    assert result.returncode == 0 and not result.stderr
+    validated = json.loads(result.stdout)
+    restored = validated["environment"]
+    assert all(restored.get(k) == v for k, v in fields.items())
+    assert not (ignored.keys() & restored.keys())
+    again = run_offline_helper(
+        {
+            "env": "\n".join(f"{k}={v}" for k, v in restored.items()),
+            "runtime_envs": [restored],
+            "checksums": cors_payload["checksums"],
+            "proof": validated["proof"],
+        }
+    )
+    assert again.returncode == 0 and not again.stderr
+    assert json.loads(again.stdout)["environment"] == restored
+    for key in fields:
+        changed = "sandbox" if key.endswith("ENVIRONMENT") else "different"
+        runtime = cors_payload["runtime_envs"][0] | {key: changed}
+        failure = run_offline_helper(dict(cors_payload, runtime_envs=[runtime]))
+        assert failure.returncode == 42 and failure.stdout == failure.stderr == b""
