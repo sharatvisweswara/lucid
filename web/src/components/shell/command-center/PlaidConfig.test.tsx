@@ -180,4 +180,31 @@ describe("Plaid browser and account selection", () => {
     await settle();
     expect(activate).toHaveBeenCalledExactlyOnceWith(handoff.id, ["acc_checking"]);
   });
+  it("disables extra tiles at the limit and keeps the selected set editable", async () => {
+    const accounts = Array.from({ length: 21 }, (_, i) => ({
+      ...ready.accounts[0], id: String(i), name: i ? `Account ${i}` : null, last_four: null, currency: null,
+    }));
+    const activate = vi.fn().mockResolvedValue({ id: "item" });
+    setActiveDataClient({
+      ...mockDataClient,
+      getPlaidConfig: async () => ({ configured: true, environment: "sandbox" }),
+      startPlaidSetup: async () => handoff,
+      getPlaidSetup: async () => ({ ...ready, accounts }),
+      activatePlaidSetup: activate,
+    });
+    const container = render(<PlaidConfig onIngested={vi.fn()} />);
+    await settle();
+    act(() => button(container, "Connect a bank").click());
+    await settle(); await settle();
+    const tiles = container.querySelectorAll<HTMLLabelElement>("label.plaid-account-tile");
+    expect(tiles[0].textContent).toBe("Account");
+    for (const tile of Array.from(tiles).slice(0, 20)) act(() => tile.click());
+    expect(tiles[20].querySelector("input")?.disabled).toBe(true);
+    act(() => tiles[0].click());
+    expect(tiles[20].querySelector("input")?.disabled).toBe(false);
+    act(() => tiles[20].click());
+    act(() => button(container, "Start sync").click());
+    await settle();
+    expect(activate).toHaveBeenCalledExactlyOnceWith(handoff.id, accounts.slice(1).map((a) => a.id));
+  });
 });

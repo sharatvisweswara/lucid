@@ -1,0 +1,147 @@
+.plaid-picker {
+  --plaid-accent: #005850;
+  --plaid-accent-ink: #ffffff;
+  --plaid-selected: #bce9df;
+  --plaid-selected-ink: #103d38;
+  container-type: inline-size;
+}
+
+.dark .plaid-picker {
+  --plaid-accent: #9ee3d4;
+  --plaid-accent-ink: #103530;
+  --plaid-selected: #194741;
+  --plaid-selected-ink: #ddf8f0;
+}
+
+.plaid-picker-environment {
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  line-height: 1rem;
+  text-transform: uppercase;
+  color: var(--on-surface-variant);
+}
+
+.plaid-picker-fieldset {
+  min-width: 0;
+}
+
+.plaid-picker-title {
+  color: var(--on-surface);
+  font-size: 1.5rem;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  line-height: 1.2;
+}
+
+.plaid-picker-intro {
+  margin-block: 0.375rem 0.875rem;
+  color: var(--on-surface-variant);
+  font-size: 0.9375rem;
+  line-height: 1.4;
+}
+
+.plaid-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+  margin-bottom: 0.875rem;
+}
+
+@container (max-width: 17.5rem) {
+  .plaid-picker-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.plaid-account-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  position: relative;
+  min-width: 0;
+  min-height: 8.375rem;
+  padding: 0.75rem 0.875rem;
+  border: 1px solid var(--outline-variant);
+  border-radius: 0.625rem;
+  color: var(--on-surface);
+  background: var(--surface-container-low);
+  cursor: pointer;
+}
+
+.plaid-account-tile:has(input:checked) {
+  background: var(--plaid-selected);
+  border-color: var(--plaid-selected);
+  color: var(--plaid-selected-ink);
+}
+
+.plaid-account-tile:hover:not(:has(input:disabled)) {
+  border-color: var(--plaid-accent);
+}
+
+.plaid-account-tile:has(input:focus-visible) {
+  outline: 2px solid var(--plaid-accent);
+  outline-offset: -3px;
+}
+
+.plaid-account-tile:has(input:disabled) {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.plaid-account-art {
+  width: 6rem;
+  max-width: calc(100% - 1.625rem);
+  height: 4rem;
+  margin-bottom: 0.375rem;
+}
+
+.plaid-account-marker {
+  position: absolute;
+  top: 0.6875rem;
+  right: 0.6875rem;
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+}
+
+.plaid-account-tile:has(input:checked) .plaid-account-marker,
+.plaid-picker-start {
+  background-color: var(--plaid-accent);
+  color: var(--plaid-accent-ink);
+  border-color: var(--plaid-accent);
+}
+
+.plaid-account-name {
+  margin-top: auto;
+  overflow-wrap: anywhere;
+  font-size: 1rem;
+  line-height: 1.25;
+  font-weight: 700;
+}
+
+.plaid-account-detail {
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  margin-top: 0.1875rem;
+  overflow-wrap: anywhere;
+}
+
+.plaid-account-detail:empty {
+  display: none;
+}
+
+.plaid-picker-start,
+.plaid-picker-cancel {
+  min-width: 8.25rem;
+  min-height: 2.25rem;
+  font-size: 0.875rem;
+}
+
+@media (forced-colors: active) {
+  .plaid-account-tile:has(input:checked) { border: 2px solid Highlight; }
+  .plaid-account-tile:has(input:focus-visible) { outline-color: Highlight; }
+}

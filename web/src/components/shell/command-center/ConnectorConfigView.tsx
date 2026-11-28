@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { ChevronLeft, Landmark } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
@@ -516,19 +517,19 @@ export function ConnectorConfigView({ kind, onBack, onIngested }: ConnectorConfi
   const connector = CONNECTORS.find((c) => c.kind === kind)!;
 
   return (
-    <div className="flex h-full flex-col">
+    <div className="relative flex h-full flex-col">
       <button
         type="button"
         onClick={onBack}
-        className="mb-6 flex items-center gap-1 font-label text-body-sm text-on-surface-variant transition-colors hover:text-on-surface"
+        className={`${kind === "plaid" ? "absolute right-0 top-1 z-10 px-1" : "mb-6"} flex items-center gap-1 font-label text-body-sm text-on-surface-variant transition-colors hover:text-on-surface`}
       >
-        <Icon name="chevron_left" className="text-xl" />
+        {kind === "plaid" ? <ChevronLeft size={16} aria-hidden="true" /> : <Icon name="chevron_left" className="text-xl" />}
         Back
       </button>
 
-      <div className="mb-6 flex items-center gap-3">
+      <div className={`flex items-center gap-3 ${kind === "plaid" ? "mb-2 pr-14" : "mb-6"}`}>
         <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-surface-container text-on-surface-variant">
-          <Icon name={connector.icon} className="text-2xl" />
+          {kind === "plaid" ? <Landmark size={24} aria-hidden="true" /> : <Icon name={connector.icon} className="text-2xl" />}
         </span>
         <div>
           <h3 className="font-display text-title font-semibold text-on-surface">{connector.label}</h3>

@@ -2,12 +2,13 @@ import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import { expect, test } from "playwright/test";
 
-test("connects in a separate browser tab, syncs the selected account and disconnects locally", async ({ context, page, request, baseURL }) => {
+for (const appearance of ["light", "dark"] as const) test(`connects a bank, selects account tiles and disconnects locally in ${appearance} mode`, async ({ context, page, request, baseURL }) => {
   if (!baseURL) throw new Error("Playwright baseURL is required.");
   const backend = process.env.E2E_BACKEND_ORIGIN;
   if (!backend) throw new Error("E2E_BACKEND_ORIGIN is required for the real browser bridge assets.");
   const origin = new URL(baseURL).origin;
-  const account = { id: "checking", name: "Test checking", type: "depository", subtype: "checking", last_four: "1234", currency: "USD" };
+  const account = { id: "checking", name: "Plaid Checking", type: "depository", subtype: "checking", last_four: "0000", currency: "USD" };
+  const credit = { id: "card", name: "Plaid Credit Card", type: "credit", subtype: "credit card", last_four: "3333", currency: "USD" };
   const stream = {
     id: "fixture-bank", kind: "plaid", title: "Fixture bank", mode: "capture", enabled: true,
     config: { account_ids: [account.id], environment: "sandbox" }, created_at: "2026-01-01T00:00:00Z",
@@ -72,7 +73,7 @@ test("connects in a separate browser tab, syncs the selected account and disconn
       return route.fulfill({ json: { status: "select_accounts" } });
     }
     if (path === root + "/connect/fixture") return route.fulfill({ json: {
-      id: "fixture", status: authorized ? "select_accounts" : "pending", stream_id: null, accounts: authorized ? [account] : [],
+      id: "fixture", status: authorized ? "select_accounts" : "pending", stream_id: null, accounts: authorized ? [account, credit] : [],
     } });
     if (path === root + "/connect/fixture/activate") {
       selected = route.request().postDataJSON();
@@ -91,6 +92,7 @@ test("connects in a separate browser tab, syncs the selected account and disconn
     return route.fulfill({ status: 404, json: { error: { code: "fixture_missing", message: "Unexpected test route" } } });
   });
   await context.addInitScript((value) => localStorage.setItem("lucid-backend-origin", value), origin);
+  await page.emulateMedia({ colorScheme: appearance });
   await page.goto("/settings?tab=sources");
   const archivedCard = page.getByRole("listitem").filter({ hasText: "Historic bank" });
   await expect(archivedCard.getByText("Archived bank source")).toBeVisible();
@@ -111,17 +113,38 @@ test("connects in a separate browser tab, syncs the selected account and disconn
   await page.bringToFront();
   const sync = page.getByRole("button", { name: "Start sync" });
   await expect(sync).toBeDisabled();
-  await page.getByLabel("Test checking · 1234 · USD").check();
   const desktop = page.viewportSize();
+  const checking = page.getByRole("checkbox", { name: /Plaid Checking.*0000/ });
+  const cardAccount = page.getByRole("checkbox", { name: /Plaid Credit Card.*3333/ });
+  await page.setViewportSize({ width: 459, height: 395 });
+  await expect(page.locator("html")).toHaveAttribute("data-theme", appearance === "dark" ? "amber-midnight" : "paper-foundation");
+  await page.getByText("Plaid Checking", { exact: true }).click();
+  await expect(checking).toBeChecked();
+  await expect(cardAccount).not.toBeChecked();
+  await checking.focus();
+  await page.keyboard.press("Tab");
+  await expect(cardAccount).toBeFocused();
+  await page.keyboard.press("Space");
+  await expect(cardAccount).toBeChecked();
+  await page.keyboard.press("Space");
+  await expect(cardAccount).not.toBeChecked();
+  await expect(sync).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Cancel connection" })).toBeInViewport({ ratio: 1 });
+  // Inspect the usual pointer state after checking keyboard focus and toggling.
+  await page.getByText("Choose accounts to sync", { exact: true }).click();
   if (process.env.E2E_SCREENSHOT_DIR) {
     await mkdir(process.env.E2E_SCREENSHOT_DIR, { recursive: true });
-    await page.screenshot({ path: path.join(process.env.E2E_SCREENSHOT_DIR, "plaid-account-selection.png") });
+    await page.screenshot({ animations: "disabled", path: path.join(process.env.E2E_SCREENSHOT_DIR, `plaid-account-selection-${appearance}.png`) });
   }
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(sync).toBeInViewport();
   if (process.env.E2E_SCREENSHOT_DIR) {
-    await page.screenshot({ path: path.join(process.env.E2E_SCREENSHOT_DIR, "plaid-account-selection-narrow.png") });
+    await page.screenshot({ animations: "disabled", path: path.join(process.env.E2E_SCREENSHOT_DIR, `plaid-account-selection-narrow-${appearance}.png`) });
   }
+  await page.setViewportSize({ width: 300, height: 660 });
+  const tileGrid = page.locator(".plaid-picker-grid");
+  expect(await tileGrid.evaluate((grid) => getComputedStyle(grid).gridTemplateColumns.split(" ").length)).toBe(1);
+  await expect(sync).toBeInViewport();
   await sync.click();
   if (desktop) await page.setViewportSize(desktop);
   await expect.poll(() => selected).toEqual({ account_ids: ["checking"] });

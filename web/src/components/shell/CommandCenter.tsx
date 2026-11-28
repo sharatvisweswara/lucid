@@ -50,7 +50,7 @@ export function CommandCenter({ open, onOpenChange }: CommandCenterProps) {
           )}
         >
           <div className="paper-texture paper-texture-panel absolute inset-0" aria-hidden />
-          <div className="relative z-10 flex h-full flex-col p-gutter">
+          <div className={cn("relative z-10 flex h-full flex-col p-gutter", view === "plaid" && "px-5 pt-2 pb-1")}>
             {view === "main" ? (
               <>
                 <header className="mb-6 flex items-start justify-between">

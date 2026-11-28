@@ -1,12 +1,22 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Check, CircleDollarSign, CreditCard, Landmark, PiggyBank, Plus, Wallet } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { dataClient } from "@/data";
 import { queryKeys, useStreams } from "@/data/hooks";
 import { isTauriRuntime, openExternalUrl } from "@/lib/external-navigation";
 
+import "./plaid-account-picker.css";
+
 const eligibleTypes = new Set(["depository", "credit", "loan"]);
 const maxAccounts = 20;
+
+function accountIcon(type: string, subtype: string | null) {
+  if (type === "credit") return CreditCard;
+  if (type === "loan") return CircleDollarSign;
+  if (subtype === "savings") return PiggyBank;
+  return type === "depository" ? Landmark : Wallet;
+}
 
 export function PlaidConfig({ onIngested }: { onIngested: () => void }) {
   const qc = useQueryClient();
@@ -28,6 +38,7 @@ export function PlaidConfig({ onIngested }: { onIngested: () => void }) {
       && ["pending", "discovering", "saving"].includes(query.state.data?.status ?? "pending") ? 1000 : false,
   });
   const state = status.data?.status;
+  const choosingAccounts = state === "select_accounts" && !status.isError;
   const accounts = status.data?.accounts ?? [];
   const eligible = accounts.filter((account) => eligibleTypes.has(account.type));
   const chosen = eligible.filter((account) => selected.includes(account.id)).map((account) => account.id);
@@ -92,14 +103,14 @@ export function PlaidConfig({ onIngested }: { onIngested: () => void }) {
     } catch { setOpenError(true); }
   }
 
-  return <div className="space-y-4">
-    <p className="font-body text-body-sm text-on-surface-variant">
+  return <div className={choosingAccounts ? "plaid-picker space-y-2" : "space-y-4"}>
+    {!choosingAccounts && <p className="font-body text-body-sm text-on-surface-variant">
       Sign in to your bank through Plaid in your browser, then choose which accounts to sync in Lucid.
-    </p>
+    </p>}
     {config.isLoading && <p role="status">Checking Plaid setup…</p>}
     {config.isError && <p role="alert">Could not check the backend’s Plaid configuration. <button className="underline" onClick={() => void config.refetch()}>Retry</button></p>}
     {config.data && !config.data.configured && <p role="status">Configure Plaid on your backend before connecting a bank.</p>}
-    {config.data?.configured && <p className="text-body-sm text-on-surface-variant">
+    {config.data?.configured && <p className={choosingAccounts ? "plaid-picker-environment" : "text-body-sm text-on-surface-variant"}>
       {config.data.environment === "sandbox" ? "Sandbox · Simulated bank data" : "Production · Real bank data"}
     </p>}
     {!handoff && <>
@@ -126,22 +137,34 @@ export function PlaidConfig({ onIngested }: { onIngested: () => void }) {
         {openError && <p role="alert">Could not open your default browser. Check your browser settings and try again.</p>}
       </>}
       {state === "saving" && <p role="status">Saving your bank connection…</p>}
-      {state === "select_accounts" && <fieldset className="space-y-3" disabled={activate.isPending || cancel.isPending}>
-        <legend className="font-label text-body-sm">Choose accounts to sync</legend>
-        {accounts.map((account) => {
-          const supported = eligibleTypes.has(account.type);
-          return <label key={account.id} className="flex items-start gap-2 text-body-sm">
-            <input type="checkbox" checked={chosen.includes(account.id)}
-              disabled={!supported || (!chosen.includes(account.id) && chosen.length >= maxAccounts)}
-              onChange={(event) => setSelected((ids) => event.target.checked
-                ? [...ids, account.id] : ids.filter((id) => id !== account.id))} />
-            <span>{[account.name || "Account", account.last_four, account.currency].filter(Boolean).join(" · ")}
-              {!supported && " · Transactions unavailable"}</span>
-          </label>;
-        })}
+      {choosingAccounts && <fieldset className="plaid-picker-fieldset" disabled={activate.isPending || cancel.isPending}>
+        <legend className="plaid-picker-title">Choose accounts to sync</legend>
+        <p className="plaid-picker-intro">Select the accounts you want Lucid to sync.</p>
+        <div className="plaid-picker-grid">
+          {accounts.map((account) => {
+            const supported = eligibleTypes.has(account.type);
+            const checked = chosen.includes(account.id);
+            const Illustration = accountIcon(account.type, account.subtype);
+            const Marker = checked ? Check : Plus;
+            return <label key={account.id} className="plaid-account-tile">
+              <input className="sr-only" type="checkbox" checked={checked}
+                disabled={!supported || (!checked && chosen.length >= maxAccounts)}
+                onChange={(event) => {
+                  const include = event.currentTarget.checked;
+                  setSelected((ids) => include ? [...ids, account.id] : ids.filter((id) => id !== account.id));
+                }} />
+              <Illustration className="plaid-account-art" preserveAspectRatio="none" strokeWidth={0.9} aria-hidden="true" />
+              <span className="plaid-account-marker" aria-hidden="true"><Marker size={16} strokeWidth={2.4} /></span>
+              <span className="plaid-account-name">{account.name || "Account"}</span>
+              <span className="plaid-account-detail">
+                {[account.last_four, account.currency, supported ? null : "Transactions unavailable"].filter(Boolean).join(" · ")}
+              </span>
+            </label>;
+          })}
+        </div>
         {!eligible.length && <p role="status">No eligible accounts were shared. Cancel this connection to choose a different account.</p>}
-        {eligible.length > maxAccounts && <p>Choose up to {maxAccounts} accounts.</p>}
-        <Button disabled={!chosen.length || chosen.length > maxAccounts || activate.isPending}
+        {eligible.length > maxAccounts && <p className="text-caption" role="status">{chosen.length} selected · Choose up to {maxAccounts} accounts.</p>}
+        <Button className="plaid-picker-start" disabled={!chosen.length || chosen.length > maxAccounts || activate.isPending}
           onClick={() => submit(() => activate.mutate())}>
           {activate.isPending ? "Starting sync…" : "Start sync"}
         </Button>
@@ -161,7 +184,7 @@ export function PlaidConfig({ onIngested }: { onIngested: () => void }) {
         If you cancel after bank authorization, revoke access in Plaid Portal or with your bank.
         Paid Transactions billing can continue until access is revoked.
       </p>}
-    {handoff && state !== "completed" && <Button variant="outline"
+    {handoff && state !== "completed" && <Button variant="outline" className={choosingAccounts ? "plaid-picker-cancel" : undefined}
       disabled={start.isPending || activate.isPending || cancel.isPending || state === "saving"}
       onClick={() => state === "cancelled" || missing ? reset() : submit(() => cancel.mutate())}>
       {state === "cancelled" || missing ? "Start again" : state === "failed" ? "Abandon this attempt" : "Cancel connection"}
