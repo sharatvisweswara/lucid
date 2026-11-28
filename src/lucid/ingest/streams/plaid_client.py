@@ -70,6 +70,10 @@ def iso_date(value):
 
 
 def profile():
+    from lucid.streams.plaid_scope import selected_scope
+
+    scope = selected_scope()
+    require(not scope or settings.plaid_environment == scope.environment, "configuration_changed")
     require(settings.plaid_client_id and settings.plaid_secret, "configuration_required")
     if settings.plaid_redirect_uri:
         try:
@@ -96,6 +100,13 @@ def profile():
 async def call(path, payload):
     require(path in _ENDPOINTS, "endpoint_not_allowed")
     profile()
+    opposite = "sandbox" if settings.plaid_environment == "production" else "production"
+    for field, prefix in (("access_token", "access"), ("public_token", "public")):
+        token = payload.get(field)
+        require(
+            not isinstance(token, str) or not token.startswith(f"{prefix}-{opposite}-"),
+            "configuration_changed",
+        )
     host = {"sandbox": "sandbox.plaid.com", "production": "production.plaid.com"}[
         settings.plaid_environment
     ]

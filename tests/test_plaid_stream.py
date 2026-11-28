@@ -81,7 +81,10 @@ def bank(monkeypatch):
     calls, replies = [], {}
 
     def handler(request):
-        assert request.url.host == "sandbox.plaid.com" and request.method == "POST"
+        assert (
+            request.url.host == f"{settings.plaid_environment}.plaid.com"
+            and request.method == "POST"
+        )
         path, body = request.url.path, json.loads(request.content)
         calls.append((path, body))
         if path in replies:
@@ -508,7 +511,7 @@ async def test_no_eligible_accounts_can_be_reviewed_and_cancelled(client, bank):
 async def test_isolated_sandbox_poll_routing_recovery_and_cadence(client, bank, monkeypatch):
     from datetime import UTC, datetime, timedelta
 
-    from lucid.workers import plaid_sandbox as worker
+    from lucid.workers import plaid_scoped as worker
 
     # Pre-upgrade API defers this request to the normal poll queue.
     sid = await connect(client)
@@ -548,13 +551,13 @@ async def test_isolated_sandbox_poll_routing_recovery_and_cadence(client, bank, 
         assert (await manager.get_job_status_async(newer.id)).value == "todo"
         assert not await worker.next_jobs("foreign-profile")
         monkeypatch.setattr(settings, "plaid_environment", "production")
-        with pytest.raises(RuntimeError, match="requires Plaid Sandbox"):
+        with pytest.raises(RuntimeError, match="requires the selected Plaid environment"):
             worker.configured_profile()
         await manager.unregister_worker(registered)
 
 
 async def test_sandbox_worker_never_claims_foreign_head(client, bank, monkeypatch):
-    from lucid.workers import plaid_sandbox as worker
+    from lucid.workers import plaid_scoped as worker
 
     async with worker.app.open_async():
         foreign = await poll_stream.configure(priority=9).defer_async(stream_id=str(UUID(int=42)))
@@ -585,7 +588,7 @@ async def test_sandbox_worker_never_claims_foreign_head(client, bank, monkeypatc
 async def test_scoped_scheduler_selects_all_and_only_eligible_streams(client, bank, monkeypatch):
     from datetime import UTC, datetime
 
-    from lucid.workers import plaid_sandbox as worker
+    from lucid.workers import plaid_scoped as worker
 
     monkeypatch.setenv("LUCID_PLAID_SANDBOX_WORKER", "1")
     sid = UUID(await connect(client))
@@ -619,15 +622,20 @@ async def test_scoped_scheduler_selects_all_and_only_eligible_streams(client, ba
         assert all(job.queue_name == f"psb-{job.stream_id.hex}" for job in jobs)
 
 
-async def test_auto_analyzes_new_sandbox_transaction_and_leaves_manual_requests_held(
-    client, bank, monkeypatch
+@pytest.mark.parametrize(
+    "environment,poll_prefix,analysis_prefix",
+    [("sandbox", "psb-", "usb-"), ("production", "ppr-", "upr-")],
+)
+async def test_auto_analyzes_new_plaid_transaction_and_leaves_manual_requests_held(
+    client, bank, monkeypatch, environment, poll_prefix, analysis_prefix
 ):
     from lucid.understanding.service import queue_understanding
-    from lucid.workers import plaid_sandbox as polls
-    from lucid.workers import plaid_sandbox_understanding as analysis
+    from lucid.workers import plaid_scoped as polls
+    from lucid.workers import plaid_understanding as analysis
     from tests.test_understanding import RuntimeDouble
 
-    monkeypatch.setenv("LUCID_PLAID_SANDBOX_WORKER", "1")
+    monkeypatch.setenv("LUCID_PLAID_WORKER_ENVIRONMENT", environment)
+    monkeypatch.setattr(settings, "plaid_environment", environment)
     monkeypatch.setattr(settings, "understanding_enabled", True)
     monkeypatch.setattr("lucid.understanding.service.LocalRuntime", RuntimeDouble)
     monkeypatch.setattr(
@@ -642,16 +650,26 @@ async def test_auto_analyzes_new_sandbox_transaction_and_leaves_manual_requests_
         mgr = polls.app.job_manager
         worker = await mgr.register_worker()
         (initial,) = await polls.next_jobs(profile)
+        assert initial.queue_name == f"{poll_prefix}{sid.hex}"
         assert await polls.claim(initial, worker, profile)
         await polls.execute(initial, profile)
         (candidate,) = await analysis.choose(profile, [])
-        assert candidate.queue_name == f"usb-{candidate.run.hex}"
+        assert candidate.queue_name == f"{analysis_prefix}{candidate.run.hex}"
         assert not await analysis.choose("foreign-profile", [])
         assert await analysis.claim(candidate, worker, profile, [])
         await analysis.execute(candidate, profile)
         assert (await mgr.get_job_status_async(candidate.job)).value == "succeeded"
         async with async_session() as session, session.begin():
             doc = await session.scalar(select(Document).where(Document.stream_id == sid))
+            provenance = await session.scalar(
+                text(
+                    "SELECT payload->'coverage' FROM evidence_versions WHERE document_id=:doc "
+                    "AND generation=:generation"
+                ),
+                {"doc": doc.id, "generation": doc.evidence_generation},
+            )
+            assert provenance["plaid_environment"] == environment
+            assert provenance["plaid_profile"] == profile
             state = await session.execute(
                 text(
                     "SELECT status,attempt,report->>'status',finished_at "
@@ -674,8 +692,8 @@ async def test_auto_analyzes_new_sandbox_transaction_and_leaves_manual_requests_
 async def test_legacy_analysis_claims_only_pinned_native_ids_and_respects_domain_lease(
     client, bank, monkeypatch
 ):
-    from lucid.workers import plaid_sandbox as polls
-    from lucid.workers import plaid_sandbox_understanding as analysis
+    from lucid.workers import plaid_scoped as polls
+    from lucid.workers import plaid_understanding as analysis
 
     monkeypatch.setattr(settings, "understanding_enabled", True)
     sid = await connect(client)
@@ -715,3 +733,61 @@ async def test_legacy_analysis_claims_only_pinned_native_ids_and_respects_domain
         await analysis.recover(profile, [legacy])
         (again,) = await analysis.choose(profile, [])
         assert again.job == legacy and again.queue_name == f"usb-{job.run.hex}"
+
+
+async def test_production_scope_refuses_sandbox_stream_and_legacy_jobs(client, bank, monkeypatch):
+    from lucid.workers import plaid_scoped as worker
+    from lucid.workers import plaid_understanding as analysis
+
+    calls, _ = bank
+    # A pre-upgrade Sandbox bank has a held generic poll.
+    sandbox_id = await connect(client)
+    async with async_session() as session:
+        legacy = await session.scalar(text("SELECT id FROM procrastinate_jobs"))
+    before = len(calls)
+    monkeypatch.setenv("LUCID_PLAID_WORKER_ENVIRONMENT", "production")
+    with pytest.raises(RuntimeError, match="selected Plaid environment"):
+        worker.configured_profile()
+    monkeypatch.setattr(settings, "plaid_environment", "production")
+    monkeypatch.setenv("LUCID_SANDBOX_LEGACY_JOB", str(legacy))
+    monkeypatch.setenv("LUCID_SANDBOX_ANALYSIS_LEGACY_IDS", str(legacy))
+    with pytest.raises(RuntimeError, match="requires local Understanding"):
+        worker.configured_profile()
+    monkeypatch.setattr(settings, "understanding_enabled", True)
+    profile = worker.configured_profile()
+    assert worker.legacy_poll_id() == 0 and analysis.legacy_ids() == []
+    assert not await worker.next_jobs(profile)
+    assert not await analysis.choose(profile, [legacy])
+    assert (await client.post(f"/api/streams/{sandbox_id}/poll")).status_code == 409
+    for path, token in (
+        ("/accounts/get", {"access_token": "access-sandbox-fixture"}),
+        ("/item/public_token/exchange", {"public_token": "public-sandbox-fixture"}),
+    ):
+        with pytest.raises(plaid_client.PlaidError, match="configuration_changed"):
+            await plaid_client.call(path, token)
+    assert len(calls) == before
+    async with async_session() as session:
+        assert (
+            await session.scalar(
+                text("SELECT status FROM procrastinate_jobs WHERE id=:id"), {"id": legacy}
+            )
+            == "todo"
+        )
+        stream = await session.get(Stream, UUID(sandbox_id))
+        assert stream.enabled and stream.last_polled_at is None and stream.last_error is None
+    prod_id = await connect(client)
+    (job,) = await worker.next_jobs(profile)
+    assert job.stream_id == UUID(prod_id) and job.queue_name == f"ppr-{UUID(prod_id).hex}"
+    # Corrupt mutable config must not retag the original Item identity.
+    async with async_session() as session, session.begin():
+        linked = await session.get(Stream, UUID(prod_id))
+        linked.url = f"plaid:sandbox:{profile}:fixture"
+    assert not await worker.next_jobs(profile)
+    before = len(calls)
+    assert (await client.post(f"/api/streams/{prod_id}/poll")).status_code == 409
+    repair = await client.post(f"{BASE}/connect", json={"stream_id": prod_id})
+    assert repair.status_code == 400
+    assert len(calls) == before
+    monkeypatch.setenv("LUCID_PLAID_SANDBOX_WORKER", "1")
+    with pytest.raises(ValueError, match="exactly one"):
+        worker.configured_profile()

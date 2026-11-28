@@ -1,6 +1,5 @@
 """One durable poll path for setup and the periodic scheduler."""
 
-import os
 import uuid
 
 from sqlalchemy import text
@@ -8,20 +7,22 @@ from sqlalchemy import text
 from lucid.activity.recording import record
 from lucid.db import async_session
 from lucid.models.knowledge import Stream, StreamKind
+from lucid.streams.plaid_scope import production_binding_matches, selected_scope
 
 
 class SyncQueueError(Exception):
     """A poll could not be durably scheduled; safe to present to the user."""
 
 
-def sandbox_queue(stream: Stream) -> str | None:
-    """Opt-in per-stream queue for isolated local Sandbox processing."""
+def scoped_poll_queue(stream: Stream) -> str | None:
+    scope = selected_scope()
     if (
-        os.getenv("LUCID_PLAID_SANDBOX_WORKER") == "1"
+        scope
         and stream.kind == StreamKind.plaid
-        and (stream.config or {}).get("environment") == "sandbox"
+        and (stream.config or {}).get("environment") == scope.environment
+        and production_binding_matches(stream, scope.environment)
     ):
-        return f"psb-{stream.id.hex}"
+        return f"{scope.poll_prefix}{stream.id.hex}"
     return None
 
 
@@ -81,13 +82,13 @@ async def enqueue_stream_poll(stream: Stream, *, session=None) -> None:
             message_key="unavailable",
         )
         return
-    if queue := sandbox_queue(stream):
+    if queue := scoped_poll_queue(stream):
         if session is None:
             async with async_session() as owned, owned.begin():
                 return await enqueue_stream_poll(stream, session=owned)
         await session.execute(
             text("SELECT pg_advisory_xact_lock(hashtextextended(:name, 0))"),
-            {"name": f"enqueue-sandbox:{stream.id}"},
+            {"name": f"enqueue-scoped-plaid:{stream.id}"},
         )
         active = await session.scalar(
             text("""

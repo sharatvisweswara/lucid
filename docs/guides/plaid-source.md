@@ -50,3 +50,22 @@ Include all active Compose files when running the backup utility. The maintenanc
 
 
 The same worker also analyzes transaction documents from automatic Sandbox imports using the configured local models. The native analysis request becomes eligible only after the document and its originating transaction observation are durably linked to the same Sandbox stream and profile. A later transaction revision can produce a new analysis generation. Manual Understanding requests and documents from other sources retain their existing worker policy. Each completed request has a stored Understanding report; partial analysis reports retain the stages that succeeded and explain incomplete stages. A deployment can adopt a reviewed set of pending pre-upgrade native IDs with `LUCID_SANDBOX_ANALYSIS_LEGACY_IDS`; leave it empty for new installations.
+
+## Switching the held installation to Production
+
+Complete the Sandbox analysis and take the maintenance-aware backup before switching. Use
+`./lucid sandbox-stop` to quiesce the Sandbox worker. Install the reviewed backend, launcher,
+`compose.maintenance.yaml`, and `compose.plaid-production.yaml`. Set the private operator
+configuration to `LUCID_PLAID_ENVIRONMENT=production` with the Production secret and client ID.
+Run `./lucid production-start`. Its local configuration check requires the matching environment
+and local model endpoints. It starts the API and Production sidecar. The ordinary worker retains
+the maintenance hold. The marker survives normal restarts. Use `./lucid production-stop` to
+quiesce Production, including before changing the operator credentials again.
+
+Starting the service does not link an institution. The operator grants consent in Plaid Link and
+selects accounts in Lucid. The initial sync, manual sync, scheduled polls, and automatic local
+Understanding then use queues scoped to the Production stream and analysis run. Each new
+transaction evidence snapshot records its originating environment and a fingerprint of its client
+profile. Historical Sandbox jobs and tokens retain their original environment. Production does
+not adopt pending jobs from a shared queue. Include the active provider overlay when taking the
+maintenance backup so its writer is stopped and resumed only if it was running.

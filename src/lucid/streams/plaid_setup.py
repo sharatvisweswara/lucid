@@ -12,6 +12,7 @@ from lucid.ingest.policy import require_processing_policy
 from lucid.ingest.streams import plaid_client as plaid
 from lucid.models.knowledge import EncryptedSecret, PlaidSetup, Stream, StreamKind
 from lucid.secrets import decrypt_value, encrypt_value
+from lucid.streams.plaid_scope import production_binding_matches
 from lucid.streams.queue import enqueue_stream_poll
 from lucid.streams.service import create_stream, stream_poll_lock
 
@@ -47,12 +48,15 @@ async def create(repair_id):
                 stream
                 and stream.kind == StreamKind.plaid
                 and (stream.config or {}).get("profile") == current
+                and production_binding_matches(stream, settings.plaid_environment)
+                and stream.config.get("environment") == settings.plaid_environment
                 and stream.secret_id,
                 "invalid_selection",
             )
         now = datetime.now(UTC)
         await session.execute(
             delete(PlaidSetup).where(
+                PlaidSetup.profile == current,
                 PlaidSetup.expires_at <= now,
                 PlaidSetup.status.in_(("completed", "cancelled", "pending")),
             )
@@ -116,7 +120,11 @@ async def browser_config(capability):
         if row.repair_stream_id:
             stream = await session.get(Stream, row.repair_stream_id)
             plaid.require(
-                stream and stream.secret_id and stream.config.get("profile") == row.profile,
+                stream
+                and stream.secret_id
+                and stream.config.get("profile") == row.profile
+                and production_binding_matches(stream, settings.plaid_environment)
+                and stream.config.get("environment") == settings.plaid_environment,
                 "invalid_selection",
             )
             secret = await session.get(EncryptedSecret, stream.secret_id)
@@ -190,7 +198,7 @@ async def complete(capability, public_token):
 async def get(setup_id):
     async with async_session() as session:
         row = await session.get(PlaidSetup, setup_id)
-        if row is None:
+        if row is None or row.profile != plaid.profile():
             return None
         status = row.status
         if status == "exchanging":
@@ -208,7 +216,9 @@ async def get(setup_id):
 async def cancel(setup_id):
     async with async_session() as session:
         row = await session.get(PlaidSetup, setup_id, with_for_update=True)
-        plaid.require(row and row.status != "completed", "setup_expired")
+        plaid.require(
+            row and row.profile == plaid.profile() and row.status != "completed", "setup_expired"
+        )
         # The provider might still be handling an in-flight one-use exchange.
         if row.status == "exchanging":
             plaid.require(row.expires_at <= datetime.now(UTC), "exchange_uncertain")
@@ -222,6 +232,7 @@ async def activate(setup_id, selected):
     async with async_session() as session:
         row = await session.get(PlaidSetup, setup_id, with_for_update=True)
         if row and row.status == "completed":
+            plaid.require(row.profile == plaid.profile(), "configuration_changed")
             stream = await session.get(Stream, row.stream_id)
             plaid.require(stream and stream.config["account_ids"] == selected, "setup_expired")
             return stream
@@ -255,7 +266,9 @@ async def activate(setup_id, selected):
                     and stream.kind == StreamKind.plaid
                     and stream.secret_id
                     and stream.config["item_id"] == row.item_id
-                    and stream.config["profile"] == row.profile,
+                    and stream.config["profile"] == row.profile
+                    and production_binding_matches(stream, settings.plaid_environment)
+                    and stream.config.get("environment") == settings.plaid_environment,
                     "configuration_changed",
                 )
                 stream.config, stream.enabled = config, True

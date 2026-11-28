@@ -25,11 +25,12 @@ from lucid.ingest.streams.email_capture import (
     validate_watched_mailboxes,
 )
 from lucid.models.knowledge import Stream, StreamKind, StreamMode
+from lucid.streams.plaid_scope import selected_scope
 from lucid.streams.queue import (
     SyncQueueError,
     can_sync,
     enqueue_stream_poll,
-    sandbox_queue,
+    scoped_poll_queue,
     sync_statuses,
 )
 from lucid.streams.service import (
@@ -460,19 +461,20 @@ async def poll(stream_id: str) -> StreamModel:
         raise APIError(
             "source_inactive", "Complete source setup and enable it before syncing.", 409
         )
-    if sandbox_queue(stream):
+    if stream.kind == StreamKind.plaid and (scope := selected_scope()):
         from lucid.ingest.streams import plaid_client
 
         try:
             matching = (
-                plaid_client.settings.plaid_environment == "sandbox"
+                scoped_poll_queue(stream) is not None
+                and plaid_client.settings.plaid_environment == scope.environment
                 and stream.config.get("profile") == plaid_client.profile()
             )
         except plaid_client.PlaidError:
             matching = False
         if not matching:
             raise APIError(
-                "source_inactive", "This Sandbox connection needs its original profile.", 409
+                "source_inactive", "This Plaid connection needs its original profile.", 409
             )
         try:
             await enqueue_stream_poll(stream)

@@ -8,10 +8,17 @@ cd "$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)"
 backend_image=$(sed -n 's/^LUCID_BACKEND_IMAGE=//p' release.env)
 platform=$(sed -n 's/^LUCID_PLATFORM=//p' release.env)
 [ -n "$backend_image" ] && [ -n "$platform" ] || exit 1
+scope=
+for candidate in sandbox production; do
+  if [ -f ".plaid-$candidate-enabled" ]; then
+    [ -z "$scope" ] || { echo 'Conflicting Plaid worker markers.' >&2; exit 1; }
+    scope=$candidate
+  fi
+done
 compose() {
-  if [ -f .plaid-sandbox-enabled ]; then
+  if [ -n "$scope" ]; then
     [ -f compose.maintenance.yaml ] || { echo 'Maintenance overlay required.' >&2; return 1; }
-    set -- -f compose.plaid-sandbox.yaml "$@"
+    set -- -f "compose.plaid-$scope.yaml" "$@"
   fi
   if [ -f compose.maintenance.yaml ]; then set -- -f compose.maintenance.yaml "$@"; fi
   docker compose --env-file release.env --env-file operator.env -f compose.yaml "$@"
@@ -48,21 +55,33 @@ case "${1:-help}" in
     # Explicit network/download action, sharing the same parser cache as workers.
     compose run --rm --no-deps migrate /app/.venv/bin/docling-tools models download layout tableformer rapidocr
     ;;
-  sandbox-start)
-    [ -f compose.maintenance.yaml ] && [ -f compose.plaid-sandbox.yaml ] || {
-      echo 'Install the maintenance and Sandbox overlays first.' >&2; exit 1;
+  sandbox-start|production-start)
+    requested=${1%-start}
+    [ -z "$scope" ] || [ "$scope" = "$requested" ] || {
+      echo 'Stop the active Plaid environment before switching.' >&2; exit 1;
     }
-    : > .plaid-sandbox-enabled
-    compose up -d --no-deps api plaid-sandbox
+    scope=$requested
+    [ -f compose.maintenance.yaml ] && [ -f "compose.plaid-$scope.yaml" ] || {
+      echo 'Install the maintenance and selected Plaid overlays first.' >&2; exit 1;
+    }
+    # Validate local model policy and credential configuration without provider traffic.
+    compose run --rm --no-deps --entrypoint /app/.venv/bin/python "plaid-$scope" \
+      -c 'from lucid.workers.plaid_scoped import configured_profile; configured_profile()' >/dev/null 2>&1 || {
+        echo 'Plaid worker configuration failed local validation.' >&2; exit 1;
+      }
+    : > ".plaid-$scope-enabled"
+    compose up -d --no-deps api "plaid-$scope"
     ;;
-  sandbox-stop)
-    [ -f .plaid-sandbox-enabled ] || exit 0
-    compose stop plaid-sandbox
-    rm .plaid-sandbox-enabled
+  sandbox-stop|production-stop)
+    requested=${1%-stop}
+    [ "$scope" = "$requested" ] || exit 0
+    compose stop "plaid-$scope"
+    rm ".plaid-$scope-enabled"
+    scope=
     compose up -d --no-deps api
     ;;
   migrate)
-    if [ -f .plaid-sandbox-enabled ]; then compose stop plaid-sandbox; fi
+    if [ -n "$scope" ]; then compose stop "plaid-$scope"; fi
     # Keep applications off if any schema phase fails. Never delete any volume.
     compose stop web api worker
     compose up -d --wait postgres
@@ -74,10 +93,10 @@ case "${1:-help}" in
     # Always rerun idempotent migrations; a previously successful container is no gate.
     "$0" migrate
     compose up -d --no-deps api worker web
-    if [ -f .plaid-sandbox-enabled ]; then compose up -d --no-deps plaid-sandbox; fi
+    if [ -n "$scope" ]; then compose up -d --no-deps "plaid-$scope"; fi
     ;;
   stop)
-    if [ -f .plaid-sandbox-enabled ]; then compose stop plaid-sandbox; fi
+    if [ -n "$scope" ]; then compose stop "plaid-$scope"; fi
     compose stop web api worker postgres
     ;;
   status) compose ps -a ;;
@@ -87,5 +106,5 @@ try:
  r=urllib.request.urlopen(u,timeout=8); print(r.read().decode())
 except urllib.error.HTTPError as e:
  print(e.read().decode()); sys.exit(1)' ;;
-  *) echo 'Usage: ./lucid {setup|pull|config|check-models|download-parser-models|migrate|start|stop|sandbox-start|sandbox-stop|status|logs [service]|diagnose}'; exit 2 ;;
+  *) echo 'Usage: ./lucid {setup|pull|config|check-models|download-parser-models|migrate|start|stop|sandbox-start|sandbox-stop|production-start|production-stop|status|logs [service]|diagnose}'; exit 2 ;;
 esac

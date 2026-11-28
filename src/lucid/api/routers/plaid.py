@@ -92,7 +92,10 @@ async def start(body: StartRequest, response: Response):
 
 @router.get("/connect/{setup_id}")
 async def status(setup_id: str):
-    record = await setups.get(setup_id)
+    try:
+        record = await setups.get(setup_id)
+    except PlaidError as exc:
+        raise error(exc) from None
     if record is None:
         raise APIError("not_found", "Connection attempt not found.", 404)
     return record

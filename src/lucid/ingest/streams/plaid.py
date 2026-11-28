@@ -105,7 +105,11 @@ async def save_transaction(stream, account, facts):
         return
     acquired = transaction_content(facts, account)
     acquired.meta["source_observation_id"] = observation.id
-    from lucid.understanding.sandbox import capture_analysis
+    # Capture the environment/profile in immutable evidence without exposing a
+    # credential, provider token or client ID to a model.
+    acquired.coverage["plaid_environment"] = stream.config["environment"]
+    acquired.coverage["plaid_profile"] = stream.config["profile"]
+    from lucid.understanding.plaid_scope import capture_analysis
 
     with capture_analysis(stream):
         doc_id = await upsert_stream_item(acquired, "plaid", stream.id, external_id)
@@ -151,9 +155,16 @@ def coverage(selected, states):
 
 
 async def poll_accounts(stream):
+    from lucid.streams.plaid_scope import production_binding_matches
+
     require_processing_policy({"processing_policy": "local_only"})
     config, cursor = stream.config or {}, dict(stream.cursor or {})
-    plaid.require(config.get("profile") == plaid.profile(), "configuration_changed")
+    plaid.require(
+        config.get("profile") == plaid.profile()
+        and config.get("environment") == plaid.settings.plaid_environment
+        and production_binding_matches(stream, plaid.settings.plaid_environment),
+        "configuration_changed",
+    )
     token = await reveal_encrypted_secret(stream.secret_id)
     accounts = await plaid.get_accounts(token, config["item_id"])
     selected = config["account_ids"]
@@ -218,7 +229,7 @@ async def poll_accounts(stream):
 
 
 @sync
-async def poll_plaid_stream(stream: Stream, *, sandbox_only=False):
+async def poll_plaid_stream(stream: Stream, *, worker_environment=None):
     async with stream_poll_lock(stream.id) as acquired:
         if not acquired:
             outcome(skipped=True, message_key="duplicate")
@@ -230,11 +241,11 @@ async def poll_plaid_stream(stream: Stream, *, sandbox_only=False):
             return
         from lucid.streams.queue import can_sync
 
-        if sandbox_only and (
+        if worker_environment is not None and (
             not can_sync(stream)
             or stream.kind.value != "plaid"
-            or (stream.config or {}).get("environment") != "sandbox"
-            or plaid.settings.plaid_environment != "sandbox"
+            or (stream.config or {}).get("environment") != worker_environment
+            or plaid.settings.plaid_environment != worker_environment
             or stream.config.get("profile") != plaid.profile()
         ):
             outcome(skipped=True, message_key="unavailable")

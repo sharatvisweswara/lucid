@@ -1,4 +1,4 @@
-"""Consume proven Sandbox-only Understanding jobs through native queue transitions."""
+"""Consume source-proven Plaid Understanding jobs through native queue transitions."""
 
 import asyncio
 import os
@@ -12,7 +12,8 @@ from lucid.activity.recording import native_job
 from lucid.config import settings
 from lucid.db import async_session
 from lucid.ingest.policy import require_processing_policy
-from lucid.understanding.sandbox import PROVENANCE, SOURCE, admitted_run
+from lucid.streams.plaid_scope import SANDBOX, require_scope
+from lucid.understanding.plaid_scope import PROVENANCE, SOURCE, admitted_run
 from lucid.understanding.service import process_understanding
 from lucid.workers import app
 
@@ -33,7 +34,7 @@ FAMILY = (
       AND j.args->>'request_generation' ~ '^[1-9][0-9]{0,8}$'
       AND j.queueing_lock='understanding:'||u.id::text||':'||(j.args->>'request_generation')
       AND j.lock='understanding:'||d.id::text
-      AND (j.queue_name='usb-'||replace(u.id::text,'-','') OR
+      AND (j.queue_name=:prefix||replace(u.id::text,'-','') OR
            (j.queue_name='ingest' AND j.id=ANY(cast(:legacy as bigint[]))))
       AND """
     + PROVENANCE
@@ -41,11 +42,19 @@ FAMILY = (
 
 
 def legacy_ids():
+    if require_scope() != SANDBOX:
+        return []
     return [int(v) for v in os.getenv("LUCID_SANDBOX_ANALYSIS_LEGACY_IDS", "").split(",") if v]
 
 
 def parameters(profile, legacy):
-    return {"profile": profile, "legacy": legacy}
+    scope = require_scope()
+    return {
+        "profile": profile,
+        "environment": scope.environment,
+        "prefix": scope.analysis_prefix,
+        "legacy": legacy if scope == SANDBOX else [],
+    }
 
 
 async def choose(profile, legacy):
@@ -119,7 +128,7 @@ async def execute(candidate, profile):
                 candidate.run,
                 requested_stage="all",
                 request_generation=candidate.generation,
-                sandbox_profile=profile,
+                plaid_scope_profile=profile,
             )
             status = await result(candidate.run, candidate.generation)
         if status is None:
@@ -133,7 +142,7 @@ async def execute(candidate, profile):
                         candidate.job,
                         datetime.now(UTC)
                         + timedelta(seconds=settings.understanding_run_timeout_seconds + 30),
-                        queue=f"usb-{candidate.run.hex}",
+                        queue=f"{require_scope().analysis_prefix}{candidate.run.hex}",
                     )
                     return
     except Exception:
@@ -160,7 +169,7 @@ async def recover(profile, legacy):
                     (j.args->>'request_generation')
               AND j.lock='understanding:'||(j.args->>'document_id')
               AND (j.id=ANY(cast(:legacy AS bigint[])) OR
-                   j.queue_name='usb-'||replace(j.args->>'run_id','-',''))
+                   j.queue_name=:prefix||replace(j.args->>'run_id','-',''))
               AND NOT EXISTS (SELECT 1 FROM procrastinate_workers w WHERE w.id=j.worker_id
                   AND w.last_heartbeat>=now()-make_interval(secs=>:heartbeat))
               AND (u.status IS DISTINCT FROM 'running' OR u.started_at IS NULL OR
@@ -215,7 +224,7 @@ async def recover(profile, legacy):
             await session.execute(
                 text("""SELECT procrastinate_retry_job_v2(:job,now(),NULL,
                 cast(:queue AS varchar),NULL)"""),
-                {"job": job, "queue": f"usb-{run.hex}"},
+                {"job": job, "queue": f"{require_scope().analysis_prefix}{run.hex}"},
             )
 
 

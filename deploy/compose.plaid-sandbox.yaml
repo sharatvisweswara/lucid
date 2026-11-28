@@ -14,7 +14,7 @@ services:
       LUCID_SANDBOX_ANALYSIS_LEGACY_IDS: ${LUCID_SANDBOX_ANALYSIS_LEGACY_IDS:-}
       LUCID_SANDBOX_LEGACY_JOB: ${LUCID_SANDBOX_LEGACY_JOB:-0}
       DATABASE_URL: ${LUCID_ROLLOUT_DATABASE_URL:?Use the maintenance database mapping}
-    command: [/app/.venv/bin/python, -m, lucid.workers.plaid_sandbox]
+    command: [/app/.venv/bin/python, -m, lucid.workers.plaid_scoped]
     stop_grace_period: 11m
     healthcheck:
       test: [CMD, /app/.venv/bin/python, -c, "import os,time; assert time.time()-os.stat('/tmp/lucid-sandbox-worker.heartbeat').st_mtime < 65"]

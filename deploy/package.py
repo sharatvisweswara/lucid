@@ -49,6 +49,7 @@ def main():
         for filename in (
             "compose.yaml",
             "compose.plaid-sandbox.yaml",
+            "compose.plaid-production.yaml",
             "lucid",
             "provision.py",
             "operator.env.example",
