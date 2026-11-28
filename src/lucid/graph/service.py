@@ -62,7 +62,9 @@ async def _advisory_idempotency_lock(session: AsyncSession, idempotency_key: str
     )
 
 
-async def delete_orphan_entities(session: AsyncSession) -> int:
+async def delete_orphan_entities(
+    session: AsyncSession, *, candidates: list[int] | None = None
+) -> int:
     """Delete unreferenced active entities while retaining curation history."""
     redirect = aliased(Entity)
     orphan_ids = (
@@ -81,6 +83,10 @@ async def delete_orphan_entities(session: AsyncSession) -> int:
             func.count(EntityAlias.id) == 0,
         )
     )
+    if candidates is not None:
+        if not candidates:
+            return 0
+        orphan_ids = orphan_ids.where(Entity.id.in_(candidates))
     result = await session.execute(sa_delete(Entity).where(Entity.id.in_(orphan_ids)))
     return result.rowcount or 0
 

@@ -356,6 +356,11 @@ async def _clear_document_derivatives(
     from lucid.models.knowledge import DocumentEntity, Link
 
     pre_entity_document_ids = await document_entity_impact_set(session, document_id)
+    prior_entities = list(
+        await session.scalars(
+            select(DocumentEntity.entity_id).where(DocumentEntity.document_id == document_id)
+        )
+    )
     await session.execute(sa_delete(Chunk).where(Chunk.document_id == document_id))
     await session.execute(sa_delete(Summary).where(Summary.document_id == document_id))
     await session.execute(
@@ -372,7 +377,7 @@ async def _clear_document_derivatives(
             )
         )
     )
-    await delete_orphan_entities(session)
+    await delete_orphan_entities(session, candidates=prior_entities)
     return pre_entity_document_ids
 
 

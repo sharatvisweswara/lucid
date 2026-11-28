@@ -114,6 +114,7 @@ async def queue_understanding(
         raise ValueError("invalid_classes")
     if not settings.understanding_enabled:
         return None
+    from lucid.understanding.sandbox import analysis_queue
     from lucid.workers.pipeline import understand_document_by_id
 
     await session.flush()
@@ -194,7 +195,9 @@ async def queue_understanding(
 
     try:
         async with session.begin_nested():
+            queue = analysis_queue(run.id)
             await understand_document_by_id.configure(
+                **({"queue": queue} if queue else {}),
                 connection=raw.driver_connection,
                 queueing_lock=f"understanding:{run.id}:{run.request_generation}",
                 lock=f"understanding:{document_id}",
@@ -366,6 +369,7 @@ async def process_understanding(
     requested_stage: str = "all",
     request_generation: int | None = None,
     class_ids: list[str] | None = None,
+    sandbox_profile: str | None = None,
 ):
     async with async_session() as session:
         run = await session.get(UnderstandingRun, run_id, with_for_update=True)
@@ -375,6 +379,14 @@ async def process_understanding(
         if request_generation is not None and run.request_generation != request_generation:
             outcome(skipped=True)
             return
+        if sandbox_profile is not None:
+            from lucid.understanding.sandbox import admitted_run
+
+            if settings.plaid_environment != "sandbox" or not await admitted_run(
+                session, run.id, sandbox_profile
+            ):
+                outcome(skipped=True)
+                return
         doc = await session.get(Document, run.document_id)
         if (
             not settings.understanding_enabled

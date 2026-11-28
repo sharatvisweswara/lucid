@@ -265,15 +265,22 @@ async def serve(stop):
                     await asyncio.wait_for(stop.wait(), timeout=3)
 
         beats = asyncio.create_task(heartbeat())
+        from lucid.workers.plaid_sandbox_understanding import serve as analyze
+
         service = asyncio.create_task(dispatch())
+        analysis = asyncio.create_task(analyze(stop, worker_id, profile))
         try:
-            done, _ = await asyncio.wait([service, beats], return_when=asyncio.FIRST_COMPLETED)
-            for task in done:
-                task.result()
+            pending = {service, beats, analysis}
+            while pending:
+                done, pending = await asyncio.wait(pending, return_when=asyncio.FIRST_COMPLETED)
+                for task in done:
+                    task.result()
+                if beats in done or (service.done() and analysis.done()):
+                    break
         finally:
-            for task in [service, beats]:
+            for task in [service, beats, analysis]:
                 task.cancel()
-            await asyncio.gather(service, beats, return_exceptions=True)
+            await asyncio.gather(service, beats, analysis, return_exceptions=True)
             await app.job_manager.unregister_worker(worker_id)
             await lease.execute(text("SELECT pg_advisory_unlock(:k)"), {"k": SINGLETON_LOCK})
             await lease.commit()

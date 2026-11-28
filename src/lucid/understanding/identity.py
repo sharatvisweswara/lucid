@@ -18,12 +18,12 @@ async def publish_mentions(session, document_id, report, generation):
     """Caller owns document/publication locks; no model/provider call occurs here."""
     old_keys = (
         await session.execute(
-            select(Entity.entity_type, Entity.name_key)
+            select(Entity.id, Entity.entity_type, Entity.name_key)
             .join(DocumentEntity, DocumentEntity.entity_id == Entity.id)
             .where(DocumentEntity.document_id == document_id)
         )
     ).all()
-    keys = {(kind, key) for kind, key in old_keys} | {
+    keys = {(kind, key) for _, kind, key in old_keys} | {
         (item["type"], entity_name_key(item["name"])) for item in report.get("mentions", [])
     }
     await _advisory_name_locks(session, keys)
@@ -101,5 +101,5 @@ async def publish_mentions(session, document_id, report, generation):
             )
         )
     await session.flush()
-    await delete_orphan_entities(session)
+    await delete_orphan_entities(session, candidates=[ident for ident, _, _ in old_keys])
     await reconcile_processed_document_links(session, document_id, impacted)

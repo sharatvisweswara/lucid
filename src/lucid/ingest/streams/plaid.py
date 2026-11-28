@@ -105,7 +105,10 @@ async def save_transaction(stream, account, facts):
         return
     acquired = transaction_content(facts, account)
     acquired.meta["source_observation_id"] = observation.id
-    doc_id = await upsert_stream_item(acquired, "plaid", stream.id, external_id)
+    from lucid.understanding.sandbox import capture_analysis
+
+    with capture_analysis(stream):
+        doc_id = await upsert_stream_item(acquired, "plaid", stream.id, external_id)
     async with async_session() as session:
         plaid.require(
             await session.scalar(select(Document.status).where(Document.id == doc_id))

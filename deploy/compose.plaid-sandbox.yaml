@@ -11,6 +11,7 @@ services:
     environment:
       LUCID_ENV_FILE: /dev/null
       LUCID_PLAID_SANDBOX_WORKER: "1"
+      LUCID_SANDBOX_ANALYSIS_LEGACY_IDS: ${LUCID_SANDBOX_ANALYSIS_LEGACY_IDS:-}
       LUCID_SANDBOX_LEGACY_JOB: ${LUCID_SANDBOX_LEGACY_JOB:-0}
       DATABASE_URL: ${LUCID_ROLLOUT_DATABASE_URL:?Use the maintenance database mapping}
     command: [/app/.venv/bin/python, -m, lucid.workers.plaid_sandbox]

@@ -7,6 +7,7 @@ from collections.abc import Mapping
 from typing import Any
 from urllib.parse import urlparse
 
+import httpx
 from openai import AsyncOpenAI
 
 from lucid.activity.recording import mark_stage_failed, mark_stage_skipped
@@ -34,7 +35,15 @@ def _get_client() -> AsyncOpenAI:
     global _client
     if _client is None:
         provider = _provider()
+        # Local Ollama must never forward financial inputs through an ambient
+        # proxy or redirect to a different model host.
+        client_options = {}
+        if provider.name == "ollama":
+            client_options["http_client"] = httpx.AsyncClient(
+                trust_env=False, follow_redirects=False, timeout=120.0
+            )
         _client = AsyncOpenAI(
+            **client_options,
             base_url=provider.base_url,
             api_key=provider.api_key,
             timeout=120.0,

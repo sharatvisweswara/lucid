@@ -577,3 +577,19 @@ async def test_answer_keeps_rule_confirmation_distinct_from_personal_review(monk
     assert "1 automatically confirmed" in system
     assert "Rule confirmation is not personal review" in system
     assert '"confirmation_origin": "rule"' in system
+
+
+def test_local_model_transport_disables_environment_proxies_and_redirects(monkeypatch):
+    from unittest.mock import Mock
+
+    from lucid import llm
+
+    http = Mock()
+    sdk = Mock()
+    monkeypatch.setattr(llm, "_client", None)
+    monkeypatch.setattr(llm.settings, "llm_provider", "ollama")
+    monkeypatch.setattr(llm.httpx, "AsyncClient", http)
+    monkeypatch.setattr(llm, "AsyncOpenAI", sdk)
+    llm._get_client()
+    http.assert_called_once_with(trust_env=False, follow_redirects=False, timeout=120.0)
+    assert sdk.call_args.kwargs["http_client"] == http.return_value

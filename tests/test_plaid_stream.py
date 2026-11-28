@@ -617,3 +617,101 @@ async def test_scoped_scheduler_selects_all_and_only_eligible_streams(client, ba
         jobs = await worker.next_jobs(profile)
         assert {job.stream_id for job in jobs} == {sid, second}
         assert all(job.queue_name == f"psb-{job.stream_id.hex}" for job in jobs)
+
+
+async def test_auto_analyzes_new_sandbox_transaction_and_leaves_manual_requests_held(
+    client, bank, monkeypatch
+):
+    from lucid.understanding.service import queue_understanding
+    from lucid.workers import plaid_sandbox as polls
+    from lucid.workers import plaid_sandbox_understanding as analysis
+    from tests.test_understanding import RuntimeDouble
+
+    monkeypatch.setenv("LUCID_PLAID_SANDBOX_WORKER", "1")
+    monkeypatch.setattr(settings, "understanding_enabled", True)
+    monkeypatch.setattr("lucid.understanding.service.LocalRuntime", RuntimeDouble)
+    monkeypatch.setattr(
+        "lucid.llm.summarize",
+        AsyncMock(
+            return_value=SummaryResult(summary="Synthetic transaction summary.", abstract=None)
+        ),
+    )
+    profile = polls.configured_profile()
+    sid = UUID(await connect(client))
+    async with polls.app.open_async():
+        mgr = polls.app.job_manager
+        worker = await mgr.register_worker()
+        (initial,) = await polls.next_jobs(profile)
+        assert await polls.claim(initial, worker, profile)
+        await polls.execute(initial, profile)
+        (candidate,) = await analysis.choose(profile, [])
+        assert candidate.queue_name == f"usb-{candidate.run.hex}"
+        assert not await analysis.choose("foreign-profile", [])
+        assert await analysis.claim(candidate, worker, profile, [])
+        await analysis.execute(candidate, profile)
+        assert (await mgr.get_job_status_async(candidate.job)).value == "succeeded"
+        async with async_session() as session, session.begin():
+            doc = await session.scalar(select(Document).where(Document.stream_id == sid))
+            state = await session.execute(
+                text(
+                    "SELECT status,attempt,report->>'status',finished_at "
+                    "FROM understanding_runs WHERE id=:id"
+                ),
+                {"id": candidate.run},
+            )
+            status, attempt, report, finished = state.one()
+            assert (
+                finished
+                and attempt == 1
+                and status == report
+                and status in ("partial", "succeeded")
+            )
+            await queue_understanding(session, doc.id, retry=True)
+        assert not await analysis.choose(profile, [])
+        await mgr.unregister_worker(worker)
+
+
+async def test_legacy_analysis_claims_only_pinned_native_ids_and_respects_domain_lease(
+    client, bank, monkeypatch
+):
+    from lucid.workers import plaid_sandbox as polls
+    from lucid.workers import plaid_sandbox_understanding as analysis
+
+    monkeypatch.setattr(settings, "understanding_enabled", True)
+    sid = await connect(client)
+    await poll_stream(stream_id=sid)
+    monkeypatch.setenv("LUCID_PLAID_SANDBOX_WORKER", "1")
+    profile = polls.configured_profile()
+    async with async_session() as session:
+        legacy = await session.scalar(
+            text("SELECT id FROM procrastinate_jobs WHERE task_name='understand_document_by_id'")
+        )
+    assert not await analysis.choose(profile, [])
+    (job,) = await analysis.choose(profile, [legacy])
+    assert job.job == legacy and job.queue_name == "ingest"
+    async with polls.app.open_async():
+        mgr = polls.app.job_manager
+        worker = await mgr.register_worker()
+        assert not await analysis.claim(job, worker, "other", [legacy])
+        assert (await mgr.get_job_status_async(legacy)).value == "todo"
+        assert await analysis.claim(job, worker, profile, [legacy])
+        await mgr.unregister_worker(worker)
+        async with async_session() as session, session.begin():
+            await session.execute(
+                text(
+                    "UPDATE understanding_runs SET status='running',started_at=now() WHERE id=:id"
+                ),
+                {"id": job.run},
+            )
+        await analysis.recover(profile, [legacy])
+        assert (await mgr.get_job_status_async(legacy)).value == "doing"
+        async with async_session() as session, session.begin():
+            await session.execute(
+                text(
+                    "UPDATE understanding_runs SET started_at=now()-interval '1 hour' WHERE id=:id"
+                ),
+                {"id": job.run},
+            )
+        await analysis.recover(profile, [legacy])
+        (again,) = await analysis.choose(profile, [])
+        assert again.job == legacy and again.queue_name == f"usb-{job.run.hex}"
