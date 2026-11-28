@@ -3,6 +3,7 @@
 import hashlib
 import json
 import re
+from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 from urllib.parse import urlsplit
@@ -14,6 +15,7 @@ from lucid.config import settings
 BROWSER_PATH = "/api/streams/plaid/browser/enroll"
 _ENDPOINTS = {
     "/accounts/get",
+    "/institutions/get_by_id",
     "/transactions/sync",
     "/link/token/create",
     "/item/public_token/exchange",
@@ -154,6 +156,50 @@ async def call(path, payload):
         raise PlaidError("provider_unavailable") from None
 
 
+@dataclass(frozen=True)
+class AccountSnapshot:
+    accounts: dict
+    institution_id: str | None
+    institution_name: str | None
+
+
+def display_label(value):
+    if not isinstance(value, str) or not value.strip() or len(value) > 512:
+        return None
+    if any(not ch.isprintable() and not ch.isspace() for ch in value):
+        return None
+    return " ".join(value.split())
+
+
+async def institution_name(snapshot, previous):
+    if snapshot.institution_name:
+        return snapshot.institution_name
+    cached_name = previous.get("institution_name")
+    if cached_name and (
+        not snapshot.institution_id or snapshot.institution_id == previous.get("institution_id")
+    ):
+        return cached_name
+    if snapshot.institution_id:
+        try:
+            reply = await call(
+                "/institutions/get_by_id",
+                {
+                    "institution_id": snapshot.institution_id,
+                    "country_codes": ["US"],
+                },
+            )
+            institution = reply.get("institution")
+            if (
+                isinstance(institution, dict)
+                and institution.get("institution_id") == snapshot.institution_id
+            ):
+                return display_label(institution.get("name"))
+        except PlaidError:
+            # Institution display is optional; missing directory data must not block sync.
+            pass
+    return None
+
+
 async def get_accounts(token, item_id):
     data = await call("/accounts/get", {"access_token": token})
     require(isinstance(data.get("item"), dict) and data["item"].get("item_id") == item_id)
@@ -175,7 +221,14 @@ async def get_accounts(token, item_id):
             "available_balance": money(balances.get("available"), nullable=True),
             "currency": currency(balances.get("iso_currency_code")),
         }
-    return accounts
+    institution_id = data["item"].get("institution_id")
+    if not isinstance(institution_id, str) or not re.fullmatch(
+        r"[A-Za-z0-9_.-]{1,256}", institution_id
+    ):
+        institution_id = None
+    return AccountSnapshot(
+        accounts, institution_id, display_label(data["item"].get("institution_name"))
+    )
 
 
 def transaction(row, account_id):

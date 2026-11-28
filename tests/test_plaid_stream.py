@@ -791,3 +791,166 @@ async def test_production_scope_refuses_sandbox_stream_and_legacy_jobs(client, b
     monkeypatch.setenv("LUCID_PLAID_SANDBOX_WORKER", "1")
     with pytest.raises(ValueError, match="exactly one"):
         worker.configured_profile()
+
+
+async def test_institution_and_selected_account_display_survive_repair_before_poll(client, bank):
+    calls, replies = bank
+    rows = [
+        account(),
+        {**account("savings"), "name": "Savings", "mask": "0472"},
+        {**account("other"), "name": "Never selected"},
+    ]
+    item = {"item_id": ITEM, "institution_id": "ins_fixture", "institution_name": "Fixture Bank"}
+    replies["/accounts/get"] = lambda _: httpx.Response(200, json={"accounts": rows, "item": item})
+    setup, cap = await start(client)
+    assert (await complete(client, cap)).is_success
+    # OAuth/browser discovery may be the only response to include the bank name.
+    assert "institution_id" not in (await client.get(f"{BASE}/connect/{setup}")).text
+    item.pop("institution_name")
+    model = (await activate(client, setup, ["savings", ACCOUNT])).json()
+    assert model["title"] == "Fixture Bank" and model["last_polled_at"] is None
+    assert model["selected_accounts"] == [
+        {"name": "Savings", "last_four": "0472"},
+        {"name": "Checking", "last_four": "0000"},
+    ]
+    assert model["config"] == {"account_ids": ["savings", ACCOUNT], "environment": "sandbox"}
+    assert all(v not in json.dumps(model) for v in (ITEM, TOKEN, "ins_fixture", "Never selected"))
+    assert "/institutions/get_by_id" not in [path for path, _ in calls]
+    stream_id = model["id"]
+    setup, cap = await start(client, stream_id)
+    assert (await complete(client, cap)).is_success
+    repaired = (await activate(client, setup, [ACCOUNT])).json()
+    assert repaired["id"] == stream_id and repaired["title"] == "Fixture Bank"
+    assert repaired["selected_accounts"] == [{"name": "Checking", "last_four": "0000"}]
+    before = len(calls)
+    assert (await client.get("/api/streams")).json()[0]["selected_accounts"] == repaired[
+        "selected_accounts"
+    ]
+    assert len(calls) == before
+    assert "/institutions/get_by_id" not in [path for path, _ in calls]
+
+
+@pytest.mark.parametrize("custom_title", [None, "Household"])
+async def test_bank_display_backfill_preserves_subscription_and_job_state(
+    client, bank, custom_title
+):
+    from lucid.streams.plaid_display import backfill
+    from lucid.streams.service import stream_poll_lock
+
+    calls, replies = bank
+    sid = UUID(await connect(client))
+    async with async_session() as session, session.begin():
+        row = await session.get(Stream, sid)
+        row.config = {k: v for k, v in row.config.items() if k != "display"}
+        row.title = custom_title or "Plaid — Checking"
+        row.cursor = {
+            "accounts": {ACCOUNT: {"name": "Checking", "cursor": "opaque-test"}},
+            "offset": 0,
+        }
+
+    async def protected_state():
+        async with async_session() as session:
+            row = await session.get(Stream, sid)
+            jobs = list(
+                await session.execute(
+                    text("SELECT id,status,args FROM procrastinate_jobs ORDER BY id")
+                )
+            )
+            return (
+                row.id,
+                row.url,
+                row.secret_id,
+                await reveal_encrypted_secret(row.secret_id),
+                {k: v for k, v in row.config.items() if k != "display"},
+                row.cursor,
+                row.enabled,
+                row.poll_interval_seconds,
+                row.last_polled_at,
+                row.last_success_at,
+                row.last_error,
+                row.consecutive_failures,
+                jobs,
+            )
+
+    baseline = await protected_state()
+    replies["/accounts/get"] = lambda _: httpx.Response(
+        200,
+        json={"accounts": [account()], "item": {"item_id": ITEM, "institution_id": "ins_fixture"}},
+    )
+
+    def directory(body):
+        assert "access_token" not in body and body["country_codes"] == ["US"]
+        return httpx.Response(
+            200,
+            json={
+                "institution": {"institution_id": "ins_fixture", "name": "Fixture Credit Union"}
+            },
+        )
+
+    replies["/institutions/get_by_id"] = directory
+    before = len(calls)
+    async with stream_poll_lock(sid) as locked:
+        assert locked
+        with pytest.raises(plaid_client.PlaidError, match="poll_running"):
+            await backfill(sid)
+    assert len(calls) == before
+    metadata = await backfill(sid)
+    assert metadata == {
+        "institution_available": True,
+        "institution_title": not custom_title,
+        "selected_count": 1,
+        "labeled_count": 1,
+    }
+    assert await backfill(sid) == metadata
+    assert [path for path, _ in calls[before:]] == ["/accounts/get", "/institutions/get_by_id"]
+    model = (await client.get("/api/streams")).json()[0]
+    assert model["title"] == (custom_title or "Fixture Credit Union")
+    assert model["selected_accounts"] == [{"name": "Checking", "last_four": "0000"}]
+    assert await protected_state() == baseline
+
+
+async def test_missing_directory_metadata_does_not_stop_activation_or_natural_refresh(
+    client, bank
+):
+    calls, replies = bank
+    item = {"item_id": ITEM, "institution_id": "ins_fixture"}
+    replies["/accounts/get"] = lambda _: httpx.Response(
+        200, json={"accounts": [account()], "item": item}
+    )
+    replies["/institutions/get_by_id"] = lambda _: httpx.Response(503, json={})
+    sid = await connect(client)
+    before = len(calls)
+    assert (await client.get("/api/streams")).json()[0]["title"] == "Bank connection"
+    assert len(calls) == before
+    item["institution_name"] = "Recovered Bank"
+    await poll_stream(stream_id=sid)
+    model = (await client.get("/api/streams")).json()[0]
+    assert model["title"] == "Recovered Bank" and model["last_success_at"]
+
+
+async def test_legacy_accounts_preserve_slots_and_wrong_item_cannot_update_display(client, bank):
+    from lucid.streams.plaid_display import backfill
+
+    _, replies = bank
+    sid = UUID(await connect(client))
+    async with async_session() as session, session.begin():
+        row = await session.get(Stream, sid)
+        row.title = "Plaid — Checking"
+        row.config = {k: v for k, v in row.config.items() if k != "display"}
+        row.config = {**row.config, "account_ids": ["missing", ACCOUNT]}
+        row.cursor = {"accounts": {ACCOUNT: {"name": "Stored Checking"}}}
+    model = (await client.get("/api/streams")).json()[0]
+    assert model["selected_accounts"] == [
+        {"name": "Selected account", "last_four": None},
+        {"name": "Stored Checking", "last_four": None},
+    ]
+    replies["/accounts/get"] = lambda _: httpx.Response(
+        200,
+        json={
+            "item": {"item_id": "foreign-fixture", "institution_name": "Wrong Bank"},
+            "accounts": [account()],
+        },
+    )
+    with pytest.raises(plaid_client.PlaidError, match="invalid_response"):
+        await backfill(sid)
+    assert (await client.get("/api/streams")).json()[0] == model

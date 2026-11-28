@@ -94,7 +94,19 @@ def _safe_config(config: dict | None) -> dict | None:
 
 def _to_model(stream: Stream, capture_status=None, sync_status=None) -> StreamModel:
     """Build the API response model from a Stream row, serializing kind/mode enums."""
-    safe_config = _safe_config(stream.config)
+    is_plaid = stream.kind == StreamKind.plaid
+    if is_plaid:
+        from lucid.streams.plaid_display import selected_accounts
+
+        # Existing reconnect UI needs authorized account IDs, and billing reads
+        # the environment. Provider Item, profile and display caches stay private.
+        safe_config = {
+            key: stream.config[key]
+            for key in ("environment", "account_ids")
+            if key in (stream.config or {})
+        }
+    else:
+        safe_config = _safe_config(stream.config)
     capture = None
     if stream.kind == StreamKind.email:
         from lucid.ingest.streams.email_capture import parse_email_capture_config
@@ -115,7 +127,7 @@ def _to_model(stream: Stream, capture_status=None, sync_status=None) -> StreamMo
         id=stream.id,
         kind=stream.kind.value,
         mode=stream.mode.value,
-        url=stream.url,
+        url=f"plaid:{stream.id}" if is_plaid else stream.url,
         title=stream.title,
         enabled=stream.enabled,
         poll_interval_seconds=stream.poll_interval_seconds,
@@ -128,6 +140,7 @@ def _to_model(stream: Stream, capture_status=None, sync_status=None) -> StreamMo
         capture_status=capture,
         sync_status=sync_status,
         sync_coverage=(stream.cursor or {}).get("coverage"),
+        selected_accounts=selected_accounts(stream) if is_plaid else None,
     )
 
 

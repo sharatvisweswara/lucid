@@ -166,7 +166,11 @@ async def poll_accounts(stream):
         "configuration_changed",
     )
     token = await reveal_encrypted_secret(stream.secret_id)
-    accounts = await plaid.get_accounts(token, config["item_id"])
+    from lucid.streams.plaid_display import persist_display
+
+    snapshot = await plaid.get_accounts(token, config["item_id"])
+    await persist_display(stream, snapshot)
+    accounts = snapshot.accounts
     selected = config["account_ids"]
     states = cursor.setdefault("accounts", {})
     failed = False

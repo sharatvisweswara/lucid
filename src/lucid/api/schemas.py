@@ -643,6 +643,11 @@ class StreamCoverageModel(BaseModel):
     accounts: list[StreamAccountCoverageModel] | None = None
 
 
+class PlaidAccountDisplayModel(BaseModel):
+    name: str
+    last_four: str | None = None
+
+
 class StreamModel(BaseModel):
     """A stream subscription (matches TypeScript ``Stream``)."""
 
@@ -662,6 +667,7 @@ class StreamModel(BaseModel):
     capture_status: "EmailCaptureStatusModel | None" = None
     sync_status: str | None = None
     sync_coverage: StreamCoverageModel | None = None
+    selected_accounts: list[PlaidAccountDisplayModel] | None = None
 
 
 class EmailCaptureStatusModel(BaseModel):

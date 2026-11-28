@@ -1,11 +1,13 @@
 import { Icon } from "@/components/ui/icon";
 import { useState } from "react";
+import { Landmark, RefreshCw } from "lucide-react";
 import { useSearch } from "@tanstack/react-router";
 import { AppShell } from "@/components/shell/AppShell";
 import { SourceIcon } from "@/components/shared/SourceIcon";
 import { StatusMarker } from "@/components/shared/StatusMarker";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
+import { PlaidSubscriptionDetails } from "@/components/streams/PlaidSubscriptionDetails";
 import { EmailCaptureEditor } from "@/components/streams/EmailCaptureEditor";
 import {
   useCapabilities,
@@ -233,27 +235,35 @@ export function SettingsPage() {
                 {streamsLoading ? (
                   <Icon name="progress_activity" className="text-xl animate-spin motion-reduce:animate-none" />
                 ) : (
-                  <ul className="space-y-3">
+                  <ul aria-label="Subscriptions" role="list" className="space-y-3">
                     {streams
                       .filter((s) => devStreams || (s.kind !== "github" && s.kind !== "jira"))
                       .map((stream) => (
                         <li
                           key={stream.id}
-                          className="rounded-lg border border-border p-3"
+                          className="@container rounded-lg border border-border p-3"
                         >
-                          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-2">
+                          <div className={cn("flex flex-col gap-3", stream.kind === "plaid"
+                            ? "@min-[35rem]:flex-row @min-[35rem]:items-start @min-[35rem]:justify-between"
+                            : "sm:flex-row sm:items-start sm:justify-between sm:gap-2")}>
                             <div className="flex min-w-0 gap-2.5">
-                              <SourceIcon
+                              {stream.kind === "plaid" ? (
+                                <span aria-hidden="true" className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-sm bg-surface-container text-triage-informational">
+                                  <Landmark size={16} />
+                                </span>
+                              ) : <SourceIcon
                                 sourceName={stream.kind}
                                 streamKind={stream.kind}
                                 size="sm"
                                 className="mt-0.5 shrink-0"
-                              />
+                              />}
                               <div className="min-w-0">
-                                <p className="text-body-dense font-medium">
+                                {stream.kind === "plaid" ? (
+                                  <PlaidSubscriptionDetails stream={stream} />
+                                ) : <p className="text-body-dense font-medium">
                                   {stream.title ?? stream.url}
-                                </p>
-                                <p className="text-small text-muted-foreground">
+                                </p>}
+                                <p className={cn("text-small text-muted-foreground", stream.kind === "plaid" && "mt-1.5")}>
                                   {streamConfigSummary(stream)}
                                 </p>
                                 {stream.sync_status && (
@@ -310,7 +320,7 @@ export function SettingsPage() {
                                 onClick={() => pollStream.mutate(stream.id)}
                                 disabled={pollStream.isPending}
                               >
-                                <Icon name="refresh" className="text-sm" />
+                                <RefreshCw size={14} aria-hidden="true" />
                                 Poll
                               </Button>
                               {stream.kind === "plaid" ? (

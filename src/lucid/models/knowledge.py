@@ -123,7 +123,7 @@ class PlaidSetup(Base):
     item_id: Mapped[str | None] = mapped_column(Text)
     token_ciphertext: Mapped[str | None] = mapped_column(Text)
     link_ciphertext: Mapped[str | None] = mapped_column(Text)
-    accounts: Mapped[list] = mapped_column(JSONB, default=list)
+    accounts: Mapped[list | dict] = mapped_column(JSONB, default=list)
 
 
 class SourceObservation(Base):

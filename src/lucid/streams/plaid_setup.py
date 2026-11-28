@@ -2,6 +2,7 @@
 
 import hashlib
 import secrets
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import delete, select, text
@@ -12,6 +13,7 @@ from lucid.ingest.policy import require_processing_policy
 from lucid.ingest.streams import plaid_client as plaid
 from lucid.models.knowledge import EncryptedSecret, PlaidSetup, Stream, StreamKind
 from lucid.secrets import decrypt_value, encrypt_value
+from lucid.streams.plaid_display import FALLBACK_TITLE, apply_display
 from lucid.streams.plaid_scope import production_binding_matches
 from lucid.streams.queue import enqueue_stream_poll
 from lucid.streams.service import create_stream, stream_poll_lock
@@ -144,13 +146,23 @@ async def browser_config(capability):
         return {"link_token": token}
 
 
+def discovered_accounts(row):
+    # Pending attempts from earlier builds stored only the account list.
+    return row.accounts.get("accounts", []) if isinstance(row.accounts, dict) else row.accounts
+
+
 async def discover(session, row):
-    accounts = await plaid.get_accounts(decrypt_value(row.token_ciphertext), row.item_id)
-    row.accounts = [
+    snapshot = await plaid.get_accounts(decrypt_value(row.token_ciphertext), row.item_id)
+    accounts = [
         {k: account[k] for k in ("id", "name", "type", "subtype", "last_four", "currency")}
-        for account in accounts.values()
+        for account in snapshot.accounts.values()
         if account["type"] in ELIGIBLE
     ]
+    row.accounts = {
+        "accounts": accounts,
+        "institution_id": snapshot.institution_id,
+        "institution_name": snapshot.institution_name,
+    }
     row.status = "select_accounts"
     row.link_ciphertext = None
 
@@ -209,7 +221,7 @@ async def get(setup_id):
             "id": row.id,
             "status": status,
             "stream_id": row.stream_id,
-            "accounts": row.accounts if status == "select_accounts" else [],
+            "accounts": discovered_accounts(row) if status == "select_accounts" else [],
         }
 
 
@@ -238,7 +250,7 @@ async def activate(setup_id, selected):
             return stream
         active(row)
         plaid.require(row.status == "select_accounts", "setup_expired")
-        known = {account["id"] for account in row.accounts}
+        known = {account["id"] for account in discovered_accounts(row)}
         plaid.require(
             1 <= len(selected) <= 20
             and len(set(selected)) == len(selected)
@@ -246,7 +258,19 @@ async def activate(setup_id, selected):
             "invalid_selection",
         )
         token = decrypt_value(row.token_ciphertext)
-        fresh = await plaid.get_accounts(token, row.item_id)
+        snapshot = await plaid.get_accounts(token, row.item_id)
+        # Both reads verified row.item_id. Reuse discovery metadata if the
+        # optional fields were omitted from the activation response.
+        discovered = row.accounts if isinstance(row.accounts, dict) else {}
+        if not snapshot.institution_id or snapshot.institution_id == discovered.get(
+            "institution_id"
+        ):
+            snapshot = replace(
+                snapshot,
+                institution_id=snapshot.institution_id or discovered.get("institution_id"),
+                institution_name=snapshot.institution_name or discovered.get("institution_name"),
+            )
+        fresh = snapshot.accounts
         plaid.require(
             all(key in fresh and fresh[key]["type"] in ELIGIBLE for key in selected),
             "invalid_selection",
@@ -271,7 +295,9 @@ async def activate(setup_id, selected):
                     and stream.config.get("environment") == settings.plaid_environment,
                     "configuration_changed",
                 )
-                stream.config, stream.enabled = config, True
+                name = await plaid.institution_name(snapshot, stream.config.get("display") or {})
+                apply_display(stream, snapshot, name, selected)
+                stream.config, stream.enabled = {**stream.config, **config}, True
                 stream.last_error, stream.consecutive_failures = None, 0
                 cursor = dict(stream.cursor or {})
                 cursor["accounts"] = {
@@ -286,12 +312,14 @@ async def activate(setup_id, selected):
             stream = await create_stream(
                 kind=StreamKind.plaid,
                 url=f"plaid:{settings.plaid_environment}:{row.profile}:{row.item_id}",
-                title=f"Plaid — {fresh[selected[0]]['name']}",
+                title=FALLBACK_TITLE,
                 config=config,
                 secret_value=token,
                 poll_interval_seconds=14400,
                 session=session,
             )
+            name = await plaid.institution_name(snapshot, {})
+            apply_display(stream, snapshot, name, selected, new=True)
             await finish(session, row, stream)
         return stream
 

@@ -11,6 +11,7 @@ for (const appearance of ["light", "dark"] as const) test(`connects a bank, sele
   const credit = { id: "card", name: "Plaid Credit Card", type: "credit", subtype: "credit card", last_four: "3333", currency: "USD" };
   const stream = {
     id: "fixture-bank", kind: "plaid", title: "Fixture bank", mode: "capture", enabled: true,
+    selected_accounts: [{ name: account.name, last_four: account.last_four }],
     config: { account_ids: [account.id], environment: "sandbox" }, created_at: "2026-01-01T00:00:00Z",
     sync_status: "completed", last_success_at: "2026-01-01T00:00:00Z",
     sync_coverage: { history_start: null, scan_in_progress: true, accounts: [
@@ -18,6 +19,15 @@ for (const appearance of ["light", "dark"] as const) test(`connects a bank, sele
     ] },
   };
   const archived = { ...stream, id: "archived-bank", kind: "teller", title: "Historic bank", enabled: false, sync_status: "disabled" };
+  const existing = {
+    ...stream, id: "existing-bank", title: "Harbor Community Bank", sync_coverage: null, last_success_at: null,
+    config: { account_ids: ["selected-2", "selected-1"], environment: "sandbox" },
+    selected_accounts: [
+      { name: "Spending Account", last_four: "0042" },
+      { name: "Long-term Savings", last_four: null },
+    ],
+    sync_status: "idle",
+  };
   let authorized = false;
   let exchangeCount = 0;
   let connected = false;
@@ -52,7 +62,7 @@ for (const appearance of ["light", "dark"] as const) test(`connects a bank, sele
       product_name: "Lucid", backend_version: "0.1.1", api_version: "2026-06-16", capabilities, supported_stream_kinds: ["plaid"],
     } });
     if (path === "/api/capabilities") return route.fulfill({ json: capabilities });
-    if (path === "/api/streams") return route.fulfill({ json: connected ? [archived, stream] : [archived] });
+    if (path === "/api/streams") return route.fulfill({ json: connected ? [archived, existing, stream] : [archived, existing] });
     if (["/api/intelligence/recent", "/api/processing-queue"].includes(path)) return route.fulfill({ json: [] });
     if (path === root + "/config") return route.fulfill({ json: { configured: true, environment: "sandbox" } });
     if (path === root + "/connect") return route.fulfill({ json: { id: "fixture", url: root + "/browser/enroll#fixture", expires_in_seconds: 300 } });
@@ -97,6 +107,23 @@ for (const appearance of ["light", "dark"] as const) test(`connects a bank, sele
   const archivedCard = page.getByRole("listitem").filter({ hasText: "Historic bank" });
   await expect(archivedCard.getByText("Archived bank source")).toBeVisible();
   await expect(archivedCard.getByRole("button")).toHaveCount(0);
+  const subscriptions = page.getByRole("list", { name: "Subscriptions", exact: true });
+  const bank = subscriptions.locator(":scope > li").filter({ has: page.getByRole("heading", { name: "Harbor Community Bank" }) });
+  const names = bank.getByRole("list", { name: "Selected accounts" }).getByRole("listitem");
+  await expect(names).toHaveCount(2);
+  await expect(names.nth(0)).toContainText("Spending Account");
+  await expect(names.nth(0)).toContainText("0042");
+  await expect(names.nth(1)).toHaveText("Long-term Savings");
+  await expect(bank).not.toContainText("selected-");
+  await expect(bank).not.toContainText("Balance");
+  if (process.env.E2E_SCREENSHOT_DIR) {
+    await mkdir(process.env.E2E_SCREENSHOT_DIR, { recursive: true });
+    const initialSize = page.viewportSize();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await bank.screenshot({ animations: "disabled", path: path.join(process.env.E2E_SCREENSHOT_DIR, `plaid-subscription-${appearance}.png`) });
+    expect(await bank.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    if (initialSize) await page.setViewportSize(initialSize);
+  }
   await page.getByRole("button", { name: "New Entry" }).click();
   await page.getByRole("button", { name: "Plaid Read bank transactions and balances" }).click();
   await expect(page.getByText("Sandbox · Simulated bank data")).toBeVisible();
@@ -151,7 +178,11 @@ for (const appearance of ["light", "dark"] as const) test(`connects a bank, sele
   await expect(page.getByText("Bank transaction history is updating")).toBeVisible();
   await expect(page.getByText(/Waiting for bank data/)).toContainText("Balance USD 123.00");
   await page.getByRole("button", { name: "Close" }).click();
-  const card = page.getByRole("listitem").filter({ hasText: "Fixture bank" });
+  const card = subscriptions.locator(":scope > li").filter({ has: page.getByRole("heading", { name: "Fixture bank" }) });
+  const syncedAccounts = card.getByRole("list", { name: "Selected accounts" });
+  await expect(syncedAccounts.getByRole("listitem")).toHaveCount(1);
+  await expect(syncedAccounts).toContainText(account.name);
+  await expect(syncedAccounts).not.toContainText(credit.name);
   await card.getByRole("button", { name: "Disconnect bank" }).click();
   await card.getByRole("button", { name: "Cancel" }).click();
   expect(deletions).toBe(0);

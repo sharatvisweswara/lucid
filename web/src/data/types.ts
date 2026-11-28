@@ -559,6 +559,8 @@ export interface Stream {
   last_error: string | null;
   created_at: string;
   config: Record<string, unknown> | null;
+  /** Selected Plaid account labels in selection order. Older servers may omit this field. */
+  selected_accounts?: { name: string; last_four: string | null }[] | null;
   capture_status?: EmailCaptureStatus | null;
   sync_status?: "idle" | "queued" | "running" | "completed" | "failed" | "disabled" | null;
   sync_coverage?: {
