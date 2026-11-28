@@ -128,9 +128,10 @@ def test_existing_project_any_resource_is_refused(monkeypatch, kind):
         br.require_fresh_project("test-project")
 
 
+@pytest.mark.parametrize("sandbox_running", [False, True])
 @pytest.mark.parametrize("failed_command", ["stop", "exec"])
 def test_backup_command_failure_resumes_source_and_cleans_temp(
-    tmp_path, monkeypatch, failed_command
+    tmp_path, monkeypatch, failed_command, sandbox_running
 ):
     env = tmp_path / "operator.env"
     br.write_private(env, b"private")
@@ -141,7 +142,7 @@ def test_backup_command_failure_resumes_source_and_cleans_temp(
         if args[0] == "config":
             return b"{}"
         if args[0] == "ps":
-            return b"postgres\napi\nworker\n"
+            return b"postgres\napi\nworker\n" + (b"plaid-sandbox\n" if sandbox_running else b"")
         if args[0] == failed_command:
             raise br.BackupError("Injected command failure")
         return b""
@@ -159,7 +160,9 @@ def test_backup_command_failure_resumes_source_and_cleans_temp(
     )
     with pytest.raises(br.BackupError, match="Injected"):
         br.backup(args)
-    assert ("start", "api", "worker") in calls
+    expected = ("api", "worker", "plaid-sandbox") if sandbox_running else ("api", "worker")
+    assert ("start", *expected) in calls
+    assert (("stop", "-t", "660", "plaid-sandbox") in calls) == sandbox_running
     assert not list(tmp_path.glob(".lucid-backup-*"))
     assert not (tmp_path / "backup.tar").exists()
 

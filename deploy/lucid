@@ -9,6 +9,11 @@ backend_image=$(sed -n 's/^LUCID_BACKEND_IMAGE=//p' release.env)
 platform=$(sed -n 's/^LUCID_PLATFORM=//p' release.env)
 [ -n "$backend_image" ] && [ -n "$platform" ] || exit 1
 compose() {
+  if [ -f .plaid-sandbox-enabled ]; then
+    [ -f compose.maintenance.yaml ] || { echo 'Maintenance overlay required.' >&2; return 1; }
+    set -- -f compose.plaid-sandbox.yaml "$@"
+  fi
+  if [ -f compose.maintenance.yaml ]; then set -- -f compose.maintenance.yaml "$@"; fi
   docker compose --env-file release.env --env-file operator.env -f compose.yaml "$@"
 }
 case "${1:-help}" in
@@ -43,7 +48,21 @@ case "${1:-help}" in
     # Explicit network/download action, sharing the same parser cache as workers.
     compose run --rm --no-deps migrate /app/.venv/bin/docling-tools models download layout tableformer rapidocr
     ;;
+  sandbox-start)
+    [ -f compose.maintenance.yaml ] && [ -f compose.plaid-sandbox.yaml ] || {
+      echo 'Install the maintenance and Sandbox overlays first.' >&2; exit 1;
+    }
+    : > .plaid-sandbox-enabled
+    compose up -d --no-deps api plaid-sandbox
+    ;;
+  sandbox-stop)
+    [ -f .plaid-sandbox-enabled ] || exit 0
+    compose stop plaid-sandbox
+    rm .plaid-sandbox-enabled
+    compose up -d --no-deps api
+    ;;
   migrate)
+    if [ -f .plaid-sandbox-enabled ]; then compose stop plaid-sandbox; fi
     # Keep applications off if any schema phase fails. Never delete any volume.
     compose stop web api worker
     compose up -d --wait postgres
@@ -55,8 +74,12 @@ case "${1:-help}" in
     # Always rerun idempotent migrations; a previously successful container is no gate.
     "$0" migrate
     compose up -d --no-deps api worker web
+    if [ -f .plaid-sandbox-enabled ]; then compose up -d --no-deps plaid-sandbox; fi
     ;;
-  stop) compose stop web api worker postgres ;;
+  stop)
+    if [ -f .plaid-sandbox-enabled ]; then compose stop plaid-sandbox; fi
+    compose stop web api worker postgres
+    ;;
   status) compose ps -a ;;
   logs) shift; compose logs --tail 100 "$@" ;;
   diagnose) compose exec -T api /app/.venv/bin/python -c 'import urllib.request,urllib.error,sys; u="http://127.0.0.1:8000/api/health/ready";
@@ -64,5 +87,5 @@ try:
  r=urllib.request.urlopen(u,timeout=8); print(r.read().decode())
 except urllib.error.HTTPError as e:
  print(e.read().decode()); sys.exit(1)' ;;
-  *) echo 'Usage: ./lucid {setup|pull|config|check-models|download-parser-models|migrate|start|stop|status|logs [service]|diagnose}'; exit 2 ;;
+  *) echo 'Usage: ./lucid {setup|pull|config|check-models|download-parser-models|migrate|start|stop|sandbox-start|sandbox-stop|status|logs [service]|diagnose}'; exit 2 ;;
 esac

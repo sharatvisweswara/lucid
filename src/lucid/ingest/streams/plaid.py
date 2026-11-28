@@ -215,7 +215,7 @@ async def poll_accounts(stream):
 
 
 @sync
-async def poll_plaid_stream(stream: Stream):
+async def poll_plaid_stream(stream: Stream, *, sandbox_only=False):
     async with stream_poll_lock(stream.id) as acquired:
         if not acquired:
             outcome(skipped=True, message_key="duplicate")
@@ -223,6 +223,17 @@ async def poll_plaid_stream(stream: Stream):
         async with async_session() as session:
             stream = await session.get(Stream, stream.id)
         if stream is None or not stream.enabled:
+            outcome(skipped=True, message_key="unavailable")
+            return
+        from lucid.streams.queue import can_sync
+
+        if sandbox_only and (
+            not can_sync(stream)
+            or stream.kind.value != "plaid"
+            or (stream.config or {}).get("environment") != "sandbox"
+            or plaid.settings.plaid_environment != "sandbox"
+            or stream.config.get("profile") != plaid.profile()
+        ):
             outcome(skipped=True, message_key="unavailable")
             return
         try:

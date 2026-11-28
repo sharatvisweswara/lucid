@@ -1,0 +1,23 @@
+# Use together with the installed maintenance overlay and an explicit opt-in marker.
+services:
+  api:
+    environment:
+      LUCID_PLAID_SANDBOX_WORKER: "1"
+  plaid-sandbox:
+    extends:
+      file: compose.yaml
+      service: worker
+    pull_policy: never
+    environment:
+      LUCID_ENV_FILE: /dev/null
+      LUCID_PLAID_SANDBOX_WORKER: "1"
+      LUCID_SANDBOX_LEGACY_JOB: ${LUCID_SANDBOX_LEGACY_JOB:-0}
+      DATABASE_URL: ${LUCID_ROLLOUT_DATABASE_URL:?Use the maintenance database mapping}
+    command: [/app/.venv/bin/python, -m, lucid.workers.plaid_sandbox]
+    stop_grace_period: 11m
+    healthcheck:
+      test: [CMD, /app/.venv/bin/python, -c, "import os,time; assert time.time()-os.stat('/tmp/lucid-sandbox-worker.heartbeat').st_mtime < 65"]
+      interval: 10s
+      start_period: 25s
+      timeout: 3s
+      retries: 3

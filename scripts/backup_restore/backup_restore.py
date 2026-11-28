@@ -274,7 +274,7 @@ def backup(args):
     # Config is captured inertly for provenance, never used as a restore command.
     deployment = json.loads(compose.call("config", "--format", "json"))
     running = compose.call("ps", "--status", "running", "--services").decode().split()
-    resume = [service for service in ("api", "worker") if service in running]
+    resume = [service for service in ("api", "worker", "plaid-sandbox") if service in running]
     if "postgres" not in running:
         raise BackupError("Source Postgres must already be running")
     with tempfile.TemporaryDirectory(prefix=".lucid-backup-", dir=archive.parent) as temp:
@@ -282,8 +282,11 @@ def backup(args):
         write_private(work / "operator.env", env.read_bytes())
         write_private(work / "deployment.json", json.dumps(deployment).encode())
         try:
-            if resume:
-                compose.call("stop", "-t", "60", *resume)
+            if "plaid-sandbox" in resume:
+                compose.call("stop", "-t", "660", "plaid-sandbox")
+            ordinary = [service for service in resume if service != "plaid-sandbox"]
+            if ordinary:
+                compose.call("stop", "-t", "60", *ordinary)
             active = compose.sql(
                 args.database,
                 "SELECT count(*) FROM pg_stat_activity "
@@ -301,7 +304,10 @@ def backup(args):
             ).splitlines()
             runtime_envs = []
             # Check actual containers, including stopped workers, rather than current file config.
-            for service in ("api", "worker"):
+            source_services = ["api", "worker"]
+            if "plaid-sandbox" in running:
+                source_services.append("plaid-sandbox")
+            for service in source_services:
                 container = compose.call("ps", "-a", "-q", service).decode().strip()
                 if not container or "\n" in container:
                     raise BackupError("Source needs exactly one created API and worker container")

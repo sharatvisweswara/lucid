@@ -1,5 +1,6 @@
 """One durable poll path for setup and the periodic scheduler."""
 
+import os
 import uuid
 
 from sqlalchemy import text
@@ -11,6 +12,17 @@ from lucid.models.knowledge import Stream, StreamKind
 
 class SyncQueueError(Exception):
     """A poll could not be durably scheduled; safe to present to the user."""
+
+
+def sandbox_queue(stream: Stream) -> str | None:
+    """Opt-in per-stream queue for isolated local Sandbox processing."""
+    if (
+        os.getenv("LUCID_PLAID_SANDBOX_WORKER") == "1"
+        and stream.kind == StreamKind.plaid
+        and (stream.config or {}).get("environment") == "sandbox"
+    ):
+        return f"psb-{stream.id.hex}"
+    return None
 
 
 def can_sync(stream: Stream) -> bool:
@@ -69,17 +81,35 @@ async def enqueue_stream_poll(stream: Stream, *, session=None) -> None:
             message_key="unavailable",
         )
         return
-    try:
+    if queue := sandbox_queue(stream):
         if session is None:
-            await poll_stream.configure(queueing_lock=f"poll:{stream.id}").defer_async(
-                stream_id=str(stream.id)
-            )
+            async with async_session() as owned, owned.begin():
+                return await enqueue_stream_poll(stream, session=owned)
+        await session.execute(
+            text("SELECT pg_advisory_xact_lock(hashtextextended(:name, 0))"),
+            {"name": f"enqueue-sandbox:{stream.id}"},
+        )
+        active = await session.scalar(
+            text("""
+            SELECT EXISTS(SELECT 1 FROM procrastinate_jobs
+              WHERE task_name='poll_stream' AND queueing_lock=:lock AND status IN ('todo','doing'))
+            """),
+            {"lock": f"poll:{stream.id}"},
+        )
+        if active:
+            return
+    try:
+        options = {"queueing_lock": f"poll:{stream.id}"}
+        if queue:
+            options["queue"] = queue
+        if session is None:
+            await poll_stream.configure(**options).defer_async(stream_id=str(stream.id))
         else:
             async with session.begin_nested():
                 connection = await session.connection()
                 raw = await connection.get_raw_connection()
                 await poll_stream.configure(
-                    queueing_lock=f"poll:{stream.id}", connection=raw.driver_connection
+                    **options, connection=raw.driver_connection
                 ).defer_async(stream_id=str(stream.id))
     except Exception as exc:
         if not _is_duplicate_queueing_lock(exc):

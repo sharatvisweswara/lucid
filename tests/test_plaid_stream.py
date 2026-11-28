@@ -503,3 +503,117 @@ async def test_no_eligible_accounts_can_be_reviewed_and_cancelled(client, bank):
         setup = await session.get(PlaidSetup, sid)
         assert setup.status == "cancelled" and setup.token_ciphertext is None
         assert await session.scalar(select(func.count()).select_from(Stream)) == 0
+
+
+async def test_isolated_sandbox_poll_routing_recovery_and_cadence(client, bank, monkeypatch):
+    from datetime import UTC, datetime, timedelta
+
+    from lucid.workers import plaid_sandbox as worker
+
+    # Pre-upgrade API defers this request to the normal poll queue.
+    sid = await connect(client)
+    monkeypatch.setenv("LUCID_PLAID_SANDBOX_WORKER", "1")
+    profile = worker.configured_profile()
+    async with worker.app.open_async():
+        manager = worker.app.job_manager
+        registered = await manager.register_worker()
+        (legacy,) = await worker.next_jobs(profile)
+        assert legacy.queue_name == "poll"
+        monkeypatch.setenv("LUCID_SANDBOX_LEGACY_JOB", str(legacy.id))
+        assert await worker.claim(legacy, registered, profile)
+        await worker.schedule_due(profile, datetime.now(UTC))
+        result = await client.post(f"/api/streams/{sid}/poll")
+        assert result.is_success and result.json()["sync_status"] == "running"
+        assert not await worker.next_jobs(profile)
+
+        # SIGKILL-style orphan: native worker id vanishes, job must recover in
+        # place without ever touching unrelated work.
+        await manager.unregister_worker(registered)
+        await worker.recover_stalled(profile, 60)
+        (queued,) = await worker.next_jobs(profile)
+        assert queued.id == legacy.id and queued.queue_name == f"psb-{UUID(sid).hex}"
+        registered = await manager.register_worker()
+        assert await worker.claim(queued, registered, profile)
+        await worker.execute(queued, profile)
+        assert (await manager.get_job_status_async(queued.id)).value == "succeeded"
+
+        now = datetime.now(UTC)
+        await worker.schedule_due(profile, now + timedelta(hours=3))
+        assert not await worker.next_jobs(profile)
+        await worker.schedule_due(profile, now + timedelta(hours=5))
+        await worker.schedule_due(profile, now + timedelta(hours=5))
+        (newer,) = await worker.next_jobs(profile)
+        assert newer.id != legacy.id and newer.queue_name == queued.queue_name
+        assert not await worker.claim(newer, registered, "foreign-profile")
+        assert (await manager.get_job_status_async(newer.id)).value == "todo"
+        assert not await worker.next_jobs("foreign-profile")
+        monkeypatch.setattr(settings, "plaid_environment", "production")
+        with pytest.raises(RuntimeError, match="requires Plaid Sandbox"):
+            worker.configured_profile()
+        await manager.unregister_worker(registered)
+
+
+async def test_sandbox_worker_never_claims_foreign_head(client, bank, monkeypatch):
+    from lucid.workers import plaid_sandbox as worker
+
+    async with worker.app.open_async():
+        foreign = await poll_stream.configure(priority=9).defer_async(stream_id=str(UUID(int=42)))
+        sid = await connect(client)
+        monkeypatch.setenv("LUCID_PLAID_SANDBOX_WORKER", "1")
+        profile = worker.configured_profile()
+        (job,) = await worker.next_jobs(profile)
+        manager = worker.app.job_manager
+        registered = await manager.register_worker()
+        monkeypatch.setenv("LUCID_SANDBOX_LEGACY_JOB", str(job.id))
+        assert not await worker.claim(job, registered, profile)
+        async with async_session() as session:
+            starts = await session.scalar(
+                text(
+                    "SELECT count(*) FROM procrastinate_events WHERE job_id=:id AND type='started'"
+                ),
+                {"id": foreign},
+            )
+            assert starts == 0
+        await worker.move_blocked_legacy(job, profile)
+        assert (await manager.get_job_status_async(foreign)).value == "todo"
+        assert (await manager.get_job_status_async(job.id)).value == "cancelled"
+        (moved,) = await worker.next_jobs(profile)
+        assert moved.id != job.id and moved.queue_name == f"psb-{UUID(sid).hex}"
+        await manager.unregister_worker(registered)
+
+
+async def test_scoped_scheduler_selects_all_and_only_eligible_streams(client, bank, monkeypatch):
+    from datetime import UTC, datetime
+
+    from lucid.workers import plaid_sandbox as worker
+
+    monkeypatch.setenv("LUCID_PLAID_SANDBOX_WORKER", "1")
+    sid = UUID(await connect(client))
+    profile = worker.configured_profile()
+    async with async_session() as session, session.begin():
+        original = await session.get(Stream, sid)
+        for name, enabled, changes in (
+            ("second", True, {}),
+            ("wrong-profile", True, {"profile": "other"}),
+            ("live", True, {"environment": "production"}),
+            ("disabled", False, {}),
+        ):
+            secret = EncryptedSecret(ciphertext="isolated-fixture-only")
+            session.add(secret)
+            await session.flush()
+            clone = Stream(
+                kind=original.kind,
+                url=f"plaid:{name}",
+                secret_id=secret.id,
+                enabled=enabled,
+                config={**original.config, **changes},
+            )
+            session.add(clone)
+            await session.flush()
+            if name == "second":
+                second = clone.id
+    async with worker.app.open_async():
+        await worker.schedule_due(profile, datetime.now(UTC))
+        jobs = await worker.next_jobs(profile)
+        assert {job.stream_id for job in jobs} == {sid, second}
+        assert all(job.queue_name == f"psb-{job.stream_id.hex}" for job in jobs)

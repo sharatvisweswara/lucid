@@ -48,6 +48,7 @@ def main():
         folder.mkdir()
         for filename in (
             "compose.yaml",
+            "compose.plaid-sandbox.yaml",
             "lucid",
             "provision.py",
             "operator.env.example",
