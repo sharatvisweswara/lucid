@@ -38,6 +38,12 @@ A former Teller stream remains a historical source. The upgrade disables its pol
 
 For troubleshooting, check the configured environment on the source setup screen and ensure both services use it. Start a new attempt if the browser handoff expired. When a bank asks for renewed consent, reconnect from the existing stream. Never paste setup links, tokens, operator files or bank data into logs or support messages.
 
+### Provider transaction categories
+
+When Plaid supplies a personal finance category or raw merchant category code, Lucid retains the supplied values. The document detail endpoint `GET /api/documents/{document_id}` exposes current values under `source_meta.plaid_transaction_categories`. Read `personal_finance_category` for Plaid's category fields and `merchant_category_code` for its original string, including leading zeroes. Missing fields remain absent.
+
+A historical category supplement is an immutable `source_observations` row of type `transaction_categories` under the original stream and transaction external ID. It references the original transaction observation's ID and fingerprint. Lucid's `current_categories` reader fills missing fields from a matching supplement. The document must point to that exact observation and fingerprint. A newer ordinary transaction observation supersedes the earlier version and its supplement. A later sync that confirms the same supplemented facts keeps the existing analysis. An explicit category withdrawal or transaction removal clears the affected current values. The supplement leaves earlier Understanding revisions and the stored sync cursor intact.
+
 ## Recurring Sandbox sync during maintenance
 
 With the general worker held, an optional dedicated worker can run initial, manual and scheduled Plaid Sandbox polls. It checks the configured Sandbox profile and the selected stream before each claim and again under the stream's polling lock. The general scheduler, production connections, and other providers keep their existing policy. A local model configuration is required for transaction processing.

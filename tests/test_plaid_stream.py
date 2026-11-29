@@ -312,7 +312,7 @@ async def test_mutation_replays_entire_batch_from_original_cursor(bank):
 
     replies["/transactions/sync"] = next_page
     changes, _, _ = await plaid_client.sync_batch(TOKEN, ACCOUNT, "initial")
-    assert [row["transaction_id"] for row in changes] == ["replay"]
+    assert [change.facts["transaction_id"] for change in changes] == ["replay"]
     assert visited == ["initial", "page2", "initial"]
 
 
@@ -954,3 +954,169 @@ async def test_legacy_accounts_preserve_slots_and_wrong_item_cannot_update_displ
     with pytest.raises(plaid_client.PlaidError, match="invalid_response"):
         await backfill(sid)
     assert (await client.get("/api/streams")).json()[0] == model
+
+
+def test_provider_categories_preserve_partial_fields_and_raw_codes():
+    base = transaction(amount=Decimal("12.34"))
+    legacy = plaid_client.transaction(base, ACCOUNT)
+    for category in (None, {}, {"confidence_level": None}):
+        empty = {**base, "personal_finance_category": category, "merchant_category_code": None}
+        assert plaid_client.transaction(empty, ACCOUNT) == legacy
+    assert "personal_finance_category" not in legacy and "merchant_category_code" not in legacy
+
+    partial = {"primary": "TRAVEL", "confidence_level": None, "unknown": "unretained"}
+    facts = plaid_client.transaction(
+        {**base, "personal_finance_category": partial, "merchant_category_code": "0123"}, ACCOUNT
+    )
+    assert facts == {
+        **legacy,
+        "personal_finance_category": {"primary": "TRAVEL", "confidence_level": None},
+        "merchant_category_code": "0123",
+    }
+    assert plaid_client.transaction_categories({"merchant_category_code": "0000"}) == {
+        "merchant_category_code": "0000"
+    }
+
+
+async def test_category_only_revision_versions_evidence_without_reembedding(client, bank):
+    from lucid.models.knowledge import Chunk, EvidenceVersion
+
+    _, replies = bank
+    stream_id = UUID(await connect(client))
+    async with async_session() as session:
+        stream = await session.get(Stream, stream_id)
+    await plaid.poll_plaid_stream(stream)
+
+    async def read_current():
+        async with async_session() as session:
+            doc = (await session.scalars(select(Document))).one()
+            evidence = await session.scalar(
+                select(EvidenceVersion.payload).where(
+                    EvidenceVersion.document_id == doc.id,
+                    EvidenceVersion.generation == doc.evidence_generation,
+                )
+            )
+            observations = (
+                await session.scalars(
+                    select(SourceObservation)
+                    .where(SourceObservation.record_type == "transaction")
+                    .order_by(SourceObservation.id)
+                )
+            ).all()
+            assert observations[-1].fingerprint == doc.source_meta["observation_fingerprint"]
+            assert all(row.document_id == doc.id for row in observations)
+            return doc, evidence["structured"], observations
+
+    doc, initial, _ = await read_current()
+    async with async_session() as session:
+        original_chunks = set(await session.scalars(select(Chunk.id)))
+    assert original_chunks and "personal_finance_category" not in initial
+    full = {
+        "primary": "GENERAL_MERCHANDISE",
+        "detailed": "GENERAL_MERCHANDISE_BOOKSTORES_AND_NEWSSTANDS",
+        "confidence_level": "HIGH",
+        "version": "v2",
+    }
+    categories = {"personal_finance_category": full, "merchant_category_code": "0123"}
+    replies["/transactions/sync"] = lambda _: httpx.Response(
+        200, json=page(modified=[transaction(**categories)], next_cursor="categorized")
+    )
+    with patch("lucid.ingest.service.embed_texts", new_callable=AsyncMock) as embed:
+        await plaid.poll_plaid_stream(stream)
+        await plaid.poll_plaid_stream(stream)
+        embed.assert_not_awaited()
+    updated, enriched, history = await read_current()
+    assert updated.id == doc.id and updated.evidence_generation != doc.evidence_generation
+    assert updated.raw_content == doc.raw_content
+    assert enriched == {**initial, **categories}
+    assert len(history) == 2 and history[1].payload == {**history[0].payload, **categories}
+    async with async_session() as session:
+        assert set(await session.scalars(select(Chunk.id))) == original_chunks
+        assert await session.scalar(select(func.count()).select_from(EvidenceVersion)) == 2
+        assert (await session.get(Stream, stream_id)).cursor["accounts"][ACCOUNT]["cursor"] == (
+            "categorized"
+        )
+
+    # A later full provider update can clear optional fields. History remains immutable.
+    replacement = {"personal_finance_category": {"primary": "ENTERTAINMENT"}}
+    replies["/transactions/sync"] = lambda _: httpx.Response(
+        200, json=page(modified=[transaction(**replacement, merchant_category_code=None)])
+    )
+    await plaid.poll_plaid_stream(stream)
+    _, revised, history = await read_current()
+    assert revised == {**initial, **replacement}
+    assert history[1].payload["merchant_category_code"] == "0123" and len(history) == 3
+    replies["/transactions/sync"] = lambda _: httpx.Response(
+        200, json=page(removed=[{"transaction_id": "txn-pending"}])
+    )
+    await plaid.poll_plaid_stream(stream)
+    removed, tombstone, history = await read_current()
+    assert removed.id == doc.id and tombstone["status"] == "removed"
+    assert not categories.keys() & tombstone.keys() and len(history) == 4
+
+
+async def test_modified_category_confirmation_and_withdrawal_preserve_historical_evidence(
+    client, bank
+):
+    from lucid.models.knowledge import EvidenceVersion
+    from lucid.streams.plaid_categories import SUPPLEMENT_TYPE, append_category_supplement
+
+    _, replies = bank
+    stream_id = UUID(await connect(client))
+    async with async_session() as s:
+        stream = await s.get(Stream, stream_id)
+    await plaid.poll_plaid_stream(stream)
+    supplied = {
+        "personal_finance_category": {"primary": "TRAVEL"},
+        "merchant_category_code": "0123",
+    }
+    async with async_session() as s, s.begin():
+        doc = (await s.scalars(select(Document))).one()
+        original = (
+            await s.scalars(
+                select(SourceObservation).where(SourceObservation.record_type == "transaction")
+            )
+        ).one()
+        assert await append_category_supplement(s, original, supplied)
+
+    async def modify(**fields):
+        replies["/transactions/sync"] = lambda _: httpx.Response(
+            200, json=page(modified=[transaction(**fields)])
+        )
+        await plaid.poll_plaid_stream(stream)
+        detail = (await client.get(f"/api/documents/{doc.id}")).json()
+        return detail["source_meta"].get("plaid_transaction_categories", {})
+
+    # Equal provider facts confirm the already visible supplement; omissions do not withdraw it.
+    assert await modify(**supplied) == supplied
+    assert await modify() == supplied
+    assert await modify(merchant_category_code=None) == {
+        "personal_finance_category": {"primary": "TRAVEL"}
+    }
+    assert await modify(merchant_category_code=None) == {
+        "personal_finance_category": {"primary": "TRAVEL"}
+    }
+    async with async_session() as s, s.begin():
+        assert not await append_category_supplement(s, original, supplied)
+        persisted = await s.get(Document, doc.id)
+        assert persisted.evidence_generation == doc.evidence_generation
+        assert persisted.source_meta["source_observation_id"] == original.id
+        assert await s.scalar(select(func.count()).select_from(EvidenceVersion)) == 1
+        supplements = (
+            await s.scalars(
+                select(SourceObservation)
+                .where(SourceObservation.record_type == SUPPLEMENT_TYPE)
+                .order_by(SourceObservation.id)
+            )
+        ).all()
+        assert len(supplements) == 2
+        assert supplements[0].payload["merchant_category_code"] == "0123"
+        assert supplements[1].payload["withdrawn"] == ["merchant_category_code"]
+
+    assert await modify(personal_finance_category=None) == {}
+    assert await modify() == {}
+    # A fresh non-null value from ordinary sync supersedes the prior explicit withdrawal.
+    assert await modify(merchant_category_code="0042") == {"merchant_category_code": "0042"}
+    async with async_session() as s:
+        assert (await s.get(Document, doc.id)).evidence_generation != doc.evidence_generation
+        assert await s.scalar(select(func.count()).select_from(EvidenceVersion)) == 2

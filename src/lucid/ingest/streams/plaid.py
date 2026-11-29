@@ -9,10 +9,12 @@ from lucid.activity.recording import observe, outcome, sync
 from lucid.db import async_session
 from lucid.ingest.acquire import AcquiredContent
 from lucid.ingest.policy import require_processing_policy
+from lucid.ingest.service import update_document_source_meta
 from lucid.ingest.streams import plaid_client as plaid
 from lucid.models.knowledge import Document, DocumentStatus, Stream
 from lucid.secrets import reveal_encrypted_secret
-from lucid.streams.observations import bind_observation, store_observation
+from lucid.streams.observations import bind_observation, latest_observation, store_observation
+from lucid.streams.plaid_categories import reconcile_category_modification
 from lucid.streams.service import (
     disable_stream_immediately,
     record_stream_failure,
@@ -69,6 +71,9 @@ def transaction_content(facts, account):
                 )
             },
         )
+        for field in plaid.CATEGORY_FIELDS:
+            if field in facts:
+                structured[field] = facts[field]
         parts = (TextPart(id="description", text=description, pointer="/description"),)
     return AcquiredContent(
         raw_bytes=f"# {title}\n\n{body}".encode(),
@@ -82,8 +87,13 @@ def transaction_content(facts, account):
     )
 
 
-async def save_transaction(stream, account, facts):
+async def save_transaction(stream, account, facts, withdrawn=None):
     external_id = f"{account['id']}:{facts['transaction_id']}"
+    if withdrawn is not None:
+        previous = await latest_observation(stream.id, "transaction", external_id)
+        if previous is not None:
+            async with async_session() as session, session.begin():
+                facts = await reconcile_category_modification(session, previous, facts, withdrawn)
     observation = await store_observation(stream.id, "transaction", external_id, facts)
     async with async_session() as session:
         doc = await session.scalar(
@@ -112,7 +122,14 @@ async def save_transaction(stream, account, facts):
     from lucid.understanding.plaid_scope import capture_analysis
 
     with capture_analysis(stream):
-        doc_id = await upsert_stream_item(acquired, "plaid", stream.id, external_id)
+        if doc and doc.status == DocumentStatus.ready and doc.raw_content == acquired.raw_bytes:
+            # Version changed source facts without rebuilding unchanged text and embeddings.
+            await update_document_source_meta(
+                doc.id, {**(doc.source_meta or {}), **acquired.meta}, acquired=acquired
+            )
+            doc_id = doc.id
+        else:
+            doc_id = await upsert_stream_item(acquired, "plaid", stream.id, external_id)
     async with async_session() as session:
         plaid.require(
             await session.scalar(select(Document.status).where(Document.id == doc_id))
@@ -198,8 +215,8 @@ async def poll_accounts(stream):
             state["balance_checked_at"] = datetime.now(UTC).isoformat()
             changes, next_cursor, status = await plaid.sync_batch(token, key, state.get("cursor"))
             observe("discovered", len(changes))
-            for facts in changes:
-                await save_transaction(stream, account, facts)
+            for change in changes:
+                await save_transaction(stream, account, change.facts, change.withdrawn)
             # Only advance after every document and observation is durable.
             state.update(cursor=next_cursor, update_status=status)
             state.pop("error", None)

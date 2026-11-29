@@ -96,6 +96,13 @@ async def get_document(document_id: uuid.UUID) -> DocumentDetail | None:
         doc = (await session.execute(stmt)).scalar_one_or_none()
         if doc is None:
             return None
+        source_meta = dict(doc.source_meta or {})
+        if doc.source.name == "plaid" and doc.stream_id and doc.external_id:
+            from lucid.streams.plaid_categories import current_categories
+
+            categories = await current_categories(session, doc)
+            if categories:
+                source_meta["plaid_transaction_categories"] = categories
         return DocumentDetail(
             document_id=doc.id,
             title=doc.title,
@@ -109,7 +116,7 @@ async def get_document(document_id: uuid.UUID) -> DocumentDetail | None:
             external_id=doc.external_id,
             created_at=doc.created_at,
             updated_at=doc.updated_at,
-            source_meta=doc.source_meta or {},
+            source_meta=source_meta,
             url=doc.url,
         )
 

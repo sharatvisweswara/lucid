@@ -17,6 +17,7 @@ _ENDPOINTS = {
     "/accounts/get",
     "/institutions/get_by_id",
     "/transactions/sync",
+    "/transactions/get",
     "/link/token/create",
     "/item/public_token/exchange",
 }
@@ -231,6 +232,35 @@ async def get_accounts(token, item_id):
     )
 
 
+CATEGORY_FIELDS = ("personal_finance_category", "merchant_category_code")
+
+
+@dataclass(frozen=True)
+class TransactionChange:
+    facts: dict
+    # Only an explicit null in a modification withdraws a previously supplied category.
+    withdrawn: frozenset[str] | None = None
+
+
+def transaction_categories(row):
+    """Keep Plaid's supplied classification separate from Lucid-generated facts."""
+    fields = {}
+    category = row.get("personal_finance_category")
+    if category is not None:
+        require(isinstance(category, dict))
+        category = {
+            name: string(category[name], nullable=True)
+            for name in ("primary", "detailed", "confidence_level", "version")
+            if name in category
+        }
+        if any(value is not None for value in category.values()):
+            fields["personal_finance_category"] = category
+    if row.get("merchant_category_code") is not None:
+        fields["merchant_category_code"] = string(row["merchant_category_code"])
+    # Omitting unavailable fields keeps uncategorized legacy fingerprints stable.
+    return fields
+
+
 def transaction(row, account_id):
     require(isinstance(row, dict) and row.get("account_id") == account_id)
     require(type(row.get("pending")) is bool)
@@ -248,6 +278,7 @@ def transaction(row, account_id):
         "pending_transaction_id": identifier(row["pending_transaction_id"])
         if row.get("pending_transaction_id")
         else None,
+        **transaction_categories(row),
         "provider_amount": amount,
         "account_holder_amount": format(Decimal(amount).copy_negate(), "f"),
         "currency": currency(row.get("iso_currency_code")),
@@ -282,13 +313,24 @@ async def sync_batch(token, account_id, start):
                         key = identifier(row.get("transaction_id"))
                         if operation == "removed":
                             require(row.get("account_id", account_id) == account_id)
-                            changes[key] = {
-                                "transaction_id": key,
-                                "account_id": account_id,
-                                "status": "removed",
-                            }
+                            changes[key] = TransactionChange(
+                                {
+                                    "transaction_id": key,
+                                    "account_id": account_id,
+                                    "status": "removed",
+                                }
+                            )
                         else:
-                            changes[key] = transaction(row, account_id)
+                            withdrawn = (
+                                frozenset(
+                                    k for k in CATEGORY_FIELDS if k in row and row[k] is None
+                                )
+                                if operation == "modified"
+                                else None
+                            )
+                            changes[key] = TransactionChange(
+                                transaction(row, account_id), withdrawn
+                            )
                 require(type(result.get("has_more")) is bool)
                 next_cursor = result.get("next_cursor")
                 # An initial read before the first pull may return an empty cursor.
