@@ -1,11 +1,9 @@
-export type ScheduleBasis = "captured" | "received" | "posted" | "source";
 export interface ScheduleDefinition {
   name: string;
   prompt: string;
   cron: string;
   timezone: string;
   profile_id: string;
-  scope: { stream_ids: string[]; account_ids: string[]; time_basis: ScheduleBasis };
   window: "previous_day" | "previous_week";
   allow_hosted: boolean;
 }
@@ -28,15 +26,6 @@ export interface ScheduleProfile {
   available: boolean;
   status?: string;
   message?: string | null;
-}
-export interface ScheduleSource {
-  id: string;
-  title: string;
-  kind: string;
-  enabled: boolean;
-  local_only: boolean;
-  last_success_at: string | null;
-  accounts: { id: string; name: string }[];
 }
 export interface ScheduleRun {
   id: string;
@@ -86,7 +75,6 @@ export function createSchedulesApi(request: Request) {
   return {
     list: () => request<Items<Schedule>>("/schedules"),
     profiles: () => request<Items<ScheduleProfile> & {default_profile_id?: string | null}>("/schedules/profiles"),
-    sources: () => request<Items<ScheduleSource>>("/schedules/sources"),
     preview: (cron: string, timezone: string) =>
       post<{ occurrences: string[] }>("/schedules/preview", { cron, timezone }),
     create: (draft: ScheduleDefinition) => post<Schedule>("/schedules", draft),

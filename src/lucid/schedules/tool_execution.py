@@ -195,7 +195,12 @@ async def run(
     )
     coverage["partial"] |= bool(coverage["omitted_count"])
     if coverage["eligible_count"] == 0:
-        answer, citations = "No eligible records were available for this window.", []
+        answer = (
+            "No matching cleared nonfinancial records were read for this window."
+            if coverage.get("hosted_nonfinancial_only")
+            else "No eligible records were available for this window."
+        )
+        citations = []
     else:
         content = reply.get("content")
         if not isinstance(content, str) or any(

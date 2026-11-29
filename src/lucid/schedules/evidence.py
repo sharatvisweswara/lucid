@@ -7,7 +7,7 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import and_, func, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy import text as sql_text
 
 from lucid.db import async_session
@@ -23,12 +23,53 @@ def _digest(text):
     return hashlib.sha256(text.encode()).hexdigest()
 
 
+def connected_accounts(stream):
+    """Pausing acquisition retains local history; revoked bank access drops the grant."""
+    from lucid.ingest.streams.plaid import PAUSE_REASONS
+
+    if stream.last_error in {PAUSE_REASONS["item_removed"], PAUSE_REASONS["authentication"]}:
+        return ()
+    states = (stream.cursor or {}).get("accounts") or {}
+    return [
+        key
+        for key in (stream.config or {}).get("account_ids") or ()
+        if (states.get(key) or {}).get("error")
+        not in {"account_unavailable", "item_removed", "authentication"}
+    ]
+
+
+async def automatic_scope(session, *, hosted):
+    """Freeze one occurrence’s roster. Private connectors and standalone uploads stay local."""
+    from lucid.ingest.policy import FINANCIAL_SOURCES
+    from lucid.schedules.schemas import account_ref
+
+    streams = await session.scalars(select(Stream).order_by(Stream.created_at, Stream.id))
+    ids, accounts = [], []
+    for stream in streams:
+        if hosted and stream.kind.value in FINANCIAL_SOURCES:
+            continue
+        if stream.kind.value == "plaid":
+            keys = connected_accounts(stream)
+            if not keys:
+                continue
+            accounts.extend(account_ref(stream.id, k) for k in keys)
+        ids.append(str(stream.id))
+    return {
+        "automatic": True,
+        "stream_ids": ids,
+        "account_ids": accounts,
+        "time_basis": "source",
+        "local_library": not hosted,
+        "hosted_nonfinancial_only": hosted,
+    }
+
+
 async def admitted_streams(session, scope):
     from lucid.schedules.schemas import account_ref
 
     ids = {uuid.UUID(str(v)) for v in scope["stream_ids"]}
     streams = list(await session.scalars(select(Stream).where(Stream.id.in_(ids))))
-    if not ids or len(streams) != len(ids):
+    if (not ids and not scope.get("automatic")) or len(streams) != len(ids):
         raise ScheduleExecutionError("source_unavailable")
     basis = scope["time_basis"]
     kinds = {s.kind.value for s in streams}
@@ -40,11 +81,7 @@ async def admitted_streams(session, scope):
     allowed = {}
     for s in streams:
         if s.kind.value == "plaid":
-            allowed[s.id] = {
-                a
-                for a in (s.config or {}).get("account_ids", ())
-                if account_ref(s.id, a) in selected
-            }
+            allowed[s.id] = {a for a in connected_accounts(s) if account_ref(s.id, a) in selected}
     current = {account_ref(s, a) for s, accounts in allowed.items() for a in accounts}
     if current != selected or any(not v for v in allowed.values()):
         raise ScheduleExecutionError("account_scope_changed")
@@ -281,7 +318,11 @@ async def capture(snapshot, start, end):
 async def check_access(session, snapshot, manifest):
     """Recheck scope even for an old transcript whose answer has no visible citations."""
     streams, accounts = await admitted_streams(session, snapshot["scope"])
-    restricted = any(s.kind.value in {"plaid", "privacy", "teller"} for s in streams)
+    # Local uploads are never released to hosted scheduling models.
+    local_library = bool(snapshot["scope"].get("local_library"))
+    restricted = local_library or any(
+        s.kind.value in {"plaid", "privacy", "teller"} for s in streams
+    )
     if not manifest:
         return restricted
     expected = {uuid.UUID(r["id"]): r for r in manifest["records"]}
@@ -291,7 +332,10 @@ async def check_access(session, snapshot, manifest):
             Document.id, Document.stream_id, Document.source_meta, Document.evidence_generation
         ).where(
             Document.id.in_(expected),
-            Document.stream_id.in_(allowed),
+            or_(
+                Document.stream_id.in_(allowed),
+                Document.stream_id.is_(None) if local_library else False,
+            ),
             Document.status == DocumentStatus.ready,
             Document.archived_at.is_(None),
         )

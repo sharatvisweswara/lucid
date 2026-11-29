@@ -14,7 +14,7 @@ from lucid.models.knowledge import (
     ScheduledAIRun,
     Stream,
 )
-from lucid.schedules import calendar
+from lucid.schedules import calendar, evidence
 from lucid.schedules.activity import emit_run_activity
 from lucid.schedules.schemas import Definition, account_ref
 from lucid.streams.plaid_display import selected_accounts
@@ -76,42 +76,17 @@ async def definition_snapshot(s, body, previous=None):
             profile = await new_general_profile(body.profile_id)
     except ValueError:
         fail("profile_unavailable", "Choose a configured chat model.", 422)
-    rows = [
-        source_view(row)
-        for row in await s.scalars(select(Stream).where(Stream.id.in_(body.scope.stream_ids)))
-    ]
-    if len(rows) != len(body.scope.stream_ids):
-        fail("source_unavailable", "One or more selected sources are unavailable.", 422)
-    if (not profile["local"]) and (not body.allow_hosted or any(r["local_only"] for r in rows)):
-        fail(
-            "local_model_required",
-            "Choose a local model for private sources, or opt into hosted inference.",
-            422,
-        )
-    wanted = set(body.scope.account_ids)
-    valid = {a["id"] for row in rows for a in row["accounts"]}
-    if not wanted <= valid:
-        fail("invalid_account", "Select accounts from the chosen sources.", 422)
-    basis = body.scope.time_basis
-    if basis not in {"posted", "source"} and (
-        wanted or any(row["kind"] == "plaid" for row in rows)
-    ):
-        fail("invalid_scope", "Select posting dates and accounts for Plaid transactions.", 422)
-    if (basis == "posted" and any(row["kind"] != "plaid" for row in rows)) or any(
-        not any(a["id"] in wanted for a in row["accounts"])
-        for row in rows
-        if row["kind"] == "plaid"
-    ):
-        fail(
-            "invalid_scope", "Posting dates require selected Plaid accounts for each source.", 422
-        )
-    if basis == "received" and any(row["kind"] != "email" for row in rows):
-        fail("invalid_scope", "Receipt dates require email sources.", 422)
+    # Hosted permission is explicit and applies only to a positively cleared, nonfinancial
+    # projection. The ordinary restrict-to-local check remains mandatory on the resolved scope.
+    scope = await evidence.automatic_scope(s, hosted=not profile["local"])
+    restricted = await evidence.check_access(s, {"scope": scope}, None)
+    if not profile["local"] and (restricted or not body.allow_hosted):
+        fail("local_model_required", "Choose a local model or opt into hosted inference.", 422)
     return {**spec, "profile": profile}
 
 
 def view(schedule):
-    definition = {k: v for k, v in schedule.definition.items() if k != "profile"}
+    definition = {k: v for k, v in schedule.definition.items() if k not in {"profile", "scope"}}
     return {
         **definition,
         "id": schedule.id,
@@ -199,21 +174,26 @@ async def new_run(
 ):
     from lucid.chat.turns import create_scheduled_turn
 
+    # A changed default is resolved once per new run. Retries and continuations use the
+    # stored snapshot and never pass through this step. A hosted model may only get the
+    # nonfinancial projection and must have an explicit saved hosted-processing opt-in.
     if snapshot["profile_id"] == "default":
         from lucid.model_routing import pinned, resolve_step
 
-        streams = await s.scalars(
-            select(Stream).where(Stream.id.in_(snapshot["scope"]["stream_ids"]))
-        )
-        restricted = any(source_view(row)["local_only"] for row in streams)
         try:
             cfg = await resolve_step(
-                "schedules", session=s, local_only=restricted or not snapshot.get("allow_hosted")
+                "schedules", session=s, local_only=not snapshot.get("allow_hosted")
             )
             choice = pinned(cfg)
             snapshot = {**snapshot, "profile_id": choice["id"], "profile": choice}
         except ValueError:
             skipped = {**(skipped or {}), "reason": "model_configuration_changed"}
+    # Enforce admission on the *actual pinned roster and model* immediately before persisting.
+    scope = await evidence.automatic_scope(s, hosted=not snapshot["profile"]["local"])
+    restricted = await evidence.check_access(s, {"scope": scope}, None)
+    if not snapshot["profile"]["local"] and (restricted or not snapshot.get("allow_hosted")):
+        fail("local_model_required", "Private sources require a local model.", 422)
+    snapshot = {**snapshot, "scope": scope}
     id = uuid4()
     start, end = calendar.bounds(when, snapshot["timezone"], snapshot["window"])
     r = ScheduledAIRun(
@@ -279,7 +259,15 @@ async def manual(key, *, schedule_id=None, draft=None):
         )
         existing = await s.scalar(select(ScheduledAIRun).where(ScheduledAIRun.request_key == key))
         if existing is not None:
-            if existing.request_hash != digest:
+            valid_digests = {digest}
+            if draft is not None and draft.scope is not None:
+                # An older client may resend a pre-upgrade test request using the same key.
+                prior = {
+                    **draft.model_dump(mode="json"),
+                    "scope": draft.scope.model_dump(mode="json"),
+                }
+                valid_digests.add(fingerprint({"schedule": None, "draft": prior}))
+            if existing.request_hash not in valid_digests:
                 fail("key_conflict", "That request key already identifies another run.")
             return run_view(existing)
         schedule = await one_schedule(s, schedule_id, True) if schedule_id else None

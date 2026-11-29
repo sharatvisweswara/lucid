@@ -127,7 +127,7 @@ async def test_prompt_driven_cross_source_reads_and_continuation(monkeypatch):
                 if follow
                 else [
                     ("list_sources", {}),
-                    ("search_records", {"kind": "plaid", "currency": "USD"}),
+                    ("search_records", {"kind": "plaid", "currency": "USD", "query": "Marigold"}),
                     (
                         "correlate_records",
                         {"reference": 1, "relation": "merchant", "source": "source_1"},
@@ -241,7 +241,7 @@ async def test_prompt_driven_cross_source_reads_and_continuation(monkeypatch):
             first = await s.get(ChatMessage, saved.assistant_message_id)
             assert len(first.citations) == 2 and len(first.tool_trace) == 4
             assert (
-                saved.coverage["eligible_count"] == 3
+                saved.coverage["eligible_count"] == 5
                 and saved.coverage["reviewed_count"] == 2
                 and saved.coverage["partial"]
             )

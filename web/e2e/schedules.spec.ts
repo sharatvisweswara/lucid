@@ -6,26 +6,6 @@ import type { Schedule, ScheduleDefinition, ScheduleRun } from "../src/data/sche
 
 const times = ["2026-11-01T08:30:00Z", "2026-11-08T09:30:00Z", "2026-11-15T09:30:00Z"];
 const now = "2026-10-30T12:00:00Z";
-const email = {
-  id: "42000000-0000-4000-8000-000000000001",
-  kind: "email",
-  title: "Fixture mailbox",
-  enabled: true,
-  local_only: false,
-  last_success_at: now,
-  accounts: [],
-};
-const bank = {
-  ...email,
-  id: "42000000-0000-4000-8000-000000000002",
-  kind: "plaid",
-  title: "Fixture credit union",
-  local_only: true,
-  accounts: [
-    { id: "local-ref-1", name: "Checking" },
-    { id: "local-ref-2", name: "Savings" },
-  ],
-};
 const profiles = [
   { id: "chat", label: "Local chat", model: "fixture-local", local: true, available: true },
   { id: "external", label: "Hosted chat", model: "fixture-hosted", local: false, available: true },
@@ -47,6 +27,7 @@ for (const appearance of ["light", "dark"] as const)
     let saved: Schedule | null = null;
     const runs = new Map<string, ScheduleRun>();
     let submitted: ScheduleDefinition | undefined;
+    let sourceRequests = 0;
     let acceptedRevision: string | undefined;
     const keys: string[] = [];
     const capabilities = { triage: true, handled_state: true, dev_streams: false, graph_viz: false };
@@ -138,7 +119,10 @@ for (const appearance of ["light", "dark"] as const)
         });
       }
       if (endpoint === "/api/schedules/profiles") return json({ items: profiles });
-      if (endpoint === "/api/schedules/sources") return json({ items: [bank, email] });
+      if (endpoint === "/api/schedules/sources") {
+        sourceRequests += 1;
+        return route.fulfill({ status: 503, json: {} });
+      }
       if (endpoint === "/api/schedules/preview") {
         if (req.postDataJSON().cron === "bad")
           return route.fulfill({
@@ -148,13 +132,14 @@ for (const appearance of ["light", "dark"] as const)
         return json({ occurrences: times });
       }
       if (endpoint === "/api/schedules" && req.method() === "GET")
-        return json({ items: saved ? [saved] : [] });
+        return json({ items: saved ? [{ ...saved, scope: { stream_ids: ["legacy-mailbox"], account_ids: [], time_basis: "received" } }] : [] });
       if (
         endpoint === "/api/schedules" ||
         (endpoint === "/api/schedules/schedule-1" && req.method() === "PUT")
       ) {
         if (req.method() === "PUT") acceptedRevision = req.headers()["if-match"];
         const definition = req.postDataJSON() as ScheduleDefinition;
+        expect(definition).not.toHaveProperty("scope");
         saved = {
           ...definition,
           id: "schedule-1",
@@ -241,27 +226,17 @@ for (const appearance of ["light", "dark"] as const)
     await expect(page.getByRole("heading", { name: "Schedules", exact: true })).toBeVisible();
     await page.getByRole("button", { name: "New schedule", exact: true }).click();
     await page.getByRole("button", { name: "Compare receipts and postings" }).click();
-    await expect(page.getByLabel("Date used")).toHaveValue("source");
-    await page.getByRole("checkbox", { name: "Fixture mailbox" }).check();
-    await page.getByRole("checkbox", { name: "Fixture credit union" }).check();
-    await expect(page.getByRole("button", { name: "Test run" })).toBeDisabled();
-    await page.getByRole("checkbox", { name: "Checking", exact: true }).check();
+    await expect(page.getByRole("combobox", { name: "Window", exact: true })).toHaveValue("previous_week");
+    await expect(page.getByText("Lucid automatically finds relevant records across your sources for this window.")).toBeVisible();
+    await expect(page.getByLabel("Date used")).toHaveCount(0);
+    await expect(page.getByRole("group", { name: "Sources", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "New schedule" }).getByRole("checkbox")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Test run" })).toBeEnabled();
-    await expect(page.getByRole("option", { name: /Hosted chat/ })).toHaveJSProperty("disabled", true);
-    await page.getByRole("button", { name: "Transactions to review", exact: true }).click();
-    await expect(page.getByRole("option", { name: /Hosted chat/ })).toHaveJSProperty("disabled", true);
-    await expect(page.getByRole("button", { name: "Save schedule" })).toBeDisabled();
-    const account = page.getByLabel("Checking", { exact: true });
-    await account.focus();
-    await account.press("Space");
-    await expect(account).toBeChecked();
+    await expect(page.getByRole("option", { name: /Hosted chat/ })).toBeEnabled();
     if (process.env.E2E_SCREENSHOT_DIR) {
       await mkdir(process.env.E2E_SCREENSHOT_DIR, { recursive: true });
-      await page.getByRole("group", { name: "Evidence", exact: true }).screenshot({
-        path: path.join(process.env.E2E_SCREENSHOT_DIR, `schedule-evidence-${appearance}.png`),
-      });
+      await page.screenshot({ path: path.join(process.env.E2E_SCREENSHOT_DIR, `schedule-automatic-${appearance}.png`) });
     }
-    await expect(page.getByRole("button", { name: "Save schedule" })).toBeEnabled();
     await page.getByRole("button", { name: "Morning email brief", exact: true }).click();
     await page.getByLabel("Model profile").selectOption("external");
     await expect(page.getByRole("button", { name: "Save schedule" })).toBeDisabled();
@@ -280,10 +255,13 @@ for (const appearance of ["light", "dark"] as const)
     await expect(page.getByText("The worker is preparing evidence or generating the answer.")).toBeVisible();
     runs.get("run-test")!.status = "succeeded";
     await expect(page.getByRole("region", { name: "Run details" })).toContainText("Completed");
-    expect(submitted?.scope).toEqual({ stream_ids: [email.id], account_ids: [], time_basis: "received" });
+    expect(submitted).not.toHaveProperty("scope");
     expect(submitted?.allow_hosted).toBe(false);
     await page.getByRole("button", { name: "Save schedule" }).click();
+    await expect(page.getByText("Automatic", { exact: true })).toBeVisible();
+    await page.reload();
     await page.getByRole("button", { name: "Edit", exact: true }).click();
+    await expect(page.getByLabel("Date used")).toHaveCount(0);
     await page.getByLabel("Name", { exact: true }).fill("My weekly review");
     await page.getByRole("button", { name: "Save schedule" }).click();
     await expect(page.getByRole("heading", { name: "My weekly review" })).toBeVisible();
@@ -322,4 +300,5 @@ for (const appearance of ["light", "dark"] as const)
     await expect(page.getByRole("region", { name: "Run details" })).toBeVisible();
     expect(await page.locator("vite-error-overlay").count()).toBe(0);
     expect(errors).toEqual([]);
+    expect(sourceRequests).toBe(0);
   });

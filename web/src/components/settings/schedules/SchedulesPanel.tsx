@@ -40,13 +40,6 @@ function Schedules({ api }: { api: SchedulesApi }) {
     staleTime: 30000,
     retry: false,
   });
-  const sources = useQuery({
-    queryKey: ["schedules", "sources"],
-    queryFn: () => api.sources(),
-    enabled: editing || !!search.schedule,
-    staleTime: 15000,
-    retry: false,
-  });
   const selected = list.data?.items.find((s) => s.id === search.schedule);
   function view(schedule?: string, scheduleView?: string, run?: string) {
     patch({ schedule, scheduleView, run });
@@ -88,17 +81,11 @@ function Schedules({ api }: { api: SchedulesApi }) {
       </div>
     );
   if (editing) {
-    if (profiles.isError || sources.isError)
+    if (profiles.isError)
       return (
         <div role="alert" className="space-y-2">
-          <p>{(profiles.error || sources.error)?.message || "Could not load models and sources."}</p>
-          <Button
-            variant="outline"
-            onClick={() => {
-              void profiles.refetch();
-              void sources.refetch();
-            }}
-          >
+          <p>{profiles.error.message}</p>
+          <Button variant="outline" onClick={() => void profiles.refetch()}>
             Try again
           </Button>
           <Button variant="ghost" onClick={() => view(selected?.id)}>
@@ -106,7 +93,7 @@ function Schedules({ api }: { api: SchedulesApi }) {
           </Button>
         </div>
       );
-    if (!profiles.data || !sources.data) return <p role="status">Loading models and sources…</p>;
+    if (!profiles.data) return <p role="status">Loading models…</p>;
     return (
       <div className="max-w-2xl">
         <ScheduleEditor
@@ -115,7 +102,6 @@ function Schedules({ api }: { api: SchedulesApi }) {
           schedule={selected}
           profiles={profiles.data.items}
           defaultProfileId={profiles.data.default_profile_id}
-          sources={sources.data.items}
           onSaved={saved}
           onClose={() => view(selected?.id)}
         />
@@ -133,14 +119,6 @@ function Schedules({ api }: { api: SchedulesApi }) {
         api={api}
         schedule={selected}
         modelName={modelName}
-        sourceNames={sources.data?.items
-          .filter((source) => selected.scope.stream_ids.includes(source.id))
-          .map((source) => {
-            const accounts = source.accounts.filter((a) => selected.scope.account_ids.includes(a.id));
-            return accounts.length
-              ? `${source.title} (${accounts.map((a) => a.name).join(", ")})`
-              : source.title;
-          })}
         onEdit={() => view(selected.id, "edit")}
         onBack={() => view()}
         onRun={(id) => view(selected.id, undefined, id)}
@@ -193,7 +171,6 @@ function SchedulePage({
   api,
   schedule,
   modelName,
-  sourceNames,
   onEdit,
   onBack,
   onUpdated,
@@ -202,7 +179,6 @@ function SchedulePage({
   api: SchedulesApi;
   schedule: Schedule;
   modelName?: string;
-  sourceNames?: string[];
   onEdit: () => void;
   onBack: () => void;
   onUpdated: (item: Schedule) => void;
@@ -247,19 +223,12 @@ function SchedulePage({
           </div>
           <div>
             <dt className="inline font-semibold">Sources </dt>
-            <dd className="inline break-words">
-              {sourceNames?.join(", ") || `${schedule.scope.stream_ids.length} selected`}
-            </dd>
+            <dd className="inline">Automatic</dd>
           </div>
           <div>
-            <dt className="inline font-semibold">Evidence </dt>
+            <dt className="inline font-semibold">Window </dt>
             <dd className="inline">
-              {schedule.window === "previous_day" ? "Previous calendar day" : "Previous Monday–Sunday"} ·{" "}
-              {schedule.scope.time_basis === "source" ? "Date by source" : schedule.scope.time_basis === "posted"
-                ? "Posting date"
-                : schedule.scope.time_basis === "received"
-                  ? "Email receipt time"
-                  : "Capture time"}
+              {schedule.window === "previous_day" ? "Previous calendar day" : "Previous Monday–Sunday"}
             </dd>
           </div>
         </dl>

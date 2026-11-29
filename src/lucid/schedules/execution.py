@@ -35,6 +35,12 @@ def summary(snapshot, manifest):
         .date()
     )
     c = manifest["coverage"]
+    if c.get("hosted_nonfinancial_only"):
+        return (
+            f"{first} through {last} ({snapshot['timezone']}). "
+            f"Reviewed {c['reviewed_count']} records. Hosted runs cover cleared nonfinancial "
+            "records only. Use a local model to include private sources."
+        )
     text = (
         f"{first} through {last} ({snapshot['timezone']}). "
         f"Reviewed {c['reviewed_count']} of {c['eligible_count']} eligible records."
@@ -58,7 +64,11 @@ def summary(snapshot, manifest):
         text += (
             f" {c['duplicate_candidates']} possible duplicate pairs among the reviewed postings."
         )
-    syncs = [source["last_success"] or "unknown" for source in manifest["sources"]]
+    syncs = [
+        source["last_success"] or "unknown"
+        for source in manifest["sources"]
+        if source.get("kind") != "library"
+    ]
     if syncs:
         text += (
             " Last successful source sync"

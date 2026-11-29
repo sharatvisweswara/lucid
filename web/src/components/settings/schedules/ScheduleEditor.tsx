@@ -5,11 +5,9 @@ import { idempotencyKey } from "@/data/requestKey";
 import { Button } from "@/components/ui/button";
 import type {
   Schedule,
-  ScheduleBasis,
   ScheduleDefinition,
   ScheduleProfile,
   ScheduleRun,
-  ScheduleSource,
   SchedulesApi,
 } from "@/data/schedules";
 import { makeCron, readCron, scheduleTime, weekdays, type Frequency, type Recurrence } from "./recurrence";
@@ -27,35 +25,20 @@ const examples = {
       "Summarize email received yesterday in my captured mailboxes. Group decisions, deadlines and unanswered questions. Cite each message.",
     cron: "0 7 * * *",
     window: "previous_day",
-    basis: "received",
   },
   receipts: {
     name: "Receipts and bank postings",
-    prompt: "Compare receipts in the selected mailboxes with posted transactions from the selected accounts. Cite both sides of each likely match and explain any unresolved differences.",
-    cron: "0 8 * * 1", window: "previous_week", basis: "source",
+    prompt: "Compare my emailed receipts with posted bank transactions. Cite both sides of each likely match and explain any unresolved differences.",
+    cron: "0 8 * * 1", window: "previous_week",
   },
   finance: {
     name: "Transactions to review",
     prompt:
-      "Flag possible duplicate posted transactions on the same selected account with matching currency, amount and merchant within two days. Cite both records and explain other possible explanations.",
+      "Flag possible duplicate posted transactions on the same account with matching currency, amount and merchant within two days. Cite both records and explain other possible explanations.",
     cron: "0 8 * * 1",
     window: "previous_week",
-    basis: "posted",
   },
 } as const;
-
-function toggleId(ids: string[], id: string) {
-  return ids.includes(id) ? ids.filter((item) => item !== id) : [...ids, id];
-}
-
-function supportsBasis(source: ScheduleSource, basis: ScheduleBasis) {
-  if (basis === "source") return true;
-  return basis === "captured"
-    ? source.kind !== "plaid"
-    : basis === "received"
-      ? source.kind === "email"
-      : source.kind === "plaid";
-}
 
 function blank(profileId: string): ScheduleDefinition {
   return {
@@ -64,28 +47,26 @@ function blank(profileId: string): ScheduleDefinition {
     cron: "0 7 * * *",
     timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
     profile_id: profileId,
-    scope: { stream_ids: [], account_ids: [], time_basis: "captured" },
     window: "previous_day",
     allow_hosted: false,
   };
 }
 
 function definition(schedule: Schedule): ScheduleDefinition {
-  const { name, prompt, cron, timezone, profile_id, scope, window, allow_hosted } = schedule;
-  return { name, prompt, cron, timezone, profile_id, scope, window, allow_hosted };
+  const { name, prompt, cron, timezone, profile_id, window, allow_hosted } = schedule;
+  return { name, prompt, cron, timezone, profile_id, window, allow_hosted };
 }
 
 interface Props {
   api: SchedulesApi;
   schedule?: Schedule;
-  sources: ScheduleSource[];
   profiles: ScheduleProfile[];
   defaultProfileId?: string | null;
   onSaved: (value: Schedule) => void;
   onClose: () => void;
 }
 
-export function ScheduleEditor({ api, schedule, sources, profiles, defaultProfileId, onSaved, onClose }: Props) {
+export function ScheduleEditor({ api, schedule, profiles, defaultProfileId, onSaved, onClose }: Props) {
   const [original] = useState(schedule);
   const [draft, setDraft] = useState(() =>
     original ? definition(original) : blank(defaultProfileId !== undefined ? "default" : profiles.find((p) => p.available && p.local)?.id ?? ""),
@@ -95,21 +76,10 @@ export function ScheduleEditor({ api, schedule, sources, profiles, defaultProfil
   const [testRequest, setTestRequest] = useState<{ fingerprint: string; key: string } | null>(null);
   const [previewPair, setPreviewPair] = useState([draft.cron, draft.timezone]);
   const prefix = useId();
-  const selectedSources = sources.filter((s) => draft.scope.stream_ids.includes(s.id));
-  const eligibleSources = sources.filter((s) => supportsBasis(s, draft.scope.time_basis));
-  const requiresLocal = selectedSources.some(
-    (s) => s.local_only || s.kind === "plaid" || s.kind === "privacy",
-  );
   const inherited = draft.profile_id === "default";
   const defaultProfile = profiles.find((p) => p.id === defaultProfileId);
   const chosenProfile = inherited ? defaultProfile : profiles.find((p) => p.id === draft.profile_id);
-  const profileAllowed =
-    chosenProfile?.available && (chosenProfile.local || (!requiresLocal && draft.allow_hosted));
-  const allAccountsSelected =
-    selectedSources.filter((s) => s.kind === "plaid").every((s) => s.accounts.some((a) => draft.scope.account_ids.includes(a.id)));
-  const allSourcesAvailable =
-    selectedSources.length === draft.scope.stream_ids.length &&
-    selectedSources.every((s) => supportsBasis(s, draft.scope.time_basis));
+  const profileAllowed = chosenProfile?.available && (chosenProfile.local || draft.allow_hosted);
   useEffect(() => {
     const timer = setTimeout(() => setPreviewPair([draft.cron, draft.timezone.trim()]), 260);
     return () => clearTimeout(timer);
@@ -128,9 +98,6 @@ export function ScheduleEditor({ api, schedule, sources, profiles, defaultProfil
     draft.name.trim() &&
     draft.prompt.trim() &&
     profileAllowed &&
-    selectedSources.length &&
-    allSourcesAvailable &&
-    allAccountsSelected &&
     previewCurrent &&
     preview.data?.occurrences.length &&
     !preview.isError
@@ -154,35 +121,8 @@ export function ScheduleEditor({ api, schedule, sources, profiles, defaultProfil
     setRule(value);
     change("cron", makeCron(value));
   }
-  function setBasis(basis: ScheduleBasis) {
-    const remaining = selectedSources.filter((s) => supportsBasis(s, basis));
-    change("scope", {
-      time_basis: basis,
-      stream_ids: remaining.map((s) => s.id),
-      account_ids:
-        (basis === "posted" || basis === "source")
-          ? draft.scope.account_ids.filter((id) => remaining.some((s) => s.accounts.some((a) => a.id === id)))
-          : [],
-    });
-  }
-  function toggleSource(source: ScheduleSource) {
-    const stream_ids = toggleId(draft.scope.stream_ids, source.id);
-    const allowed = sources
-      .filter((s) => stream_ids.includes(s.id))
-      .flatMap((s) => s.accounts.map((a) => a.id));
-    setDraft((prior) => ({
-      ...prior,
-      allow_hosted: source.local_only ? false : prior.allow_hosted,
-      scope: {
-        ...prior.scope,
-        stream_ids,
-        account_ids: prior.scope.account_ids.filter((id) => allowed.includes(id)),
-      },
-    }));
-  }
   function applyExample(key: keyof typeof examples) {
     const example = examples[key];
-    const compatible = sources.filter((s) => supportsBasis(s, example.basis));
     setDraft((prior) => ({
       ...prior,
       name: example.name,
@@ -190,11 +130,6 @@ export function ScheduleEditor({ api, schedule, sources, profiles, defaultProfil
       cron: example.cron,
       window: example.window,
       allow_hosted: false,
-      scope: {
-        time_basis: example.basis,
-        stream_ids: compatible.length === 1 ? [compatible[0].id] : [],
-        account_ids: [],
-      },
     }));
     setRule(readCron(example.cron));
   }
@@ -265,91 +200,20 @@ export function ScheduleEditor({ api, schedule, sources, profiles, defaultProfil
             onChange={(e) => change("prompt", e.target.value)}
           />
         </label>
-        <fieldset className="space-y-3">
-          <legend className="text-body font-semibold">Evidence</legend>
-          <div className="grid gap-3 md:grid-cols-2">
-            <label className={label}>
-              Window
-              <select
-                className={input}
-                value={draft.window}
-                onChange={(e) => change("window", e.target.value as ScheduleDefinition["window"])}
-              >
-                <option value="previous_day">Previous calendar day</option>
-                <option value="previous_week">Previous Monday–Sunday</option>
-              </select>
-            </label>
-            <label className={label}>
-              Date used
-              <select
-                className={input}
-                value={draft.scope.time_basis}
-                onChange={(e) => setBasis(e.target.value as ScheduleBasis)}
-              >
-                <option value="captured">Captured by Lucid</option>
-                <option value="received">Email received</option>
-                <option value="posted">Transaction posted</option>
-                <option value="source">Date by source · combine sources</option>
-              </select>
-            </label>
-          </div>
-          <fieldset className="space-y-1.5">
-            <legend className={label}>Sources</legend>
-            {!eligibleSources.length && <p className={muted}>No connected sources match this date type.</p>}
-            {eligibleSources.map((s) => (
-              <div key={s.id} className="rounded-lg border border-border px-3 py-1">
-                <label className="flex min-h-10 items-center gap-2.5 text-body">
-                  <input
-                    type="checkbox"
-                    checked={draft.scope.stream_ids.includes(s.id)}
-                    onChange={() => toggleSource(s)}
-                  />
-                  <span className="min-w-0 break-words">
-                    {s.title}
-                    {!s.enabled && <small className="ml-2 text-muted-foreground">Sync paused</small>}
-                  </span>
-                </label>
-                {s.kind === "plaid" && draft.scope.stream_ids.includes(s.id) && (
-                  <fieldset className="mb-2 ml-5 border-l border-border pl-3">
-                    <legend className={muted}>Accounts at {s.title}</legend>
-                    {s.accounts.length ? (
-                      s.accounts.map((a) => (
-                        <label key={a.id} className="flex min-h-9 items-center gap-2 text-body-dense">
-                          <input
-                            type="checkbox"
-                            checked={draft.scope.account_ids.includes(a.id)}
-                            onChange={() =>
-                              change("scope", {
-                                ...draft.scope,
-                                account_ids: toggleId(draft.scope.account_ids, a.id),
-                              })
-                            }
-                          />
-                          {a.name}
-                        </label>
-                      ))
-                    ) : (
-                      <p className={muted}>No accounts available.</p>
-                    )}
-                  </fieldset>
-                )}
-              </div>
-            ))}
-            {!allSourcesAvailable && (
-              <p role="alert" className={muted}>
-                An original source is unavailable.{" "}
-                <button type="button" className="underline" onClick={() => setBasis(draft.scope.time_basis)}>
-                  Remove unavailable sources
-                </button>
-              </p>
-            )}
-            <p className={muted}>
-              {draft.scope.time_basis === "source" ? "Email uses verified receipt time, bank transactions use posting date, and other sources use capture time. Select the bank accounts Lucid may read." : draft.scope.time_basis === "posted"
-                ? "Choose at least one imported account at each selected bank."
-                : "Only records already captured in Lucid are included."}
-            </p>
-          </fieldset>
-        </fieldset>
+        <div className="space-y-1.5">
+          <label className={label}>
+            Window
+            <select
+              className={input}
+              value={draft.window}
+              onChange={(e) => change("window", e.target.value as ScheduleDefinition["window"])}
+            >
+              <option value="previous_day">Previous calendar day</option>
+              <option value="previous_week">Previous Monday–Sunday</option>
+            </select>
+          </label>
+          <p className={muted}>Lucid automatically finds relevant records across your sources for this window.</p>
+        </div>
         <fieldset className="space-y-2">
           <legend className="text-body font-semibold">Model</legend>
           <label className={label}>
@@ -363,7 +227,7 @@ export function ScheduleEditor({ api, schedule, sources, profiles, defaultProfil
               }}
             >
               <option value="">Choose a model</option>
-              {defaultProfileId !== undefined && <option value="default" disabled={!defaultProfile?.available || (requiresLocal && !defaultProfile.local)}>
+              {defaultProfileId !== undefined && <option value="default" disabled={!defaultProfile?.available}>
                 Use schedules default{defaultProfile ? " · " + (defaultProfile.provider ? profileName({...defaultProfile,provider:defaultProfile.provider}) : defaultProfile.model) : " · Unavailable"}
               </option>}
               {draft.profile_id && !inherited && !chosenProfile && (
@@ -372,20 +236,17 @@ export function ScheduleEditor({ api, schedule, sources, profiles, defaultProfil
                 </option>
               )}
               {profiles.filter((p) => (!p.current_only && (p.role ?? "general") === "general") || p.id === draft.profile_id).map((p) => (
-                <option key={p.id} value={p.id} disabled={!p.available || p.current_only || (p.role ?? "general") !== "general" || (requiresLocal && !p.local)}>
+                <option key={p.id} value={p.id} disabled={!p.available || p.current_only || (p.role ?? "general") !== "general"}>
                   {p.current_only && "Current · "}{p.provider ? profileName({...p,provider:p.provider}) : p.label + " · " + p.model + (p.local ? " · Local" : " · Hosted")}
                   {!p.available
                     ? " · " + profileStatus(p.status ?? "")
-                    : requiresLocal && !p.local
-                      ? " · Local model required"
-                      : ""}
+                    : ""}
                 </option>
               ))}
             </select>
           </label>
           {inherited && <p className={muted}>Each new run uses the current schedules default. Existing runs keep their chosen model.</p>}
-          {requiresLocal && <p className={muted}>These sources require a local model.</p>}
-          {!profiles.some((p) => p.available && (!requiresLocal || p.local)) && (
+          {!profiles.some((p) => p.available) && (
             <p role="status" className={muted}>
               No eligible model is available. Check your backend model configuration.
             </p>
@@ -400,7 +261,7 @@ export function ScheduleEditor({ api, schedule, sources, profiles, defaultProfil
                     : "The chosen model is unavailable.")}
             </p>
           )}
-          {chosenProfile && !chosenProfile.local && !requiresLocal && (
+          {chosenProfile && !chosenProfile.local && (
             <label className="flex items-start gap-2 text-caption">
               <input
                 type="checkbox"
@@ -408,7 +269,7 @@ export function ScheduleEditor({ api, schedule, sources, profiles, defaultProfil
                 checked={draft.allow_hosted}
                 onChange={(e) => change("allow_hosted", e.target.checked)}
               />
-              Allow this hosted model to receive my prompt and selected source excerpts.
+              Allow this hosted model to receive my prompt and eligible records it reads. Financial and other local-only sources require a local model.
             </label>
           )}
         </fieldset>

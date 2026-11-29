@@ -4,6 +4,7 @@ from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic.json_schema import SkipJsonSchema
 
 
 def account_ref(stream_id, provider_account_id):
@@ -37,7 +38,8 @@ class Definition(Recurrence):
     name: str = Field(min_length=1, max_length=120)
     prompt: str = Field(min_length=1, max_length=8000)
     profile_id: str = Field(min_length=1, max_length=200)
-    scope: Scope
+    # Accepted for older clients. New schedules always resolve their source roster at run time.
+    scope: SkipJsonSchema[Scope | None] = Field(default=None, exclude=True)
     window: Literal["previous_day", "previous_week"]
     allow_hosted: bool = False
 

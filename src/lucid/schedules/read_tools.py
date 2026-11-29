@@ -156,7 +156,8 @@ WITH latest AS (
     WHERE o.record_type='transaction' AND o.stream_id=ANY(CAST(:banks AS uuid[]))
     ORDER BY o.stream_id,o.external_id,o.id DESC
 ), corpus AS (
-    SELECT d.id, d.stream_id, s.kind::text AS kind, d.evidence_generation AS generation,
+    SELECT d.id, d.stream_id, coalesce(s.kind::text,origin.name) AS kind,
+        d.evidence_generation AS generation,
         left(coalesce(d.title,''),160) AS title, coalesce(d.normalized_content,'') AS body,
         CASE WHEN d.stream_id=ANY(CAST(:received AS uuid[]))
              THEN timezone(:zone,CAST(d.source_meta->>'received_at' AS timestamptz))::date
@@ -164,10 +165,23 @@ WITH latest AS (
         NULL::text AS category, NULL::text AS amount, NULL::text AS currency, NULL::text AS
         merchant,
         NULL::bigint AS observation, NULL::text AS fingerprint, NULL::text AS account
-    FROM documents d JOIN streams s ON s.id=d.stream_id
+    FROM documents d JOIN sources origin ON origin.id=d.source_id
+    LEFT JOIN streams s ON s.id=d.stream_id
     WHERE d.archived_at IS NULL AND d.status='ready'
       AND pg_visible_in_snapshot(d.xmin::text::xid8, CAST(:view AS pg_snapshot))
-      AND ((d.stream_id=ANY(CAST(:captured AS uuid[])) AND d.created_at>=:start AND
+      AND ((CAST(:local_library AS boolean) AND d.stream_id IS NULL AND d.external_id IS NULL
+        AND (origin.name IN ('file','note','url') OR
+            (origin.name='email' AND (d.source_meta @> jsonb_build_object('eml_import',true)
+             OR (d.source_meta @> jsonb_build_object('email_attachment',true) AND EXISTS (
+                SELECT 1 FROM documents parent
+                WHERE parent.id::text=d.source_meta->>'parent_email_document_id'
+                  AND parent.source_id=d.source_id AND parent.stream_id IS NULL
+                  AND parent.external_id IS NULL
+                  AND parent.archived_at IS NULL AND parent.status='ready'
+                  AND pg_visible_in_snapshot(parent.xmin::text::xid8, CAST(:view AS pg_snapshot))
+                  AND parent.source_meta @> jsonb_build_object('eml_import',true))))))
+        AND d.created_at>=:start AND d.created_at<:end)
+        OR (d.stream_id=ANY(CAST(:captured AS uuid[])) AND d.created_at>=:start AND
       d.created_at<:end)
         OR (d.stream_id=ANY(CAST(:received AS uuid[]))
         AND d.source_meta->>'received_at_source'='imap_internaldate'
@@ -226,6 +240,10 @@ def amount_pattern(amount, currency):
 class LibraryReads:
     def __init__(self, snapshot, manifest, streams, accounts):
         self.manifest = manifest
+        self.hosted_nonfinancial_only = snapshot["scope"].get("hosted_nonfinancial_only", False)
+        self.local_library = bool(
+            snapshot["scope"].get("local_library") and not self.hosted_nonfinancial_only
+        )
         self.streams = {
             f"source_{i}": s
             for i, ident in enumerate(snapshot["scope"]["stream_ids"], 1)
@@ -233,6 +251,8 @@ class LibraryReads:
             if str(s.id) == str(ident)
         }
         self.handles = {s.id: handle for handle, s in self.streams.items()}
+        if self.local_library:
+            self.handles[None] = "library"
         self.bases = {
             s.id: basis_for(s.kind.value, snapshot["scope"]["time_basis"]) for s in streams
         }
@@ -241,6 +261,7 @@ class LibraryReads:
         )
         zone = ZoneInfo(snapshot["timezone"])
         self.params = {
+            "local_library": self.local_library,
             "captured": [i for i, b in self.bases.items() if b == "captured"],
             "received": [i for i, b in self.bases.items() if b == "received"],
             "banks": list(accounts),
@@ -263,6 +284,24 @@ class LibraryReads:
         )
 
     async def coverage(self, session):
+        if self.hosted_nonfinancial_only:
+            # Helpful discovery without names, account identifiers, private timing or aggregate
+            # counts from a mixed mailbox. Coverage totals for the local corpus stay private.
+            sources = [
+                {"source": handle, "kind": s.kind.value, "time_basis": self.bases[s.id]}
+                for handle, s in self.streams.items()
+            ]
+            reviewed = len(self.manifest["records"])
+            self.manifest.update(
+                sources=sources,
+                coverage={
+                    "eligible_count": reviewed,
+                    "reviewed_count": reviewed,
+                    "partial": True,
+                    "hosted_nonfinancial_only": True,
+                },
+            )
+            return sources
         counts = {
             row["stream_id"]: row["n"]
             for row in await self.rows(
@@ -306,6 +345,20 @@ class LibraryReads:
                         for a in allowed
                     ),
                     "eligible": counts.get(s.id, 0),
+                }
+            )
+        if self.local_library:
+            sources.append(
+                {
+                    "source": "library",
+                    "kind": "library",
+                    "name": "Library uploads, notes and URLs",
+                    "time_basis": "captured",
+                    "accounts": [],
+                    "last_success": None,
+                    "stale": False,
+                    "history_incomplete": False,
+                    "eligible": counts.get(None, 0),
                 }
             )
         total = sum(counts.values())
@@ -425,10 +478,13 @@ uuid[]))
         filters = ["TRUE"]
         params = {}
         if args_source := getattr(args, "source", None):
-            if args_source not in self.streams:
+            if args_source == "library" and self.local_library:
+                filters.append("stream_id IS NULL")
+            elif args_source in self.streams:
+                filters.append("stream_id=:source_id")
+                params["source_id"] = self.streams[args_source].id
+            else:
                 raise ToolInputError("Choose a source from list_sources.")
-            filters.append("stream_id=:source_id")
-            params["source_id"] = self.streams[args_source].id
         if isinstance(args, Search):
             if args.query:
                 filters.append("strpos(lower(title||' '||body),lower(:needle))>0")
@@ -512,8 +568,7 @@ document_entities b USING(entity_id)
             width=width,
             page=1 if detail else args.limit + 1,
         )
-        rows = await self.rows(
-            session,
+        statement = (
             "SELECT "
             + COLUMNS
             + (
@@ -521,9 +576,30 @@ document_entities b USING(entity_id)
                 "length(body) AS size FROM corpus"
             )
             + where
-            + " ORDER BY day,id LIMIT :page",
-            **params,
         )
+        order = " ORDER BY day,id LIMIT :page"
+        if self.hosted_nonfinancial_only:
+            from lucid.ingest.policy import cleared_document_ids
+
+            # Screen the entire page against stored source provenance and classification before
+            # producing previews or pagination. A cursor signifies a further *cleared* record.
+            rows = []
+            resume = ""
+            needed = params["page"]
+            params["page"] = 64
+            while len(rows) < needed:
+                candidates = await self.rows(session, statement + resume + order, **params)
+                if not candidates:
+                    break
+                admitted = await cleared_document_ids(session, {r["id"] for r in candidates})
+                rows.extend(r for r in candidates if r["id"] in admitted)
+                if len(candidates) < params["page"]:
+                    break
+                resume = " AND (day,id)>(:scanned_day,:scanned_id)"
+                params.update(scanned_day=candidates[-1]["day"], scanned_id=candidates[-1]["id"])
+            rows = rows[:needed]
+        else:
+            rows = await self.rows(session, statement + order, **params)
         if detail and not rows:
             raise ScheduleExecutionError("evidence_scope_changed")
         refs = []

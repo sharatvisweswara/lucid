@@ -5,24 +5,35 @@ Use **Settings → Schedules** to run a prompt periodically over records Lucid h
 ## Create a schedule
 
 1. Open **New schedule** and give it a name and a prompt. For example, “Summarize decisions and deadlines in yesterday’s captured email. Cite the original messages.”
-2. Choose **Previous calendar day** or **Previous Monday–Sunday**. Select a date basis, one or more sources, and any required accounts.
+2. Choose **Previous calendar day** or **Previous Monday–Sunday**. Lucid discovers sources automatically for every new run, including runs of existing schedules. A local model can search across your library sources and all accounts already selected in your bank connections.
 3. Select the scheduled-job default or choose a particular provider and model. An inherited schedule resolves the current default when each new run starts. A retry or follow-up keeps the model pinned to its original run. Plaid, Privacy and other financial evidence require local processing. A hosted run needs explicit consent and local clearance for its records, instructions and follow-up text.
 4. Choose a recurrence and time zone. Check **Next three occurrences** before saving. **Test run** uses the current draft and model once. **Save schedule** enables future occurrences.
 
-| Date used | Records reviewed |
-| --- | --- |
-| Captured by Lucid | Documents from the selected sources admitted during the window, using their Lucid creation times. |
-| Email received | Captured messages from selected email sources whose IMAP server supplied a receipt timestamp. Older messages without that timestamp are reported in the coverage summary. |
-| Transaction posted | Current posted transactions already imported for the selected Plaid accounts. A prompt can ask about candidate duplicates with the same account, currency, amount and merchant within two days. Open both citations to investigate. |
-| Date by source · combine sources | Verified email receipt time for mail, posting date for each selected bank account, and capture time for other selected sources. |
+Lucid uses the IMAP server’s verified receipt time for email, the posting date for bank transactions, and Lucid’s capture time for other sources. Coverage reports identify emails without a verified receipt time, stale sources and incomplete bank history.
 
 The saved calendar zone determines the window. A daily run scheduled for Tuesday at 7 AM reviews Monday in that zone, including on daylight-saving transitions. A scheduled local time that falls inside a spring-forward gap is skipped. A repeated fall-back time runs once at its first occurrence.
 
+## Scheduled-job tools
+
+A new run begins with the prompt, calendar window and read-only tool definitions. The model chooses which tools to call and which records to open. For example, if you ask “Which receipts match last week’s posted charges?”, a local model can find the charges, look for emailed receipts with the same merchant or amount, open the candidates, and cite both sides of each match. The tools read data Lucid has already captured.
+
+| Tool | Arguments | What it returns |
+| --- | --- | --- |
+| `list_sources` | None | Source handles and kinds, date basis, record counts for the window, last successful sync and history warnings. |
+| `search_records` | Optional `query`, `source`, `kind`, `amount`, `currency`, `category`, `on_or_after`, `before`, `cursor`, `limit` | Numbered previews of matching records. Search text is a case-insensitive literal. Bank amounts use the exact signed value. The date filters narrow the run window. |
+| `read_record` | `reference`, optional `offset` | Text from a record the run already found, up to 2,048 characters at a time. Follow `next_offset` to keep reading. |
+| `inspect_record` | `reference`, optional `offset` | The record’s stored interpretation, including available summaries, entity mentions, classifications and extracted fields. Corrected fields reflect the saved evidence version. Follow `next_offset` for more. |
+| `correlate_records` | `reference`, `relation`, optional `source`, `cursor`, `limit` | Candidates related by an existing link (`linked`), shared entity (`shared_entity`), amount and currency (`amount`), or merchant (`merchant`). Open the candidates to verify a match. |
+
+Search and correlation return six previews by default, up to 16 per call. Use a returned `next_cursor` with the same filters to continue. Each `reference` is a numbered citation within the run. The model’s tool-call and token budgets bound the amount it can inspect.
+
+A local run can discover financial sources alongside mail and other connections. The Library source also makes manually captured notes, files, URLs and imported email available locally. A hosted run needs your opt-in and can read eligible nonfinancial connector sources. Manually captured Library records stay local. The run’s coverage shows this limitation. Use a local model when your prompt needs financial data.
+
 ## Read and manage results
 
-New runs send the prompt and calendar window to the pinned model first. The model can discover the granted sources, search and page through records, open details and stored interpretations, or look for connections. For example, select a mailbox and one bank account, choose **Date by source**, and ask “Which emailed receipts correspond to this week’s posted charges? Cite both records and explain unmatched items.” Search results include previews. Open **Read operations** in the resulting Chat to see which operations ran and how many records each returned. The source links show which records support the answer.
+Open **Read operations** in the resulting Chat to see which tools ran and how many records they returned. Follow the numbered citations to inspect the supporting evidence.
 
-Lucid fixes the acquisition boundary when the first attempt starts. Records captured after that point stay outside the run even when their receipt or posting date falls in its calendar window. A follow-up may read additional records inside the same grants and window. A removed account, archived record or changed version can prevent an old conversation from reading or replaying its evidence. Tool calls, result pages and token limits bound the work. Read counts and source freshness indicate what the model actually inspected. Before tool-driven runs, Lucid supplied the first 64 eligible records up front; existing runs retain their saved evidence.
+Each new occurrence discovers the current sources and connected accounts. The initial attempt fixes the run’s evidence snapshot. Later imports belong to future runs, even if their receipt or posting dates fall inside the earlier window. Retries and follow-ups retain that run’s sources, dates and model. Runs created before automatic discovery keep their original access. A removed account, archived record or changed version can prevent replaying its evidence.
 
 The selected model must support structured tool calls. A local synthetic trial with Qwen3.5 4B searched then opened a fictional receipt and cited the correct amount. Llama 3.2 3B’s tool use was inconsistent in the same trial. A model that fails to retrieve or cite evidence can leave a failed run with a reason in Run history. Choose a different model on a future run if needed.
 

@@ -151,6 +151,9 @@ export function ScheduleRunDetail({
           </ol>
         </details>
       )}
+      {coverage.hosted_nonfinancial_only === true && (
+        <p className="text-caption">Hosted runs can use eligible nonfinancial sources. Choose a local model for a run that needs private financial records.</p>
+      )}
       {coverage.partial === true && (
         <p className="text-caption">
           Coverage is incomplete. Findings apply only to the records reviewed.{" "}

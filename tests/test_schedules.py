@@ -216,29 +216,20 @@ async def test_invalid_scope_paused_downtime_and_unstarted_cancellation(setup, m
     choices = await service.sources()
     choice = next(item for item in choices if item["kind"] == "plaid")
     assert choice["local_only"] and "secret-fixture-id" not in str(choice)
-    from lucid.api.errors import APIError
     from lucid.schedules.schemas import Scope
 
     raw = setup.model_copy(
         update={"scope": Scope(time_basis="posted", stream_ids=[bank.id], account_ids=["invalid"])}
     )
-    with pytest.raises(APIError) as err:
-        await service.save(raw)
-    assert err.value.code == "invalid_account"
-    raw = setup.model_copy(
-        update={
-            "scope": Scope(
-                time_basis="posted",
-                stream_ids=[bank.id],
-                account_ids=[choice["accounts"][0]["id"]],
-            )
-        }
-    )
+    # An older client cannot narrow or expand discovery by submitting stale account IDs.
     entry = await service.save(raw)
     await service.set_state(entry["id"], "pause")
     await service.tick(service.get_now() + timedelta(days=20))
     assert not (await service.history(entry["id"], 3, None))["items"]
     r = await service.manual("manual-on-paused", schedule_id=entry["id"])
+    async with async_session() as db:
+        scope = (await db.get(ScheduledAIRun, r["id"])).snapshot["scope"]
+        assert scope["automatic"] and scope["account_ids"] == [choice["accounts"][0]["id"]]
     await runner.cancel_run(r["id"])
 
     async def never(**kwargs):

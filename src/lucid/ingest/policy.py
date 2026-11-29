@@ -221,19 +221,7 @@ async def local_screen(text):
 
 
 async def document_context_is_restricted(document_ids, *, session=None, require_clearance=True):
-    from sqlalchemy import select
-
     from lucid.db import async_session
-    from lucid.models.knowledge import (
-        CorrectionDecision,
-        CorrectionOperation,
-        Document,
-        EffectiveCategory,
-        EvidenceVersion,
-        Source,
-        Stream,
-        UnderstandingRun,
-    )
 
     ids = {_document_id(value) for value in document_ids}
     if None in ids:
@@ -245,6 +233,24 @@ async def document_context_is_restricted(document_ids, *, session=None, require_
             return await document_context_is_restricted(
                 ids, session=owned, require_clearance=require_clearance
             )
+    return ids != await cleared_document_ids(session, ids, require_clearance=require_clearance)
+
+
+async def cleared_document_ids(session, ids, *, require_clearance=True):
+    """Return only positively admitted documents using the same policy as Chat context."""
+    from sqlalchemy import select
+
+    from lucid.models.knowledge import (
+        CorrectionDecision,
+        CorrectionOperation,
+        Document,
+        EffectiveCategory,
+        EvidenceVersion,
+        Source,
+        Stream,
+        UnderstandingRun,
+    )
+
     latest = (
         select(UnderstandingRun.report["classification"]["labels"]["finance"])
         .where(
@@ -302,6 +308,7 @@ async def document_context_is_restricted(document_ids, *, session=None, require_
     rows = (
         await session.execute(
             select(
+                Document.id,
                 Document.source_meta,
                 Source.name,
                 Stream.kind,
@@ -314,15 +321,18 @@ async def document_context_is_restricted(document_ids, *, session=None, require_
             .where(Document.id.in_(ids))
         )
     ).all()
-    return len(rows) != len(ids) or any(
-        is_restricted(meta, source)
-        or is_restricted({}, kind)
-        or confirmed
-        or declared
-        or (label or {}).get("decision") == "selected"
-        or (require_clearance and not finance_clearance(label))
-        for meta, source, kind, confirmed, label, declared in rows
-    )
+    return {
+        ident
+        for ident, meta, source, kind, confirmed, label, declared in rows
+        if not (
+            is_restricted(meta, source)
+            or is_restricted({}, kind)
+            or confirmed
+            or declared
+            or (label or {}).get("decision") == "selected"
+            or (require_clearance and not finance_clearance(label))
+        )
+    }
 
 
 def _document_id(value):
