@@ -5,11 +5,11 @@ Use **Settings → Schedules** to run a prompt periodically over records Lucid h
 ## Create a schedule
 
 1. Open **New schedule** and give it a name and a prompt. For example, “Summarize decisions and deadlines in yesterday’s captured email. Cite the original messages.”
-2. Choose **Previous calendar day** or **Previous Monday–Sunday**. Lucid discovers sources automatically for every new run, including runs of existing schedules. A local model can search across your library sources and all accounts already selected in your bank connections.
+2. Choose **Previous calendar day** or **Previous Monday–Sunday**. Lucid discovers sources automatically for every new run, including runs of existing schedules. A local model can search across your library sources and selected bank accounts whose access remains available. Unavailable or revoked accounts are excluded.
 3. Select the scheduled-job default or choose a particular provider and model. An inherited schedule resolves the current default when each new run starts. A retry or follow-up keeps the model pinned to its original run. Plaid, Privacy and other financial evidence require local processing. A hosted run needs explicit consent and local clearance for its records, instructions and follow-up text.
 4. Choose a recurrence and time zone. Check **Next three occurrences** before saving. **Test run** uses the current draft and model once. **Save schedule** enables future occurrences.
 
-Lucid uses the IMAP server’s verified receipt time for email, the posting date for bank transactions, and Lucid’s capture time for other sources. Coverage reports identify emails without a verified receipt time, stale sources and incomplete bank history.
+Lucid uses the IMAP server’s verified receipt time for connected email, the posting date for bank transactions, and Lucid’s capture time for eligible locally imported email and other sources. Local-run coverage identifies connected emails without a verified receipt time, stale sources and incomplete bank history. Hosted-run coverage is intentionally limited and omits these details.
 
 The saved calendar zone determines the window. A daily run scheduled for Tuesday at 7 AM reviews Monday in that zone, including on daylight-saving transitions. A scheduled local time that falls inside a spring-forward gap is skipped. A repeated fall-back time runs once at its first occurrence.
 
@@ -19,7 +19,7 @@ A new run begins with the prompt, calendar window and read-only tool definitions
 
 | Tool | Arguments | What it returns |
 | --- | --- | --- |
-| `list_sources` | None | Source handles and kinds, date basis, record counts for the window, last successful sync and history warnings. |
+| `list_sources` | None | Source handles, kinds and date basis. Local runs also include record counts for the window, last successful sync and history warnings. |
 | `search_records` | Optional `query`, `source`, `kind`, `amount`, `currency`, `category`, `on_or_after`, `before`, `cursor`, `limit` | Numbered previews of matching records. Search text is a case-insensitive literal. Bank amounts use the exact signed value. The date filters narrow the run window. |
 | `read_record` | `reference`, optional `offset` | Text from a record the run already found, up to 2,048 characters at a time. Follow `next_offset` to keep reading. |
 | `inspect_record` | `reference`, optional `offset` | The record’s stored interpretation, including available summaries, entity mentions, classifications and extracted fields. Corrected fields reflect the saved evidence version. Follow `next_offset` for more. |
@@ -37,7 +37,7 @@ Each new occurrence discovers the current sources and connected accounts. The in
 
 The selected model must support structured tool calls. A local synthetic trial with Qwen3.5 4B searched then opened a fictional receipt and cited the correct amount. Llama 3.2 3B’s tool use was inconsistent in the same trial. A model that fails to retrieve or cite evidence can leave a failed run with a reason in Run history. Choose a different model on a future run if needed.
 
-Open a schedule’s **Run history**, or find the run in **Activity**. Check the reviewed count, source freshness, omitted records and any partial coverage before drawing conclusions. **Open chat** lets you ask follow-up questions about that run’s saved evidence. Source access is checked again on each follow-up. A new scheduled occurrence opens its own conversation.
+Open a schedule’s **Run history**, or find the run in **Activity**. Check the reviewed count and any partial coverage before drawing conclusions. Local-run coverage also reports source freshness and omitted records. **Open chat** lets you ask follow-up questions about that run’s saved evidence. Source access is checked again on each follow-up. A new scheduled occurrence opens its own conversation.
 
 **Run now** starts a separate run with the saved definition and the current time as its anchor. **Pause** stops future occurrences. A paused schedule still accepts **Run now** when it has no other active run. **Resume** starts with the next future occurrence. Pausing or editing a schedule preserves existing run history.
 
@@ -47,6 +47,6 @@ After backend downtime, Lucid runs the latest eligible occurrence within the pre
 
 The source-free bundle starts the `scheduled-ai` service with `./lucid start`. The same launcher includes it when stopping or migrating the backend. Its two queues handle schedule dispatch and execution. Existing ingestion queues keep their configured policy. A new installation starts with no user schedules.
 
-Use **Settings → Models & providers** to choose the scheduled-job default independently of Chat. Catalogs use the provider credentials and model settings in the private `operator.env`. New choices use the three General tiers for each provider. Previously pinned schedules retain their model, including configured `SCHEDULED_AI_MODELS` aliases. Apply operator settings through the normal backend restart procedure. [Provider configuration](backend-deployment.md#model-providers-and-routing)
+Use **Settings → Models & providers** to choose the scheduled-job default independently of Chat. Catalogs use the provider credentials and model settings in the private `operator.env`. Ollama uses `LLM_OLLAMA_BASE_URL`, `LLM_OLLAMA_API_KEY` and `LLM_OLLAMA_MODEL`. OpenRouter uses `LLM_OPENROUTER_API_KEY`. Direct OpenAI uses `LLM_OPENAI_API_KEY`. The bundled `configuration-inventory.env.example` lists the available settings. New choices use the three General tiers for each provider. Previously pinned schedules retain their model, including configured `SCHEDULED_AI_MODELS` aliases. Apply operator settings through the normal backend restart procedure.
 
 After restoring a backup, review schedules and interrupted runs before explicitly resuming future occurrences. An older backup can predate a model request that already ran.
