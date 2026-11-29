@@ -1,6 +1,6 @@
 # Roadmap
 
-Last PM review: 2026-11-26 (Plaid bank source installed, selected-account acceptance pending)
+Last PM review: 2026-11-28 (scheduled AI jobs installed and verified locally)
 Repository audit: `4ff88df` baseline plus the 2026-11-23 documentation-only backfill review
 Status reconciliation commit: `7a93637`
 
@@ -246,6 +246,7 @@ implementation, still needs product shaping, or should be retired.
 | `docs/future/native-local-desktop-scope.md` | Deferred platform research | Deferred by product decision on 2026-11-14; no Swift/Rust/SQLite rewrite scheduled. |
 | `docs/future/local-decision-models.md` | Decision-model research | Candidate/runtime research supporting the server evaluation plan; embedded paths remain future options. |
 | `docs/plans/agentic-chat-agno.md` | Milestone 5 / Intelligence | Conversation, streaming, opt-in Ollama smoke tests, and durable background turns implemented. Background strategy is resolved in `docs/history/agentic-chat-background-jobs.md`; reconcile older plan prose before archival. |
+| [Scheduled AI jobs](history/scheduled-ai-jobs.md) | Milestone 5 / Intelligence | Installed locally. Settings manages recurring scoped prompts, Activity tracks execution, and each run opens a cited chat. [User guide](guides/scheduled-ai-jobs.md) |
 | `docs/history/agentic-chat-background-jobs.md` | Milestone 5 / Intelligence | Implemented and previously verified against Postgres/Procrastinate/Ollama; reload-safe turn state, replay, cancellation, and retry. |
 | `docs/plans/onboarding-completion.md` | Milestone 5 / Connection UX | Saved-origin StrictMode regression fixed and real-stack suite green in `b829fd2`; remaining manual desktop/accessibility/endpoint acceptance stays open. |
 | `docs/plans/reader-controls.md` | Milestone 5 / Reader | Preferences, Settings controls, reader integration, and browser coverage implemented; final acceptance review remains. |

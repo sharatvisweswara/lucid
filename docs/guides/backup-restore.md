@@ -84,11 +84,13 @@ python3 scripts/backup_restore/backup_restore.py backup \
   --archive /absolute/private/library-2026-11-14.tar
 ```
 
-The source Postgres must already be running. The utility records which API and
-worker services were running, stops those services with a 60-second grace
-period, and refuses to dump if other database clients remain. Stop external
-writers, migrations, CLI ingestion, and other queue workers before running it;
-keep them stopped until it completes. It then uses `pg_dump`'s consistent
+The source Postgres must already be running. The utility records which services
+are running. It first stops the scheduled AI and scoped Plaid workers, allowing
+up to 660 seconds to finish their work. It then stops the active API and
+ordinary worker with a 60-second grace period. Stop external writers,
+migrations, CLI ingestion and any other queue workers before the backup and
+keep them stopped until it finishes. The utility checks for remaining database
+clients before taking the dump. It then uses `pg_dump`'s consistent
 snapshot while application writes are quiesced. `web` need not stop because
 it cannot write directly to Postgres. No model or source request is made.
 
@@ -175,7 +177,10 @@ these recovery transitions:
 | Documents `processing` | Marked `failed` with a recovery message; raw/canonical/normalized data is retained. Review and reprocess explicitly. |
 | Ask/search sessions `processing` | Marked `failed`; rerun explicitly. |
 | Chat `running` / `cancel_requested` | Turn, assistant message, and conversation marked `failed`; `backup_interrupted` and a sequenced failure event are recorded. Persisted draft/events/citations remain available; in-memory tokens and the old SSE connection cannot be recovered. Review and retry explicitly. |
-| Queued chat / pending documents | Preserved. Existing application deadline/reconciliation rules apply when workers resume; an overdue queued chat may expire. |
+| Scheduled AI definitions | Paused, with their next occurrence cleared. Review each definition and use **Resume** to schedule its next future occurrence. |
+| Queued or running scheduled AI runs | Marked interrupted. Pending scheduled tasks are cancelled. A request already sent to the model has an uncertain outcome. Review its history before explicitly retrying. |
+| Queued turns in scheduled conversations | Marked failed with a recovery event. Review and retry explicitly. |
+| Other queued chat / pending documents | Preserved. Existing application deadline/reconciliation rules apply when workers resume; an overdue queued chat may expire. |
 
 Review failed jobs and source-side effects before manually retrying through the
 normal application paths. A snapshot cannot establish exactly-once effects
