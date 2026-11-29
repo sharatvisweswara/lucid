@@ -218,6 +218,15 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, { ok: true });
     }
 
+    if (req.method === "POST" && req.url === "/api/show") {
+      await readJson(req);
+      return json(res, 200, {
+        details: { format: "gguf" },
+        model_info: { "general.architecture": "fixture", "general.parameter_count": 1 },
+        parameters: "num_ctx 8192",
+      });
+    }
+
     if (req.method === "POST" && req.url === "/v1/embeddings") {
       const body = await readJson(req);
       const inputs = Array.isArray(body.input) ? body.input : [body.input];

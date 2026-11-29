@@ -173,6 +173,20 @@ async def ollama(decider: Decider, payload):
         ]
         if not matches:
             raise Unavailable
+        from lucid.config import LLMProviderConfig
+        from lucid.ingest.policy import ProcessingPolicyError, attest_local_model
+
+        cfg = LLMProviderConfig(
+            name="ollama",
+            kind="openai_like",
+            base_url=decider.base_url,
+            api_key="",
+            model=decider.model,
+        )
+        try:
+            await attest_local_model(cfg)
+        except ProcessingPolicyError:
+            raise Unavailable from None
         request = {
             "model": decider.model,
             "stream": False,

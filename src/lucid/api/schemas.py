@@ -267,12 +267,15 @@ class ChatConversationModel(BaseModel):
     updated_at: datetime
     messages: list[ChatConversationMessageModel]
     active_turn: ChatTurnModel | None = None
+    profile_id: str | None = None
+    model_label: str | None = None
 
 
 class CreateChatTurnRequest(BaseModel):
     """Submit a durable turn, optionally starting a new conversation."""
 
     conversation_id: uuid.UUID | None = None
+    profile_id: str | None = Field(default=None, min_length=1, max_length=200)
     message: str
 
 
@@ -287,6 +290,8 @@ class ChatTurnSubmissionModel(BaseModel):
 
 class CreateChatConversationRequest(BaseModel):
     """Request body for creating a conversation from its first user message."""
+
+    profile_id: str | None = Field(default=None, min_length=1, max_length=200)
 
     message: str
 

@@ -1,4 +1,5 @@
 import { idempotencyKey } from "../requestKey";
+import { createModelSettingsApi } from "../modelSettings";
 import { createSchedulesApi } from "../schedules";
 import type { DataClient } from "../client";
 import type {
@@ -282,6 +283,7 @@ export function createHttpDataClient(backendOrigin: string): DataClient {
   const baseUrl = `${backendOrigin.replace(/\/$/, "")}/api`;
 
   return {
+    modelSettings: createModelSettingsApi((path, init) => apiFetch(baseUrl, path, init)),
     schedules: createSchedulesApi((path, init) => apiFetch(baseUrl, path, init)),
     bootstrap(signal?: AbortSignal): Promise<Bootstrap> {
       return apiFetch<Bootstrap>(baseUrl, "/bootstrap", { signal });
@@ -412,6 +414,7 @@ export function createHttpDataClient(backendOrigin: string): DataClient {
       conversationId: string | null,
       message: string,
       onEvent: (event: ChatStreamEvent) => void,
+      profileId?: string,
     ): Promise<void> {
       const key = idempotencyKey();
       let submission: ChatTurnSubmission | undefined;
@@ -423,7 +426,7 @@ export function createHttpDataClient(backendOrigin: string): DataClient {
             {
               method: "POST",
               headers: { "Idempotency-Key": key },
-              body: JSON.stringify({ conversation_id: conversationId, message }),
+              body: JSON.stringify({ conversation_id: conversationId, message, ...(!conversationId && profileId ? {profile_id: profileId} : {}) }),
             },
           );
         } catch (error) {

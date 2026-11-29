@@ -49,6 +49,20 @@ def configuration_errors(settings: Settings) -> list[str]:
         except RuntimeError as exc:
             errors.append(str(exc))
 
+    for name in ("ollama", "openai", "openrouter"):
+        try:
+            settings.provider_config(name)
+        except ValueError:
+            prefix = f"LLM_{name.upper()}"
+            return errors + [f"Check {prefix}_BASE_URL and {prefix}_API_KEY binding."]
+    try:
+        _ = settings.chat_llm_provider_config
+    except ValueError:
+        return errors + ["Check CHAT_LLM_BASE_URL and CHAT_LLM_API_KEY binding."]
+    try:
+        settings.check_endpoint_key(settings.embedding_base_url, settings.embedding_api_key)
+    except ValueError:
+        return errors + ["Check EMBEDDING_BASE_URL and EMBEDDING_API_KEY binding."]
     endpoints = {
         "EMBEDDING_BASE_URL": settings.embedding_base_url,
         f"LLM_{settings.llm_provider.upper()}_BASE_URL": settings.llm_provider_config.base_url,
@@ -99,6 +113,12 @@ def model_errors(settings: Settings, *, timeout: float = 5.0) -> list[str]:
     """
     import httpx
 
+    try:
+        settings.check_endpoint_key(settings.embedding_base_url, settings.embedding_api_key)
+        _ = settings.chat_llm_provider_config
+        _ = settings.llm_provider_config
+    except ValueError:
+        return ["Model endpoint credentials do not match the configured destination."]
     errors = []
     targets = [
         (

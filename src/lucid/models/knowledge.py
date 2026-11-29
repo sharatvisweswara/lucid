@@ -858,10 +858,24 @@ class IntelligenceSession(Base):
     )
 
 
+class ModelRoutingSettings(Base):
+    """Single operator preference row; credentials live only in private server configuration."""
+
+    __tablename__ = "model_routing_settings"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    revision: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    preserve_native_defaults: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    global_profile_id: Mapped[str | None] = mapped_column(Text)
+    overrides: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+
+
 class ChatConversation(Base):
     """A durable multi-turn chat conversation for the Intelligence page."""
 
     __tablename__ = "chat_conversations"
+
+    model_profile: Mapped[dict | None] = mapped_column(JSONB)
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     title: Mapped[str] = mapped_column(Text, nullable=False)

@@ -299,10 +299,12 @@ async def _new_turn_rows(session, conversation, cleaned, cleaned_key):
 
 
 async def create_scheduled_turn(
-    session, *, content: str, idempotency_key: str, title: str
+    session, *, content: str, idempotency_key: str, title: str, model_profile=None
 ) -> ChatTurn:
     """Create all four chat records inside the caller's run transaction."""
-    conversation = ChatConversation(title=title[:160], preview="", status="processing")
+    conversation = ChatConversation(
+        title=title[:160], preview="", status="processing", model_profile=model_profile
+    )
     session.add(conversation)
     await session.flush()
     turn = await _new_turn_rows(session, conversation, _clean_message(content), idempotency_key)
@@ -316,6 +318,7 @@ async def create_turn(
     conversation_id: uuid.UUID | None,
     content: str,
     idempotency_key: str,
+    profile_id: str | None = None,
 ) -> ChatTurnSubmission:
     cleaned = _clean_message(content)
     cleaned_key = idempotency_key.strip()
@@ -341,6 +344,8 @@ async def create_turn(
             .scalar_one_or_none()
         )
         if existing is not None:
+            if profile_id and (existing.conversation.model_profile or {}).get("id") != profile_id:
+                raise ChatTurnConflict("This turn was submitted with a different model")
             await conversation_access(session, await bound_run(session, existing.conversation_id))
             if existing.user_message.content != cleaned or (
                 conversation_id is not None and existing.conversation_id != conversation_id
@@ -348,8 +353,16 @@ async def create_turn(
                 raise ChatTurnConflict("Idempotency-Key was already used for another turn")
             return await _submission_from_row(existing)
 
+        from lucid.model_routing import operator_default, pinned, resolve_step, snap
+
         if conversation_id is None:
+            choice = (
+                snap(profile_id)
+                if profile_id
+                else pinned(await resolve_step("chat", session=session))
+            )
             conversation = ChatConversation(
+                model_profile=choice,
                 title=_derive_title(cleaned),
                 preview="",
                 status="processing",
@@ -372,6 +385,10 @@ async def create_turn(
             if conversation is None:
                 raise ChatTurnNotFound(str(conversation_id))
             run = await bound_run(session, conversation_id)
+            if profile_id and profile_id != (conversation.model_profile or {}).get("id"):
+                raise ChatTurnConflict("Start a new conversation to choose another model.")
+            if not conversation.model_profile and run is None:
+                conversation.model_profile = pinned(operator_default("chat"))
             if run is not None:
                 await conversation_access(session, run)
                 if run.status != "succeeded":
@@ -398,6 +415,7 @@ async def create_turn(
                 conversation_id=conversation_id,
                 content=cleaned,
                 idempotency_key=cleaned_key,
+                profile_id=profile_id,
             )
         await _append_event(session, turn, "turn_queued", {"attempt": 0})
         conversation.status = "processing"

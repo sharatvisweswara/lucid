@@ -144,12 +144,11 @@ async def run_chat_turn_job(context: JobContext, turn_id: str) -> None:
         return
 
     log.info(
-        "chat turn %s started conversation=%s job=%s attempt=%d model=%s",
+        "chat turn %s started conversation=%s job=%s attempt=%d",
         turn_id,
         execution.turn.conversation_id,
         context.job.id,
         execution.turn.attempt,
-        settings.chat_llm_provider_config.model,
     )
 
     draft = ""

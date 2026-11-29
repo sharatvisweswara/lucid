@@ -287,7 +287,9 @@ async def check_access(session, snapshot, manifest):
     expected = {uuid.UUID(r["id"]): r for r in manifest["records"]}
     allowed = {s.id for s in streams}
     docs = await session.execute(
-        select(Document.id, Document.stream_id, Document.source_meta).where(
+        select(
+            Document.id, Document.stream_id, Document.source_meta, Document.evidence_generation
+        ).where(
             Document.id.in_(expected),
             Document.stream_id.in_(allowed),
             Document.status == DocumentStatus.ready,
@@ -295,12 +297,19 @@ async def check_access(session, snapshot, manifest):
         )
     )
     seen = set()
-    for ident, stream, meta in docs:
+    for ident, stream, meta, current_generation in docs:
         r = expected[ident]
         seen.add(ident)
         if str(stream) != r["stream"]:
             raise ScheduleExecutionError("evidence_scope_changed")
         restricted |= (meta or {}).get("processing_policy") == "local_only"
+        restricted |= not r.get("generation") or r["generation"] != current_generation
     if seen != set(expected):
         raise ScheduleExecutionError("evidence_scope_changed")
-    return restricted or manifest["local_only"]
+    from lucid.ingest.policy import document_context_is_restricted
+
+    return (
+        restricted
+        or manifest["local_only"]
+        or await document_context_is_restricted(expected.keys(), session=session)
+    )

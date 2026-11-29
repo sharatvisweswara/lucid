@@ -14,8 +14,11 @@ import re
 from dataclasses import dataclass, field
 from email.message import Message
 
+import httpx
+
 from lucid.ingest.streams.imap import decode_mail_header
 from lucid.models.knowledge import EmailTriageConfig, TriageDisposition
+from lucid.pipeline_models import current_provider, generation_parameters, own_http_client, routed
 
 log = logging.getLogger(__name__)
 
@@ -158,6 +161,17 @@ def _get_body_text(msg: Message, max_chars: int = 2000) -> str:
     return ""
 
 
+def _triage_input(msg):
+    return "\n".join(
+        [
+            decode_mail_header(msg.get("From") or ""),
+            decode_mail_header(msg.get("Subject") or ""),
+            _get_body_text(msg),
+        ]
+    )
+
+
+@routed("email_triage", evidence=_triage_input)
 async def _classify(msg: Message) -> TriageScores:
     """Call the LLM to score the message. Returns neutral scores on failure."""
     subject = decode_mail_header(msg.get("Subject") or "")
@@ -172,13 +186,13 @@ async def _classify(msg: Message) -> TriageScores:
 
     from openai import AsyncOpenAI  # noqa: PLC0415
 
-    from lucid.config import settings  # noqa: PLC0415
-
-    provider = settings.llm_provider_config
+    provider = current_provider()
     client = AsyncOpenAI(
         base_url=provider.base_url,
         api_key=provider.api_key,
         timeout=30.0,
+        max_retries=0,
+        http_client=own_http_client(httpx.AsyncClient(trust_env=False, follow_redirects=False)),
     )
     try:
         resp = await client.chat.completions.create(
@@ -187,8 +201,7 @@ async def _classify(msg: Message) -> TriageScores:
                 {"role": "system", "content": _CLASSIFY_PROMPT},
                 {"role": "user", "content": content},
             ],
-            temperature=0.0,
-            max_tokens=64,
+            **generation_parameters(provider, 0.0, 64),
         )
         raw = resp.choices[0].message.content or ""
         cleaned = _clean_classifier_json(raw)

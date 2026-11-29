@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearch } from "@tanstack/react-router";
+import { useQuery } from "@tanstack/react-query";
+import { ChatModelPicker } from "@/components/intelligence/ChatModelPicker";
 import { dataClient } from "@/data";
 import { AppShell } from "@/components/shell/AppShell";
 import { AskResult } from "@/components/intelligence/AskResult";
@@ -86,6 +88,20 @@ export function IntelligencePage() {
   const activeSessionId = mode === "chat" ? null : (search.session ?? null);
   const activeConversationId = mode === "chat" ? (search.session ?? null) : null;
   const routeQuery = search.q ?? "";
+  const [profileChoice, setProfileChoice] = useState("");
+  const modelApi = dataClient.modelSettings;
+  const newModelPicker = mode === "chat" && !activeConversationId && !!modelApi;
+  const modelQuery = useQuery({
+    queryKey: ["model-settings"], queryFn: () => modelApi!.read(), enabled: newModelPicker,
+    retry: false, staleTime: 30000,
+  });
+  const legacyModelApi = (modelQuery.error as { status?: number } | null)?.status === 404;
+  const chatStep = modelQuery.data?.steps.find((step) => step.id === "chat");
+  const startProfile = profileChoice || chatStep?.effective_profile_id;
+  const modelUnavailable = newModelPicker && !legacyModelApi && (
+    modelQuery.isError || !startProfile || !chatStep?.eligible_profile_ids.includes(startProfile) ||
+    !modelQuery.data?.profiles.some((p) => p.id === startProfile && p.available)
+  );
 
   const [query, setQuery] = useState(routeQuery);
   const [syncedQuery, setSyncedQuery] = useState<string | null>(null);
@@ -284,6 +300,8 @@ export function IntelligencePage() {
   };
 
   const startNewChat = () => {
+    setProfileChoice("");
+    streamChatMessage.reset();
     setQuery("");
     setPendingChatText(null);
     setLiveChatTurn(null);
@@ -295,8 +313,9 @@ export function IntelligencePage() {
 
   const submit = () => {
     const text = query.trim();
-    if (!text) return;
+    if (!text || modelUnavailable) return;
     if (mode === "chat") {
+      if (streamChatMessage.isPending || activeTurn || retryChatTurn.isPending || retryChatMessage.isPending) return;
       setPendingChatText(text);
       scrollChatToBottom();
       const nextLiveTurn = createLiveChatTurn();
@@ -306,11 +325,13 @@ export function IntelligencePage() {
       streamChatMessage.mutate(
         {
           conversationId: activeConversationId,
+          profileId: !activeConversationId && !legacyModelApi ? profileChoice || undefined : undefined,
           message: text,
           onEvent: handleChatEvent,
         },
         {
           onError: () => {
+            setQuery((draft) => draft || text);
             setPendingChatText(null);
             liveChatTurnRef.current = null;
             setLiveChatTurn(null);
@@ -337,6 +358,10 @@ export function IntelligencePage() {
 
   const composer = (
     <div className="space-y-2">
+      {newModelPicker && !legacyModelApi && <ChatModelPicker settings={modelQuery.data} choice={profileChoice} onChange={setProfileChoice}
+        loading={modelQuery.isPending} failed={modelQuery.isError} refresh={() => void modelQuery.refetch()} />}
+      {mode === "chat" && activeConversationId && conversation?.model_label && <p className="text-caption text-muted-foreground">Conversation model · {conversation.model_label}</p>}
+      {mode === "chat" && streamChatMessage.isError && <p role="alert" className="text-caption text-status-failed">{streamChatMessage.error.message || "Could not send this message."}</p>}
       {mode !== "chat" && activeScope && (
         <ScopeIndicator
           scope={activeScope}
@@ -369,6 +394,7 @@ export function IntelligencePage() {
         <Button
           onClick={submit}
           disabled={
+            modelUnavailable ||
             createSession.isPending ||
             streamChatMessage.isPending ||
             retryChatMessage.isPending ||

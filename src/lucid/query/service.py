@@ -320,8 +320,8 @@ async def answer(
     async with async_session() as session:
         confirmed = await answer_context(session, {chunk.document_id for chunk in chunks})
     kwargs = {"confirmed_connections": confirmed} if confirmed else {}
-    from lucid.config import settings
     from lucid.ingest.policy import require_document_context
+    from lucid.pipeline_models import pipeline_scope, selected
 
     context_ids = {chunk.document_id for chunk in chunks}
     if confirmed:
@@ -330,8 +330,10 @@ async def answer(
             for connection in confirmed["connections"]
             for source in connection["sources"]
         )
-    await require_document_context(context_ids, settings.llm_provider_config)
-    response = await llm_answer(question, context, **kwargs)
+    route = await selected("ask")
+    await require_document_context(context_ids, route)
+    with pipeline_scope(routes={"ask": route}):
+        response = await llm_answer(question, context, **kwargs)
     from lucid.associations.indexing import enabled
     from lucid.understanding.evidence import fingerprint
 
@@ -396,12 +398,31 @@ async def _ranked_chunks(
     if not cleaned or limit <= 0:
         return []
 
-    query_embedding = await embed_query(cleaned)
+    from lucid.ingest.policy import ProcessingPolicyError, is_restricted, require_local_embedding
+    from lucid.models.knowledge import Stream
+
+    private_scope = is_restricted({}, source_type) or bool(
+        scope and (is_restricted({}, scope.source_type) or is_restricted({}, scope.stream_kind))
+    )
+    if scope and scope.stream_id and not private_scope:
+        async with async_session() as session:
+            kind = await session.scalar(select(Stream.kind).where(Stream.id == scope.stream_id))
+            private_scope = is_restricted({}, kind)
+    try:
+        if private_scope:
+            require_local_embedding()
+        query_embedding = await embed_query(cleaned)
+    except ProcessingPolicyError:
+        # Full-text retrieval stays inside PostgreSQL and serves protected
+        # queries even when the index requires a hosted embedding service.
+        query_embedding = None
     candidate_limit = max(limit * _CANDIDATE_MULTIPLIER, _MIN_CANDIDATES)
 
     async with async_session() as session:
-        vector_results = await _vector_search(
-            session, query_embedding, candidate_limit, source_type, scope
+        vector_results = (
+            await _vector_search(session, query_embedding, candidate_limit, source_type, scope)
+            if query_embedding is not None
+            else []
         )
         fts_results = await _fulltext_search(session, cleaned, candidate_limit, source_type, scope)
 

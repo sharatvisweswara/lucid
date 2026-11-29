@@ -17,6 +17,7 @@ export interface Schedule extends ScheduleDefinition {
   next_due_at: string | null;
 }
 export interface ScheduleProfile {
+  provider?: import("./modelSettings").ModelProviderId;
   id: string;
   label: string;
   model: string;
@@ -81,7 +82,7 @@ export function createSchedulesApi(request: Request) {
   }
   return {
     list: () => request<Items<Schedule>>("/schedules"),
-    profiles: () => request<Items<ScheduleProfile>>("/schedules/profiles"),
+    profiles: () => request<Items<ScheduleProfile> & {default_profile_id?: string | null}>("/schedules/profiles"),
     sources: () => request<Items<ScheduleSource>>("/schedules/sources"),
     preview: (cron: string, timezone: string) =>
       post<{ occurrences: string[] }>("/schedules/preview", { cron, timezone }),

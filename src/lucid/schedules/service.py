@@ -65,7 +65,12 @@ async def definition_snapshot(s, body):
     spec = body.model_dump(mode="json")
     calendar.upcoming(body.cron, body.timezone, get_now())
     try:
-        profile = snapshot_profile(body.profile_id)
+        if body.profile_id == "default":
+            from lucid.model_routing import pinned, resolve_step
+
+            profile = pinned(await resolve_step("schedules", session=s))
+        else:
+            profile = snapshot_profile(body.profile_id)
     except ValueError:
         fail("profile_unavailable", "Choose a configured chat model.", 422)
     rows = [
@@ -188,6 +193,21 @@ async def new_run(
 ):
     from lucid.chat.turns import create_scheduled_turn
 
+    if snapshot["profile_id"] == "default":
+        from lucid.model_routing import pinned, resolve_step
+
+        streams = await s.scalars(
+            select(Stream).where(Stream.id.in_(snapshot["scope"]["stream_ids"]))
+        )
+        restricted = any(source_view(row)["local_only"] for row in streams)
+        try:
+            cfg = await resolve_step(
+                "schedules", session=s, local_only=restricted or not snapshot.get("allow_hosted")
+            )
+            choice = pinned(cfg)
+            snapshot = {**snapshot, "profile_id": choice["id"], "profile": choice}
+        except ValueError:
+            skipped = {**(skipped or {}), "reason": "model_configuration_changed"}
     id = uuid4()
     start, end = calendar.bounds(when, snapshot["timezone"], snapshot["window"])
     r = ScheduledAIRun(
@@ -211,6 +231,7 @@ async def new_run(
             content=snapshot["prompt"],
             idempotency_key=f"scheduled-run/{id}",
             title=snapshot["name"],
+            model_profile=snapshot["profile"],
         )
         r.conversation_id = turn.conversation_id
         r.turn_id = turn.id

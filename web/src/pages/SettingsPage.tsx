@@ -29,6 +29,7 @@ import {
   SYSTEM_DARK_THEME_ID,
   SYSTEM_LIGHT_THEME_ID,
 } from "@/theme/theme.registry";
+import { ModelSettingsPanel } from "@/components/settings/models/ModelSettingsPanel";
 import { SchedulesPanel } from "@/components/settings/schedules/SchedulesPanel";
 import { ReaderSettings } from "@/components/settings/ReaderSettings";
 
@@ -96,6 +97,7 @@ export function SettingsPage() {
     { id: "backend", label: "Backend" },
     { id: "sources", label: "Sources" },
     { id: "schedules", label: "Schedules" },
+    { id: "models", label: "Models & providers" },
     { id: "appearance", label: "Appearance" },
     { id: "processing", label: "Processing" },
     { id: "dev", label: "Dev" },
@@ -232,6 +234,7 @@ export function SettingsPage() {
           )}
 
           {tab === "schedules" && <SchedulesPanel />}
+          {tab === "models" && <ModelSettingsPanel />}
           {tab === "sources" && (
             <div className="max-w-2xl space-y-6">
               <section>

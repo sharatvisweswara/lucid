@@ -69,6 +69,8 @@ class StoredConversation:
     created_at: datetime
     updated_at: datetime
     messages: list[StoredChatMessage] = field(default_factory=list)
+    profile_id: str | None = None
+    model_label: str | None = None
 
 
 @dataclass
@@ -131,11 +133,25 @@ def _agent_message(row: ChatMessage) -> ChatAgentMessage:
     """Retain source restrictions when a stored conversation changes model providers."""
     # Scheduled answers number citations in display order. Keep that order on replay.
     ids = [str(item["document_id"]) for item in row.citations or [] if item.get("document_id")]
-    ids.extend(
-        str(key) for item in row.tool_trace or [] for key in item.get("returned_document_ids", [])
-    )
+    generations = {}
+    for trace in row.tool_trace or []:
+        participants = list(trace.get("returned_document_ids", []))
+        origin = trace.get("arguments", {}).get("document_id")
+        if origin and trace.get("tool_name") in {"related_documents", "confirmed_connections"}:
+            participants.append(origin)
+        for item in participants:
+            key = str(item)
+            ids.append(key)
+            version = trace.get("evidence_generations", {}).get(key)
+            if key in generations and generations[key] != version:
+                generations[key] = None
+            else:
+                generations[key] = version
     return ChatAgentMessage(
-        role=row.role, content=row.content, source_document_ids=tuple(dict.fromkeys(ids))
+        role=row.role,
+        content=row.content,
+        source_document_ids=tuple(dict.fromkeys(ids)),
+        evidence_generations=generations,
     )
 
 
@@ -173,6 +189,8 @@ def _hydrate_conversation(row: ChatConversation) -> StoredConversation:
         created_at=row.created_at,
         updated_at=row.updated_at,
         messages=[_hydrate_message(message) for message in row.messages],
+        profile_id=(row.model_profile or {}).get("id"),
+        model_label=(row.model_profile or {}).get("label"),
     )
 
 
@@ -300,7 +318,10 @@ async def list_recent_conversations(limit: int = 20) -> list[RecentConversation]
 async def _prepare_turn(
     conversation_id: uuid.UUID | None,
     content: str,
+    profile_id: str | None = None,
 ) -> PreparedTurn:
+    from lucid.model_routing import operator_default, pinned, resolve_step, snap
+
     cleaned = _clean_message(content)
 
     async with async_session() as session:
@@ -309,11 +330,16 @@ async def _prepare_turn(
             conversation = await _load_conversation_in_session(session, conversation_id)
             if conversation is None:
                 raise ChatConversationNotFound(str(conversation_id))
+            if not conversation.model_profile:
+                conversation.model_profile = pinned(operator_default("chat"))
             if await bound_run(session, conversation_id):
                 raise ScheduleExecutionError("use_scheduled_conversation_turns")
         else:
             conversation = ChatConversation(
                 title=_derive_title(cleaned),
+                model_profile=snap(profile_id)
+                if profile_id
+                else pinned(await resolve_step("chat", session=session)),
                 preview="",
                 status="ready",
             )
@@ -378,15 +404,16 @@ async def _insert_assistant_message(
     return _hydrate_message(assistant_row), stored
 
 
-async def create_conversation(message: str) -> StoredConversation:
-    return (await send_message(None, message)).conversation
+async def create_conversation(message: str, profile_id: str | None = None) -> StoredConversation:
+    return (await send_message(None, message, profile_id=profile_id)).conversation
 
 
 async def send_message(
     conversation_id: uuid.UUID | None,
     content: str,
+    profile_id: str | None = None,
 ) -> SendMessageResult:
-    prepared = await _prepare_turn(conversation_id, content)
+    prepared = await _prepare_turn(conversation_id, content, profile_id)
 
     assistant_status = "ready"
     assistant_content = ""
@@ -425,8 +452,9 @@ async def send_message(
 async def stream_message(
     conversation_id: uuid.UUID | None,
     content: str,
+    profile_id: str | None = None,
 ) -> AsyncIterator[StreamMessageEvent]:
-    prepared = await _prepare_turn(conversation_id, content)
+    prepared = await _prepare_turn(conversation_id, content, profile_id)
     assistant_status = "ready"
     assistant_content = ""
     assistant_error = None

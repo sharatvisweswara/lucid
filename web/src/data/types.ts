@@ -379,6 +379,8 @@ export interface ChatResponse {
 }
 
 export interface ChatConversation {
+  profile_id?: string | null;
+  model_label?: string | null;
   id: string;
   title: string;
   preview: string;
@@ -398,6 +400,7 @@ export type ChatTurnStatus =
   | "cancelled";
 
 export interface ChatTurn {
+  profile_id?: string | null;
   id: string;
   conversation_id: string;
   user_message_id: string;

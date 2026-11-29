@@ -94,13 +94,44 @@ than only its own loopback interface. Alternatively set a private server address
 e.g. `http://192.168.1.10:11434/v1`, for either endpoint. For Python processes
 running directly on the model host, use `http://127.0.0.1:11434/v1`.
 
-`LLM_PROVIDER=openrouter` explicitly selects the separately configured
-`LLM_OPENROUTER_*` settings and requires its sensitive API key and an explicit
-model ID from that provider catalog. It has no default cloud model. Chat inherits
-the selected generation provider unless `CHAT_LLM_BASE_URL`, `CHAT_LLM_MODEL`,
-or `CHAT_LLM_API_KEY` is explicitly set. Omit unused chat overrides; a blank
-endpoint/model is invalid. There are no `LLM_BASE_URL`, `LLM_MODEL`, or
-`LLM_API_KEY` settings.
+### Model providers and routing
+
+Set private provider credentials in the backend’s `operator.env`. The three provider
+IDs are `ollama`, `openrouter` and `openai`. Ollama uses `LLM_OLLAMA_BASE_URL`,
+`LLM_OLLAMA_API_KEY` and `LLM_OLLAMA_MODEL`. OpenRouter uses `LLM_OPENROUTER_API_KEY`
+with `https://openrouter.ai/api/v1`. Direct OpenAI uses `LLM_OPENAI_API_KEY` with
+`https://api.openai.com/v1`. A hosted key is bound to its provider’s HTTPS endpoint.
+Restart the backend services after changing their private environment.
+
+Opening **Settings → Models & providers** reads the catalogs of configured providers.
+Set a global model there, then change an individual step when it needs a different
+model. Each saved choice is available to the backend and its workers. Provider
+credentials stay on the server. To limit a catalog, put permitted model IDs in
+the corresponding JSON list, `LLM_OLLAMA_MODELS`, `LLM_OPENROUTER_MODELS` or
+`LLM_OPENAI_MODELS`. A configured role’s default model remains eligible.
+A listed model must support the requested task, including tool use for Chat.
+
+`LLM_PROVIDER` and that provider’s `LLM_*_MODEL` define the operator default.
+A fresh installation uses this model for compatible steps. Existing explicit
+`CHAT_LLM_*` settings and a populated library’s original Understanding models
+continue to apply until a global or step choice replaces them. The specialized
+local Understanding classifier retains its designated model. Changing a saved
+default affects newly routed work. Existing Chat conversations and run retries
+keep their pinned model. Embeddings use their separate `EMBEDDING_*` configuration.
+
+Lucid checks stored source evidence and screens typed or pasted text locally before
+hosted Chat or scheduled inference. Financial evidence and uncertain inputs require
+local processing. The local finance classifier must be available to clear automatic
+hosted requests. Classification can miss sensitive content. Choose a local model
+when you want all inference for a conversation or schedule to stay on your machine.
+Use an Ollama server you control. Lucid checks the selected local alias through
+Ollama’s model details before sending content. Cloud-backed aliases and endpoints
+that cannot confirm a locally installed model are unsuitable for private inference.
+To disable cloud forwarding on the Ollama server itself, set `OLLAMA_NO_CLOUD=1`
+for the Ollama process and restart it. [Ollama server configuration](https://docs.ollama.com/faq#how-do-i-disable-ollamas-cloud-features)
+
+**Settings → Schedules** also requires explicit consent to send eligible material to a
+hosted model. [Scheduling guide](scheduled-ai-jobs.md)
 
 ### Configuration errors and explicit model verification
 
@@ -213,7 +244,7 @@ web receives no backend environment or connector credentials.
 | `DATABASE_URL` | Required valid Postgres/psycopg URL; sensitive if it contains a password. Compose explicitly overrides the host example with its internal Postgres service URL. |
 | `EMBEDDING_BASE_URL`, `EMBEDDING_MODEL`, `EMBEDDING_DIMENSIONS` | Required model configuration with defaults in the inventory. Endpoint must be reachable from containers for ingest/query. |
 | `EMBEDDING_API_KEY` | Sensitive for authenticated endpoints; `ollama` is a local placeholder. |
-| `LLM_PROVIDER`, `LLM_OLLAMA_*`, `LLM_OPENROUTER_*` | Explicit selected provider, endpoint, and model. Provider API keys are sensitive; OpenRouter key is required only when selected. |
+| `LLM_PROVIDER`, `LLM_OLLAMA_*`, `LLM_OPENROUTER_*`, `LLM_OPENAI_*` | Each hosted provider needs its own private key to appear in the available catalog. |
 | `CHAT_LLM_*`, `CHAT_TURN_*` | Optional chat endpoint/key/model overrides and bounded chat limits. Chat API key is sensitive. |
 | `CORS_ORIGINS`, `CORS_ORIGIN_REGEX` | Optional browser allowlist; exact origins use JSON array syntax. Add your client origin for remote browser clients. |
 | `LUCID_LOG_LEVEL`, `CHUNK_*` | Optional logging and chunking controls. |

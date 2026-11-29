@@ -207,7 +207,32 @@ async def database_components(settings: Settings) -> dict[str, dict[str, Any]]:
 
 
 async def model_components(settings: Settings) -> dict[str, dict[str, Any]]:
-    llm, chat = settings.llm_provider_config, settings.chat_llm_provider_config
+    from sqlalchemy.exc import SQLAlchemyError
+
+    from lucid.config import settings as running_settings
+    from lucid.db import async_session
+    from lucid.model_routing import preferences, resolve_id, selected
+
+    try:
+        llm, chat = settings.llm_provider_config, settings.chat_llm_provider_config
+        if settings is running_settings:
+            async with asyncio.timeout(PROBE_SECONDS), async_session() as session:
+                row = await preferences(session)
+                if row is not None:
+                    if row.global_profile_id:
+                        llm = resolve_id(row.global_profile_id)
+                    chat = selected("chat", row)
+        settings.check_endpoint_key(settings.embedding_base_url, settings.embedding_api_key)
+    except (ValueError, SQLAlchemyError, TimeoutError):
+        return {
+            key: component(
+                "error",
+                "model_configuration_invalid",
+                "Check the model endpoint and credential binding.",
+            )
+            for key in ("generation", "chat", "embedding")
+        }
+
     targets = {
         "embedding": (
             settings.embedding_base_url,

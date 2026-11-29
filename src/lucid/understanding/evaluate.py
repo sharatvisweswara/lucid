@@ -211,6 +211,8 @@ async def evaluate(
     )
     observe("classes", len(selected))
     report["selected_classes"] = [spec.id for spec in selected]
+    if hasattr(runtime, "apply_finance_policy"):
+        await runtime.apply_finance_policy(report, envelope)
     if routing_overrides:
         report["routing_overrides"] = {"origin": "user", "classes": routing_overrides}
     report["extraction"] = {

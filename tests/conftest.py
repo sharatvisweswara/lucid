@@ -124,3 +124,20 @@ async def _clean_tables():
         await conn.execute(text("TRUNCATE procrastinate_jobs CASCADE"))
         for table in reversed(Base.metadata.sorted_tables):
             await conn.execute(table.delete())
+
+
+@pytest.fixture(autouse=True)
+def synthetic_ollama_metadata(monkeypatch, request):
+    """Fake model metadata for ordinary unit tests. Live and wire tests own their transport."""
+    from lucid.ingest import policy
+
+    if request.module.__name__.endswith(("test_chat_ollama_e2e", "test_ollama_locality")):
+        return
+
+    async def show(cfg):
+        return {
+            "details": {"format": "gguf"},
+            "model_info": {"general.architecture": "fixture", "general.parameter_count": 1},
+        }
+
+    monkeypatch.setattr(policy, "_ollama_show", show)

@@ -39,10 +39,33 @@ class StaleInputs(Exception):
     pass
 
 
-def stage_generations() -> dict:
+async def model_routes(session, doc):
+    from lucid.ingest.policy import is_restricted
+    from lucid.model_routing import preferences, selected
+    from lucid.models.knowledge import Source
+
+    source = await session.scalar(select(Source.name).where(Source.id == doc.source_id))
+    local_only = is_restricted(doc.source_meta, source)
+    row = await preferences(session)
+    return {
+        step: selected(step, row, local_only=local_only)
+        for step in (
+            "understanding_classification",
+            "understanding_extraction",
+            "understanding_entities",
+            "document_summary",
+        )
+    }
+
+
+async def current_policy(session, doc):
+    return policy_generation(await model_routes(session, doc))
+
+
+def stage_generations(routes=None) -> dict:
     from lucid.understanding.entities import REVISION
 
-    return {
+    stages = {
         "entities": fingerprint(
             {
                 "revision": REVISION,
@@ -91,9 +114,23 @@ def stage_generations() -> dict:
         ),
     }
 
+    from lucid.model_routing import native, operator_default, version
 
-def policy_generation() -> str:
-    return fingerprint(stage_generations())
+    for stage_name, step in (
+        ("classification", "understanding_classification"),
+        ("extraction", "understanding_extraction"),
+        ("entities", "understanding_entities"),
+        ("summary", "document_summary"),
+    ):
+        original = settings.llm_provider_config if step == "document_summary" else native(step)
+        cfg = routes[step] if routes is not None else operator_default(step)
+        if version(cfg) != version(original):
+            stages[stage_name] = fingerprint((stages[stage_name], version(cfg)))
+    return stages
+
+
+def policy_generation(routes=None) -> str:
+    return fingerprint(stage_generations(routes))
 
 
 async def queue_understanding(
@@ -121,7 +158,8 @@ async def queue_understanding(
     doc = await session.get(Document, document_id)
     if doc is None or not doc.evidence_generation:
         return None
-    policy = policy_generation()
+    routes = await model_routes(session, doc)
+    policy = policy_generation(routes)
     await session.execute(
         insert(UnderstandingRun)
         .values(
@@ -159,7 +197,7 @@ async def queue_understanding(
         run.request_generation += 1
         run.status = "queued"
     if requested_stage in {"extraction", "summary"}:
-        expected = stage_generations()
+        expected = stage_generations(routes)
         required = ["classification"] + (["extraction"] if requested_stage == "summary" else [])
         candidates = (
             await session.scalars(
@@ -236,7 +274,7 @@ async def get_understanding(document_id: uuid.UUID, *, include_raw: bool = False
             .limit(1)
         )
         status = run.status if run else "not_requested"
-        if run and run.policy_generation != policy_generation():
+        if run and run.policy_generation != await current_policy(session, doc):
             status = "stale"
         elif (
             run
@@ -389,11 +427,16 @@ async def process_understanding(
                 outcome(skipped=True)
                 return
         doc = await session.get(Document, run.document_id)
+        routes = (
+            await model_routes(session, doc)
+            if doc is not None and settings.understanding_enabled
+            else {}
+        )
         if (
             not settings.understanding_enabled
             or doc is None
             or doc.evidence_generation != run.evidence_generation
-            or run.policy_generation != policy_generation()
+            or run.policy_generation != policy_generation(routes)
         ):
             run.status = "stale" if settings.understanding_enabled else "disabled"
             await session.commit()
@@ -420,7 +463,13 @@ async def process_understanding(
             outcome(failed=True)
             return
         envelope = SourceEnvelope.from_dict(evidence.payload)
+        from lucid.ingest.policy import document_context_is_restricted
+
+        previously_restricted = await document_context_is_restricted(
+            [doc.id], session=session, require_clearance=False
+        )
         processing_meta = dict(doc.source_meta or {})
+        requested_routes = routes.copy()
         previous = deepcopy(run.report)
         fence = run.request_generation
         activity = current.get()
@@ -447,7 +496,7 @@ async def process_understanding(
     async def checkpoint(value):
         nonlocal report
         report = deepcopy(value)
-        report["stage_generations"] = stage_generations()
+        report["stage_generations"] = stage_generations(requested_routes)
         async with async_session() as session:
             active = await session.get(UnderstandingRun, run_id, with_for_update=True)
             source_doc = await session.get(Document, document_id)
@@ -456,18 +505,31 @@ async def process_understanding(
                 or active.request_generation != fence
                 or source_doc is None
                 or source_doc.evidence_generation != generation
-                or active.policy_generation != policy_generation()
+                or active.policy_generation != await current_policy(session, source_doc)
             ):
                 raise StaleInputs()
             active.report = report
             await session.commit()
 
     try:
-        from lucid.ingest.policy import require_processing_policy
+        from lucid.ingest.policy import is_restricted, require_processing_policy
+        from lucid.pipeline_models import pipeline_scope
 
-        require_processing_policy(processing_meta)
+        restricted = (
+            previously_restricted
+            or is_restricted(processing_meta, envelope.source)
+            or "finance" in envelope.declared_classes
+        )
+        require_processing_policy(
+            {"processing_policy": "local_only"} if restricted else processing_meta
+        )
         async with asyncio.timeout(settings.understanding_run_timeout_seconds):
-            model_runtime = runtime or LocalRuntime()
+            source_runtime = runtime or LocalRuntime(routes=routes, local_only=restricted)
+            model_runtime = source_runtime
+            if hasattr(source_runtime, "apply_finance_policy") and (
+                restricted or requested_stage != "all"
+            ):
+                await source_runtime.apply_finance_policy(previous, envelope)
             if requested_stage == "entities":
                 report = deepcopy(previous) or {
                     "version": 1,
@@ -509,7 +571,7 @@ async def process_understanding(
 
                 report["entities"] = await extract_mentions(
                     envelope.analysis_text,
-                    runtime or LocalRuntime(),
+                    source_runtime,
                     max_windows=settings.understanding_max_windows,
                 )
                 old_entities = previous.get("entities", {})
@@ -530,7 +592,17 @@ async def process_understanding(
                 await checkpoint(report)
             if requested_stage == "extraction" and "entities" in previous:
                 report["entities"] = deepcopy(previous["entities"])
-            report["stage_generations"] = stage_generations()
+            if hasattr(source_runtime, "apply_finance_policy"):
+                restricted |= source_runtime.local_only
+                routes = {**routes, **source_runtime.routes}
+            if requested_stage != "summary":
+                if "extractor" in report:
+                    report["extractor"]["model"] = routes["understanding_extraction"].model
+                report["model_routes"] = {
+                    step: {"provider": cfg.name, "model": cfg.model}
+                    for step, cfg in routes.items()
+                }
+            report["stage_generations"] = stage_generations(requested_routes)
             if requested_stage == "entities":
                 pass
             elif requested_stage == "extraction":
@@ -548,7 +620,7 @@ async def process_understanding(
                         or read_doc.evidence_generation != generation
                         or active is None
                         or active.request_generation != fence
-                        or active.policy_generation != policy_generation()
+                        or active.policy_generation != await current_policy(read_session, read_doc)
                     ):
                         raise StaleInputs()
                     if requested_stage != "summary":
@@ -559,7 +631,8 @@ async def process_understanding(
                     correction_version = summary_view["correction_version"] if summary_view else 0
                     await read_session.commit()
                 summary_report = deepcopy(summary_view["report"]) if summary_view else report
-                summary = await summarize_evidence(envelope, summary_report)
+                with pipeline_scope(local_only=restricted, routes=routes):
+                    summary = await summarize_evidence(envelope, summary_report)
                 report["summary"] = summary_report["summary"]
             statuses = [
                 report.get("classification", {}).get("status"),
@@ -589,7 +662,7 @@ async def process_understanding(
                     not settings.understanding_enabled
                     or doc is None
                     or doc.evidence_generation != generation
-                    or run.policy_generation != policy_generation()
+                    or run.policy_generation != await current_policy(session, doc)
                 )
                 run.status = "stale" if stale else report["status"]
                 published = not stale

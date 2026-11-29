@@ -117,6 +117,10 @@ def _to_chat_conversation_model(
 ) -> ChatConversationModel:
     return ChatConversationModel(
         id=conversation.id,
+        profile_id=getattr(conversation, "profile_id", None)
+        or (getattr(conversation, "model_profile", None) or {}).get("id"),
+        model_label=getattr(conversation, "model_label", None)
+        or (getattr(conversation, "model_profile", None) or {}).get("label"),
         title=conversation.title,
         preview=conversation.preview,
         status=conversation.status,
@@ -267,6 +271,7 @@ async def submit_chat_turn(
         submission = await create_turn(
             conversation_id=body.conversation_id,
             content=body.message,
+            profile_id=body.profile_id,
             idempotency_key=idempotency_key,
         )
     except ValueError as exc:
@@ -428,7 +433,7 @@ async def retry_chat_turn(turn_id: uuid.UUID) -> ChatTurnSubmissionModel:
 async def create_chat_conversation(body: CreateChatConversationRequest) -> ChatConversationModel:
     """Create a conversation, store the first user message, and run the agent."""
     try:
-        conversation = await create_conversation(body.message)
+        conversation = await create_conversation(body.message, profile_id=body.profile_id)
     except ValueError as exc:
         raise APIError("validation_error", str(exc), 422) from exc
     return _to_chat_conversation_model(conversation)
@@ -461,7 +466,7 @@ async def create_chat_conversation_stream(
         raise APIError("validation_error", "message must not be empty", 422)
 
     async def event_stream():
-        async for item in stream_message(None, body.message):
+        async for item in stream_message(None, body.message, profile_id=body.profile_id):
             if item.event == "message_started":
                 data = {
                     "conversation": _to_chat_conversation_model(item.data["conversation"]),

@@ -2,12 +2,12 @@
 
 import logging
 from collections.abc import AsyncIterator
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from time import perf_counter
 from typing import Any, Literal
 
 from lucid.chat.prompts import INSTRUCTIONS
-from lucid.chat.tools import ToolEvidenceCollector, build_tools
+from lucid.chat.tools import ToolEvidenceCollector, build_tools, document_generations
 from lucid.config import settings
 
 _TRANSCRIPT_MESSAGES = 12
@@ -23,6 +23,7 @@ class ChatAgentMessage:
     role: str
     content: str
     source_document_ids: tuple[str, ...] = ()
+    evidence_generations: dict[str, str | None] = field(default_factory=dict)
 
 
 @dataclass
@@ -52,33 +53,21 @@ class ChatAgentStreamUpdate:
     result: ChatAgentResult | None = None
 
 
-def _build_model():
-    provider = settings.chat_llm_provider_config
-    if provider.kind == "openrouter":
-        try:
-            from agno.models.openrouter import OpenRouter
-        except ImportError as exc:
-            raise RuntimeError(
-                "Agno OpenRouter support is unavailable. Reinstall project dependencies."
-            ) from exc
+def _build_model(provider=None, transport=None):
+    from agno.models.openai.like import OpenAILike
 
-        return OpenRouter(id=provider.model, api_key=provider.api_key)
-
-    try:
-        from agno.models.openai.like import OpenAILike
-    except ImportError as exc:
-        raise RuntimeError(
-            "Agno is not installed. Add the 'agno' dependency before using chat."
-        ) from exc
-
-    # Lucid already treats Ollama as an OpenAI-compatible endpoint at /v1.
-    # Using OpenAILike avoids Agno's separate `ollama` Python dependency.
+    provider = provider or settings.chat_llm_provider_config
+    if not provider.api_key.strip():
+        raise ValueError("The model endpoint requires a configured credential")
+    # All three backends speak Chat Completions. Supplying both the base and the
+    # matching credential prevents adapter defaults from changing the destination.
     return OpenAILike(
         id=provider.model,
         api_key=provider.api_key,
         base_url=provider.base_url,
         timeout=provider.timeout_seconds or _DEFAULT_MODEL_TIMEOUT_SECONDS,
         max_retries=0,
+        **({"http_client": transport} if transport is not None else {}),
     )
 
 
@@ -105,8 +94,10 @@ def _render_transcript(messages: list[ChatAgentMessage]) -> str:
     return "\n".join(lines)
 
 
-def _build_run_prompt(transcript: str, message: str, *, allow_thinking: bool = False) -> str:
-    model = settings.chat_llm_provider_config.model
+def _build_run_prompt(
+    transcript: str, message: str, *, allow_thinking: bool = False, model: str | None = None
+) -> str:
+    model = model or settings.chat_llm_provider_config.model
     prefix = "/no_think\n" if not allow_thinking and _has_thinking_mode(model) else ""
     if transcript:
         return f"{prefix}Conversation so far:\n{transcript}\n\nNew user message:\n{message}\n"
@@ -141,17 +132,49 @@ async def stream_chat_turn(
     messages: list[ChatAgentMessage],
     allow_thinking: bool = False,
 ) -> AsyncIterator[ChatAgentStreamUpdate]:
+    from uuid import UUID
+
+    import httpx
+    from sqlalchemy import select
+
+    from lucid.db import async_session
+    from lucid.model_routing import resolve_snapshot
+    from lucid.models.knowledge import ChatConversation
     from lucid.understanding.admission import model_slot
 
-    async with model_slot(interactive=True):
+    try:
+        ident = UUID(conversation_id)
+    except ValueError:
+        ident = None
+    profile = None
+    if ident is not None:
+        async with async_session() as db:
+            profile = await db.scalar(
+                select(ChatConversation.model_profile).where(ChatConversation.id == ident)
+            )
+    provider = resolve_snapshot(profile) if profile else settings.chat_llm_provider_config
+    async with (
+        model_slot(interactive=True),
+        httpx.AsyncClient(
+            follow_redirects=False,
+            trust_env=False,
+            timeout=provider.timeout_seconds or _DEFAULT_MODEL_TIMEOUT_SECONDS,
+        ) as transport,
+    ):
         async for update in _stream_chat_turn_unlocked(
-            conversation_id=conversation_id, messages=messages, allow_thinking=allow_thinking
+            conversation_id=conversation_id,
+            messages=messages,
+            allow_thinking=allow_thinking,
+            provider=provider,
+            transport=transport,
         ):
             yield update
 
 
 async def _stream_chat_turn_unlocked(
     *,
+    provider,
+    transport,
     conversation_id: str,
     messages: list[ChatAgentMessage],
     allow_thinking: bool = False,
@@ -167,17 +190,42 @@ async def _stream_chat_turn_unlocked(
 
     await require_document_context(
         (document_id for message in messages for document_id in message.source_document_ids),
-        settings.chat_llm_provider_config,
+        provider,
     )
+
+    from lucid.ingest.policy import ProcessingPolicyError, attest_local_model, is_local_provider
+
+    if is_local_provider(provider):
+        await attest_local_model(provider)
+    else:
+        ids = {i for message in messages for i in message.source_document_ids}
+        if ids:
+            current = await document_generations(ids)
+            # Older archived turns have no generation attestation. A later clean
+            # classification cannot clear the historical excerpts in their transcript.
+            if any(
+                not message.evidence_generations.get(i)
+                or message.evidence_generations[i] != current.get(i)
+                for message in messages
+                for i in message.source_document_ids
+            ):
+                raise ProcessingPolicyError("Earlier source evidence requires a local model.")
 
     collector = ToolEvidenceCollector()
     prompt = _build_run_prompt(
         _render_transcript(messages[:-1]),
         messages[-1].content,
         allow_thinking=allow_thinking,
+        model=provider.model,
     )
+    if not is_local_provider(provider):
+        from lucid.ingest.policy import local_screen
+
+        if not await local_screen(prompt):
+            raise ProcessingPolicyError(
+                "Choose a local model for this financial or unclassified conversation."
+            )
     prompt_chars = len(prompt)
-    provider = settings.chat_llm_provider_config
     timeout_seconds = provider.timeout_seconds or _DEFAULT_MODEL_TIMEOUT_SECONDS
     log.info(
         "chat run %s preparing agent prompt_chars=%d transcript_messages=%d model=%s base_url=%s",
@@ -197,8 +245,13 @@ async def _stream_chat_turn_unlocked(
         ) from exc
 
     agent = Agent(
-        model=_build_model(),
-        tools=build_tools(collector),
+        telemetry=False,
+        model=_build_model(provider, transport),
+        tools=build_tools(
+            collector,
+            provider,
+            [doc for message in messages for doc in message.source_document_ids],
+        ),
         instructions=INSTRUCTIONS,
         markdown=True,
     )
@@ -314,13 +367,17 @@ async def _stream_chat_turn_unlocked(
                     getattr(metrics, "total_tokens", None),
                 )
             elif event_name == RunEvent.run_error.value:
-                log.error(
-                    "chat run %s failed error=%s type=%s",
-                    conversation_id,
-                    getattr(event, "content", None),
-                    getattr(event, "error_type", None),
-                )
+                log.error("Chat provider reported a run error for %s", conversation_id)
+                if not is_local_provider(provider):
+                    raise RuntimeError(
+                        "The selected hosted model could not complete this request."
+                    )
     except Exception as exc:
+        if not is_local_provider(provider):
+            # Provider response bodies can echo caller text or credentials.
+            raise RuntimeError(
+                "The selected hosted model could not complete this request."
+            ) from None
         log.exception(
             "chat run %s model stream failed after %.2fs error=%s type=%s",
             conversation_id,

@@ -1,16 +1,12 @@
 """Server-owned model choices for unattended inference. Secrets never enter run snapshots."""
 
 import asyncio
-import hashlib
 import json
 from dataclasses import replace
 
 import httpx
 
-from lucid.config import settings
-from lucid.deployment import _valid_endpoint
 from lucid.health import MAX_MODEL_BYTES, PROBE_SECONDS
-from lucid.ingest.policy import _local_endpoint
 
 
 class ScheduleExecutionError(ValueError):
@@ -22,45 +18,63 @@ class ScheduleExecutionError(ValueError):
 
 
 def _choices():
-    chat = settings.chat_llm_provider_config
-    roles = [("Chat", chat), ("Generation", settings.llm_provider_config)]
-    roles.extend(("Chat", replace(chat, model=m)) for m in settings.scheduled_ai_models)
-    seen = set()
-    for role, cfg in roles:
-        base = cfg.base_url.rstrip("/")
-        if not cfg.model.strip() or not cfg.api_key.strip() or not _valid_endpoint(base):
-            continue
-        identity = (base, cfg.model)
-        if identity in seen:
-            continue
-        seen.add(identity)
-        digest = hashlib.sha256(json.dumps([cfg.name, *identity]).encode()).hexdigest()
-        yield (
-            {
-                "id": "model-" + digest[:24],
-                "label": f"{role} · {cfg.model}",
-                "model": cfg.model,
-                "local": _local_endpoint(base),
-                "version": digest,
-            },
-            cfg,
-        )
+    from lucid.model_routing import configured
+
+    return configured()
 
 
 def snapshot_profile(profile_id: str) -> dict:
-    for public, _cfg in _choices():
-        if public["id"] == profile_id:
-            return public
-    raise ScheduleExecutionError("model_configuration_changed")
+    from lucid.model_routing import snap
+
+    try:
+        return snap(profile_id)
+    except ValueError:
+        raise ScheduleExecutionError("model_configuration_changed") from None
 
 
 def resolve_profile(snapshot: dict, *, local_only: bool):
-    for public, cfg in _choices():
-        if public["id"] == snapshot.get("id") and public["version"] == snapshot.get("version"):
-            if local_only and not public["local"]:
-                raise ScheduleExecutionError("local_model_required")
-            return cfg
-    raise ScheduleExecutionError("model_configuration_changed")
+    from lucid.model_routing import local, resolve_snapshot
+
+    try:
+        cfg = resolve_snapshot(snapshot)
+    except ValueError:
+        raise ScheduleExecutionError("model_configuration_changed") from None
+    if local_only and not local(cfg):
+        raise ScheduleExecutionError("local_model_required")
+    return cfg
+
+
+def text_model(item, provider):
+    # Some catalogs advertise several APIs in the same list. OpenRouter
+    # declares output modalities, while direct OpenAI model IDs identify
+    # the dedicated embedding, audio, image and realtime endpoint families.
+    ident = item["id"]
+    if not isinstance(ident, str):
+        raise ValueError("Invalid advertised model")
+    if provider == "openrouter":
+        modes = (item.get("architecture") or {}).get("output_modalities")
+        return not modes or "text" in modes
+    if provider == "openai":
+        return not (
+            ident.startswith(
+                (
+                    "text-embedding-",
+                    "tts-",
+                    "whisper-",
+                    "dall-e-",
+                    "gpt-image-",
+                    "omni-moderation-",
+                    "text-moderation-",
+                    "sora-",
+                    "gpt-realtime",
+                    "babbage-",
+                    "davinci-",
+                    "gpt-audio",
+                )
+            )
+            or any(part in ident for part in ("-realtime-", "-transcribe", "-tts"))
+        )
+    return True
 
 
 async def advertised_models(cfg):
@@ -83,10 +97,9 @@ async def advertised_models(cfg):
                     raw.extend(part)
                     if len(raw) > MAX_MODEL_BYTES:
                         raise ValueError
-                ids = {item["id"] for item in json.loads(raw)["data"]}
-                if not all(isinstance(i, str) for i in ids):
-                    raise ValueError
-                return ids
+                return {
+                    item["id"] for item in json.loads(raw)["data"] if text_model(item, cfg.name)
+                }
         except (httpx.HTTPError, TimeoutError, ValueError, KeyError, TypeError):
             raise ScheduleExecutionError("model_endpoint_unavailable") from None
 
@@ -96,31 +109,50 @@ def _present(model, ids):
 
 
 async def require_available(cfg):
+    from lucid.ingest.policy import ProcessingPolicyError, attest_local_model, is_local_provider
+
+    if is_local_provider(cfg):
+        try:
+            await attest_local_model(cfg)
+        except ProcessingPolicyError:
+            raise ScheduleExecutionError("local_model_required") from None
     if not _present(cfg.model, await advertised_models(cfg)):
         raise ScheduleExecutionError("model_missing")
 
 
 async def list_profiles() -> list[dict]:
+    from lucid.model_routing import endpoints, permitted, public, route_key
+
     choices = list(_choices())
-    endpoints = {(cfg.base_url, cfg.api_key): cfg for _, cfg in choices}
+    registered = {(route_key(cfg), cfg.model) for _, cfg in choices}
+    all_endpoints = endpoints()
     results = dict(
         zip(
-            endpoints,
+            all_endpoints,
             await asyncio.gather(
-                *(advertised_models(cfg) for cfg in endpoints.values()), return_exceptions=True
+                *(advertised_models(cfg) for cfg in all_endpoints.values()), return_exceptions=True
             ),
             strict=True,
         )
     )
+    for key, cfg in all_endpoints.items():
+        result = results[key]
+        if isinstance(result, BaseException):
+            continue
+        for model in sorted(result):
+            if (key, model) in registered or not permitted(cfg, model):
+                continue
+            item = replace(cfg, model=model)
+            choices.append((public(item, f"route:{key}:{model}"), item))
     rows = []
-    for public, cfg in choices:
-        result = results[(cfg.base_url, cfg.api_key)]
+    for view, cfg in choices:
+        result = results.get(route_key(cfg))
         status = (
             "unreachable"
-            if isinstance(result, BaseException)
+            if result is None or isinstance(result, BaseException)
             else "available"
             if _present(cfg.model, result)
             else "missing"
         )
-        rows.append({**public, "available": status == "available", "status": status})
+        rows.append({**view, "available": status == "available", "status": status})
     return rows

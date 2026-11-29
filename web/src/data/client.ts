@@ -39,6 +39,7 @@ import type {
 } from "./types";
 
 export interface DataClient {
+  modelSettings: import("./modelSettings").ModelSettingsApi | null;
   schedules: import("./schedules").SchedulesApi | null;
   getActivity(filters?: ActivityFilters, signal?: AbortSignal): Promise<ActivityResponse>;
   bootstrap(signal?: AbortSignal): Promise<Bootstrap>;
@@ -69,6 +70,7 @@ export interface DataClient {
     conversationId: string | null,
     message: string,
     onEvent: (event: ChatStreamEvent) => void,
+    profileId?: string,
   ): Promise<void>;
   getChatTurn(turnId: string): Promise<ChatTurn>;
   resumeChatTurn(

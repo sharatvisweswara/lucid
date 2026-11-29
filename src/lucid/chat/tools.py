@@ -1,8 +1,10 @@
 """Safe corpus tools exposed to the Agno chat agent."""
 
+import json
 import logging
 import uuid
 from dataclasses import dataclass, field
+from functools import wraps
 from time import perf_counter
 from typing import Any
 
@@ -34,6 +36,7 @@ class ToolEvidenceCollector:
 
     document_ids: list[uuid.UUID] = field(default_factory=list)
     tool_trace: list[dict[str, Any]] = field(default_factory=list)
+    generations: dict[str, str | None] = field(default_factory=dict)
     _seen_document_ids: set[uuid.UUID] = field(default_factory=set, init=False, repr=False)
 
     def record(self, tool_name: str, args: dict[str, Any], document_ids: list[uuid.UUID]) -> None:
@@ -43,23 +46,79 @@ class ToolEvidenceCollector:
                 self._seen_document_ids.add(document_id)
                 self.document_ids.append(document_id)
             new_ids.append(str(document_id))
+        participants = set(new_ids)
+        if tool_name in {"related_documents", "confirmed_connections"} and args.get("document_id"):
+            participants.add(str(args["document_id"]))
         self.tool_trace.append(
             {
                 "tool_name": tool_name,
                 "arguments": args,
                 "returned_document_ids": new_ids,
+                "evidence_generations": {k: self.generations.get(k) for k in sorted(participants)},
             }
         )
 
 
-def build_tools(collector: ToolEvidenceCollector) -> list:
+async def document_generations(ids, snapshot=None):
+    from sqlalchemy import select, text
+
+    from lucid.db import async_session
+    from lucid.models.knowledge import Document
+
+    if not ids:
+        return {}
+    async with async_session() as db:
+        stmt = select(Document.id, Document.evidence_generation).where(Document.id.in_(ids))
+        if snapshot:
+            stmt = stmt.where(
+                text(
+                    "pg_visible_in_snapshot(documents.xmin::text::xid8, "
+                    "CAST(:view AS pg_snapshot))"
+                )
+            ).params(view=snapshot)
+        result = await db.execute(stmt)
+        return {str(ident): generation for ident, generation in result}
+
+
+def build_tools(collector: ToolEvidenceCollector, provider=None, previous_documents=()) -> list:
     """Create the safe read-only tool set for one agent run."""
 
-    async def check_context(document_ids):
+    async def before_read():
+        from sqlalchemy import text
+
+        from lucid.config import settings
+        from lucid.db import async_session
+        from lucid.ingest.policy import is_local_provider
+
+        if is_local_provider(provider or settings.chat_llm_provider_config):
+            return None
+        async with async_session() as db:
+            return await db.scalar(text("select pg_current_snapshot()::text"))
+
+    async def check_context(document_ids, snapshot):
         from lucid.config import settings
         from lucid.ingest.policy import require_document_context
 
-        await require_document_context(document_ids, settings.chat_llm_provider_config)
+        await require_document_context(document_ids, provider or settings.chat_llm_provider_config)
+        versions = await document_generations(document_ids, snapshot)
+        if snapshot and any(not versions.get(str(i)) for i in document_ids):
+            from lucid.ingest.policy import ProcessingPolicyError
+
+            raise ProcessingPolicyError("The source version changed or requires a local model.")
+        for key, version in versions.items():
+            if key in collector.generations and collector.generations[key] != version:
+                collector.generations[key] = None
+            else:
+                collector.generations[key] = version
+
+    async def restricted_query():
+        from lucid.ingest.policy import document_context_is_restricted, require_local_embedding
+
+        ids = [*previous_documents, *collector.generations]
+        if ids and await document_context_is_restricted(ids):
+            require_local_embedding()
+            return True
+        return False
 
     async def retrieve_context(
         query: str,
@@ -71,8 +130,10 @@ def build_tools(collector: ToolEvidenceCollector) -> list:
         requested_limit = _MAX_CONTEXT_RESULTS if limit is None else limit
         cleaned_limit = max(1, min(requested_limit, _MAX_CONTEXT_RESULTS))
         log.info("chat tool retrieve_context start query=%r limit=%d", query, cleaned_limit)
+        await restricted_query()
+        snapshot = await before_read()
         rows = await search_chunks(query, limit=cleaned_limit)
-        await check_context([row.document_id for row in rows])
+        await check_context([row.document_id for row in rows], snapshot)
         collector.record(
             "retrieve_context",
             {"query": query, "limit": cleaned_limit},
@@ -106,8 +167,10 @@ def build_tools(collector: ToolEvidenceCollector) -> list:
         requested_limit = _MAX_DOCUMENT_RESULTS if limit is None else limit
         cleaned_limit = max(1, min(requested_limit, _MAX_DOCUMENT_RESULTS))
         log.info("chat tool search_documents start query=%r limit=%d", query, cleaned_limit)
+        await restricted_query()
+        snapshot = await before_read()
         rows = await search(query, limit=cleaned_limit, expand=True)
-        await check_context([row.document_id for row in rows])
+        await check_context([row.document_id for row in rows], snapshot)
         collector.record(
             "search_documents",
             {"query": query, "limit": cleaned_limit},
@@ -145,6 +208,7 @@ def build_tools(collector: ToolEvidenceCollector) -> list:
             )
             return {"ok": False, "error": f"Invalid document id: {document_id}"}
 
+        snapshot = await before_read()
         row = await get_document(parsed)
         if row is None:
             collector.record("open_document", {"document_id": document_id}, [])
@@ -155,7 +219,7 @@ def build_tools(collector: ToolEvidenceCollector) -> list:
             )
             return {"ok": False, "error": f"Document not found: {document_id}"}
 
-        await check_context([parsed])
+        await check_context([parsed], snapshot)
         collector.record("open_document", {"document_id": document_id}, [parsed])
         log.info(
             "chat tool open_document done title=%r elapsed=%.2fs",
@@ -189,9 +253,10 @@ def build_tools(collector: ToolEvidenceCollector) -> list:
             )
             return [{"ok": False, "error": f"Invalid document id: {document_id}"}]
 
+        snapshot = await before_read()
         rows = await get_document_links(parsed)
         limited = rows[:_MAX_RELATED_RESULTS]
-        await check_context([parsed, *(row.other_document_id for row in limited)])
+        await check_context([parsed, *(row.other_document_id for row in limited)], snapshot)
         collector.record(
             "related_documents",
             {"document_id": document_id},
@@ -228,6 +293,7 @@ def build_tools(collector: ToolEvidenceCollector) -> list:
             after = uuid.UUID(cursor) if cursor else None
         except ValueError:
             return {"ok": False, "error": "Exact document and cursor UUIDs are required"}
+        snapshot = await before_read()
         async with async_session() as session:
             result = await list_connections(
                 session, document_id=parsed, confirmed_only=True, after=after
@@ -236,7 +302,8 @@ def build_tools(collector: ToolEvidenceCollector) -> list:
             [
                 parsed,
                 *(item["document_id"] for row in result["items"] for item in row["participants"]),
-            ]
+            ],
+            snapshot,
         )
         collector.record(
             "confirmed_connections",
@@ -249,10 +316,37 @@ def build_tools(collector: ToolEvidenceCollector) -> list:
         )
         return result
 
+    from lucid.config import settings
+    from lucid.ingest.policy import ProcessingPolicyError, is_local_provider, local_screen
+
+    def screen_tool(tool):
+        if is_local_provider(provider or settings.chat_llm_provider_config):
+            return tool
+
+        @wraps(tool)
+        async def checked(*args, **kwargs):
+            try:
+                result = await tool(*args, **kwargs)
+                # Derived titles, graph evidence and arbitrary connector metadata can
+                # contain sensitive details beyond a document's classified text.
+                if not await local_screen(json.dumps(result, ensure_ascii=False, default=str)):
+                    raise ProcessingPolicyError("This evidence requires a local model.")
+                return result
+            except ProcessingPolicyError:
+                raise
+            except Exception:
+                # Agent frameworks can relay tool exceptions, including query arguments.
+                raise ProcessingPolicyError("The local evidence check failed.") from None
+
+        return checked
+
     return [
-        retrieve_context,
-        search_documents,
-        open_document,
-        related_documents,
-        confirmed_connections,
+        screen_tool(tool)
+        for tool in (
+            retrieve_context,
+            search_documents,
+            open_document,
+            related_documents,
+            confirmed_connections,
+        )
     ]

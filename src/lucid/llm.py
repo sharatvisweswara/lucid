@@ -17,6 +17,13 @@ from lucid.entity_validation import (
     name_has_evidence,
     valid_extracted_name,
 )
+from lucid.pipeline_models import (
+    current_provider,
+    generation_parameters,
+    own_http_client,
+    requires_local,
+    routed,
+)
 from lucid.summary_text import clean_summary_text
 from lucid.title_text import decode_title_entities
 
@@ -28,28 +35,21 @@ _LLM_PREVIEW_CHARS = 400
 
 
 def _provider():
-    return settings.llm_provider_config
+    return current_provider() or settings.llm_provider_config
 
 
 def _get_client() -> AsyncOpenAI:
-    global _client
-    if _client is None:
-        provider = _provider()
-        # Local Ollama must never forward financial inputs through an ambient
-        # proxy or redirect to a different model host.
-        client_options = {}
-        if provider.name == "ollama":
-            client_options["http_client"] = httpx.AsyncClient(
-                trust_env=False, follow_redirects=False, timeout=120.0
-            )
-        _client = AsyncOpenAI(
-            **client_options,
-            base_url=provider.base_url,
-            api_key=provider.api_key,
-            timeout=120.0,
-            max_retries=0,
-        )
-    return _client
+    provider = _provider()
+    timeout = provider.timeout_seconds or 120.0
+    return AsyncOpenAI(
+        base_url=provider.base_url,
+        api_key=provider.api_key,
+        http_client=own_http_client(
+            httpx.AsyncClient(trust_env=False, follow_redirects=False, timeout=timeout)
+        ),
+        timeout=timeout,
+        max_retries=0,
+    )
 
 
 _THINKING_MODELS = ("qwen", "deepseek")
@@ -172,7 +172,7 @@ def _log_llm_warning(event: str, raw: str, **context: object) -> None:
         {
             **_llm_context(**context),
             "response_chars": len(raw),
-            "response_preview": _preview(raw),
+            **({} if requires_local() else {"response_preview": _preview(raw)}),
         },
     )
 
@@ -228,8 +228,7 @@ async def _chat_completion_unlocked(
     request: dict[str, Any] = {
         "model": _provider().model,
         "messages": messages,
-        "temperature": temperature,
-        "max_tokens": max_tokens,
+        **generation_parameters(_provider(), temperature, max_tokens),
     }
     if response_format is not None and _supports_structured_outputs():
         request["response_format"] = response_format
@@ -240,7 +239,7 @@ async def _chat_completion_unlocked(
             raise
         log.warning(
             "llm structured_output_retry_without_response_format: %s",
-            _llm_context(operation=operation, error=str(exc)),
+            _llm_context(operation=operation, error=type(exc).__name__),
         )
         request.pop("response_format", None)
         return await client.chat.completions.create(**request)
@@ -253,6 +252,7 @@ async def _chat_completion(**kwargs) -> Any:
         return await _chat_completion_unlocked(**kwargs)
 
 
+@routed("ask")
 async def answer(
     question: str,
     context_chunks: list[tuple[str, str]],
@@ -451,6 +451,7 @@ def _parse_entity_json(
     return result
 
 
+@routed("entity_extraction")
 async def extract_entities(text: str, title: str = "") -> list[dict]:
     """Extract named entities from document text.
 
@@ -573,6 +574,7 @@ _TITLE_PROMPT = (
 )
 
 
+@routed("document_title")
 async def derive_title(summary: str, hint: str = "") -> str:
     """Derive a clean document title from its summary.
 
@@ -596,6 +598,7 @@ async def derive_title(summary: str, hint: str = "") -> str:
     return decode_title_entities(result or hint or "Untitled")
 
 
+@routed("document_title")
 async def derive_titles(items: list[tuple[str, str]]) -> list[str]:
     """Batch-derive document titles in a single LLM call.
 
@@ -674,6 +677,7 @@ async def derive_titles(items: list[tuple[str, str]]) -> list[str]:
         return [decode_title_entities(hint or "Untitled") for _, hint in items]
 
 
+@routed("email_cleanup")
 async def clean_email_markdown(text: str, title: str = "") -> str:
     """Rewrite extracted email markdown into a concise, readable canonical body."""
     client = _get_client()
@@ -811,6 +815,7 @@ _COMMON_RULES = (
 )
 
 
+@routed("document_summary")
 async def summarize(
     text: str,
     title: str = "",

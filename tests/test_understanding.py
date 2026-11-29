@@ -213,7 +213,14 @@ async def test_native_transport_checks_8k_and_never_loads_model_during_metadata_
 
     def handler(request):
         requests.append(request)
-        return httpx.Response(200, json={"parameters": "num_ctx 8192\ntemperature 0"})
+        return httpx.Response(
+            200,
+            json={
+                "details": {"format": "gguf"},
+                "model_info": {"general.architecture": "fixture", "general.parameter_count": 1},
+                "parameters": "num_ctx 8192\ntemperature 0",
+            },
+        )
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
         result = await LocalRuntime(client).check_classifier()
@@ -224,7 +231,17 @@ async def test_native_transport_checks_8k_and_never_loads_model_during_metadata_
 async def test_native_transport_refuses_wrong_context():
     async with httpx.AsyncClient(
         transport=httpx.MockTransport(
-            lambda r: httpx.Response(200, json={"parameters": "num_ctx 2048"})
+            lambda r: httpx.Response(
+                200,
+                json={
+                    "details": {"format": "gguf"},
+                    "model_info": {
+                        "general.architecture": "fixture",
+                        "general.parameter_count": 1,
+                    },
+                    "parameters": "num_ctx 2048",
+                },
+            )
         )
     ) as client:
         with pytest.raises(RuntimeFailure, match="context_mismatch"):
@@ -274,7 +291,12 @@ async def test_queue_and_record_are_atomic_and_duplicate_requests_are_idempotent
         assert await session.scalar(text("SELECT count(*) FROM procrastinate_jobs")) == 1
 
 
-async def test_processing_does_not_hold_a_document_transaction_during_inference(document):
+async def test_processing_does_not_hold_a_document_transaction_during_inference(
+    document, monkeypatch
+):
+    # This fixture exercises the native extractor and its recorded provenance.
+    monkeypatch.setattr(settings, "__pydantic_fields_set__", settings.model_fields_set.copy())
+    monkeypatch.setattr(settings, "understanding_extractor_model", "fixture-native-extractor")
     run_id = await queued(document)
     runtime = RuntimeDouble(["commerce.order"], {"commerce.order": [order()]})
     classify = runtime.classify

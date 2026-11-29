@@ -115,7 +115,9 @@ async def model_answer(cfg, messages):
                 json={
                     "model": cfg.model,
                     "messages": messages,
-                    "max_tokens": max_output,
+                    (
+                        "max_completion_tokens" if cfg.name == "openai" else "max_tokens"
+                    ): max_output,
                     "stream": False,
                 },
             ) as res,
@@ -176,7 +178,16 @@ async def answer(snapshot, manifest, messages, mark_dispatched, *, interactive=F
         > 4 * settings.chat_turn_max_total_tokens
     ):
         raise ScheduleExecutionError("input_budget_exceeded")
-    await require_available(cfg)
+    from lucid.ingest.policy import is_local_provider, local_screen
+
+    if not is_local_provider(cfg):
+        # Stored source clearance and the user's own instructions are independent.
+        # Replayed custom prompts and follow-up text need local clearance as well.
+        submitted_text = "\n".join([snapshot["prompt"], *(m["content"] for m in messages)])
+        if not await local_screen(submitted_text) or not await local_screen(
+            prepared[1]["content"]
+        ):
+            raise ScheduleExecutionError("local_model_required")
     async with model_slot(interactive=interactive):
         # Waiting for capacity must not let a revoked scope or claim escape the check.
         async with async_session() as session:
@@ -184,6 +195,7 @@ async def answer(snapshot, manifest, messages, mark_dispatched, *, interactive=F
         cfg = resolve_profile(
             snapshot["profile"], local_only=restricted or not snapshot.get("allow_hosted")
         )
+        await require_available(cfg)
         await mark_dispatched()
         answer_text = await model_answer(cfg, prepared)
     async with async_session() as session:

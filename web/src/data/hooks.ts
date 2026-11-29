@@ -354,9 +354,11 @@ export function useStreamChatMessage() {
       conversationId,
       message,
       onEvent,
+      profileId,
     }: {
       conversationId: string | null;
       message: string;
+      profileId?: string;
       onEvent?: (event: ChatStreamEvent) => void;
     }) =>
       dataClient.streamChatMessage(conversationId, message, (event) => {
@@ -378,7 +380,7 @@ export function useStreamChatMessage() {
           void qc.invalidateQueries({ queryKey: queryKeys.recentIntelligence });
         }
         onEvent?.(event);
-      }),
+      }, profileId),
   });
 }
 

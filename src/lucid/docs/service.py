@@ -289,7 +289,14 @@ async def retitle_documents(
 
     async with async_session() as session:
         q = (
-            select(Document.id, Document.title, Document.source_meta, Summary.abstract)
+            select(
+                Document.id,
+                Document.title,
+                Document.source_meta,
+                Source.name.label("source_name"),
+                Summary.abstract,
+            )
+            .join(Source, Source.id == Document.source_id)
             .join(
                 Summary,
                 (Summary.document_id == Document.id) & Summary.is_current.is_(True),
@@ -311,7 +318,14 @@ async def retitle_documents(
     async def _derive(row) -> str:
         meta = row.source_meta or {}
         hint = meta.get("filename") or meta.get("url") or row.title
-        return await derive_title(row.abstract, hint=hint)
+        from lucid.ingest.policy import document_context_is_restricted, is_restricted
+        from lucid.pipeline_models import pipeline_scope
+
+        with pipeline_scope(
+            local_only=is_restricted(meta, row.source_name)
+            or await document_context_is_restricted([row.id], require_clearance=False)
+        ):
+            return await derive_title(row.abstract, hint=hint)
 
     new_titles = await asyncio.gather(*[_derive(row) for row in eligible])
 

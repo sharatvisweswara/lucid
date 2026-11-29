@@ -2,24 +2,24 @@
 
 import logging
 
+import httpx
 from openai import AsyncOpenAI
 
-from lucid.config import settings
+from lucid.config import LLMProviderConfig, settings
+from lucid.ingest.policy import require_local_embedding
+from lucid.pipeline_models import requires_local
 
 log = logging.getLogger(__name__)
 
-_client: AsyncOpenAI | None = None
 
-
-def _get_client() -> AsyncOpenAI:
-    global _client
-    if _client is None:
-        _client = AsyncOpenAI(
-            base_url=settings.embedding_base_url,
-            api_key=settings.embedding_api_key,
-            max_retries=0,
-        )
-    return _client
+def _get_client(http_client) -> AsyncOpenAI:
+    settings.check_endpoint_key(settings.embedding_base_url, settings.embedding_api_key)
+    return AsyncOpenAI(
+        base_url=settings.embedding_base_url,
+        api_key=settings.embedding_api_key,
+        max_retries=0,
+        http_client=http_client,
+    )
 
 
 async def embed_texts(texts: list[str], *, interactive: bool = False) -> list[list[float]]:
@@ -31,14 +31,39 @@ async def embed_texts(texts: list[str], *, interactive: bool = False) -> list[li
     if not texts:
         return []
 
-    client = _get_client()
-    embeddings: list[list[float]] = []
-    for text in texts:
-        from lucid.understanding.admission import model_slot
+    if requires_local():
+        require_local_embedding()
+    else:
+        from lucid.ingest.policy import ProcessingPolicyError
+        from lucid.pipeline_models import cleared_input
 
-        async with model_slot(interactive=interactive):
-            resp = await client.embeddings.create(model=settings.embedding_model, input=text)
-        embeddings.append(resp.data[0].embedding)
+        try:
+            require_local_embedding()
+        except ProcessingPolicyError:
+            if not await cleared_input("\n\n".join(texts)):
+                raise ProcessingPolicyError(
+                    "This input requires a local embedding model."
+                ) from None
+    from lucid.ingest.policy import attest_local_model, is_local_provider
+
+    cfg = LLMProviderConfig(
+        name="ollama",
+        kind="openai_like",
+        base_url=settings.embedding_base_url,
+        api_key=settings.embedding_api_key,
+        model=settings.embedding_model,
+    )
+    if is_local_provider(cfg):
+        await attest_local_model(cfg)
+    async with httpx.AsyncClient(trust_env=False, follow_redirects=False) as http_client:
+        client = _get_client(http_client)
+        embeddings: list[list[float]] = []
+        for text in texts:
+            from lucid.understanding.admission import model_slot
+
+            async with model_slot(interactive=interactive):
+                resp = await client.embeddings.create(model=settings.embedding_model, input=text)
+            embeddings.append(resp.data[0].embedding)
     return embeddings
 
 

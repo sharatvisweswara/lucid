@@ -418,6 +418,9 @@ async def test_rate_limit_retains_progress_and_auth_disables(monkeypatch):
 
 async def test_local_policy_blocks_before_provider_or_pipeline_io(client, monkeypatch):
     monkeypatch.setattr(settings, "llm_provider", "openrouter")
+    # A hosted default is valid for other inputs, but no finance operation may
+    # start without a separately usable local route.
+    monkeypatch.setattr(settings, "llm_ollama_base_url", "https://hosted.invalid/v1")
     fetch = AsyncMock()
     monkeypatch.setattr(privacy.PrivacyClient, "page", fetch)
     response = await client.post("/api/streams/privacy", json=BODY)
@@ -463,6 +466,7 @@ async def test_hosted_answer_and_chat_tools_cannot_disclose_local_only_documents
         doc = (await s.scalars(select(Document))).one()
     monkeypatch.setattr(settings, "llm_provider", "openrouter")
     monkeypatch.setattr(settings, "llm_openrouter_model", "fixture/model")
+    monkeypatch.setattr(settings, "llm_openrouter_api_key", "test-only-key")
     with pytest.raises(ProcessingPolicyError):
         await require_document_context([doc.id], settings.llm_provider_config)
     llm = AsyncMock()

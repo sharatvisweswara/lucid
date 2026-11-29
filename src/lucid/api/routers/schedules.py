@@ -15,7 +15,6 @@ from lucid.schedules.profiles import list_profiles
 from lucid.schedules.runner import cancel_run, retry_run
 from lucid.schedules.schemas import (
     Definition,
-    ProfileView,
     Recurrence,
     RunDetail,
     RunHistory,
@@ -60,9 +59,14 @@ async def create(body: Definition):
     return await checked(service.save(body))
 
 
-@router.get("/profiles", response_model=dict[str, list[ProfileView]])
+@router.get("/profiles")
 async def profiles():
-    return {"items": await list_profiles()}
+    from lucid.model_routing import pinned, resolve_step
+
+    return {
+        "items": await list_profiles(),
+        "default_profile_id": pinned(await resolve_step("schedules"))["id"],
+    }
 
 
 @router.get("/sources", response_model=dict[str, list[SourceChoice]])

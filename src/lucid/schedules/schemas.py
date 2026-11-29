@@ -51,6 +51,7 @@ class ScheduleView(Definition):
 
 
 class ProfileView(BaseModel):
+    provider: str | None = None
     id: str
     label: str
     model: str

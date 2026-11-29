@@ -637,7 +637,9 @@ async def test_auto_analyzes_new_plaid_transaction_and_leaves_manual_requests_he
     monkeypatch.setenv("LUCID_PLAID_WORKER_ENVIRONMENT", environment)
     monkeypatch.setattr(settings, "plaid_environment", environment)
     monkeypatch.setattr(settings, "understanding_enabled", True)
-    monkeypatch.setattr("lucid.understanding.service.LocalRuntime", RuntimeDouble)
+    monkeypatch.setattr(
+        "lucid.understanding.service.LocalRuntime", lambda **kwargs: RuntimeDouble()
+    )
     monkeypatch.setattr(
         "lucid.llm.summarize",
         AsyncMock(

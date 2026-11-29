@@ -6,7 +6,7 @@ Use **Settings → Schedules** to run a prompt periodically over records Lucid h
 
 1. Open **New schedule** and give it a name and a prompt. For example, “Summarize decisions and deadlines in yesterday’s captured email. Cite the original messages.”
 2. Choose **Previous calendar day** or **Previous Monday–Sunday**. Select a date basis, one or more sources, and any required accounts.
-3. Select a model. The picker shows configured chat and generation models, plus any additional models the operator permits. Plaid and Privacy sources require a local model. Eligible sources can use a hosted model when you explicitly allow it.
+3. Select the scheduled-job default or choose a particular provider and model. An inherited schedule resolves the current default when each new run starts. A retry or follow-up keeps the model pinned to its original run. Plaid, Privacy and other financial evidence require local processing. A hosted run needs explicit consent and local clearance for its records, instructions and follow-up text.
 4. Choose a recurrence and time zone. Check **Next three occurrences** before saving. **Test run** uses the current draft and model once. **Save schedule** enables future occurrences.
 
 | Date used | Records reviewed |
@@ -29,4 +29,6 @@ After backend downtime, Lucid runs the latest eligible occurrence within the pre
 
 The source-free bundle starts the `scheduled-ai` service with `./lucid start`. The same launcher includes it when stopping or migrating the backend. Its two queues handle schedule dispatch and execution. Existing ingestion queues keep their configured policy. A new installation starts with no user schedules.
 
-To permit additional model IDs on the configured chat endpoint, set a JSON list in the bundle’s private `operator.env`, for example `SCHEDULED_AI_MODELS=["my-local-chat-model"]`. The endpoint must advertise the ID through its OpenAI-compatible model listing. Apply operator settings through the normal backend restart procedure. After restoring a backup, review schedules and interrupted runs before explicitly resuming future occurrences. An older backup can predate a model request that already ran.
+Use **Settings → Models & providers** to choose the scheduled-job default independently of Chat. Catalogs use the provider credentials and model settings in the private `operator.env`. The existing `SCHEDULED_AI_MODELS` list continues to add Chat-endpoint model IDs. Apply operator settings through the normal backend restart procedure. [Provider configuration](backend-deployment.md#model-providers-and-routing)
+
+After restoring a backup, review schedules and interrupted runs before explicitly resuming future occurrences. An older backup can predate a model request that already ran.

@@ -20,7 +20,7 @@ _env_file = os.environ.get("LUCID_ENV_FILE", ".env")
 
 @dataclass(frozen=True)
 class LLMProviderConfig:
-    name: Literal["ollama", "openrouter"]
+    name: Literal["ollama", "openrouter", "openai"]
     kind: Literal["openai_like", "openrouter"]
     base_url: str
     api_key: str = field(repr=False)
@@ -62,7 +62,7 @@ class Settings(BaseSettings):
     embedding_dimensions: int = 768
 
     # llm providers
-    llm_provider: Literal["ollama", "openrouter"] = "ollama"
+    llm_provider: Literal["ollama", "openrouter", "openai"] = "ollama"
     llm_ollama_base_url: str = "http://127.0.0.1:11434/v1"
     llm_ollama_api_key: str = Field(default="ollama", repr=False)
     llm_ollama_model: str = "llama3.2:3b"
@@ -70,6 +70,12 @@ class Settings(BaseSettings):
     llm_openrouter_api_key: str = Field(default="", repr=False)
     # Cloud model IDs use the selected provider catalog, not Ollama tags.
     llm_openrouter_model: str = ""
+    llm_openai_base_url: str = "https://api.openai.com/v1"
+    llm_openai_api_key: str = Field(default="", repr=False)
+    llm_openai_model: str = ""
+    llm_ollama_models: list[str] = Field(default_factory=list, max_length=256)
+    llm_openrouter_models: list[str] = Field(default_factory=list, max_length=256)
+    llm_openai_models: list[str] = Field(default_factory=list, max_length=256)
     chat_llm_base_url: str | None = None
     chat_llm_api_key: str | None = Field(default=None, repr=False)
     chat_llm_model: str | None = None
@@ -202,36 +208,66 @@ class Settings(BaseSettings):
             )
         return self
 
+    def provider_config(self, name: Literal["ollama", "openrouter", "openai"]):
+        base = getattr(self, f"llm_{name}_base_url").rstrip("/")
+        key = getattr(self, f"llm_{name}_api_key")
+        self.check_endpoint_key(base, key, name)
+        return LLMProviderConfig(
+            name=name,
+            kind="openrouter" if name == "openrouter" else "openai_like",
+            base_url=base,
+            api_key=key,
+            model=getattr(self, f"llm_{name}_model"),
+        )
+
+    def check_endpoint_key(self, base: str, key: str, provider: str | None = None):
+        endpoints = {
+            "openrouter": "https://openrouter.ai/api/v1",
+            "openai": "https://api.openai.com/v1",
+        }
+        from lucid.deployment import _valid_endpoint
+
+        if not _valid_endpoint(base):
+            raise ValueError("Invalid model endpoint")
+        for name, canonical in endpoints.items():
+            other_key = getattr(self, f"llm_{name}_api_key")
+            if (provider == name or (key and key == other_key)) and base.rstrip("/") != canonical:
+                raise ValueError("A hosted provider credential must use its own HTTPS endpoint")
+
     @property
     def llm_provider_config(self) -> LLMProviderConfig:
-        if self.llm_provider == "openrouter":
-            return LLMProviderConfig(
-                name="openrouter",
-                kind="openrouter",
-                base_url=self.llm_openrouter_base_url,
-                api_key=self.llm_openrouter_api_key,
-                model=self.llm_openrouter_model,
-            )
-        return LLMProviderConfig(
-            name="ollama",
-            kind="openai_like",
-            base_url=self.llm_ollama_base_url,
-            api_key=self.llm_ollama_api_key,
-            model=self.llm_ollama_model,
-        )
+        return self.provider_config(self.llm_provider)
 
     @property
     def chat_llm_provider_config(self) -> LLMProviderConfig:
-        provider = self.llm_provider_config
+        return self.chat_config(self.llm_provider_config)
+
+    def chat_config(self, provider: LLMProviderConfig) -> LLMProviderConfig:
+        base = (
+            self.chat_llm_base_url if self.chat_llm_base_url is not None else provider.base_url
+        ).rstrip("/")
+        origins = {
+            "https://openrouter.ai/api/v1": "openrouter",
+            "https://api.openai.com/v1": "openai",
+        }
+        name = origins.get(base, provider.name if base == provider.base_url else "ollama")
+        # Each endpoint owns its key. A legacy override to a different origin must
+        # supply a dedicated key or use that named provider's own configuration.
+        key = self.chat_llm_api_key
+        if key is None:
+            if base == provider.base_url:
+                key = provider.api_key
+            elif name in ("openai", "openrouter"):
+                key = getattr(self, f"llm_{name}_api_key")
+            else:
+                key = "ollama" if provider.api_key == "ollama" else ""
+        self.check_endpoint_key(base, key, name)
         return LLMProviderConfig(
-            name=provider.name,
-            kind=provider.kind,
-            base_url=(
-                provider.base_url if self.chat_llm_base_url is None else self.chat_llm_base_url
-            ),
-            api_key=provider.api_key if self.chat_llm_api_key is None else self.chat_llm_api_key,
+            name=name,
+            kind="openrouter" if name == "openrouter" else "openai_like",
+            base_url=base,
+            api_key=key,
             model=provider.model if self.chat_llm_model is None else self.chat_llm_model,
-            supports_structured_outputs=provider.supports_structured_outputs,
             timeout_seconds=self.chat_llm_timeout,
         )
 

@@ -1,3 +1,4 @@
+import { providerNames } from "@/data/modelSettings";
 import { useEffect, useId, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { idempotencyKey } from "@/data/requestKey";
@@ -50,13 +51,13 @@ function supportsBasis(source: ScheduleSource, basis: ScheduleBasis) {
       : source.kind === "plaid";
 }
 
-function blank(profile?: ScheduleProfile): ScheduleDefinition {
+function blank(profileId: string): ScheduleDefinition {
   return {
     name: "",
     prompt: "",
     cron: "0 7 * * *",
     timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
-    profile_id: profile?.id ?? "",
+    profile_id: profileId,
     scope: { stream_ids: [], account_ids: [], time_basis: "captured" },
     window: "previous_day",
     allow_hosted: false,
@@ -73,14 +74,15 @@ interface Props {
   schedule?: Schedule;
   sources: ScheduleSource[];
   profiles: ScheduleProfile[];
+  defaultProfileId?: string | null;
   onSaved: (value: Schedule) => void;
   onClose: () => void;
 }
 
-export function ScheduleEditor({ api, schedule, sources, profiles, onSaved, onClose }: Props) {
+export function ScheduleEditor({ api, schedule, sources, profiles, defaultProfileId, onSaved, onClose }: Props) {
   const [original] = useState(schedule);
   const [draft, setDraft] = useState(() =>
-    original ? definition(original) : blank(profiles.find((p) => p.available && p.local)),
+    original ? definition(original) : blank(defaultProfileId !== undefined ? "default" : profiles.find((p) => p.available && p.local)?.id ?? ""),
   );
   const [rule, setRule] = useState(() => readCron(draft.cron));
   const [testRun, setTestRun] = useState<ScheduleRun | null>(null);
@@ -92,7 +94,9 @@ export function ScheduleEditor({ api, schedule, sources, profiles, onSaved, onCl
   const requiresLocal = selectedSources.some(
     (s) => s.local_only || s.kind === "plaid" || s.kind === "privacy",
   );
-  const chosenProfile = profiles.find((p) => p.id === draft.profile_id);
+  const inherited = draft.profile_id === "default";
+  const defaultProfile = profiles.find((p) => p.id === defaultProfileId);
+  const chosenProfile = inherited ? defaultProfile : profiles.find((p) => p.id === draft.profile_id);
   const profileAllowed =
     chosenProfile?.available && (chosenProfile.local || (!requiresLocal && draft.allow_hosted));
   const allAccountsSelected =
@@ -352,14 +356,17 @@ export function ScheduleEditor({ api, schedule, sources, profiles, onSaved, onCl
               }}
             >
               <option value="">Choose a model</option>
-              {draft.profile_id && !chosenProfile && (
+              {defaultProfileId !== undefined && <option value="default" disabled={!defaultProfile?.available || (requiresLocal && !defaultProfile.local)}>
+                Use schedules default{defaultProfile ? " · " + (defaultProfile.provider ? providerNames[defaultProfile.provider] + " · " : "") + defaultProfile.model + (defaultProfile.local ? " · Local" : " · Hosted") : " · Unavailable"}
+              </option>}
+              {draft.profile_id && !inherited && !chosenProfile && (
                 <option value={draft.profile_id} disabled>
                   Previous profile unavailable
                 </option>
               )}
               {profiles.map((p) => (
                 <option key={p.id} value={p.id} disabled={!p.available || (requiresLocal && !p.local)}>
-                  {p.label} · {p.model} · {p.local ? "Local" : "Hosted"}
+                  {p.provider ? providerNames[p.provider] : p.label} · {p.model} · {p.local ? "Local" : "Hosted"}
                   {!p.available
                     ? p.status === "missing"
                       ? " · Model missing"
@@ -373,6 +380,7 @@ export function ScheduleEditor({ api, schedule, sources, profiles, onSaved, onCl
               ))}
             </select>
           </label>
+          {inherited && <p className={muted}>Each new run uses the current schedules default. Existing runs keep their chosen model.</p>}
           {requiresLocal && <p className={muted}>These sources require a local model.</p>}
           {!profiles.some((p) => p.available && (!requiresLocal || p.local)) && (
             <p role="status" className={muted}>

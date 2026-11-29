@@ -31,6 +31,7 @@ from lucid.models.knowledge import (
     StreamTriageLedger,
     TriageDisposition,
 )
+from lucid.pipeline_models import current_provider, generation_parameters, own_http_client, routed
 from lucid.streams.service import (
     disable_stream_immediately,
     record_stream_failure,
@@ -395,6 +396,10 @@ async def _fetch_thread(token: str, channel_id: str, root_ts: str) -> list[dict[
             return messages
 
 
+@routed(
+    "slack_summary",
+    evidence=lambda messages: "\n\n".join(_message_projection(m) for m in messages),
+)
 async def _summarize(messages: list[dict[str, Any]]) -> SlackSummary | None:
     """Return a constrained model summary, never a raw-message fallback."""
     temporary = "\n\n".join(_message_projection(message) for message in messages)
@@ -403,8 +408,14 @@ async def _summarize(messages: list[dict[str, Any]]) -> SlackSummary | None:
 
     from openai import AsyncOpenAI  # noqa: PLC0415
 
-    provider = settings.llm_provider_config
-    client = AsyncOpenAI(base_url=provider.base_url, api_key=provider.api_key, timeout=30.0)
+    provider = current_provider()
+    client = AsyncOpenAI(
+        base_url=provider.base_url,
+        api_key=provider.api_key,
+        timeout=30.0,
+        max_retries=0,
+        http_client=own_http_client(httpx.AsyncClient(trust_env=False, follow_redirects=False)),
+    )
     try:
         response = await client.chat.completions.create(
             model=provider.model,
@@ -412,8 +423,7 @@ async def _summarize(messages: list[dict[str, Any]]) -> SlackSummary | None:
                 {"role": "system", "content": _SUMMARY_PROMPT},
                 {"role": "user", "content": temporary},
             ],
-            temperature=0.0,
-            max_tokens=700,
+            **generation_parameters(provider, 0.0, 700),
         )
         raw = (response.choices[0].message.content or "").strip()
         if raw.startswith("```"):

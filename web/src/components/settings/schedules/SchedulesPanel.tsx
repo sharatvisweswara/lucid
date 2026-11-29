@@ -114,6 +114,7 @@ function Schedules({ api }: { api: SchedulesApi }) {
           api={api}
           schedule={selected}
           profiles={profiles.data.items}
+          defaultProfileId={profiles.data.default_profile_id}
           sources={sources.data.items}
           onSaved={saved}
           onClose={() => view(selected?.id)}
@@ -121,13 +122,17 @@ function Schedules({ api }: { api: SchedulesApi }) {
       </div>
     );
   }
-  if (selected)
+  if (selected) {
+    const inherited = profiles.data?.items.find((p) => p.id === profiles.data.default_profile_id);
+    const modelName = selected.profile_id === "default"
+      ? inherited ? `Schedules default · ${inherited.model}` : "Schedules default"
+      : profiles.data?.items.find((p) => p.id === selected.profile_id)?.label;
     return (
       <SchedulePage
         key={selected.id}
         api={api}
         schedule={selected}
-        modelName={profiles.data?.items.find((p) => p.id === selected.profile_id)?.label}
+        modelName={modelName}
         sourceNames={sources.data?.items
           .filter((source) => selected.scope.stream_ids.includes(source.id))
           .map((source) => {
@@ -142,6 +147,7 @@ function Schedules({ api }: { api: SchedulesApi }) {
         onUpdated={saved}
       />
     );
+  }
   const schedules = (list.data?.items ?? []).filter((s) => !s.archived);
   return (
     <div className="max-w-2xl space-y-7">

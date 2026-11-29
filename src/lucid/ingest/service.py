@@ -158,6 +158,31 @@ async def _run_pipeline(
     source_name: str = "",
     pre_entity_document_ids: set[uuid.UUID] | None = None,
 ) -> None:
+    from lucid.ingest.policy import document_context_is_restricted, is_restricted
+    from lucid.pipeline_models import pipeline_scope
+
+    with pipeline_scope(
+        new_source=True,
+        local_only=is_restricted(acquired.meta, source_name)
+        or is_restricted(doc.source_meta)
+        or "finance" in acquired.declared_classes
+        or await document_context_is_restricted(
+            [doc.id], session=session, require_clearance=False
+        ),
+    ):
+        await _process_document(
+            session, doc, acquired, note_text, source_name, pre_entity_document_ids
+        )
+
+
+async def _process_document(
+    session: AsyncSession,
+    doc: Document,
+    acquired: AcquiredContent,
+    note_text: str | None,
+    source_name: str = "",
+    pre_entity_document_ids: set[uuid.UUID] | None = None,
+) -> None:
     """Run the processing pipeline against an already-persisted document row.
 
     Normalizes, chunks, embeds, summarizes, and extracts entities, mutating
@@ -194,7 +219,10 @@ async def _run_pipeline(
                 )
             if not normalized.markdown.strip() and not acquired.structured:
                 raise ValueError("normalization produced empty content")
-            await _capture_evidence(session, doc, acquired, normalized, source_name)
+            envelope = await _capture_evidence(session, doc, acquired, normalized, source_name)
+            from lucid.pipeline_models import set_source_input
+
+            set_source_input(envelope.analysis_text)
             await session.commit()
             if not normalized.markdown.strip():
                 import json
