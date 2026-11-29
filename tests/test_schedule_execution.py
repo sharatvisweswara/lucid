@@ -293,3 +293,32 @@ async def test_permitted_models_and_untrusted_citation(monkeypatch):
         profiles.snapshot_profile("https://unapproved.example.invalid")
     with pytest.raises(profiles.ScheduleExecutionError, match="invalid_model_citation"):
         execution.cite_answer("Answer [77]", [{"id": "fixture"}])
+
+
+async def test_followup_uses_prior_displayed_source_order(monkeypatch):
+    from lucid.chat.agent import ChatAgentMessage
+
+    # Deliberately use reverse lexical order: the drawer numbers by citation appearance.
+    records = [{"id": "a"}, {"id": "b"}, {"id": "c"}]
+    run = SimpleNamespace(status="succeeded", snapshot={}, manifest={"records": records})
+    previous = chat._agent_message(
+        SimpleNamespace(
+            role="assistant",
+            content="Decision [1], deadline [2].",
+            citations=[{"document_id": "c"}, {"document_id": "a"}],
+            tool_trace=[],
+        )
+    )
+    question = ChatAgentMessage(role="user", content="Which deadline did source [2] give?")
+    model = AsyncMock()
+    monkeypatch.setattr(execution, "answer", model)
+    await execution.answer_followup(run, [previous, question], AsyncMock())
+    history = model.await_args.args[2]
+    assert "displayed [1] = evidence [3], displayed [2] = evidence [1]" in history[0]["content"]
+    assert history[1]["content"] == question.content
+    previous = ChatAgentMessage(
+        role="assistant", content="Old", source_document_ids=("outside-original-manifest",)
+    )
+    with pytest.raises(profiles.ScheduleExecutionError, match="evidence_scope_changed"):
+        await execution.answer_followup(run, [previous, question], AsyncMock())
+    assert model.await_count == 1

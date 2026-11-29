@@ -537,13 +537,20 @@ async def fail_turn(
     expected_attempt: int | None = None,
     error_code: str,
     error: str,
+    expired_by: datetime | None = None,
 ) -> StoredChatTurn:
     async with async_session() as session:
         turn = await _load_turn(session, turn_id, for_update=True)
         if turn is None:
             raise ChatTurnNotFound(str(turn_id))
-        if expected_attempt is not None and turn.attempt != expected_attempt:
+        if expected_attempt is not None and (
+            turn.attempt != expected_attempt or (turn.status == "queued" and expired_by is None)
+        ):
             raise ChatTurnConflict("This execution attempt has been superseded.")
+        if expired_by is not None and (
+            turn.status not in ACTIVE_TURN_STATUSES or turn.deadline_at > expired_by
+        ):
+            raise ChatTurnConflict("This turn is no longer overdue.")
         if turn.status in TERMINAL_TURN_STATUSES:
             return _hydrate_turn(turn)
         if turn.status == "cancel_requested":
@@ -659,6 +666,10 @@ async def finalize_cancelled(
         turn = await _load_turn(session, turn_id, for_update=True)
         if turn is None:
             raise ChatTurnNotFound(str(turn_id))
+        if expected_attempt is not None and (
+            turn.attempt != expected_attempt or turn.status == "queued"
+        ):
+            raise ChatTurnConflict("This execution attempt has been superseded.")
         if turn.status in TERMINAL_TURN_STATUSES:
             return _hydrate_turn(turn)
         if turn.status not in ("running", "cancel_requested"):
@@ -768,21 +779,27 @@ async def list_stale_running_turn_ids() -> list[uuid.UUID]:
 async def expire_overdue_turns(*, scheduled: bool = False) -> list[uuid.UUID]:
     now = datetime.now(UTC)
     async with async_session() as session:
-        turn_ids = list(
-            (
-                await session.scalars(
-                    select(ChatTurn.id).where(
-                        ChatTurn.status.in_(ACTIVE_TURN_STATUSES),
-                        _execution_lane(scheduled),
-                        ChatTurn.deadline_at <= now,
-                    )
+        candidates = (
+            await session.execute(
+                select(ChatTurn.id, ChatTurn.attempt).where(
+                    ChatTurn.status.in_(ACTIVE_TURN_STATUSES),
+                    _execution_lane(scheduled),
+                    ChatTurn.deadline_at <= now,
                 )
-            ).all()
-        )
-    for turn_id in turn_ids:
-        await fail_turn(
-            turn_id,
-            error_code="turn_timeout",
-            error="overall chat turn deadline exceeded",
-        )
-    return turn_ids
+            )
+        ).all()
+    expired = []
+    for turn_id, attempt in candidates:
+        try:
+            await fail_turn(
+                turn_id,
+                expected_attempt=attempt,
+                expired_by=now,
+                error_code="turn_timeout",
+                error="overall chat turn deadline exceeded",
+            )
+        except (ChatTurnConflict, ChatTurnNotFound):
+            # A completion, deletion or manual retry won the row lock.
+            continue
+        expired.append(turn_id)
+    return expired

@@ -279,3 +279,40 @@ async def test_worker_enforces_output_budget_with_stable_error(monkeypatch):
     assert turn is not None
     assert turn.status == "failed"
     assert turn.error_code == "output_budget_exceeded"
+
+
+async def test_old_worker_and_expiry_cannot_end_retried_turn(monkeypatch):
+    from datetime import UTC, datetime, timedelta
+
+    from lucid.chat import turns
+    from lucid.db import async_session
+
+    submitted = await create_turn(
+        conversation_id=None, content="Retry", idempotency_key=str(uuid.uuid4())
+    )
+    ident = submitted.turn.id
+    original = await claim_turn(ident, job_id=41)
+    async with async_session() as session, session.begin():
+        (await session.get(ChatTurn, ident)).deadline_at = datetime.now(UTC) - timedelta(minutes=1)
+
+    real_fail = turns.fail_turn
+
+    async def retry_between_scan_and_lock(turn_id, **kwargs):
+        await real_fail(turn_id, error_code="interrupted", error="Fixture interruption.")
+        await retry_turn(turn_id)
+        return await real_fail(turn_id, **kwargs)
+
+    monkeypatch.setattr(turns, "fail_turn", retry_between_scan_and_lock)
+    assert await turns.expire_overdue_turns() == []
+    assert (await get_turn(ident)).status == "queued"
+    with pytest.raises(ChatTurnConflict):
+        await finalize_cancelled(ident, expected_attempt=original.turn.attempt)
+    with pytest.raises(ChatTurnConflict):
+        await real_fail(
+            ident, expected_attempt=original.turn.attempt, error_code="old", error="old"
+        )
+    retried = await claim_turn(ident, job_id=42)
+    assert retried.turn.attempt > original.turn.attempt
+    with pytest.raises(ChatTurnConflict):
+        await finalize_cancelled(ident, expected_attempt=original.turn.attempt)
+    assert (await get_turn(ident)).status == "running"

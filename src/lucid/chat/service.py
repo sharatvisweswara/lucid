@@ -129,12 +129,13 @@ def _preview_from_text(content: str) -> str:
 
 def _agent_message(row: ChatMessage) -> ChatAgentMessage:
     """Retain source restrictions when a stored conversation changes model providers."""
-    ids = {str(item["document_id"]) for item in row.citations or [] if item.get("document_id")}
-    ids.update(
+    # Scheduled answers number citations in display order. Keep that order on replay.
+    ids = [str(item["document_id"]) for item in row.citations or [] if item.get("document_id")]
+    ids.extend(
         str(key) for item in row.tool_trace or [] for key in item.get("returned_document_ids", [])
     )
     return ChatAgentMessage(
-        role=row.role, content=row.content, source_document_ids=tuple(sorted(ids))
+        role=row.role, content=row.content, source_document_ids=tuple(dict.fromkeys(ids))
     )
 
 
