@@ -72,7 +72,10 @@ async def scheduler_tick(timestamp: int) -> None:
         streams = list(result.scalars().all())
 
     for stream in streams:
-        if stream.last_polled_at is not None:
+        if stream.kind == StreamKind.plaid and stream.plaid_next_poll_at is not None:
+            if now < stream.plaid_next_poll_at:
+                continue
+        elif stream.last_polled_at is not None:
             elapsed = (now - stream.last_polled_at).total_seconds()
             if elapsed < stream.poll_interval_seconds:
                 continue

@@ -233,6 +233,14 @@ async def upsert_stream_item(
             return result[0]
         # Fall through to create if reprocess somehow failed (doc deleted mid-flight)
 
+    if source_name == "plaid":
+        # The Plaid poll lock serializes this key. Keep the identity across
+        # cancellation of in-flight indexing so the next attempt repairs this row.
+        doc_id, _ = await ingest_and_process(
+            acquired, source_name, stream_identity=(stream_id, external_id)
+        )
+        return doc_id
+
     doc_id, _status = await ingest_and_process(acquired, source_name)
 
     try:

@@ -79,13 +79,14 @@ async def schedule_due(profile, now):
             SELECT s.id FROM streams s WHERE {ELIGIBLE}
               AND NOT EXISTS (SELECT 1 FROM procrastinate_jobs j
                     WHERE {NATIVE_FAMILY} AND {ACTIVE})
-              AND GREATEST(s.last_polled_at, (
+              AND COALESCE(s.plaid_next_poll_at, GREATEST(s.last_polled_at, (
                   SELECT max(e.at) FROM procrastinate_jobs j
                   JOIN procrastinate_events e ON e.job_id=j.id AND e.type='started'
                   WHERE {NATIVE_FAMILY}
-              )) + make_interval(secs=>s.poll_interval_seconds) <= :now
+              )) + make_interval(secs=>s.poll_interval_seconds)) <= :now
             UNION ALL
             SELECT s.id FROM streams s WHERE {ELIGIBLE} AND s.last_polled_at IS NULL
+              AND s.plaid_next_poll_at IS NULL
               AND NOT EXISTS (SELECT 1 FROM procrastinate_jobs j
                   WHERE {NATIVE_FAMILY} AND ({ACTIVE} OR EXISTS (
                      SELECT 1 FROM procrastinate_events e
@@ -229,14 +230,14 @@ async def execute(job, profile):
         ):
             status = Status.ABORTED
         else:
-            before = stream.last_success_at
+            before = stream.last_polled_at
             await poll_plaid_stream(stream, worker_environment=require_scope().environment)
             async with async_session() as session:
                 updated = await session.get(Stream, sid)
             if (
                 updated
-                and updated.last_success_at
-                and updated.last_success_at != before
+                and updated.last_polled_at
+                and updated.last_polled_at != before
                 and not updated.last_error
             ):
                 status = Status.SUCCEEDED

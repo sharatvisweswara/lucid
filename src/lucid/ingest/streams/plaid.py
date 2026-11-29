@@ -1,9 +1,9 @@
 """Sync selected Plaid accounts through the shared observation and document pipeline."""
 
 import asyncio
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import delete, select, update
 
 from lucid.activity.recording import observe, outcome, sync
 from lucid.db import async_session
@@ -11,14 +11,12 @@ from lucid.ingest.acquire import AcquiredContent
 from lucid.ingest.policy import require_processing_policy
 from lucid.ingest.service import update_document_source_meta
 from lucid.ingest.streams import plaid_client as plaid
-from lucid.models.knowledge import Document, DocumentStatus, Stream
+from lucid.models.knowledge import Document, DocumentStatus, PlaidSyncBatch, Source, Stream
 from lucid.secrets import reveal_encrypted_secret
 from lucid.streams.observations import bind_observation, latest_observation, store_observation
 from lucid.streams.plaid_categories import reconcile_category_modification
 from lucid.streams.service import (
     disable_stream_immediately,
-    record_stream_failure,
-    record_stream_success,
     stream_poll_lock,
     update_stream_cursor,
     upsert_stream_item,
@@ -87,6 +85,43 @@ def transaction_content(facts, account):
     )
 
 
+async def transaction_document(stream_id, external_id, observation):
+    async with async_session() as session, session.begin():
+        canonical = await session.scalar(
+            select(Document).where(
+                Document.stream_id == stream_id, Document.external_id == external_id
+            )
+        )
+        if canonical is not None:
+            return canonical
+        # Before the resumable sync upgrade, cancellation could leave a document
+        # untagged even after evidence was committed. Only adopt a unique exact
+        # match to this immutable observation. Titles and amounts are not identities.
+        matches = list(
+            await session.scalars(
+                select(Document)
+                .join(Source, Source.id == Document.source_id)
+                .where(
+                    Source.name == "plaid",
+                    Document.stream_id.is_(None),
+                    Document.external_id.is_(None),
+                    Document.source_meta["source_observation_id"].astext == str(observation.id),
+                    Document.source_meta["observation_fingerprint"].astext
+                    == observation.fingerprint,
+                )
+                .limit(2)
+                .with_for_update(of=Document)
+            )
+        )
+        plaid.require(len(matches) < 2, "ambiguous_document")
+        if not matches:
+            return None
+        doc = matches[0]
+        plaid.require(observation.document_id in (None, doc.id), "ambiguous_document")
+        doc.stream_id, doc.external_id = stream_id, external_id
+        return doc
+
+
 async def save_transaction(stream, account, facts, withdrawn=None):
     external_id = f"{account['id']}:{facts['transaction_id']}"
     if withdrawn is not None:
@@ -94,13 +129,10 @@ async def save_transaction(stream, account, facts, withdrawn=None):
         if previous is not None:
             async with async_session() as session, session.begin():
                 facts = await reconcile_category_modification(session, previous, facts, withdrawn)
+    from lucid.understanding.plaid_scope import capture_analysis
+
     observation = await store_observation(stream.id, "transaction", external_id, facts)
-    async with async_session() as session:
-        doc = await session.scalar(
-            select(Document).where(
-                Document.stream_id == stream.id, Document.external_id == external_id
-            )
-        )
+    doc = await transaction_document(stream.id, external_id, observation)
     if doc is None and facts["status"] == "removed":
         # A removal for an unseen posting is still a journaled tombstone.
         return
@@ -110,6 +142,13 @@ async def save_transaction(stream, account, facts, withdrawn=None):
         and (doc.source_meta or {}).get("observation_fingerprint") == observation.fingerprint
     ):
         if observation.document_id != doc.id:
+            # Indexing may have been interrupted just after marking the document
+            # ready. Repair the generation's queue entry before binding it.
+            from lucid.understanding.service import queue_understanding
+
+            with capture_analysis(stream):
+                async with async_session() as session, session.begin():
+                    await queue_understanding(session, doc.id)
             await bind_observation(observation.id, doc.id)
         observe("unchanged")
         return
@@ -119,8 +158,6 @@ async def save_transaction(stream, account, facts, withdrawn=None):
     # credential, provider token or client ID to a model.
     acquired.coverage["plaid_environment"] = stream.config["environment"]
     acquired.coverage["plaid_profile"] = stream.config["profile"]
-    from lucid.understanding.plaid_scope import capture_analysis
-
     with capture_analysis(stream):
         if doc and doc.status == DocumentStatus.ready and doc.raw_content == acquired.raw_bytes:
             # Version changed source facts without rebuilding unchanged text and embeddings.
@@ -171,7 +208,85 @@ def coverage(selected, states):
     }
 
 
+# Each healthy catch-up job releases its worker after a small slice. The outer
+# deadline remains a last resort for a single hung operation.
+SLICE_SECONDS = 240
+SLICE_ENTRIES = 40
+CONTINUE_SECONDS = 60
+
+PAUSE_REASONS = {
+    "item_removed": "Plaid no longer has this connection. In New Entry → Plaid, "
+    "choose Connect another bank to grant fresh access.",
+    "authentication": "Bank access expired. Reconnect with Plaid.",
+    "configuration_changed": "Plaid connection settings changed. Check the backend configuration.",
+    "configuration_required": "Check the Plaid credentials and environment, then enable sync.",
+    "history_limit": "Plaid cannot sync this transaction history. Contact Plaid support.",
+    "ambiguous_document": "Conflicting Plaid records. Review the local source history.",
+}
+RETRY_REASONS = {
+    "rate_limited": "Plaid requested fewer requests. Lucid will retry automatically.",
+    "timeout": "Plaid sync timed out. Lucid will retry from saved progress.",
+    "processing_failed": "Local indexing is incomplete. Lucid will retry from saved progress.",
+    "account_unavailable": "A selected account is unavailable. Review the shared accounts with "
+    "Plaid. Lucid will retry automatically.",
+    "not_ready": "Plaid is preparing transaction history. Lucid will check again automatically.",
+    "invalid_response": "Plaid returned unexpected data. Lucid will retry from saved progress.",
+    "mutation": "Transactions changed during pagination. Lucid will retry from the saved cursor.",
+}
+
+
+async def finish_attempt(stream_id, *, error=None, continuing=False):
+    now = datetime.now(UTC)
+    async with async_session() as session, session.begin():
+        row = await session.get(Stream, stream_id, with_for_update=True)
+        if not row:
+            return
+        row.last_polled_at = now
+        if error:
+            row.consecutive_failures += 1
+            row.last_error = RETRY_REASONS.get(
+                error, "Plaid sync is temporarily unavailable. Lucid will retry automatically."
+            )
+            seconds = min(4 * 3600, 300 * 2 ** min(row.consecutive_failures - 1, 6))
+            row.plaid_next_poll_at = now + timedelta(seconds=seconds)
+            outcome(failed=True)
+        else:
+            row.consecutive_failures = 0
+            row.last_error = None
+            row.plaid_next_poll_at = (
+                now + timedelta(seconds=CONTINUE_SECONDS) if continuing else None
+            )
+            if not continuing:
+                row.last_success_at = now
+            outcome()
+
+
+async def stage_batch(stream, key, account, start, token):
+    changes, next_cursor, status = await plaid.sync_batch(token, key, start)
+    batch = PlaidSyncBatch(
+        stream_id=stream.id,
+        account_id=key,
+        start_cursor=start,
+        next_cursor=next_cursor,
+        update_status=status,
+        account=account,
+        applied=0,
+        changes=[
+            {
+                "facts": change.facts,
+                "withdrawn": (sorted(change.withdrawn) if change.withdrawn is not None else None),
+            }
+            for change in changes
+        ],
+    )
+    # No remote cursor or document is advanced until we have every provider page.
+    async with async_session() as session, session.begin():
+        session.add(batch)
+    return batch
+
+
 async def poll_accounts(stream):
+    from lucid.streams.plaid_display import persist_display
     from lucid.streams.plaid_scope import production_binding_matches
 
     require_processing_policy({"processing_policy": "local_only"})
@@ -182,71 +297,120 @@ async def poll_accounts(stream):
         and production_binding_matches(stream, plaid.settings.plaid_environment),
         "configuration_changed",
     )
-    token = await reveal_encrypted_secret(stream.secret_id)
-    from lucid.streams.plaid_display import persist_display
-
-    snapshot = await plaid.get_accounts(token, config["item_id"])
-    await persist_display(stream, snapshot)
-    accounts = snapshot.accounts
     selected = config["account_ids"]
     states = cursor.setdefault("accounts", {})
-    failed = False
-    # Rotate the starting account in case expensive processing exhausts a poll deadline.
     offset = cursor.get("offset", 0) % len(selected)
-    for i in range(len(selected)):
-        key = selected[(offset + i) % len(selected)]
+    remaining = cursor.get("plaid_remaining") or selected[offset:] + selected[:offset]
+    remaining = [key for key in remaining if key in selected]
+    snapshot = token = None
+    deadline = asyncio.get_running_loop().time() + SLICE_SECONDS
+    applied = 0
+    for key in remaining.copy():
         state = states.setdefault(key, {"id": key, "name": "Selected account"})
-        cursor["offset"] = (offset + i + 1) % len(selected)
-        cursor["coverage"] = coverage(selected, states)
-        await update_stream_cursor(stream.id, cursor)
+        cursor["offset"] = (selected.index(key) + 1) % len(selected)
         try:
-            account = accounts.get(key)
-            plaid.require(
-                account and account["type"] in {"depository", "loan", "credit"},
-                "account_unavailable",
-            )
-            await store_observation(stream.id, "account", key, account)
+            async with async_session() as session:
+                batch = await session.get(PlaidSyncBatch, (stream.id, key))
+            if batch is None:
+                if snapshot is None:
+                    token = await reveal_encrypted_secret(stream.secret_id)
+                    plaid.require(bool(token), "configuration_required")
+                    snapshot = await plaid.get_accounts(token, config["item_id"])
+                    await persist_display(stream, snapshot)
+                account = snapshot.accounts.get(key)
+                plaid.require(
+                    account and account["type"] in {"depository", "loan", "credit"},
+                    "account_unavailable",
+                )
+                await store_observation(stream.id, "account", key, account)
+                state.update(
+                    {
+                        name: account[name]
+                        for name in ("name", "currency", "ledger_balance", "available_balance")
+                    }
+                )
+                state["balance_checked_at"] = datetime.now(UTC).isoformat()
+                batch = await stage_batch(stream, key, account, state.get("cursor"), token)
+            plaid.require(batch.start_cursor == state.get("cursor"), "configuration_changed")
+            # On an unexpected exit let other selected accounts go first. Keep
+            # the original batch and applied offset for this account.
+            cursor["plaid_remaining"] = [k for k in remaining if k != key] + [key]
             state.update(
                 {
-                    name: account[name]
-                    for name in ("name", "currency", "ledger_balance", "available_balance")
+                    field: batch.account[field]
+                    for field in ("name", "currency", "ledger_balance", "available_balance")
                 }
             )
-            state["balance_checked_at"] = datetime.now(UTC).isoformat()
-            changes, next_cursor, status = await plaid.sync_batch(token, key, state.get("cursor"))
-            observe("discovered", len(changes))
-            for change in changes:
-                await save_transaction(stream, account, change.facts, change.withdrawn)
-            # Only advance after every document and observation is durable.
-            state.update(cursor=next_cursor, update_status=status)
+            cursor["coverage"] = coverage(selected, states)
+            await update_stream_cursor(stream.id, cursor)
+            observe("discovered", len(batch.changes) - batch.applied)
+            for position in range(batch.applied, len(batch.changes)):
+                if applied and (
+                    applied >= SLICE_ENTRIES or asyncio.get_running_loop().time() >= deadline
+                ):
+                    cursor["plaid_remaining"] = remaining
+                    state["update_status"] = "APPLYING_TRANSACTIONS"
+                    state.pop("error", None)
+                    cursor["coverage"] = coverage(selected, states)
+                    await update_stream_cursor(stream.id, cursor)
+                    await finish_attempt(stream.id, continuing=True)
+                    return
+                change = batch.changes[position]
+                withdrawn = change["withdrawn"]
+                await save_transaction(
+                    stream,
+                    batch.account,
+                    change["facts"],
+                    frozenset(withdrawn) if withdrawn is not None else None,
+                )
+                # A crash before this acknowledgement replays one idempotent document.
+                async with async_session() as session, session.begin():
+                    await session.execute(
+                        update(PlaidSyncBatch)
+                        .where(
+                            PlaidSyncBatch.stream_id == stream.id, PlaidSyncBatch.account_id == key
+                        )
+                        .values(applied=position + 1)
+                    )
+                applied += 1
+            state.update(cursor=batch.next_cursor, update_status=batch.update_status)
             state.pop("error", None)
+            remaining.remove(key)
+            cursor["plaid_remaining"] = remaining
+            cursor["coverage"] = coverage(selected, states)
+            # Retire the completed batch and advance its provider cursor atomically.
+            async with async_session() as session, session.begin():
+                await session.execute(
+                    delete(PlaidSyncBatch).where(
+                        PlaidSyncBatch.stream_id == stream.id, PlaidSyncBatch.account_id == key
+                    )
+                )
+                await session.execute(
+                    update(Stream).where(Stream.id == stream.id).values(cursor=cursor)
+                )
         except plaid.PlaidError as exc:
-            if str(exc) in (
-                "authentication",
-                "item_removed",
-                "rate_limited",
-                "configuration_required",
-                "configuration_changed",
+            code = str(exc)
+            if (
+                code in PAUSE_REASONS
+                or code == "rate_limited"
+                or snapshot is None
+                and batch is None
             ):
                 raise
-            if str(exc) == "not_ready":
+            if code == "not_ready":
                 state["update_status"] = "NOT_READY"
-                state.pop("error", None)
-            else:
-                state["error"] = str(exc)
-                failed = True
-                observe("item_errors")
-        cursor["coverage"] = coverage(selected, states)
-        await update_stream_cursor(stream.id, cursor)
-    if failed:
-        await record_stream_failure(
-            stream.id,
-            "Some selected accounts could not sync. Check the connection and retry.",
-            threshold=5,
-            disable_on_threshold=False,
-        )
-    else:
-        await record_stream_success(stream.id)
+            state["error"] = code
+            observe("item_errors")
+            remaining.remove(key)
+            cursor["plaid_remaining"] = remaining
+            cursor["coverage"] = coverage(selected, states)
+            await update_stream_cursor(stream.id, cursor)
+    cursor.pop("plaid_remaining", None)
+    cursor["coverage"] = coverage(selected, states)
+    await update_stream_cursor(stream.id, cursor)
+    # A previous slice may have skipped a failed account before making progress elsewhere.
+    error = next((states[k]["error"] for k in selected if states.get(k, {}).get("error")), None)
+    await finish_attempt(stream.id, error=error)
 
 
 @sync
@@ -275,26 +439,10 @@ async def poll_plaid_stream(stream: Stream, *, worker_environment=None):
             async with asyncio.timeout(600):
                 await poll_accounts(stream)
         except plaid.PlaidError as exc:
-            if str(exc) == "item_removed":
-                await disable_stream_immediately(
-                    stream.id,
-                    "Plaid no longer has this connection. In New Entry → Plaid, "
-                    "choose Connect another bank to grant fresh access.",
-                )
-            elif str(exc) == "authentication":
-                await disable_stream_immediately(
-                    stream.id, "Bank access expired. Reconnect with Plaid."
-                )
+            code = str(exc)
+            if code in PAUSE_REASONS:
+                await disable_stream_immediately(stream.id, PAUSE_REASONS[code])
             else:
-                await record_stream_failure(
-                    stream.id,
-                    "Plaid sync is unavailable. Check the connection and retry.",
-                    threshold=5,
-                    disable_on_threshold=str(exc) != "rate_limited",
-                )
+                await finish_attempt(stream.id, error=code)
         except TimeoutError:
-            await record_stream_failure(
-                stream.id,
-                "Plaid sync timed out. The next sync resumes from saved progress.",
-                threshold=5,
-            )
+            await finish_attempt(stream.id, error="timeout")

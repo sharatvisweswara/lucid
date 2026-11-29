@@ -127,6 +127,8 @@ async def call(path, payload):
                 },
             ) as response,
         ):
+            if response.status_code == 429:
+                raise PlaidError("rate_limited")
             raw = bytearray()
             async for chunk in response.aiter_bytes(65536):
                 raw.extend(chunk)
@@ -135,24 +137,35 @@ async def call(path, payload):
             require(isinstance(data, dict))
             if response.status_code != 200:
                 code = data.get("error_code")
+                if code in (
+                    "INVALID_ACCESS_TOKEN",
+                    "INVALID_API_KEYS",
+                    "UNAUTHORIZED_ENVIRONMENT",
+                ):
+                    raise PlaidError("configuration_required")
+                if code == "TRANSACTIONS_SYNC_ITEM_LIMIT_EXCEEDED":
+                    raise PlaidError("history_limit")
                 if code == "ITEM_NOT_FOUND":
                     raise PlaidError("item_removed")
                 if code in (
                     "ITEM_LOGIN_REQUIRED",
+                    "ADDITIONAL_CONSENT_REQUIRED",
                     "ACCESS_NOT_GRANTED",
                     "USER_PERMISSION_REVOKED",
                 ):
                     raise PlaidError("authentication")
                 if code == "TRANSACTIONS_SYNC_MUTATION_DURING_PAGINATION":
                     raise PlaidError("mutation")
-                if code == "ACCESS_NOT_GRANTED_TO_ACCOUNT":
+                if code in ("ACCESS_NOT_GRANTED_TO_ACCOUNT", "INVALID_ACCOUNT_ID"):
                     raise PlaidError("account_unavailable")
                 if code == "PRODUCT_NOT_READY":
                     raise PlaidError("not_ready")
-                if response.status_code == 429:
+                if data.get("error_type") == "RATE_LIMIT_EXCEEDED":
                     raise PlaidError("rate_limited")
                 raise PlaidError("provider_unavailable")
             return data
+    except httpx.TimeoutException:
+        raise PlaidError("timeout") from None
     except (httpx.HTTPError, ValueError, UnicodeError, RecursionError):
         raise PlaidError("provider_unavailable") from None
 

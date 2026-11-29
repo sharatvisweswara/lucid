@@ -139,6 +139,7 @@ def _to_model(stream: Stream, capture_status=None, sync_status=None) -> StreamMo
         config=safe_config,
         capture_status=capture,
         sync_status=sync_status,
+        retry_at=stream.plaid_next_poll_at if is_plaid and stream.enabled else None,
         sync_coverage=(stream.cursor or {}).get("coverage"),
         selected_accounts=selected_accounts(stream) if is_plaid else None,
     )

@@ -1122,3 +1122,221 @@ async def test_modified_category_confirmation_and_withdrawal_preserve_historical
     async with async_session() as s:
         assert (await s.get(Document, doc.id)).evidence_generation != doc.evidence_generation
         assert await s.scalar(select(func.count()).select_from(EvidenceVersion)) == 2
+
+
+async def test_staged_delta_resumes_without_refetch_and_applies_newer_versions_later(
+    client, bank, monkeypatch
+):
+    from lucid.models.knowledge import PlaidSyncBatch
+
+    calls, replies = bank
+    sid = UUID(await connect(client))
+    async with async_session() as session:
+        stream = await session.get(Stream, sid)
+    replies["/transactions/sync"] = lambda _: httpx.Response(
+        200,
+        json=page(
+            added=[transaction(transaction_id=str(i)) for i in range(3)], next_cursor="first"
+        ),
+    )
+    monkeypatch.setattr(plaid, "SLICE_ENTRIES", 1)
+    await plaid.poll_plaid_stream(stream)
+    async with async_session() as session:
+        saved = await session.get(Stream, sid)
+        batch = await session.get(PlaidSyncBatch, (sid, ACCOUNT))
+        assert batch.applied == 1 and not saved.cursor["accounts"][ACCOUNT].get("cursor")
+        assert saved.consecutive_failures == 0 and saved.last_success_at is None
+        assert (saved.plaid_next_poll_at - saved.last_polled_at).total_seconds() == 60
+    snapshot = len(calls)
+
+    # First delta is immutable, even when Plaid now reports newer information.
+    def correction(body):
+        assert body["cursor"] == "first"
+        return httpx.Response(
+            200,
+            json=page(
+                modified=[transaction(transaction_id="1", pending=False)], next_cursor="second"
+            ),
+        )
+
+    replies["/transactions/sync"] = correction
+    await plaid.poll_plaid_stream(stream)
+    await plaid.poll_plaid_stream(stream)
+    assert len(calls) == snapshot
+    async with async_session() as session:
+        saved = await session.get(Stream, sid)
+        assert saved.cursor["accounts"][ACCOUNT]["cursor"] == "first" and saved.last_success_at
+        assert saved.plaid_next_poll_at is None
+        assert await session.get(PlaidSyncBatch, (sid, ACCOUNT)) is None
+    await plaid.poll_plaid_stream(stream)
+    async with async_session() as session:
+        assert (await session.get(Stream, sid)).cursor["accounts"][ACCOUNT]["cursor"] == "second"
+        assert await session.scalar(select(func.count()).select_from(Document)) == 3
+        versions = list(
+            await session.scalars(
+                select(SourceObservation)
+                .where(SourceObservation.external_id == f"{ACCOUNT}:1")
+                .order_by(SourceObservation.id)
+            )
+        )
+        assert [r.payload["status"] for r in versions] == ["pending", "posted"]
+        assert versions[0].document_id == versions[1].document_id
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+async def test_timeout_during_new_document_keeps_identity_and_recovers_same_journal_row(
+    client, bank, monkeypatch, legacy
+):
+    from lucid.ingest import service
+    from lucid.models.knowledge import PlaidSyncBatch
+
+    sid = UUID(await connect(client))
+    async with async_session() as session:
+        stream = await session.get(Stream, sid)
+    original = service.embed_texts
+    # Cancel at the same boundary as the ten-minute poll deadline. The committed
+    # source evidence and stream identity already exist; a later attempt recovers them.
+    import asyncio
+
+    async def interrupt(_texts):
+        raise asyncio.CancelledError()
+
+    monkeypatch.setattr(service, "embed_texts", interrupt)
+    with pytest.raises(asyncio.CancelledError):
+        await plaid.poll_plaid_stream(stream)
+    async with async_session() as session:
+        doc = await session.scalar(select(Document).where(Document.stream_id == sid))
+        oid = await session.scalar(
+            select(SourceObservation.id).where(SourceObservation.record_type == "transaction")
+        )
+        assert doc and doc.status.value == "processing" and oid
+        assert (await session.get(PlaidSyncBatch, (sid, ACCOUNT))).applied == 0
+        if legacy:
+            # Recreate the installed old failure shape: exact evidence, no stream identity.
+            doc.stream_id = doc.external_id = None
+            await session.commit()
+    before = len(bank[0])
+    monkeypatch.setattr(service, "embed_texts", original)
+    await plaid.poll_plaid_stream(stream)
+    assert len(bank[0]) == before
+    async with async_session() as session:
+        assert await session.scalar(select(func.count()).select_from(Document)) == 1
+        assert (await session.get(Document, doc.id)).status.value == "ready"
+        assert (await session.get(SourceObservation, oid)).document_id == doc.id
+        assert await session.get(PlaidSyncBatch, (sid, ACCOUNT)) is None
+
+
+@pytest.mark.parametrize(
+    "failure,word", [("timeout", "timed out"), ("api", "unavailable"), ("limit", "fewer")]
+)
+async def test_repeated_transient_failures_back_off_and_recover(client, bank, failure, word):
+    _, replies = bank
+    sid = UUID(await connect(client))
+    async with async_session() as session:
+        stream = await session.get(Stream, sid)
+
+    def unavailable(_body):
+        if failure == "timeout":
+            raise TimeoutError()
+        if failure == "api":
+            return httpx.Response(503, content=b"private unreadable upstream response")
+        return httpx.Response(
+            400, json={"error_type": "RATE_LIMIT_EXCEEDED", "error_message": TOKEN}
+        )
+
+    replies["/accounts/get"] = unavailable
+    for index, delay in enumerate([300, 600, 1200, 2400, 4800, 9600, 14400, 14400], 1):
+        await plaid.poll_plaid_stream(stream)
+        async with async_session() as session:
+            row = await session.get(Stream, sid)
+            assert row.enabled and row.consecutive_failures == index
+            assert (row.plaid_next_poll_at - row.last_polled_at).total_seconds() == delay
+            assert (
+                row.last_success_at is None
+                and word in row.last_error
+                and TOKEN not in row.last_error
+            )
+            assert not (row.cursor or {}).get("accounts", {}).get(ACCOUNT, {}).get("cursor")
+    assert (await client.get("/api/streams")).json()[0]["retry_at"]
+    del replies["/accounts/get"]
+    await plaid.poll_plaid_stream(stream)
+    result = (await client.get("/api/streams")).json()[0]
+    assert result["enabled"] and result["retry_at"] is None and result["last_error"] is None
+    assert result["consecutive_failures"] == 0 and result["last_success_at"]
+
+
+async def test_shared_and_scoped_schedulers_respect_exact_continuation_deadline(
+    client, bank, monkeypatch
+):
+    from datetime import UTC, datetime, timedelta
+
+    from lucid.workers import plaid_scoped, streams
+
+    monkeypatch.setenv("LUCID_PLAID_WORKER_ENVIRONMENT", "sandbox")
+    monkeypatch.setattr(plaid, "SLICE_ENTRIES", 1)
+    bank[1]["/transactions/sync"] = lambda _: httpx.Response(
+        200, json=page(added=[transaction(transaction_id=str(n)) for n in range(2)])
+    )
+    sid = UUID(await connect(client))
+    profile = plaid_scoped.configured_profile()
+    async with plaid_scoped.app.open_async():
+        mgr = plaid_scoped.app.job_manager
+        worker = await mgr.register_worker()
+        (job,) = await plaid_scoped.next_jobs(profile)
+        assert await plaid_scoped.claim(job, worker, profile)
+        await plaid_scoped.execute(job, profile)
+        assert (await mgr.get_job_status_async(job.id)).value == "succeeded"
+        async with async_session() as session:
+            saved = await session.get(Stream, sid)
+            due = saved.plaid_next_poll_at
+            assert saved.last_success_at is None and saved.last_error is None
+        await plaid_scoped.schedule_due(profile, due - timedelta(microseconds=1))
+        assert not await plaid_scoped.next_jobs(profile)
+        queued = AsyncMock()
+        monkeypatch.setattr(streams, "enqueue_stream_poll", queued)
+        await streams.scheduler_tick(0)
+        queued.assert_not_awaited()
+        await plaid_scoped.schedule_due(profile, due)
+        (next_job,) = await plaid_scoped.next_jobs(profile)
+        assert next_job.stream_id == sid
+        # Ordinary worker also honors the expedited deadline instead of waiting 4h.
+        async with async_session() as session, session.begin():
+            (await session.get(Stream, sid)).plaid_next_poll_at = datetime.now(UTC) - timedelta(
+                seconds=1
+            )
+        await streams.scheduler_tick(0)
+        assert queued.await_args.args[0].id == sid
+        assert await plaid_scoped.claim(next_job, worker, profile)
+        await plaid_scoped.execute(next_job, profile)
+        assert (await mgr.get_job_status_async(next_job.id)).value == "succeeded"
+        async with async_session() as session:
+            saved = await session.get(Stream, sid)
+            assert saved.last_success_at and saved.plaid_next_poll_at is None
+
+
+@pytest.mark.parametrize(
+    "code,word",
+    [
+        ("INVALID_API_KEYS", "credentials"),
+        ("TRANSACTIONS_SYNC_ITEM_LIMIT_EXCEEDED", "support"),
+    ],
+)
+async def test_known_permanent_failures_pause_without_retrying(client, bank, code, word):
+    sid = UUID(await connect(client))
+    calls, replies = bank
+    replies["/transactions/sync"] = lambda _: httpx.Response(
+        400,
+        json={
+            "error_code": code,
+            "error_message": TOKEN,
+        },
+    )
+    async with async_session() as session:
+        saved = await session.get(Stream, sid)
+    await plaid.poll_plaid_stream(saved)
+    status = (await client.get("/api/streams")).json()[0]
+    assert not status["enabled"] and status["retry_at"] is None
+    assert word in status["last_error"] and TOKEN not in status["last_error"]
+    prior = len(calls)
+    await plaid.poll_plaid_stream(saved)
+    assert len(calls) == prior

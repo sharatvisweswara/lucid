@@ -7,7 +7,7 @@ import { SourceIcon } from "@/components/shared/SourceIcon";
 import { StatusMarker } from "@/components/shared/StatusMarker";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
-import { PlaidSubscriptionDetails } from "@/components/streams/PlaidSubscriptionDetails";
+import { PlaidRetryTime, PlaidSubscriptionDetails } from "@/components/streams/PlaidSubscriptionDetails";
 import { EmailCaptureEditor } from "@/components/streams/EmailCaptureEditor";
 import {
   useCapabilities,
@@ -292,6 +292,7 @@ export function SettingsPage() {
                                     {stream.last_error}
                                   </p>
                                 )}
+                                {stream.kind === "plaid" && <PlaidRetryTime stream={stream} />}
                                 {stream.kind === "email" && <EmailCaptureEditor stream={stream} />}
                               </div>
                             </div>

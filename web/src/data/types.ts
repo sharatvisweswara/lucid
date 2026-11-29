@@ -560,6 +560,7 @@ export interface Stream {
   last_success_at: string | null;
   consecutive_failures: number;
   last_error: string | null;
+  retry_at?: string | null;
   created_at: string;
   config: Record<string, unknown> | null;
   /** Selected Plaid account labels in selection order. Older servers may omit this field. */

@@ -38,6 +38,12 @@ A former Teller stream remains a historical source. The upgrade disables its pol
 
 For troubleshooting, check the configured environment on the source setup screen and ensure both services use it. Start a new attempt if the browser handoff expired. When a bank asks for renewed consent, reconnect from the existing stream. Never paste setup links, tokens, operator files or bank data into logs or support messages.
 
+### Catch-up and recovery
+
+Lucid saves each complete Transactions Sync delta locally before indexing its postings. A catch-up job yields between postings after 40 entries or about four minutes. Its next slice becomes eligible one minute later. A restart resumes from the last durable posting, including any interrupted document. The provider cursor advances only after Lucid has applied the entire delta. Back up the database normally to preserve unfinished work together with the corpus.
+
+Temporary outages, rate limits and local processing timeouts retry after 5, 10, 20, 40, 80 and 160 minutes, then every four hours. The stream shows the next eligible time. A completed sync restores the configured polling interval. An expired bank login requires reconnecting the existing stream. Removed Items need a new connection. Invalid backend credentials or an unsupported transaction history pause polling and display the required action. Previously disabled connections retain their setting after upgrade.
+
 ### Provider transaction categories
 
 When Plaid supplies a personal finance category or raw merchant category code, Lucid retains the supplied values. The document detail endpoint `GET /api/documents/{document_id}` exposes current values under `source_meta.plaid_transaction_categories`. Read `personal_finance_category` for Plaid's category fields and `merchant_category_code` for its original string, including leading zeroes. Missing fields remain absent.

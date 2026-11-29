@@ -671,6 +671,7 @@ class StreamModel(BaseModel):
     config: dict | None = None
     capture_status: "EmailCaptureStatusModel | None" = None
     sync_status: str | None = None
+    retry_at: datetime | None = None
     sync_coverage: StreamCoverageModel | None = None
     selected_accounts: list[PlaidAccountDisplayModel] | None = None
 

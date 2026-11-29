@@ -2,7 +2,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { Stream } from "@/data/types";
-import { PlaidSubscriptionDetails } from "./PlaidSubscriptionDetails";
+import { PlaidRetryTime, PlaidSubscriptionDetails } from "./PlaidSubscriptionDetails";
 
 function render(stream: Pick<Stream, "title" | "selected_accounts">) {
   const root = document.createElement("div");
@@ -35,5 +35,23 @@ describe("Plaid subscription details", () => {
     expect(old.querySelector("h3")?.textContent).toBe("Plaid connection");
     expect(old.textContent).toContain("Selected account details unavailable.");
     expect(old.querySelector("li")).toBeNull();
+  });
+});
+
+describe("Plaid automatic retry eligibility", () => {
+  it("shows a localized time with its UTC timestamp for an enabled bank", () => {
+    const ts = "2026-11-29T12:00:00Z";
+    const root = document.createElement("div");
+    root.innerHTML = renderToStaticMarkup(<PlaidRetryTime stream={{ enabled: true, retry_at: ts, last_error: "Temporary service outage" }} />);
+    expect(root.textContent).toContain("Eligible for automatic retry after");
+    expect(root.querySelector("time")?.dateTime).toBe(new Date(ts).toISOString());
+  });
+  it("describes healthy catch-up as an automatic sync", () => {
+    expect(renderToStaticMarkup(<PlaidRetryTime stream={{ enabled: true, retry_at: "2026-11-29T12:00:00Z" }} />)).toContain("Eligible for next automatic sync after");
+  });
+  it("omits undated and disabled retries", () => {
+    for (const stream of [{ enabled: false, retry_at: "2026-11-29T12:00:00Z" }, { enabled: true }, { enabled: true, retry_at: "invalid" }]) {
+      expect(renderToStaticMarkup(<PlaidRetryTime stream={stream} />)).toBe("");
+    }
   });
 });

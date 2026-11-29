@@ -11,7 +11,7 @@ from lucid.config import settings
 from lucid.db import async_session
 from lucid.ingest.policy import require_processing_policy
 from lucid.ingest.streams import plaid_client as plaid
-from lucid.models.knowledge import EncryptedSecret, PlaidSetup, Stream, StreamKind
+from lucid.models.knowledge import EncryptedSecret, PlaidSetup, PlaidSyncBatch, Stream, StreamKind
 from lucid.secrets import decrypt_value, encrypt_value
 from lucid.streams.plaid_display import FALLBACK_TITLE, apply_display
 from lucid.streams.plaid_scope import production_binding_matches
@@ -299,12 +299,20 @@ async def activate(setup_id, selected):
                 apply_display(stream, snapshot, name, selected)
                 stream.config, stream.enabled = {**stream.config, **config}, True
                 stream.last_error, stream.consecutive_failures = None, 0
+                stream.plaid_next_poll_at = None
                 cursor = dict(stream.cursor or {})
                 cursor["accounts"] = {
                     key: value
                     for key, value in cursor.get("accounts", {}).items()
                     if key in selected
                 }
+                await session.execute(
+                    delete(PlaidSyncBatch).where(
+                        PlaidSyncBatch.stream_id == stream.id,
+                        PlaidSyncBatch.account_id.not_in(selected),
+                    )
+                )
+                cursor.pop("plaid_remaining", None)
                 cursor.pop("coverage", None)
                 stream.cursor = cursor
                 await finish(session, row, stream)

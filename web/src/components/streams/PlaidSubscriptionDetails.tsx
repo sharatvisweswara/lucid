@@ -24,3 +24,13 @@ export function PlaidSubscriptionDetails({ stream }: { stream: Pick<Stream, "tit
     </p>}
   </>;
 }
+
+export function PlaidRetryTime({ stream }: { stream: Pick<Stream, "enabled" | "retry_at"> & Partial<Pick<Stream, "last_error">> }) {
+  if (!stream.enabled || !stream.retry_at) return null;
+  const at = new Date(stream.retry_at);
+  if (!Number.isFinite(at.getTime())) return null;
+  return <p className="mt-1 text-caption text-muted-foreground">
+    {stream.last_error ? "Eligible for automatic retry after" : "Eligible for next automatic sync after"}{" "}
+    <time dateTime={at.toISOString()}>{at.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "long" })}</time>.
+  </p>;
+}

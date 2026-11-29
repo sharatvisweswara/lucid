@@ -93,6 +93,7 @@ class Stream(Base):
     )
     cursor: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
     last_polled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    plaid_next_poll_at: Mapped[datetime | None] = mapped_column(_ts)
     last_success_at: Mapped[datetime | None] = mapped_column(_ts, nullable=True)
     consecutive_failures: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -104,6 +105,22 @@ class Stream(Base):
     secret: Mapped["EncryptedSecret | None"] = relationship()
 
     __table_args__ = (UniqueConstraint("kind", "url", name="uq_streams_kind_url"),)
+
+
+class PlaidSyncBatch(Base):
+    """Complete, validated delta awaiting durable application to the local library."""
+
+    __tablename__ = "plaid_sync_batches"
+    stream_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("streams.id", ondelete="CASCADE"), primary_key=True
+    )
+    account_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    start_cursor: Mapped[str | None] = mapped_column(Text)
+    next_cursor: Mapped[str] = mapped_column(Text)
+    update_status: Mapped[str] = mapped_column(Text)
+    account: Mapped[dict] = mapped_column(JSONB)
+    changes: Mapped[list] = mapped_column(JSONB)
+    applied: Mapped[int] = mapped_column(Integer, nullable=False)
 
 
 class PlaidSetup(Base):

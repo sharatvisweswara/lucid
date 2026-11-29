@@ -414,6 +414,8 @@ async def ingest_and_process(
     acquired: AcquiredContent,
     source_name: str,
     note_text: str | None = None,
+    *,
+    stream_identity: tuple[uuid.UUID, str] | None = None,
 ) -> tuple[uuid.UUID, DocumentStatus]:
     """Create a document from acquired content and run the full processing pipeline.
 
@@ -427,6 +429,8 @@ async def ingest_and_process(
             content_type=acquired.content_type,
             raw_content=acquired.raw_bytes or None,
             source_id=source_id,
+            stream_id=stream_identity[0] if stream_identity else None,
+            external_id=stream_identity[1] if stream_identity else None,
             source_meta=acquired.meta,
             url=_url_from_meta(acquired.meta),
             status=DocumentStatus.processing,
