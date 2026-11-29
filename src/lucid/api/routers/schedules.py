@@ -64,7 +64,9 @@ async def profiles():
     from lucid.model_routing import pinned, resolve_step
 
     return {
-        "items": await list_profiles(),
+        "items": [
+            p for p in await list_profiles() if p.get("role", "general") in {"general", "legacy"}
+        ],
         "default_profile_id": pinned(await resolve_step("schedules"))["id"],
     }
 

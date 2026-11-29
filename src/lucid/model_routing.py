@@ -29,6 +29,42 @@ STEPS = {
 }
 CLASSIFIER = "understanding_classification"
 NATIVE = {CLASSIFIER, "understanding_extraction", "understanding_entities"}
+ROLE_STEPS = {
+    "decision": (CLASSIFIER,),
+    "extraction": ("understanding_extraction", "understanding_entities"),
+}
+
+
+def step_role(step):
+    return next((role for role, steps in ROLE_STEPS.items() if step in steps), "general")
+
+
+HOSTED_DECISIONS = {"openai": "gpt-6-luna", "openrouter": "openai/gpt-6-luna-decisions"}
+
+
+def specialist_routes(role):
+    step = ROLE_STEPS[role][0]
+    base = native(step)
+    names = (
+        (base.model, "lucid-d3-8k", "lucid-tev-8k")
+        if role == "decision"
+        else (base.model, "numind/nuextract3:Q4_K_M")
+    )
+    routes = [replace(base, model=name) for name in dict.fromkeys(names)]
+    if role == "decision":
+        routes += [
+            replace(settings.provider_config(provider), model=model)
+            for provider, model in HOSTED_DECISIONS.items()
+        ]
+    return routes
+
+
+def specialist_match(cfg, role):
+    return (
+        local(cfg) or (role == "decision" and HOSTED_DECISIONS.get(cfg.name) == cfg.model)
+    ) and any(version(cfg) == version(candidate) for candidate in specialist_routes(role))
+
+
 MODEL_ID = re.compile(r"[a-zA-Z0-9._~:/@+\-]{1,160}")
 
 
@@ -59,14 +95,7 @@ def native(step):
 
 
 def operator_default(step, row=None):
-    legacy_native = {"understanding_extractor_model", "understanding_base_url"}
-    if step == CLASSIFIER or (
-        step in NATIVE
-        and (
-            legacy_native.intersection(settings.model_fields_set)
-            or (row and row.preserve_native_defaults)
-        )
-    ):
+    if step in NATIVE:
         return native(step)
     if step in {"chat", "schedules"}:
         return settings.chat_llm_provider_config
@@ -98,7 +127,7 @@ def configured():
             cfg,
             *(replace(cfg, model=m) for m in getattr(settings, "llm_" + name + "_models")),
         ]
-    values += [native(CLASSIFIER), native("understanding_extraction")]
+    values += [cfg for role in ROLE_STEPS for cfg in specialist_routes(role)]
     seen = set()
     for cfg in values:
         if usable(cfg) and version(cfg) not in seen:
@@ -143,6 +172,20 @@ def snap(profile_id):
     return public(resolve_id(profile_id), profile_id)
 
 
+async def new_general_profile(profile_id):
+    from lucid.schedules.profiles import CURATED, _present, advertised_models, verified_local_role
+
+    cfg = resolve_id(profile_id)
+    allowed = getattr(settings, "llm_" + cfg.name + "_models")
+    if cfg.model not in CURATED[cfg.name] or (allowed and cfg.model not in allowed):
+        raise ValueError("Choose an available general-purpose tier")
+    if not _present(cfg.model, await advertised_models(cfg)) or (
+        cfg.name == "ollama" and not await verified_local_role(cfg, "general")
+    ):
+        raise ValueError("The selected tier is unavailable")
+    return public(cfg, profile_id)
+
+
 def resolve_snapshot(snapshot):
     try:
         cfg = resolve_id(snapshot["id"])
@@ -175,9 +218,7 @@ def local(cfg):
 
 
 def capable(step, cfg):
-    if step == CLASSIFIER:
-        return local(cfg) and version(cfg) == version(native(step))
-    return True
+    return step not in NATIVE or (local(cfg) and specialist_match(cfg, step_role(step)))
 
 
 async def preferences(session, *, lock=False):
@@ -195,12 +236,26 @@ def selected(step, row, *, local_only=False):
         raise ValueError("Unknown inference step")
     override = (row.overrides or {}).get(step) if row else None
     general = row.global_profile_id if row else None
+    cfg = None
     if override:
-        cfg = resolve_id(override)
-    elif general and step != CLASSIFIER:
-        cfg = resolve_id(general)
-    else:
-        cfg = operator_default(step, row)
+        try:
+            cfg = resolve_id(override)
+        except ValueError:
+            if step_role(step) != "extraction":
+                raise
+        # Before specialist roles, a regular text model could be saved here.
+        # Keep the setting visible while executing only a compatible extractor.
+        if step_role(step) == "extraction" and cfg and not specialist_match(cfg, "extraction"):
+            cfg = None
+    if cfg is None and step in NATIVE:
+        role = step_role(step)
+        role_defaults = getattr(row, "role_defaults", None) or {}
+        ident = role_defaults.get(role)
+        cfg = resolve_id(ident) if ident else native(step)
+        if not specialist_match(cfg, role):
+            raise ValueError("This role requires a compatible specialist model")
+    if cfg is None:
+        cfg = resolve_id(general) if general else operator_default(step, row)
     if local_only and not local(cfg):
         cfg = native(step) if step in NATIVE else settings.provider_config("ollama")
     if not usable(cfg) or not capable(step, cfg) or (local_only and not local(cfg)):

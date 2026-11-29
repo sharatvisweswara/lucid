@@ -138,6 +138,8 @@ async def evaluate(
     async with stage("classify"):
         try:
             report["classifier"]["metadata"] = await runtime.check_classifier()
+            if model := (report["classifier"]["metadata"] or {}).get("model"):
+                report["classifier"]["model"] = model
             for index, window in enumerate(
                 windows(state, 3 * settings.understanding_classifier_context)
             ):
@@ -190,10 +192,15 @@ async def evaluate(
     for spec in specs:
         score = max(scores[spec.id]) if scores[spec.id] else None
         declared = spec.id in envelope.declared_classes
-        chosen = declared or (score is not None and score >= spec.cutoff)
+        provisional = (report["classifier"].get("metadata") or {}).get(
+            "calibration"
+        ) == "provisional_0.5"
+        cutoff = 0.5 if provisional else spec.cutoff
+        chosen = declared or (score is not None and score >= cutoff)
         report["classification"]["labels"][spec.id] = {
             "probability": score,
-            "cutoff": spec.cutoff,
+            "cutoff": cutoff,
+            **({"calibration": "provisional_0.5"} if provisional else {}),
             "declared": declared,
             "decision": "selected"
             if chosen

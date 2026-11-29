@@ -17,6 +17,9 @@ export interface Schedule extends ScheduleDefinition {
   next_due_at: string | null;
 }
 export interface ScheduleProfile {
+  tier?: "small" | "medium" | "large" | null;
+  current_only?: boolean;
+  role?: "general" | "decision" | "extraction" | "legacy";
   provider?: import("./modelSettings").ModelProviderId;
   id: string;
   label: string;

@@ -30,7 +30,9 @@ def catalog(monkeypatch):
     monkeypatch.setattr(settings, "llm_ollama_base_url", "http://127.0.0.1:12340/v1")
     monkeypatch.setattr(settings, "understanding_base_url", "http://127.0.0.1:12340")
 
-    async def list_models(cfg):
+    async def list_models(cfg, *, decisions=False):
+        if decisions:
+            return {"openai/gpt-6-luna-decisions"}
         if cfg.name == "openai":
             return {"direct-default", "direct-second", "unapproved"}
         if cfg.name == "openrouter":
@@ -43,6 +45,18 @@ def catalog(monkeypatch):
         }
 
     monkeypatch.setattr(profiles, "advertised_models", list_models)
+    monkeypatch.setattr(
+        profiles,
+        "CURATED",
+        {
+            "ollama": ("local-discovered", "local-model", "uninstalled-local"),
+            "openrouter": ("vendor/one", "vendor/discovered", "vendor/other"),
+            "openai": ("direct-default", "direct-second", "direct-third"),
+        },
+    )
+    from unittest.mock import AsyncMock
+
+    monkeypatch.setattr(profiles, "verified_local_role", AsyncMock(return_value=True))
 
 
 async def test_persisted_routes_and_public_catalog(catalog):
@@ -267,13 +281,19 @@ def test_fresh_global_and_migrated_native_role_defaults(monkeypatch):
     )
     monkeypatch.setattr(routing, "settings", fresh)
     upgraded = SimpleNamespace(preserve_native_defaults=True, global_profile_id=None, overrides={})
-    assert routing.selected("understanding_extraction", None).name == "openai"
+    assert (
+        routing.selected("understanding_extraction", None).model
+        == fresh.understanding_extractor_model
+    )
     assert (
         routing.selected("understanding_extraction", upgraded).model
         == fresh.understanding_extractor_model
     )
     upgraded.global_profile_id = routing.pinned(fresh.provider_config("openai"))["id"]
-    assert routing.selected("understanding_extraction", upgraded).name == "openai"
+    assert (
+        routing.selected("understanding_extraction", upgraded).model
+        == fresh.understanding_extractor_model
+    )
     assert (
         routing.selected("understanding_classification", upgraded).model
         == fresh.understanding_classifier_model
@@ -379,3 +399,180 @@ async def test_local_alias_refusal_precedes_chat_and_scheduled_dispatch(catalog,
         await profiles.require_available(route)
     assert attest.await_count == 2
     client.assert_not_called()
+
+
+async def test_curated_tiers_bound_an_oversized_catalog_and_keep_legacy_pins(catalog, monkeypatch):
+    from unittest.mock import AsyncMock
+
+    from lucid.models.knowledge import AISchedule
+    from lucid.schedules.profiles import CURATED
+
+    # A previously discovered arbitrary model, outside all nine new slots.
+    cfg = settings.provider_config("openrouter")
+    legacy = "route:" + routing.route_key(cfg) + ":vendor/old"
+    old = routing.public(routing.resolve_id(legacy), legacy)
+    async with async_session() as db, db.begin():
+        prefs = await routing.preferences(db, lock=True)
+        prefs.global_profile_id = legacy
+        db.add(
+            AISchedule(
+                id=uuid4(),
+                revision=1,
+                enabled=False,
+                archived=False,
+                definition={"profile_id": legacy, "profile": old},
+            )
+        )
+    universe = {f"vendor/unrelated-{n}" for n in range(1200)} | {"vendor/old"}
+    universe.update(model for options in CURATED.values() for model in options)
+    monkeypatch.setattr(profiles, "advertised_models", AsyncMock(return_value=universe))
+    rows = await profiles.list_profiles()
+    assert [p["model"] for p in rows if p["role"] == "general"] == [
+        model for options in CURATED.values() for model in options
+    ]
+    assert [p["tier"] for p in rows if p["role"] == "general"] == ["small", "medium", "large"] * 3
+    assert all("unrelated-" not in p["model"] for p in rows)
+    assert next(p for p in rows if p["id"] == legacy)["current_only"]
+    assert next(p for p in rows if p["model"] == "direct-third")["status"] == "restricted"
+    assert (
+        next(p for p in rows if p["model"] == settings.understanding_classifier_model)["role"]
+        == "decision"
+    )
+    assert routing.resolve_snapshot(old).model == "vendor/old"
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app), base_url="http://fixture"
+    ) as c:
+        choices = (await c.get("/api/model-settings")).json()
+        specialist = next(s for s in choices["steps"] if s["id"] == routing.CLASSIFIER)
+        assert specialist["eligible_profile_ids"] and all(
+            p["role"] == "decision" for p in rows if p["id"] in specialist["eligible_profile_ids"]
+        )
+        assert choices["global_profile_id"] == legacy
+        assert (
+            await c.patch(
+                "/api/model-settings",
+                json={"revision": 0, "global_profile_id": specialist["eligible_profile_ids"][0]},
+            )
+        ).status_code == 422
+
+
+async def test_new_role_defaults_and_scope_integrity(catalog, monkeypatch):
+    from unittest.mock import AsyncMock
+
+    from lucid.understanding import hosted_decisions
+    from lucid.understanding.registry import definitions
+
+    all_ids = {model for options in profiles.CURATED.values() for model in options}
+    all_ids.update(
+        cfg.model for role in routing.ROLE_STEPS for cfg in routing.specialist_routes(role)
+    )
+    monkeypatch.setattr(settings, "llm_openai_models", [])
+    monkeypatch.setattr(profiles, "advertised_models", AsyncMock(return_value=all_ids))
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app), base_url="http://fixture"
+    ) as c:
+        state = (await c.get("/api/model-settings")).json()
+        by_model = {p["model"]: p for p in state["profiles"]}
+        local = by_model["lucid-tev-8k"]["id"]
+        extractor = by_model[settings.understanding_extractor_model]["id"]
+        old = by_model["vendor/one"]["id"]
+        assert all(
+            by_model[m]["status"] == "manual_consent_required"
+            for m in routing.HOSTED_DECISIONS.values()
+        )
+        assert (
+            await c.patch(
+                "/api/model-settings",
+                json={
+                    "revision": 0,
+                    "role_defaults": {"decision": local, "extraction": extractor},
+                },
+            )
+        ).status_code == 200
+        assert (await routing.resolve_step(routing.CLASSIFIER)).model == "lucid-tev-8k"
+        for role, target in [
+            ("decision", extractor),
+            ("extraction", local),
+            ("extraction", old),
+            ("decision", by_model["gpt-6-luna"]["id"]),
+        ]:
+            assert (
+                await c.patch(
+                    "/api/model-settings", json={"revision": 1, "role_defaults": {role: target}}
+                )
+            ).status_code == 422
+        async with async_session() as db, db.begin():
+            prefs = await routing.preferences(db, lock=True)
+            prefs.overrides = {"understanding_entities": old}
+        state = (await c.get("/api/model-settings")).json()
+        step = next(s for s in state["steps"] if s["id"] == "understanding_entities")
+        assert (
+            step["inactive_override"]
+            and step["effective_profile_id"] == extractor
+            and step["profile_id"] == old
+        )
+        assert all(
+            p["role"] in ("legacy", "general")
+            for p in (await c.get("/api/schedules/profiles")).json()["items"]
+        )
+        with pytest.raises(ValueError):
+            await routing.new_general_profile(extractor)
+        with pytest.raises(ValueError):
+            await routing.new_general_profile(
+                "route:" + routing.route_key(settings.provider_config("openrouter")) + ":untracked"
+            )
+    spec = definitions()["finance"]
+    for provider, model in routing.HOSTED_DECISIONS.items():
+        path, body = hosted_decisions.decision_request(provider, model, "Fictional sample", [spec])
+        assert body["model"] == model and path in {"/v1/decisions", "/api/alpha/decisions"}
+        response = (
+            {"answers": [{"type": "predicate", "name": spec.id, "probability": 0.72}]}
+            if provider == "openai"
+            else {"answers": {spec.id: {"type": "noul", "noul": 0.72}}}
+        )
+        assert hosted_decisions.decision_probabilities(provider, response, [spec]) == {
+            spec.id: 0.72
+        }
+        bad = (
+            {"answers": [{"type": "refusal", "name": spec.id}]}
+            if provider == "openai"
+            else {"answers": {spec.id: {"type": "noul", "noul": True}}}
+        )
+        assert hosted_decisions.decision_probabilities(provider, bad, [spec]) == {spec.id: None}
+
+
+def test_direct_general_tool_route_sets_nonreasoning(catalog):
+    from dataclasses import replace
+
+    assert (
+        _build_model(
+            replace(settings.provider_config("openai"), model="gpt-5.6-luna")
+        ).reasoning_effort
+        == "none"
+    )
+
+
+def test_native_role_capabilities_cannot_be_inferred_from_model_names():
+    from lucid.ingest.policy import ProcessingPolicyError, verify_model_role
+
+    meta = {
+        "capabilities": ["completion", "tools"],
+        "parameters": "num_ctx 8192",
+        "template": "chat",
+    }
+    verify_model_role(meta, "general")
+    for role in ("decision", "extraction"):
+        with pytest.raises(ProcessingPolicyError):
+            verify_model_role(meta, role)
+    with pytest.raises(ProcessingPolicyError):
+        verify_model_role({"capabilities": "decision", "parameters": "num_ctx 8192"}, "decision")
+    verify_model_role({**meta, "capabilities": ["decision"]}, "decision")
+    verify_model_role({**meta, "template": '"template" followed by "instructions"'}, "extraction")
+
+
+def test_uncalibrated_alternate_classifier_cannot_clear_financial_data():
+    from lucid.ingest.policy import finance_clearance
+
+    label = {"decision": "absent", "probability": 0.01, "coverage_complete": True}
+    assert finance_clearance(label)
+    assert not finance_clearance({**label, "calibration": "provisional_0.5"})

@@ -67,6 +67,12 @@ def _build_model(provider=None, transport=None):
         base_url=provider.base_url,
         timeout=provider.timeout_seconds or _DEFAULT_MODEL_TIMEOUT_SECONDS,
         max_retries=0,
+        # New GPT Chat Completions models require non-reasoning mode when tools are supplied.
+        **(
+            {"reasoning_effort": "none"}
+            if provider.name == "openai" and provider.model.startswith("gpt-5.6-")
+            else {}
+        ),
         **({"http_client": transport} if transport is not None else {}),
     )
 

@@ -138,6 +138,9 @@ def synthetic_ollama_metadata(monkeypatch, request):
         return {
             "details": {"format": "gguf"},
             "model_info": {"general.architecture": "fixture", "general.parameter_count": 1},
+            "capabilities": ["decision", "completion", "tools"],
+            "parameters": "num_ctx 8192",
+            "template": '{{ if eq .Role "template" }}{{ else if eq .Role "instructions" }}{{end}}',
         }
 
     monkeypatch.setattr(policy, "_ollama_show", show)

@@ -59,8 +59,8 @@ async def sources():
         ]
 
 
-async def definition_snapshot(s, body):
-    from lucid.schedules.profiles import snapshot_profile
+async def definition_snapshot(s, body, previous=None):
+    from lucid.model_routing import new_general_profile, resolve_snapshot
 
     spec = body.model_dump(mode="json")
     calendar.upcoming(body.cron, body.timezone, get_now())
@@ -69,8 +69,11 @@ async def definition_snapshot(s, body):
             from lucid.model_routing import pinned, resolve_step
 
             profile = pinned(await resolve_step("schedules", session=s))
+        elif previous and previous.get("profile_id") == body.profile_id:
+            profile = previous["profile"]
+            resolve_snapshot(profile)
         else:
-            profile = snapshot_profile(body.profile_id)
+            profile = await new_general_profile(body.profile_id)
     except ValueError:
         fail("profile_unavailable", "Choose a configured chat model.", 422)
     rows = [
@@ -126,10 +129,8 @@ async def one_schedule(s, id, lock=False):
 
 async def save(body: Definition, id=None, expected=None):
     async with async_session() as s, s.begin():
-        snapshot = await definition_snapshot(s, body)
         if id is None:
             row = AISchedule(id=uuid4(), enabled=True, archived=False, revision=1)
-            s.add(row)
         else:
             row = await one_schedule(s, id, True)
             if row.archived:
@@ -137,7 +138,9 @@ async def save(body: Definition, id=None, expected=None):
             if expected is not None and row.revision != expected:
                 fail("revision_conflict", "The schedule changed. Reload before editing.")
             row.revision += 1
+        snapshot = await definition_snapshot(s, body, row.definition)
         row.definition = snapshot
+        s.add(row)
         row.next_due_at = (
             calendar.upcoming(body.cron, body.timezone, get_now())[0] if row.enabled else None
         )

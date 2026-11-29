@@ -218,6 +218,7 @@ async def test_native_transport_checks_8k_and_never_loads_model_during_metadata_
             json={
                 "details": {"format": "gguf"},
                 "model_info": {"general.architecture": "fixture", "general.parameter_count": 1},
+                "capabilities": ["decision"],
                 "parameters": "num_ctx 8192\ntemperature 0",
             },
         )

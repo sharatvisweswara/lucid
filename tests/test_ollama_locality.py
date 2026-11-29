@@ -19,6 +19,7 @@ def metadata(fmt="gguf"):
     return {
         "details": {"format": fmt},
         "model_info": {"general.architecture": "fixture", "general.parameter_count": 123456},
+        "capabilities": ["decision"],
         "parameters": "num_ctx 8192",
     }
 

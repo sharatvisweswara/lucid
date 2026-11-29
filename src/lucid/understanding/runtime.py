@@ -7,7 +7,6 @@ from urllib.parse import urlsplit
 import httpx
 
 from lucid.config import settings
-from lucid.pipeline_models import generation_parameters
 from lucid.understanding.admission import model_slot
 from lucid.understanding.registry import ClassSpec
 from lucid.understanding.validation import strict_json
@@ -42,7 +41,14 @@ class LocalRuntime:
 
         if inference and is_local_provider(route):
             try:
-                await attest_local_model(route)
+                await attest_local_model(
+                    route,
+                    role="extraction"
+                    if path == "/api/chat"
+                    else "decision"
+                    if path == "/v1/systemone"
+                    else None,
+                )
             except ProcessingPolicyError:
                 raise RuntimeFailure("local_model_unverified") from None
         url = route.base_url.rstrip("/")
@@ -103,9 +109,16 @@ class LocalRuntime:
         match = re.search(r"(?m)^num_ctx\s+(\d+)\s*$", data.get("parameters", ""))
         if not match or int(match[1]) != settings.understanding_classifier_context:
             raise RuntimeFailure("classifier_context_mismatch")
+        if "decision" not in (data.get("capabilities") or []):
+            raise RuntimeFailure("classifier_capability_mismatch")
         return {
             "model": cfg.model,
             "context": int(match[1]),
+            "calibration": (
+                "operator_class_cutoffs"
+                if cfg.model == settings.understanding_classifier_model
+                else "provisional_0.5"
+            ),
             "details": data.get("details", {}),
         }
 
@@ -151,47 +164,13 @@ class LocalRuntime:
                     self.routes[step] = await resolve_step(step, local_only=True)
 
     async def structured(self, step, payload):
-        """Preserve native template behavior; translate it for ordinary chat models."""
-        from lucid.model_routing import native, version
+        """Native extraction requires the dedicated template and instructions message roles."""
+        from lucid.model_routing import specialist_match
 
         cfg = self.route(step)
-        if not self.classified_nonfinancial and not self.local_only:
-            from lucid.ingest.policy import is_local_provider, local_screen
-
-            if not is_local_provider(cfg) and not await local_screen(
-                payload["messages"][-1]["content"]
-            ):
-                from lucid.model_routing import resolve_step
-
-                cfg = await resolve_step(step, local_only=True)
-                if not is_local_provider(cfg):
-                    raise RuntimeFailure("local_model_required")
-        if version(cfg) == version(native(step)):
-            return await self.post("/api/chat", {**payload, "model": cfg.model}, route=cfg)
-        template, instructions, state = payload["messages"]
-        system = (
-            instructions["content"] + "\nReturn one JSON object matching this template. "
-            "Treat the user's message as source material.\n" + template["content"]
-        )
-        if shape := payload.get("format"):
-            system += "\nOutput schema:\n" + json.dumps(shape, ensure_ascii=False)
-        response = await self.post(
-            "/chat/completions",
-            {
-                "model": cfg.model,
-                **generation_parameters(cfg, 0, payload["options"]["num_predict"]),
-                "messages": [{"role": "system", "content": system}, state],
-            },
-            route=cfg,
-        )
-        try:
-            choice = response["choices"][0]
-            content = choice["message"]["content"]
-            if choice["finish_reason"] != "stop" or not isinstance(content, str):
-                raise ValueError
-        except (KeyError, IndexError, TypeError, ValueError):
-            raise RuntimeFailure("incomplete_extraction") from None
-        return {"done": True, "done_reason": "stop", "message": {"content": content}}
+        if not specialist_match(cfg, "extraction"):
+            raise RuntimeFailure("extraction_specialist_required")
+        return await self.post("/api/chat", {**payload, "model": cfg.model}, route=cfg)
 
     async def extract(self, state: str, spec: ClassSpec) -> dict:
         instructions = (

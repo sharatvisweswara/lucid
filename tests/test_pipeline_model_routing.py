@@ -140,7 +140,9 @@ async def test_parallel_ordinary_and_financial_dispatch(endpoints, monkeypatch):
         assert ("PRIVATE-FIXTURE" in json.dumps(payload)) == (provider == "ollama")
 
 
-async def test_understanding_routes_and_validated_compatible_transport(endpoints, monkeypatch):
+async def test_understanding_legacy_hosted_extraction_uses_specialist_for_future_runs(
+    endpoints, monkeypatch
+):
     await save(endpoints["openai"], {"understanding_extraction": endpoints["openrouter"]})
     async with async_session() as session, session.begin():
         ordinary = Source(name="fixture")
@@ -162,28 +164,26 @@ async def test_understanding_routes_and_validated_compatible_transport(endpoints
             }
         )["extraction"]
     )
-    assert stage_generations(general)["extraction"] != stage_generations()["extraction"]
-    assert general["understanding_classification"] == model_routing.native(
-        "understanding_classification"
-    )
+    assert stage_generations(general)["extraction"] == stage_generations()["extraction"]
     calls = observe_http(monkeypatch)
     spec = ClassSpec("fixture", "Fixture document", "Fixture", ("id",))
-    monkeypatch.setattr("lucid.ingest.policy.local_screen", AsyncMock(return_value=True))
-    ordinary_runtime = LocalRuntime(routes=general)
-    data = await ordinary_runtime.extract("ordinary evidence", spec)
-    with pytest.raises(ValueError, match="invalid_class_keys"):
-        objects(strict_json(data["message"]["content"]), spec)
-    await ordinary_runtime.entity_candidates("ordinary mentions")
-    assert [call[0] for call in calls] == ["openrouter.ai", "api.openai.com"]
-    for _, path, _, payload in calls:
-        assert path.endswith("/v1/chat/completions")
-        assert [m["role"] for m in payload["messages"]] == ["system", "user"]
-    financial_runtime = LocalRuntime(routes=restricted, local_only=True)
-    await financial_runtime.extract("PRIVATE-FIXTURE", spec)
-    assert calls[-1][0:2] == ("127.0.0.1", "/api/chat")
-    with pytest.raises(RuntimeFailure, match="local_model_required"):
-        await LocalRuntime(routes=general, local_only=True).extract("PRIVATE-FIXTURE", spec)
-    assert len(calls) == 3
+    for runtime in (
+        LocalRuntime(routes=general),
+        LocalRuntime(routes=restricted, local_only=True),
+    ):
+        result = await runtime.extract("Synthetic evidence", spec)
+        assert objects(strict_json(result["message"]["content"]), spec) == []
+        await runtime.entity_candidates("Fictional garden")
+    assert len(calls) == 4
+    assert all(call[:2] == ("127.0.0.1", "/api/chat") for call in calls)
+    assert all(
+        [m["role"] for m in call[3]["messages"]] == ["template", "instructions", "user"]
+        for call in calls
+    )
+    with pytest.raises(RuntimeFailure):
+        await LocalRuntime(routes={"understanding_extraction": endpoints["openrouter"]}).extract(
+            "Fixture", spec
+        )
 
 
 async def test_mixed_sources_and_hosted_embedding_tripwires(endpoints, monkeypatch):
@@ -247,6 +247,7 @@ async def test_unclassified_input_screened_locally_before_any_hosted_http(
             return {
                 "details": {"format": "gguf"},
                 "model_info": {"general.architecture": "fixture", "general.parameter_count": 1},
+                "capabilities": ["decision"],
                 "parameters": "num_ctx 8192",
             }
         return {"answers": {"finance": {"noul": probability}}}

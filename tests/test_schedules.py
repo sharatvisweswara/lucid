@@ -64,6 +64,11 @@ async def setup(monkeypatch):
         s.add(source)
         await s.flush()
     profile, _ = next(_choices())
+    from unittest.mock import AsyncMock
+
+    monkeypatch.setattr(
+        "lucid.schedules.profiles.advertised_models", AsyncMock(return_value={profile["model"]})
+    )
     body = Definition(
         name="Morning notes",
         prompt="Summarize requests with citations",

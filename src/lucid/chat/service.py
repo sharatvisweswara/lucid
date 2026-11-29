@@ -320,7 +320,7 @@ async def _prepare_turn(
     content: str,
     profile_id: str | None = None,
 ) -> PreparedTurn:
-    from lucid.model_routing import operator_default, pinned, resolve_step, snap
+    from lucid.model_routing import new_general_profile, operator_default, pinned, resolve_step
 
     cleaned = _clean_message(content)
 
@@ -337,7 +337,7 @@ async def _prepare_turn(
         else:
             conversation = ChatConversation(
                 title=_derive_title(cleaned),
-                model_profile=snap(profile_id)
+                model_profile=await new_general_profile(profile_id)
                 if profile_id
                 else pinned(await resolve_step("chat", session=session)),
                 preview="",

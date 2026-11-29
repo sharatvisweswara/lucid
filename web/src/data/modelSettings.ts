@@ -1,4 +1,13 @@
 export type ModelProviderId = "ollama" | "openrouter" | "openai";
+export type SpecialistRole = "decision" | "extraction";
+export type ModelRole = "general" | SpecialistRole | "legacy";
+export interface ModelRoleDefault {
+  id: SpecialistRole;
+  label: string;
+  profile_id: string | null;
+  operator_profile_id: string | null;
+  eligible_profile_ids: string[];
+}
 export interface ModelProfile {
   id: string;
   label: string;
@@ -8,8 +17,13 @@ export interface ModelProfile {
   available: boolean;
   status: string;
   version: string;
+  role?: ModelRole;
+  tier?: "small" | "medium" | "large" | null;
+  current_only?: boolean;
 }
 export interface ModelStep {
+  role?: Exclude<ModelRole,"legacy">;
+  inactive_override?: boolean;
   id: string;
   label: string;
   profile_id: string | null;
@@ -27,11 +41,13 @@ export interface ModelSettings {
   global_overridden: boolean;
   global_operator_profile_id?: string | null;
   steps: ModelStep[];
+  roles?: ModelRoleDefault[];
 }
 export interface ModelSettingsUpdate {
   revision: number;
   global_profile_id?: string | null;
   overrides?: Record<string, string | null>;
+  role_defaults?: Partial<Record<SpecialistRole,string|null>>;
 }
 type Request = <T>(path: string, init?: RequestInit) => Promise<T>;
 export function createModelSettingsApi(request: Request) {
@@ -44,9 +60,14 @@ export function createModelSettingsApi(request: Request) {
 }
 export type ModelSettingsApi = ReturnType<typeof createModelSettingsApi>;
 export const providerNames: Record<ModelProviderId,string> = { ollama: "Ollama", openrouter: "OpenRouter", openai: "OpenAI" };
-export function profileName(profile: Pick<ModelProfile, "provider"|"model"|"local">) {
-  return `${providerNames[profile.provider]} · ${profile.model} · ${profile.local ? "Local" : "Hosted"}`;
+export function profileName(profile: Pick<ModelProfile, "provider"|"model"|"local"|"tier">) {
+  const tier = profile.tier ? profile.tier[0].toUpperCase() + profile.tier.slice(1) + " · " : "";
+  return `${providerNames[profile.provider]} · ${tier}${profile.model} · ${profile.local ? "Local" : "Hosted"}`;
 }
 export function profileStatus(status: string) {
+  if (status === "manual_consent_required") return "Unavailable for automatic classification";
+  if (status === "restricted") return "Excluded by operator";
+  if (status === "unconfigured") return "Provider unconfigured";
+  if (status === "incompatible") return "Local tools unavailable";
   return status === "missing" ? "Model missing" : status === "unreachable" ? "Endpoint unreachable" : "Unavailable";
 }

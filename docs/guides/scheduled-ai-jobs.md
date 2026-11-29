@@ -29,6 +29,6 @@ After backend downtime, Lucid runs the latest eligible occurrence within the pre
 
 The source-free bundle starts the `scheduled-ai` service with `./lucid start`. The same launcher includes it when stopping or migrating the backend. Its two queues handle schedule dispatch and execution. Existing ingestion queues keep their configured policy. A new installation starts with no user schedules.
 
-Use **Settings → Models & providers** to choose the scheduled-job default independently of Chat. Catalogs use the provider credentials and model settings in the private `operator.env`. The existing `SCHEDULED_AI_MODELS` list continues to add Chat-endpoint model IDs. Apply operator settings through the normal backend restart procedure. [Provider configuration](backend-deployment.md#model-providers-and-routing)
+Use **Settings → Models & providers** to choose the scheduled-job default independently of Chat. Catalogs use the provider credentials and model settings in the private `operator.env`. New choices use the three General tiers for each provider. Previously pinned schedules retain their model, including configured `SCHEDULED_AI_MODELS` aliases. Apply operator settings through the normal backend restart procedure. [Provider configuration](backend-deployment.md#model-providers-and-routing)
 
 After restoring a backup, review schedules and interrupted runs before explicitly resuming future occurrences. An older backup can predate a model request that already ran.

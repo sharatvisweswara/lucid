@@ -224,6 +224,8 @@ const server = http.createServer(async (req, res) => {
         details: { format: "gguf" },
         model_info: { "general.architecture": "fixture", "general.parameter_count": 1 },
         parameters: "num_ctx 8192",
+        capabilities: ["completion", "tools", "decision"],
+        template: '{{ if eq .Role "template" }}{{ else if eq .Role "instructions" }}{{ end }}',
       });
     }
 

@@ -109,13 +109,40 @@ async def _ollama_show(cfg):
         return json.loads(raw)
 
 
-async def attest_local_model(cfg):
+def verify_model_role(data, role):
+    import re
+
+    caps = data.get("capabilities")
+    if not isinstance(caps, list) or not all(isinstance(c, str) for c in caps):
+        raise ProcessingPolicyError("The selected local model did not declare its capabilities.")
+    if role == "decision":
+        size = re.search(r"(?m)^num_ctx\s+(\d+)\s*$", str(data.get("parameters", "")))
+        supported = "decision" in caps and bool(
+            size and int(size[1]) == settings.understanding_classifier_context
+        )
+    elif role == "extraction":
+        template = data.get("template") or ""
+        supported = (
+            "completion" in caps
+            and isinstance(template, str)
+            and all(token in template.lower() for token in ('"template"', '"instructions"'))
+        )
+    else:
+        supported = role == "general" and {"completion", "tools"}.issubset(caps)
+    if not supported:
+        raise ProcessingPolicyError("The selected local model does not implement this role.")
+
+
+async def attest_local_model(cfg, *, role=None):
     """Probe the exact alias immediately before inference, without sending source text."""
     if not is_local_provider(cfg):
         raise ProcessingPolicyError("This operation requires a verified local Ollama model.")
     settings.check_endpoint_key(cfg.base_url, cfg.api_key)
     try:
-        verify_ollama_weights(await _ollama_show(cfg))
+        data = await _ollama_show(cfg)
+        verify_ollama_weights(data)
+        if role:
+            verify_model_role(data, role)
     except (ValueError, httpx.HTTPError, TimeoutError, RecursionError):
         raise ProcessingPolicyError("The selected model could not be verified as local.") from None
 
@@ -156,6 +183,7 @@ def finance_clearance(label):
     """Uncertain, missing and partially classified inputs retain local processing."""
     return (
         isinstance(label, dict)
+        and label.get("calibration") != "provisional_0.5"
         and label.get("decision") == "absent"
         and label.get("coverage_complete") is True
         and not label.get("declared")
@@ -174,7 +202,10 @@ async def local_screen(text):
     # Bound preflight cost. Oversized/unavailable inputs stay on local models.
     if not settings.understanding_enabled or not text.strip() or len(text.encode()) > 48000:
         return False
-    runtime = LocalRuntime(local_only=True)
+    from lucid.model_routing import CLASSIFIER, native
+
+    # Privacy thresholds are calibrated for the operator's native model.
+    runtime = LocalRuntime(routes={CLASSIFIER: native(CLASSIFIER)}, local_only=True)
     spec = definitions()["finance"]
     try:
         await runtime.check_classifier()

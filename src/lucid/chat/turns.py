@@ -353,11 +353,11 @@ async def create_turn(
                 raise ChatTurnConflict("Idempotency-Key was already used for another turn")
             return await _submission_from_row(existing)
 
-        from lucid.model_routing import operator_default, pinned, resolve_step, snap
+        from lucid.model_routing import new_general_profile, operator_default, pinned, resolve_step
 
         if conversation_id is None:
             choice = (
-                snap(profile_id)
+                await new_general_profile(profile_id)
                 if profile_id
                 else pinned(await resolve_step("chat", session=session))
             )

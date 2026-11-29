@@ -103,21 +103,45 @@ with `https://openrouter.ai/api/v1`. Direct OpenAI uses `LLM_OPENAI_API_KEY` wit
 `https://api.openai.com/v1`. A hosted key is bound to its provider’s HTTPS endpoint.
 Restart the backend services after changing their private environment.
 
-Opening **Settings → Models & providers** reads the catalogs of configured providers.
-Set a global model there, then change an individual step when it needs a different
-model. Each saved choice is available to the backend and its workers. Provider
-credentials stay on the server. To limit a catalog, put permitted model IDs in
-the corresponding JSON list, `LLM_OLLAMA_MODELS`, `LLM_OPENROUTER_MODELS` or
-`LLM_OPENAI_MODELS`. A configured role’s default model remains eligible.
-A listed model must support the requested task, including tool use for Chat.
+Open **Settings → Models & providers** to select defaults for three kinds of work.
+General models serve Chat, Schedules, Ask, titles, summaries, email triage and cleanup, and ordinary entity linking. Each configured provider offers three tool-capable tiers. Small prioritizes cost or memory, Medium balances cost and capability, and Large is the most capable choice in that provider’s shortlist. Availability depends on the installed model or the account’s catalog.
 
-`LLM_PROVIDER` and that provider’s `LLM_*_MODEL` define the operator default.
-A fresh installation uses this model for compatible steps. Existing explicit
-`CHAT_LLM_*` settings and a populated library’s original Understanding models
-continue to apply until a global or step choice replaces them. The specialized
-local Understanding classifier retains its designated model. Changing a saved
-default affects newly routed work. Existing Chat conversations and run retries
-keep their pinned model. Embeddings use their separate `EMBEDDING_*` configuration.
+| General provider | Small | Medium | Large |
+| --- | --- | --- | --- |
+| Ollama | `LiquidAI/lfm2.5-350m:q4_0` | `llama3.2:3b` | `qwen3.5:4b` |
+| OpenRouter | `anthropic/claude-haiku-5.5` | `anthropic/claude-sonnet-5.5` | `anthropic/claude-opus-5.5` |
+| Direct OpenAI | `gpt-5.6-luna` | `gpt-5.6-terra` | `gpt-5.6-sol` |
+
+The General operator default comes from `LLM_PROVIDER` and that provider’s
+`LLM_*_MODEL`. Explicit `CHAT_LLM_*` settings can define a separate backend default.
+An explicit General choice applies to inheriting general steps. Expand the pipeline overrides
+to change a single step. The matching provider's JSON allowlist
+(`LLM_OLLAMA_MODELS`, `LLM_OPENROUTER_MODELS`, or `LLM_OPENAI_MODELS`)
+can narrow the choices. Existing Chat conversations and run retries keep their
+pinned identity. Active schedules and saved settings can show previous models.
+Embeddings use their separate `EMBEDDING_*` configuration.
+
+**Decision** controls Understanding classification. Automatic document classification
+uses an installed local SystemOne specialist with the configured context window.
+The operator’s `UNDERSTANDING_CLASSIFIER_MODEL` and compatible local D3/TEV aliases
+appear here. The provider catalogs also advertise dedicated Decisions models,
+`openai/gpt-6-luna-decisions` on OpenRouter and `gpt-6-luna` on direct OpenAI.
+Automatic library classification keeps its local route. These hosted models use
+different native predicate APIs, and their returned probabilities require separate
+calibration. [OpenRouter Decisions](https://openrouter.ai/docs/guides/features/decisions) · [OpenAI Decisions](https://developers.openai.com/api/docs/guides/decisions)
+
+An alternative local classifier records its provisional 0.5 threshold on each label.
+Only the designated operator classifier can grant financial disclosure clearance.
+The financial disclosure screen always uses the operator's native
+classifier. The optional shadow email deciders use their separate configuration.
+
+**Extraction** controls Understanding object extraction and entity proposal and
+verification. Lucid verifies the native model's template and instructions roles.
+The operator’s `UNDERSTANDING_EXTRACTOR_MODEL` and compatible NuExtract3 alias
+can serve these steps. If a previous release saved a general model for an extraction
+step, Settings retains that old selection and shows the effective local extractor.
+Future extraction uses the compatible specialist. Earlier analysis keeps its original
+model provenance.
 
 Lucid checks stored source evidence and screens typed or pasted text locally before
 hosted Chat or scheduled inference. Financial evidence and uncertain inputs require

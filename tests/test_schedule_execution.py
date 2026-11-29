@@ -286,7 +286,16 @@ async def test_permitted_models_and_untrusted_citation(monkeypatch):
         profiles, "advertised_models", AsyncMock(return_value={"extra-fixture:latest"})
     )
     catalog = await profiles.list_profiles()
-    assert any(r["model"] == "extra-fixture" and r["available"] for r in catalog)
+    assert all(r["model"] != "extra-fixture" for r in catalog)
+    # The operator's old explicit model remains resolvable for pinned jobs.
+    from dataclasses import replace
+
+    from lucid import model_routing
+
+    legacy = model_routing.pinned(
+        replace(settings.chat_llm_provider_config, model="extra-fixture")
+    )
+    assert profiles.resolve_profile(legacy, local_only=True).model == "extra-fixture"
     assert any(not r["available"] for r in catalog)
     assert all("api_key" not in r and "base_url" not in r for r in catalog)
     with pytest.raises(profiles.ScheduleExecutionError):

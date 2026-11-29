@@ -6,11 +6,16 @@ import type { ModelProfile, ModelProviderId, ModelSettings, ModelSettingsUpdate 
 const buildProfile = (id: string, provider: ModelProviderId, model: string, available = true): ModelProfile => ({
   id, provider, model, label: model, local: provider === "ollama", available, status: available ? "available" : "missing", version: id,
 });
-const profiles = [
+const profiles: ModelProfile[] = [
   buildProfile("local", "ollama", "fixture-local"), buildProfile("router", "openrouter", "fixture/hosted"),
   buildProfile("direct", "openai", "fixture-direct"), buildProfile("gone", "openai", "missing", false),
+  {...buildProfile("decision","ollama","fixture-classifier"),role:"decision"},
+  {...buildProfile("decision-next","ollama","fixture-classifier-small"),role:"decision"},
+  {...buildProfile("hosted-decision","openrouter","fixture/manual-only",false),role:"decision",status:"manual_consent_required"},
+  {...buildProfile("extract","ollama","fixture-extractor"),role:"extraction"},
+  {...buildProfile("previous","openai","former-extractor"),role:"legacy",current_only:true},
 ];
-const work = [["chat","Chat"],["schedules","Scheduled jobs"],["email_triage","Email triage"],["understanding_classification","Understanding classification"]] as const;
+const work = [["chat","Chat"],["schedules","Scheduled jobs"],["email_triage","Email triage"],["understanding_classification","Understanding classification"],["understanding_extraction","Document extraction"]] as const;
 const caps = {triage:true,handled_state:true,graph_viz:false,dev_streams:false};
 for (const mode of ["light","dark"] as const) test(`settings, Chat pins and scheduled defaults in ${mode} mode`, async ({context,page,baseURL}) => {
   if (!baseURL) throw new Error("Synthetic app origin required");
@@ -19,7 +24,8 @@ for (const mode of ["light","dark"] as const) test(`settings, Chat pins and sche
   if (mode === "dark") await page.setViewportSize({width:390,height:844});
   await context.addInitScript((v) => localStorage.setItem("lucid-backend-origin",v),origin);
   let revision=2, global: string|null=null, conflict=false, createdChoice:string|undefined, credentialsConfigured=true;
-  const overrides: Record<string,string|null>={};
+  const overrides: Record<string,string|null>={understanding_extraction:"previous"};
+  const roleDefaults: Record<string,string|null>={};
   const patches:ModelSettingsUpdate[]=[];
   let conversationProfile = "direct";
   const chatRequests:{profile_id?:string;conversation_id:string|null;message:string}[]=[];
@@ -29,7 +35,16 @@ for (const mode of ["light","dark"] as const) test(`settings, Chat pins and sche
   const settings=():ModelSettings=>({
     revision,global_profile_id:global??"local",global_overridden:global!==null,global_operator_profile_id:"local",profiles,
     providers:[{id:"ollama",label:"Ollama",local:true,configured:true},{id:"openrouter",label:"OpenRouter",local:false,configured:true},{id:"openai",label:"OpenAI",local:false,configured:credentialsConfigured}],
-    steps:work.map(([id,label])=>({ id,label,profile_id:overrides[id]??null,effective_profile_id:overrides[id]??(id==="understanding_classification"?"local":global)??"local",operator_profile_id:"local",local_only:id==="understanding_classification",native:id==="understanding_classification",eligible_profile_ids:id==="understanding_classification"?["local"]:profiles.map(p=>p.id) })),
+    roles:[{id:"decision",label:"Decision",profile_id:roleDefaults.decision??null,operator_profile_id:"decision",eligible_profile_ids:["decision","decision-next"]},{id:"extraction",label:"Extraction",profile_id:roleDefaults.extraction??null,operator_profile_id:"extract",eligible_profile_ids:["extract"]}],
+    steps:work.map(([id,label])=>{
+      const role=id==="understanding_classification"?"decision":id==="understanding_extraction"?"extraction":"general";
+      const base=role==="decision"?"decision":role==="extraction"?"extract":"local";
+      const inactive=role==="extraction"&&overrides[id]==="previous";
+      return {id,label,role,profile_id:overrides[id]??null,inactive_override:inactive,
+        effective_profile_id:(!inactive && overrides[id]) || roleDefaults[role] || (role==="general"?global:null) || base,
+        operator_profile_id:base,local_only:role!=="general",native:role==="decision",
+        eligible_profile_ids:profiles.filter(p=>(p.role??"general")===role).map(p=>p.id)};
+    }),
   });
   function chat() {
     const label=profiles.find(p=>p.id===conversationProfile)!;
@@ -50,11 +65,11 @@ for (const mode of ["light","dark"] as const) test(`settings, Chat pins and sche
     if(endpoint==="/api/model-settings"){
       if(req.method()==="PATCH"){
         const patch=req.postDataJSON() as ModelSettingsUpdate;
-        expect(Object.keys(patch).sort().every(k=>["revision","global_profile_id","overrides"].includes(k))).toBe(true);
+        expect(Object.keys(patch).sort().every(k=>["revision","global_profile_id","overrides","role_defaults"].includes(k))).toBe(true);
         if(conflict){conflict=false; revision++;return route.fulfill({status:409,json:{error:{code:"stale_revision",message:"Settings changed."}}});}
         expect(patch.revision).toBe(revision);patches.push(patch);revision++;
         if(patch.global_profile_id!==undefined)global=patch.global_profile_id;
-        Object.assign(overrides,patch.overrides||{});
+        Object.assign(overrides,patch.overrides||{});Object.assign(roleDefaults,patch.role_defaults||{});
       }
       return json(settings());
     }
@@ -87,6 +102,23 @@ for (const mode of ["light","dark"] as const) test(`settings, Chat pins and sche
   await expect(page.getByText("LLM_OPENAI_API_KEY",{exact:true})).toBeVisible();
   expect(await page.locator("input[type=password]").count()).toBe(0);
   await page.getByText("Configure providers on the backend").click();
+  await expect(globalSelect.locator("option[value=decision]")).toHaveCount(0);
+  await expect(page.getByRole("button",{name:"Change Chat"})).toBeHidden();
+  const decision=page.getByRole("combobox",{name:"Decision model",exact:true});
+  const extract=page.getByRole("combobox",{name:"Extraction model",exact:true});
+  await expect(decision.locator("option[value=hosted-decision]")).toBeDisabled();
+  await expect(decision.locator("option[value=hosted-decision]")).toContainText("Unavailable for automatic classification");
+  await expect(extract.locator("option[value=router]")).toHaveCount(0);
+  await decision.selectOption("decision-next");await extract.selectOption("extract");
+  await page.getByRole("button",{name:"Save changes"}).click();
+  await expect.poll(()=>roleDefaults).toMatchObject({decision:"decision-next",extraction:"extract"});
+  await page.getByText("Advanced step overrides",{exact:true}).click();
+  await expect(page.getByText(/Previous override.*former-extractor/)).toBeVisible();
+  await page.getByRole("button",{name:"Change Document extraction"}).click();
+  const legacy=page.getByRole("combobox",{name:"Document extraction model"});
+  await expect(legacy.locator("option[value=previous]")).toHaveJSProperty("disabled",true);
+  await legacy.selectOption(""); await decision.selectOption("");await extract.selectOption("");
+  await page.getByRole("button",{name:"Save changes"}).click();await expect.poll(()=>overrides.understanding_extraction).toBeNull();
   await globalSelect.selectOption("router");
   await page.getByRole("button",{name:"Change Email triage"}).click();
   await page.getByRole("combobox",{name:"Email triage model"}).selectOption("local");
@@ -98,12 +130,13 @@ for (const mode of ["light","dark"] as const) test(`settings, Chat pins and sche
   await page.keyboard.press("Space");
   await page.getByRole("button",{name:"Save changes"}).click();
   await expect(page.getByRole("status",{name:""}).filter({hasText:"Model settings saved."})).toBeVisible();
-  expect(patches[0]).toEqual({revision:2,global_profile_id:"router",overrides:{email_triage:"local"}});
+  expect(patches.at(-1)).toMatchObject({global_profile_id:"router",overrides:{email_triage:"local"}});
   await page.reload();await expect(globalSelect).toHaveValue("router");
   if(process.env.E2E_SCREENSHOT_DIR){await mkdir(process.env.E2E_SCREENSHOT_DIR,{recursive:true});await page.getByRole("region",{name:"Provider connections"}).screenshot({path:path.join(process.env.E2E_SCREENSHOT_DIR,`model-providers-${mode}.png`)});}
   conflict=true;await globalSelect.selectOption("local");await page.getByRole("button",{name:"Save changes"}).click();
   await expect(page.getByRole("alert")).toContainText("changed elsewhere");
   await page.getByRole("button",{name:"Reload saved settings"}).click();await expect(globalSelect).toHaveValue("router");
+  await page.getByText("Advanced step overrides",{exact:true}).click();
   await page.getByRole("button",{name:"Change Email triage"}).click();await page.getByRole("combobox",{name:"Email triage model"}).selectOption("");
   await page.getByRole("checkbox",{name:/Allow these hosted choices/}).check();
   await page.getByRole("button",{name:"Save changes"}).click();await expect.poll(()=>overrides.email_triage).toBeNull();await expect(page.getByText("Model settings saved.", {exact:true})).toBeVisible();

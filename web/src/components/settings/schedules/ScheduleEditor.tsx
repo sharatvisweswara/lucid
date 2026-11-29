@@ -1,4 +1,4 @@
-import { providerNames } from "@/data/modelSettings";
+import { profileName, profileStatus } from "@/data/modelSettings";
 import { useEffect, useId, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { idempotencyKey } from "@/data/requestKey";
@@ -357,22 +357,18 @@ export function ScheduleEditor({ api, schedule, sources, profiles, defaultProfil
             >
               <option value="">Choose a model</option>
               {defaultProfileId !== undefined && <option value="default" disabled={!defaultProfile?.available || (requiresLocal && !defaultProfile.local)}>
-                Use schedules default{defaultProfile ? " · " + (defaultProfile.provider ? providerNames[defaultProfile.provider] + " · " : "") + defaultProfile.model + (defaultProfile.local ? " · Local" : " · Hosted") : " · Unavailable"}
+                Use schedules default{defaultProfile ? " · " + (defaultProfile.provider ? profileName({...defaultProfile,provider:defaultProfile.provider}) : defaultProfile.model) : " · Unavailable"}
               </option>}
               {draft.profile_id && !inherited && !chosenProfile && (
                 <option value={draft.profile_id} disabled>
                   Previous profile unavailable
                 </option>
               )}
-              {profiles.map((p) => (
-                <option key={p.id} value={p.id} disabled={!p.available || (requiresLocal && !p.local)}>
-                  {p.provider ? providerNames[p.provider] : p.label} · {p.model} · {p.local ? "Local" : "Hosted"}
+              {profiles.filter((p) => (!p.current_only && (p.role ?? "general") === "general") || p.id === draft.profile_id).map((p) => (
+                <option key={p.id} value={p.id} disabled={!p.available || p.current_only || (p.role ?? "general") !== "general" || (requiresLocal && !p.local)}>
+                  {p.current_only && "Current · "}{p.provider ? profileName({...p,provider:p.provider}) : p.label + " · " + p.model + (p.local ? " · Local" : " · Hosted")}
                   {!p.available
-                    ? p.status === "missing"
-                      ? " · Model missing"
-                      : p.status === "unreachable"
-                        ? " · Endpoint unreachable"
-                        : " · Unavailable"
+                    ? " · " + profileStatus(p.status ?? "")
                     : requiresLocal && !p.local
                       ? " · Local model required"
                       : ""}

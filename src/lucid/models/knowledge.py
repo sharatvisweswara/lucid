@@ -882,6 +882,7 @@ class ModelRoutingSettings(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     revision: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    role_defaults: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
     preserve_native_defaults: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     global_profile_id: Mapped[str | None] = mapped_column(Text)
     overrides: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
