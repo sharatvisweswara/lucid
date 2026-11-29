@@ -255,7 +255,7 @@ function SchedulePage({
             <dt className="inline font-semibold">Evidence </dt>
             <dd className="inline">
               {schedule.window === "previous_day" ? "Previous calendar day" : "Previous Monday–Sunday"} ·{" "}
-              {schedule.scope.time_basis === "posted"
+              {schedule.scope.time_basis === "source" ? "Date by source" : schedule.scope.time_basis === "posted"
                 ? "Posting date"
                 : schedule.scope.time_basis === "received"
                   ? "Email receipt time"

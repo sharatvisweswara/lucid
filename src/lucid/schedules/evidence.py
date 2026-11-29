@@ -34,7 +34,7 @@ async def admitted_streams(session, scope):
     kinds = {s.kind.value for s in streams}
     if (basis == "received" and kinds != {"email"}) or (basis == "posted" and kinds != {"plaid"}):
         raise ScheduleExecutionError("source_scope_changed")
-    if "plaid" in kinds and basis != "posted":
+    if "plaid" in kinds and basis not in {"posted", "source"}:
         raise ScheduleExecutionError("select_posted_finance_scope")
     selected = set(scope.get("account_ids") or ())
     allowed = {}
@@ -303,9 +303,24 @@ async def check_access(session, snapshot, manifest):
         if str(stream) != r["stream"]:
             raise ScheduleExecutionError("evidence_scope_changed")
         restricted |= (meta or {}).get("processing_policy") == "local_only"
+        if manifest.get("read_protocol") == 2 and current_generation != r.get("generation"):
+            raise ScheduleExecutionError("evidence_scope_changed")
         restricted |= not r.get("generation") or r["generation"] != current_generation
     if seen != set(expected):
         raise ScheduleExecutionError("evidence_scope_changed")
+    if expected and manifest.get("read_protocol") == 2:
+        from lucid.schedules.read_tools import LibraryReads
+
+        library = LibraryReads(snapshot, manifest, streams, accounts)
+        visible = await library.rows(
+            session,
+            "SELECT id, fingerprint FROM corpus WHERE id=ANY(CAST(:expected AS uuid[]))",
+            expected=list(expected),
+        )
+        if {r["id"] for r in visible} != set(expected) or any(
+            r["fingerprint"] != expected[r["id"]].get("observation_fingerprint") for r in visible
+        ):
+            raise ScheduleExecutionError("evidence_scope_changed")
     from lucid.ingest.policy import document_context_is_restricted
 
     return (

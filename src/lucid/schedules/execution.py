@@ -39,6 +39,8 @@ def summary(snapshot, manifest):
         f"{first} through {last} ({snapshot['timezone']}). "
         f"Reviewed {c['reviewed_count']} of {c['eligible_count']} eligible records."
     )
+    if manifest.get("read_protocol") == 2:
+        text += " Search results may include previews; each citation identifies a returned record."
     if c.get("partial"):
         caveats = []
         for key, label in (
@@ -98,7 +100,7 @@ def cite_answer(answer, records):
     return renumbered, citations
 
 
-async def model_answer(cfg, messages):
+async def model_answer(cfg, messages, *, tools=None, finish=False):
     """One bounded OpenAI-compatible request, no automatic retries or redirects."""
     max_output = min(2048, settings.chat_turn_max_total_tokens // 2)
     try:
@@ -119,9 +121,21 @@ async def model_answer(cfg, messages):
                         "max_completion_tokens" if cfg.name == "openai" else "max_tokens"
                     ): max_output,
                     "stream": False,
+                    **(
+                        {"reasoning_effort": "none"}
+                        if tools and cfg.name == "openai" and cfg.model.startswith("gpt-5.6")
+                        else {}
+                    ),
+                    **(
+                        {"tools": tools, "tool_choice": "none" if finish else "auto"}
+                        if tools
+                        else {}
+                    ),
                 },
             ) as res,
         ):
+            if tools and res.status_code in {400, 422}:
+                raise ScheduleExecutionError("model_tool_request_rejected")
             res.raise_for_status()
             raw = bytearray()
             async for block in res.aiter_bytes():
@@ -136,6 +150,8 @@ async def model_answer(cfg, messages):
             choice = payload["choices"][0]
             if choice.get("finish_reason") == "length":
                 raise ScheduleExecutionError("output_budget_exceeded")
+            if tools:
+                return choice["message"], (payload.get("usage") or {}).get("total_tokens", 0)
             return choice["message"]["content"]
     except ScheduleExecutionError:
         raise
@@ -213,6 +229,21 @@ async def execute_scheduled(
     async with async_session() as session:
         restricted = await evidence.check_access(session, snapshot, manifest)
     resolve_profile(snapshot["profile"], local_only=restricted or not snapshot.get("allow_hosted"))
+    if snapshot.get("read_protocol") == 2:
+        from lucid.schedules import read_tools, tool_execution
+
+        if manifest is None:
+            async with async_session() as db:
+                manifest = await persist_manifest(
+                    await read_tools.start(db, snapshot, window_start, window_end)
+                )
+        return await tool_execution.run(
+            snapshot,
+            manifest,
+            [{"role": "user", "content": snapshot["prompt"]}],
+            mark_dispatched,
+            persist_manifest,
+        )
     if manifest is None:
         manifest = await persist_manifest(
             await evidence.capture(snapshot, window_start, window_end)
@@ -235,11 +266,12 @@ async def conversation_access(session, run):
         await evidence.check_access(session, run.snapshot, run.manifest)
 
 
-async def answer_followup(run, messages, mark_dispatched):
+async def answer_followup(run, messages, mark_dispatched, persist_manifest=None):
     if not run.manifest or run.status != "succeeded":
         raise ScheduleExecutionError("scheduled_result_unavailable")
     index = {record["id"]: n for n, record in enumerate(run.manifest["records"], 1)}
     history = []
+    previous = set()
     for m in messages[-8:]:
         if m.role not in {"assistant", "user"}:
             continue
@@ -247,10 +279,24 @@ async def answer_followup(run, messages, mark_dispatched):
         if m.role == "assistant" and m.source_document_ids:
             if any(ident not in index for ident in m.source_document_ids):
                 raise ScheduleExecutionError("evidence_scope_changed")
+            cited = getattr(m, "displayed_citation_ids", None)
+            cited = m.source_document_ids if cited is None else cited
+            previous.update(index[ident] for ident in cited)
             displayed = ", ".join(
-                f"displayed [{n}] = evidence [{index[ident]}]"
-                for n, ident in enumerate(m.source_document_ids, 1)
+                f"displayed [{n}] = evidence [{index[ident]}]" for n, ident in enumerate(cited, 1)
             )
             content += f"\n\nSource numbers shown to the user for this answer: {displayed}."
         history.append({"role": m.role, "content": content})
+    if run.manifest.get("read_protocol") == 2:
+        from lucid.schedules import tool_execution
+
+        return await tool_execution.run(
+            run.snapshot,
+            run.manifest,
+            history,
+            mark_dispatched,
+            persist_manifest,
+            interactive=True,
+            previous_refs=previous,
+        )
     return await answer(run.snapshot, run.manifest, history, mark_dispatched, interactive=True)

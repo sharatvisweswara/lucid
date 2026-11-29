@@ -24,6 +24,7 @@ class ChatAgentMessage:
     content: str
     source_document_ids: tuple[str, ...] = ()
     evidence_generations: dict[str, str | None] = field(default_factory=dict)
+    displayed_citation_ids: tuple[str, ...] | None = None
 
 
 @dataclass

@@ -133,6 +133,7 @@ def _agent_message(row: ChatMessage) -> ChatAgentMessage:
     """Retain source restrictions when a stored conversation changes model providers."""
     # Scheduled answers number citations in display order. Keep that order on replay.
     ids = [str(item["document_id"]) for item in row.citations or [] if item.get("document_id")]
+    displayed = tuple(ids)
     generations = {}
     for trace in row.tool_trace or []:
         participants = list(trace.get("returned_document_ids", []))
@@ -152,6 +153,7 @@ def _agent_message(row: ChatMessage) -> ChatAgentMessage:
         content=row.content,
         source_document_ids=tuple(dict.fromkeys(ids)),
         evidence_generations=generations,
+        displayed_citation_ids=displayed,
     )
 
 

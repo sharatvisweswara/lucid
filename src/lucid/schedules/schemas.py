@@ -18,7 +18,7 @@ class StrictModel(BaseModel):
 class Scope(StrictModel):
     stream_ids: list[UUID] = Field(min_length=1, max_length=100)
     account_ids: list[str] = Field(default_factory=list, max_length=200)
-    time_basis: Literal["captured", "received", "posted"]
+    time_basis: Literal["captured", "received", "posted", "source"]
 
     @field_validator("account_ids", "stream_ids")
     @classmethod

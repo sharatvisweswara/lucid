@@ -1,6 +1,9 @@
 """Scheduled evidence and continuations use synthetic sources and mocked inference."""
 
+import json
 from datetime import UTC, datetime, timedelta
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from threading import Thread
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 from uuid import uuid4
@@ -73,6 +76,284 @@ async def doc(s, sid, source, title, meta=None, external=None):
     s.add(d)
     await s.flush()
     return d
+
+
+async def test_prompt_driven_cross_source_reads_and_continuation(monkeypatch):
+    from lucid.models.knowledge import ChatMessage
+    from lucid.schedules import runner, service
+
+    requests = []
+
+    class Endpoint(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def send_json(self, data):
+            encoded = json.dumps(data).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(encoded)))
+            self.end_headers()
+            self.wfile.write(encoded)
+
+        def do_GET(self):
+            assert self.path == "/v1/models"
+            self.send_json({"data": [{"id": "local-reads"}]})
+
+        def do_POST(self):
+            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            if self.path == "/api/show":
+                self.send_json(
+                    {
+                        "details": {"format": "gguf"},
+                        "model_info": {
+                            "general.architecture": "test",
+                            "general.parameter_count": 1,
+                        },
+                    }
+                )
+                return
+            assert self.path == "/v1/chat/completions"
+            requests.append(body)
+            msgs = body["messages"]
+            start = max(i for i, x in enumerate(msgs) if x["role"] == "user")
+            step = sum(x["role"] == "tool" for x in msgs[start:])
+            follow = "other receipt" in msgs[start]["content"]
+            plan = (
+                [
+                    ("search_records", {"kind": "email", "query": "shipping notice"}),
+                    ("read_record", {"reference": 3}),
+                ]
+                if follow
+                else [
+                    ("list_sources", {}),
+                    ("search_records", {"kind": "plaid", "currency": "USD"}),
+                    (
+                        "correlate_records",
+                        {"reference": 1, "relation": "merchant", "source": "source_1"},
+                    ),
+                    ("read_record", {"reference": 2}),
+                ]
+            )
+            if step < len(plan):
+                name, args = plan[step]
+                msg = {
+                    "role": "assistant",
+                    "content": None,
+                    "tool_calls": [
+                        {
+                            "id": f"call_{step}",
+                            "type": "function",
+                            "function": {"name": name, "arguments": json.dumps(args)},
+                        }
+                    ],
+                }
+            else:
+                msg = {
+                    "role": "assistant",
+                    "content": "Another receipt [3]."
+                    if follow
+                    else "The posting [1] matches this receipt [2].",
+                }
+            self.send_json(
+                {
+                    "choices": [
+                        {
+                            "message": msg,
+                            "finish_reason": "tool_calls" if "tool_calls" in msg else "stop",
+                        }
+                    ],
+                    "usage": {"total_tokens": 50},
+                }
+            )
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Endpoint)
+    thread = Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    monkeypatch.setattr(
+        settings, "llm_ollama_base_url", f"http://127.0.0.1:{server.server_port}/v1"
+    )
+    monkeypatch.setattr(settings, "llm_ollama_model", "local-reads")
+    try:
+        mail, mail_src = await newstream(StreamKind.email)
+        bank, bank_src = await newstream(StreamKind.plaid)
+        outside, out_src = await newstream(StreamKind.email)
+        when = datetime(2026, 3, 9, 8, tzinfo=UTC)
+        valid = {
+            "received_at": "2026-03-03T09:00:00+00:00",
+            "received_at_source": "imap_internaldate",
+        }
+        async with async_session() as s, s.begin():
+            receipt = await doc(s, mail, mail_src, "Marigold receipt", valid)
+            extra = await doc(s, mail, mail_src, "Shipping notice", valid)
+            await doc(s, outside, out_src, "ungranted-canary", valid)
+            await doc(
+                s,
+                mail,
+                mail_src,
+                "outside-window-canary",
+                {**valid, "received_at": START.isoformat()},
+            )
+            await doc(s, mail, mail_src, "unverified-date-canary", {})
+            for acct, title in [("a", "Marigold"), ("b", "unselected-account-canary")]:
+                key = acct + ":invoice"
+                facts = {
+                    "account_id": acct,
+                    "date": "2026-03-03",
+                    "status": "posted",
+                    "merchant": title,
+                    "account_holder_amount": "-24.30",
+                    "currency": "USD",
+                }
+                h = fingerprint(facts)
+                d = await doc(s, bank, bank_src, title, {"observation_fingerprint": h}, key)
+                s.add(
+                    SourceObservation(
+                        document_id=d.id,
+                        stream_id=bank,
+                        record_type="transaction",
+                        external_id=key,
+                        fingerprint=h,
+                        payload=facts,
+                    )
+                )
+            profile = profiles.snapshot_profile(next(profiles._choices())[0]["id"])
+            snapshot = {
+                "profile": profile,
+                "profile_id": profile["id"],
+                "timezone": "UTC",
+                "name": "Reconcile",
+                "prompt": "Compare receipts to bank postings.",
+                "allow_hosted": False,
+                "window": "previous_week",
+                "scope": {
+                    "stream_ids": [str(mail), str(bank)],
+                    "account_ids": [account_ref(bank, "a")],
+                    "time_basis": "source",
+                },
+            }
+            run = await service.new_run(s, snapshot, when, "test")
+            ident = run.id
+        await runner.execute(ident, 1, 101)
+        async with async_session() as s:
+            saved = await s.get(ScheduledAIRun, ident)
+            assert (saved.status, saved.error_code) == ("succeeded", None)
+            first = await s.get(ChatMessage, saved.assistant_message_id)
+            assert len(first.citations) == 2 and len(first.tool_trace) == 4
+            assert (
+                saved.coverage["eligible_count"] == 3
+                and saved.coverage["reviewed_count"] == 2
+                and saved.coverage["partial"]
+            )
+            assert first.citations[1]["document_id"] == str(receipt.id)
+            assert "Marigold" not in json.dumps(requests[0]["messages"])
+            assert {t["function"]["name"] for t in requests[0]["tools"]} == {
+                "list_sources",
+                "inspect_record",
+                "search_records",
+                "read_record",
+                "correlate_records",
+            }
+            first_rounds = len(requests)
+            convo = saved.conversation_id
+        submitted = await turns.create_turn(
+            conversation_id=convo,
+            content="Find the other receipt from the same window.",
+            idempotency_key="tool-continue",
+        )
+        await worker.run_scheduled_followup(
+            SimpleNamespace(job=SimpleNamespace(id=102)), str(submitted.turn.id)
+        )
+        async with async_session() as s:
+            follow = await s.get(ChatMessage, submitted.turn.assistant_message_id)
+            assert (follow.status, follow.error) == ("ready", None)
+            assert [c["document_id"] for c in follow.citations] == [str(extra.id)] and len(
+                follow.tool_trace
+            ) == 2
+        assert len(requests) == first_rounds + 3
+        assert "canary" not in json.dumps(requests)
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join()
+
+
+async def test_read_cursors_grants_versions_and_derived_fields():
+    from lucid.models.knowledge import DocumentEntity, Entity, Summary
+    from lucid.schedules import read_tools
+
+    sid, source = await newstream(StreamKind.email)
+    snapshot = snap(sid)
+    meta = {"received_at": START.isoformat(), "received_at_source": "imap_internaldate"}
+    async with async_session() as db, db.begin():
+        rows = []
+        for i in range(70):
+            row = await doc(db, sid, source, f"Snippet {i:02d}", meta)
+            row.evidence_generation = str(i).zfill(64)
+            rows.append(row)
+        ordered = sorted(rows, key=lambda r: r.id)
+        first = ordered[0]
+        db.add(Summary(document_id=first.id, summary="Synthetic preserved note"))
+        entity = Entity(name="Fixture shop", entity_type="organization")
+        db.add(entity)
+        await db.flush()
+        for row in ordered[:2]:
+            row.normalized_content += " Fixture shop"
+            db.add(
+                DocumentEntity(
+                    document_id=row.id,
+                    entity_id=entity.id,
+                    context=json.dumps(
+                        {
+                            "generation": row.evidence_generation,
+                            "mentions": [{"name": "Fixture shop", "type": "organization"}],
+                        }
+                    ),
+                )
+            )
+        entity.name = "Private alias from another source"
+    async with async_session() as db:
+        manifest = await read_tools.start(db, snapshot, START, END)
+        streams, accounts = await evidence.admitted_streams(db, snapshot["scope"])
+        tool = read_tools.LibraryReads(snapshot, manifest, streams, accounts)
+        a, seen = await tool.call(db, "search_records", '{"kind":"email","limit":16}')
+        assert len(seen) == 16 and a["next_cursor"]
+        result, _ = await tool.call(db, "inspect_record", '{"reference":1}')
+        assert any(f.get("value") == "Synthetic preserved note" for f in result["fields"])
+        assert any(f.get("name") == "Fixture shop" for f in result["fields"])
+        assert "Private alias from another source" not in json.dumps(result)
+        graph, _ = await tool.call(
+            db, "correlate_records", '{"reference":1,"relation":"shared_entity"}'
+        )
+        assert [r["reference"] for r in graph["records"]] == [2]
+        with pytest.raises(read_tools.ToolInputError, match="cursor"):
+            await tool.call(
+                db,
+                "search_records",
+                json.dumps({"query": "something else", "cursor": a["next_cursor"]}),
+            )
+        with pytest.raises(read_tools.ToolInputError, match="listed read"):
+            await tool.call(db, "ingest_note", "{}")
+    async with async_session() as db, db.begin():
+        await doc(db, sid, source, "Added after acquisition", meta)
+    async with async_session() as db:
+        rest = []
+        while a["next_cursor"]:
+            a, returned = await tool.call(
+                db,
+                "search_records",
+                json.dumps({"kind": "email", "limit": 16, "cursor": a["next_cursor"]}),
+            )
+            rest.extend(returned)
+        assert len(set(rest)) == 54 and len(manifest["records"]) == 70
+        assert all(r["title"] != "Added after acquisition" for r in manifest["records"])
+        await evidence.check_access(db, snapshot, manifest)
+    async with async_session() as db, db.begin():
+        changed = await db.get(Document, first.id)
+        changed.normalized_content = "Changed in place"
+    async with async_session() as db:
+        with pytest.raises(profiles.ScheduleExecutionError, match="evidence_scope_changed"):
+            await evidence.check_access(db, snapshot, manifest)
 
 
 def test_trust_only_server_receipt_envelope():
@@ -304,6 +585,14 @@ async def test_permitted_models_and_untrusted_citation(monkeypatch):
         execution.cite_answer("Answer [77]", [{"id": "fixture"}])
 
 
+def test_cross_turn_evidence_budget_includes_retained_trace():
+    from lucid.schedules.tool_execution import check_manifest_size
+
+    check_manifest_size({"records": [], "current_tool_trace": []})
+    with pytest.raises(profiles.ScheduleExecutionError, match="evidence_budget_exceeded"):
+        check_manifest_size({"current_tool_trace": ["é" * 525_000]})
+
+
 async def test_followup_uses_prior_displayed_source_order(monkeypatch):
     from lucid.chat.agent import ChatAgentMessage
 
@@ -315,7 +604,7 @@ async def test_followup_uses_prior_displayed_source_order(monkeypatch):
             role="assistant",
             content="Decision [1], deadline [2].",
             citations=[{"document_id": "c"}, {"document_id": "a"}],
-            tool_trace=[],
+            tool_trace=[{"tool_name": "search_records", "returned_document_ids": ["b"]}],
         )
     )
     question = ChatAgentMessage(role="user", content="Which deadline did source [2] give?")
@@ -324,6 +613,8 @@ async def test_followup_uses_prior_displayed_source_order(monkeypatch):
     await execution.answer_followup(run, [previous, question], AsyncMock())
     history = model.await_args.args[2]
     assert "displayed [1] = evidence [3], displayed [2] = evidence [1]" in history[0]["content"]
+    assert "displayed [3]" not in history[0]["content"]
+    assert previous.source_document_ids == ("c", "a", "b")
     assert history[1]["content"] == question.content
     previous = ChatAgentMessage(
         role="assistant", content="Old", source_document_ids=("outside-original-manifest",)

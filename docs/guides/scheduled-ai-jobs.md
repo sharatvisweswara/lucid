@@ -14,10 +14,17 @@ Use **Settings → Schedules** to run a prompt periodically over records Lucid h
 | Captured by Lucid | Documents from the selected sources admitted during the window, using their Lucid creation times. |
 | Email received | Captured messages from selected email sources whose IMAP server supplied a receipt timestamp. Older messages without that timestamp are reported in the coverage summary. |
 | Transaction posted | Current posted transactions already imported for the selected Plaid accounts. A prompt can ask about candidate duplicates with the same account, currency, amount and merchant within two days. Open both citations to investigate. |
+| Date by source · combine sources | Verified email receipt time for mail, posting date for each selected bank account, and capture time for other selected sources. |
 
 The saved calendar zone determines the window. A daily run scheduled for Tuesday at 7 AM reviews Monday in that zone, including on daylight-saving transitions. A scheduled local time that falls inside a spring-forward gap is skipped. A repeated fall-back time runs once at its first occurrence.
 
 ## Read and manage results
+
+New runs send the prompt and calendar window to the pinned model first. The model can discover the granted sources, search and page through records, open details and stored interpretations, or look for connections. For example, select a mailbox and one bank account, choose **Date by source**, and ask “Which emailed receipts correspond to this week’s posted charges? Cite both records and explain unmatched items.” Search results include previews. Open **Read operations** in the resulting Chat to see which operations ran and how many records each returned. The source links show which records support the answer.
+
+Lucid fixes the acquisition boundary when the first attempt starts. Records captured after that point stay outside the run even when their receipt or posting date falls in its calendar window. A follow-up may read additional records inside the same grants and window. A removed account, archived record or changed version can prevent an old conversation from reading or replaying its evidence. Tool calls, result pages and token limits bound the work. Read counts and source freshness indicate what the model actually inspected. Before tool-driven runs, Lucid supplied the first 64 eligible records up front; existing runs retain their saved evidence.
+
+The selected model must support structured tool calls. A local synthetic trial with Qwen3.5 4B searched then opened a fictional receipt and cited the correct amount. Llama 3.2 3B’s tool use was inconsistent in the same trial. A model that fails to retrieve or cite evidence can leave a failed run with a reason in Run history. Choose a different model on a future run if needed.
 
 Open a schedule’s **Run history**, or find the run in **Activity**. Check the reviewed count, source freshness, omitted records and any partial coverage before drawing conclusions. **Open chat** lets you ask follow-up questions about that run’s saved evidence. Source access is checked again on each follow-up. A new scheduled occurrence opens its own conversation.
 

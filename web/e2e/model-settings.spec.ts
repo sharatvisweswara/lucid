@@ -112,6 +112,7 @@ for (const mode of ["light","dark"] as const) test(`settings, Chat pins and sche
   await decision.selectOption("decision-next");await extract.selectOption("extract");
   await page.getByRole("button",{name:"Save changes"}).click();
   await expect.poll(()=>roleDefaults).toMatchObject({decision:"decision-next",extraction:"extract"});
+  await expect(page.getByText("Model settings saved.", {exact:true})).toBeVisible();
   await page.getByText("Advanced step overrides",{exact:true}).click();
   await expect(page.getByText(/Previous override.*former-extractor/)).toBeVisible();
   await page.getByRole("button",{name:"Change Document extraction"}).click();
@@ -119,6 +120,7 @@ for (const mode of ["light","dark"] as const) test(`settings, Chat pins and sche
   await expect(legacy.locator("option[value=previous]")).toHaveJSProperty("disabled",true);
   await legacy.selectOption(""); await decision.selectOption("");await extract.selectOption("");
   await page.getByRole("button",{name:"Save changes"}).click();await expect.poll(()=>overrides.understanding_extraction).toBeNull();
+  await expect(page.getByText("Model settings saved.", {exact:true})).toBeVisible();
   await globalSelect.selectOption("router");
   await page.getByRole("button",{name:"Change Email triage"}).click();
   await page.getByRole("combobox",{name:"Email triage model"}).selectOption("local");

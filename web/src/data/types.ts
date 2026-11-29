@@ -367,6 +367,8 @@ export interface ChatMessage {
   citations?: CitedChunk[];
   tool_trace?: Array<{
     tool_name: string;
+    scheduled_read?: boolean;
+    ok?: boolean;
     arguments: Record<string, unknown>;
     returned_document_ids: string[];
   }> | null;
