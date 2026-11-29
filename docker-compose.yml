@@ -62,6 +62,19 @@ services:
     extra_hosts: *model-hosts
     environment: *backend-env
 
+  scheduled-ai:
+    build: .
+    stop_grace_period: 11m
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    command: ["/app/.venv/bin/python", "-m", "lucid.workers.scheduled"]
+    env_file: *backend-env-file
+    extra_hosts: *model-hosts
+    environment: *backend-env
+
   web:
     build:
       context: .

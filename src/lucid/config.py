@@ -73,6 +73,8 @@ class Settings(BaseSettings):
     chat_llm_base_url: str | None = None
     chat_llm_api_key: str | None = Field(default=None, repr=False)
     chat_llm_model: str | None = None
+    # Additional operator-approved chat models on the configured chat endpoint.
+    scheduled_ai_models: list[str] = Field(default_factory=list, max_length=32)
     chat_llm_timeout: float = 300.0
     chat_turn_timeout: float = Field(default=600.0, ge=30.0)
     chat_turn_stale_seconds: int = Field(default=120, ge=30)

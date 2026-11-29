@@ -1,3 +1,5 @@
+import { idempotencyKey } from "../requestKey";
+import { createSchedulesApi } from "../schedules";
 import type { DataClient } from "../client";
 import type {
   ActivityFilters,
@@ -186,11 +188,6 @@ export async function readChatEventStream(
   return { lastSequence, terminal };
 }
 
-function idempotencyKey(): string {
-  return globalThis.crypto?.randomUUID?.() ??
-    `chat-${Date.now()}-${Math.random().toString(16).slice(2)}`;
-}
-
 async function reconnectDelay(signal?: AbortSignal): Promise<void> {
   await new Promise<void>((resolve, reject) => {
     const onAbort = () => {
@@ -285,6 +282,7 @@ export function createHttpDataClient(backendOrigin: string): DataClient {
   const baseUrl = `${backendOrigin.replace(/\/$/, "")}/api`;
 
   return {
+    schedules: createSchedulesApi((path, init) => apiFetch(baseUrl, path, init)),
     bootstrap(signal?: AbortSignal): Promise<Bootstrap> {
       return apiFetch<Bootstrap>(baseUrl, "/bootstrap", { signal });
     },

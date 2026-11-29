@@ -1040,13 +1040,16 @@ async def admit_quarantined(ledger_id: int) -> uuid.UUID:
                 )
 
             uid = uids[0]
-            fetch_resp = await conn.uid("FETCH", str(uid), "(BODY.PEEK[] UID)")
+            fetch_resp = await conn.uid("FETCH", str(uid), "(UID INTERNALDATE BODY.PEEK[])")
             if fetch_resp.result != "OK" or len(fetch_resp.lines) < 2:
                 raise RuntimeError(f"IMAP FETCH failed for uid={uid}")
 
             raw_rfc822 = bytes(fetch_resp.lines[1])
             uidvalidity = message_ref.get("uidvalidity", 0)
             acquired = await acquire_email_message(raw_rfc822, stream_id, uid, uidvalidity)
+            from lucid.ingest.streams.imap import receipt_metadata
+
+            acquired.meta.update(receipt_metadata(fetch_resp.lines, int(uid)))
         finally:
             with contextlib.suppress(Exception):
                 await conn.logout()

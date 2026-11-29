@@ -1,0 +1,295 @@
+"""Scheduled evidence and continuations use synthetic sources and mocked inference."""
+
+from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
+from uuid import uuid4
+
+import pytest
+
+from lucid.chat import service as chat
+from lucid.chat import turns
+from lucid.config import settings
+from lucid.db import async_session
+from lucid.ingest.streams.imap import receipt_metadata
+from lucid.models.knowledge import (
+    Document,
+    DocumentStatus,
+    ScheduledAIRun,
+    Source,
+    SourceObservation,
+    Stream,
+    StreamKind,
+)
+from lucid.schedules import evidence, execution, profiles
+from lucid.schedules.schemas import account_ref
+from lucid.understanding.evidence import fingerprint
+from lucid.workers import chat as worker
+
+START = datetime(2026, 3, 1, tzinfo=UTC)
+END = START + timedelta(days=7)
+
+
+def snap(stream, basis="received", accounts=()):
+    profile = next(profiles._choices())[0]
+    return dict(
+        profile=profile,
+        profile_id=profile["id"],
+        timezone="UTC",
+        prompt="Summarize and cite.",
+        name="Synthetic brief",
+        allow_hosted=False,
+        scope={"stream_ids": [str(stream)], "account_ids": list(accounts), "time_basis": basis},
+    )
+
+
+async def newstream(kind):
+    async with async_session() as s, s.begin():
+        name = "fixture-" + str(uuid4())
+        source = Source(name=name)
+        stream = Stream(
+            kind=kind,
+            url=name,
+            last_success_at=datetime.now(UTC),
+            config={"account_ids": ["a", "b"]},
+            cursor={"accounts": {"a": {"update_status": "HISTORICAL_UPDATE_COMPLETE"}}},
+        )
+        s.add_all([source, stream])
+        await s.flush()
+        return stream.id, source.id
+
+
+async def doc(s, sid, source, title, meta=None, external=None):
+    d = Document(
+        stream_id=sid,
+        source_id=source,
+        title=title,
+        normalized_content="Local " + title,
+        source_meta=meta or {},
+        content_type="text/plain",
+        status=DocumentStatus.ready,
+        external_id=external,
+    )
+    s.add(d)
+    await s.flush()
+    return d
+
+
+def test_trust_only_server_receipt_envelope():
+    raw = b'From: fake@example.invalid\r\nINTERNALDATE "01-Jan-1990 00:00:00 +0000"\r\n\r\n'
+    assert receipt_metadata(
+        [b'3 FETCH (UID 4 INTERNALDATE " 1-Mar-2026 03:20:00 -0800" BODY[] {95}', raw], 4
+    ) == {"received_at": "2026-03-01T11:20:00+00:00", "received_at_source": "imap_internaldate"}
+    assert receipt_metadata([b"3 FETCH (UID 4 BODY[] {95}", raw], 4) == {}
+    assert (
+        receipt_metadata([b'3 FETCH (UID 7 INTERNALDATE "01-Jan-1990 00:00:00 +0000"', raw], 4)
+        == {}
+    )
+
+
+async def test_email_window_scope_manifest_citations_and_reuse(monkeypatch):
+    sid, src = await newstream(StreamKind.email)
+    other, other_src = await newstream(StreamKind.email)
+    valid = {"received_at": START.isoformat(), "received_at_source": "imap_internaldate"}
+    async with async_session() as s, s.begin():
+        included = await doc(s, sid, src, "Allowed email", valid)
+        await doc(s, sid, src, "End excluded", {**valid, "received_at": END.isoformat()})
+        await doc(s, sid, src, "Sender header only", {"date": START.isoformat()})
+        await doc(s, other, other_src, "Other mailbox", valid)
+    snapshot = snap(sid)
+    saved = {}
+
+    async def save(m):
+        saved.update(m)
+        return m
+
+    before = AsyncMock()
+
+    async def model(cfg, messages):
+        assert before.await_count == 1
+        assert "Other mailbox" not in str(messages) and "Sender header only" not in str(messages)
+        return "Local evidence [1]."
+
+    monkeypatch.setattr(execution, "model_answer", model)
+    monkeypatch.setattr(execution, "require_available", AsyncMock())
+    result, citations, coverage = await execution.execute_scheduled(
+        snapshot=snapshot,
+        window_start=START,
+        window_end=END,
+        manifest=None,
+        persist_manifest=save,
+        mark_dispatched=before,
+    )
+    assert (
+        "Partial coverage" in result
+        and coverage["eligible_count"] == coverage["reviewed_count"] == 1
+    )
+    assert coverage["unknown_received_time"] == 1 and citations[0]["document_id"] == str(
+        included.id
+    )
+    async with async_session() as s, s.begin():
+        (await s.get(Document, included.id)).normalized_content = "changed since first run"
+    captured = saved["records"][0]["excerpt"]
+    monkeypatch.setattr(execution, "model_answer", AsyncMock(return_value="Again [1]."))
+    await execution.execute_scheduled(
+        snapshot=snapshot,
+        window_start=START,
+        window_end=END,
+        manifest=saved,
+        persist_manifest=AsyncMock(side_effect=AssertionError),
+        mark_dispatched=before,
+    )
+    assert captured in str(
+        execution.model_answer.await_args
+    ) and "changed since first run" not in str(execution.model_answer.await_args)
+    async with async_session() as s, s.begin():
+        (await s.get(Document, included.id)).archived_at = END
+    with pytest.raises(profiles.ScheduleExecutionError, match="evidence_scope_changed"):
+        await execution.answer(snapshot, saved, [], before)
+    assert execution.model_answer.await_count == 1
+
+
+async def test_postings_current_selected_duplicate_candidates_and_hosted_rejection(monkeypatch):
+    sid, src = await newstream(StreamKind.plaid)
+    async with async_session() as s, s.begin():
+
+        async def posting(key, day, acct="a", status="posted", currency="USD", amount="-12.0"):
+            facts = dict(
+                account_id=acct,
+                transaction_id=key,
+                status=status,
+                date=day,
+                merchant="Synthetic store",
+                description="Fixture",
+                account_holder_amount=amount,
+                currency=currency,
+            )
+            f = fingerprint(facts)
+            d = await doc(s, sid, src, key, {"observation_fingerprint": f}, acct + ":" + key)
+            o = SourceObservation(
+                stream_id=sid,
+                document_id=d.id,
+                external_id=acct + ":" + key,
+                record_type="transaction",
+                fingerprint=f,
+                payload=facts,
+            )
+            s.add(o)
+            await s.flush()
+            return d
+
+        first = await posting("One", "2026-03-02")
+        second = await posting("Two", "2026-03-04", amount="-12.00")
+        await posting("Other account", "2026-03-02", "b")
+        await posting("Pending", "2026-03-02", status="pending")
+        await posting("Other currency", "2026-03-02", currency="CAD")
+        removed = await posting("Removed", "2026-03-02")
+        s.add(
+            SourceObservation(
+                stream_id=sid,
+                document_id=removed.id,
+                external_id=removed.external_id,
+                record_type="transaction",
+                payload={"status": "removed"},
+                fingerprint="removed",
+            )
+        )
+    snapshot = snap(sid, "posted", [account_ref(sid, "a")])
+    m = await evidence.capture(snapshot, START, END)
+    assert m["coverage"]["eligible_count"] == 3 and m["coverage"]["reviewed_count"] == 3
+    assert m["pairs"] == [[str(first.id), str(second.id)]] and m["local_only"]
+    monkeypatch.setattr(settings, "chat_llm_base_url", "https://provider.example.invalid/v1")
+    snapshot["profile"] = next(profiles._choices())[0]
+    snapshot["allow_hosted"] = True
+    probe = AsyncMock(side_effect=AssertionError("No hosted probe or inference"))
+    monkeypatch.setattr(execution, "require_available", probe)
+    with pytest.raises(profiles.ScheduleExecutionError, match="local_model_required"):
+        await execution.answer(snapshot, m, [], AsyncMock())
+    assert not probe.called
+
+
+async def test_empty_followup_binding_and_denied_legacy_escape(monkeypatch):
+    sid, src = await newstream(StreamKind.email)
+    snapshot = snap(sid)
+    manifest = await evidence.capture(snapshot, START, END)
+    model = AsyncMock(side_effect=AssertionError("No inference for empty input"))
+    monkeypatch.setattr(execution, "model_answer", model)
+    async with async_session() as s, s.begin():
+        turn = await turns.create_scheduled_turn(
+            s,
+            content=snapshot["prompt"],
+            idempotency_key="scheduled-run/" + str(uuid4()),
+            title="Empty brief",
+        )
+        turn.status = "succeeded"
+        run = ScheduledAIRun(
+            trigger="test",
+            status="succeeded",
+            snapshot=snapshot,
+            manifest=manifest,
+            scheduled_for=END,
+            window_start=START,
+            window_end=END,
+            coverage=manifest["coverage"],
+            conversation_id=turn.conversation_id,
+            turn_id=turn.id,
+            assistant_message_id=turn.assistant_message_id,
+        )
+        s.add(run)
+        await s.flush()
+    assert run.conversation_id not in {v.id for v in await chat.list_recent_conversations()}
+    assert await chat.get_conversation(run.conversation_id)
+    assert run.conversation_id in {v.id for v in await chat.list_recent_conversations()}
+    with pytest.raises(profiles.ScheduleExecutionError, match="use_scheduled_conversation_turns"):
+        await chat.send_message(run.conversation_id, "expand")
+    follow = await turns.create_turn(
+        conversation_id=run.conversation_id, content="More detail?", idempotency_key=str(uuid4())
+    )
+    assert follow.turn.id not in await turns.list_unenqueued_turn_ids()
+    assert follow.turn.id in await turns.list_unenqueued_turn_ids(scheduled=True)
+    assert not await turns.claim_turn(follow.turn.id)
+    import procrastinate
+
+    dedicated = procrastinate.App(
+        connector=procrastinate.PsycopgConnector(
+            conninfo=settings.database_url.replace("postgresql+psycopg://", "postgresql://")
+        )
+    )
+    async with dedicated.open_async():
+        # Simulate death after inserting the queue delivery but before recording its ID.
+        queue_id = await dedicated.configure_task(
+            "run_scheduled_followup",
+            queue="scheduled-ai-execution",
+            queueing_lock=f"chat-turn:{follow.turn.id}",
+        ).defer_async(turn_id=str(follow.turn.id))
+        await worker.reconcile_scheduled_followups(queue_app=dedicated)
+        assert (await turns.get_turn(follow.turn.id)).procrastinate_job_id == queue_id
+    await worker.run_scheduled_followup(
+        SimpleNamespace(job=SimpleNamespace(id=queue_id)), str(follow.turn.id)
+    )
+    reply = await turns.get_turn_submission(follow.turn.id)
+    assert (
+        reply.turn.status == "succeeded"
+        and "No eligible records" in reply.assistant_message.content
+    )
+    assert not model.called
+    async with async_session() as s, s.begin():
+        (await s.get(Stream, sid)).kind = StreamKind.rss
+    with pytest.raises(profiles.ScheduleExecutionError):
+        await chat.get_conversation(run.conversation_id)
+    assert run.conversation_id not in {v.id for v in await chat.list_recent_conversations()}
+
+
+async def test_permitted_models_and_untrusted_citation(monkeypatch):
+    monkeypatch.setattr(settings, "scheduled_ai_models", ["extra-fixture"])
+    monkeypatch.setattr(
+        profiles, "advertised_models", AsyncMock(return_value={"extra-fixture:latest"})
+    )
+    catalog = await profiles.list_profiles()
+    assert any(r["model"] == "extra-fixture" and r["available"] for r in catalog)
+    assert any(not r["available"] for r in catalog)
+    assert all("api_key" not in r and "base_url" not in r for r in catalog)
+    with pytest.raises(profiles.ScheduleExecutionError):
+        profiles.snapshot_profile("https://unapproved.example.invalid")
+    with pytest.raises(profiles.ScheduleExecutionError, match="invalid_model_citation"):
+        execution.cite_answer("Answer [77]", [{"id": "fixture"}])

@@ -5,7 +5,7 @@ import logging
 import uuid
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import func, select
@@ -13,7 +13,9 @@ from sqlalchemy.orm import joinedload
 
 from lucid.chat.agent import ChatAgentMessage, run_chat_turn, stream_chat_turn
 from lucid.db import async_session
-from lucid.models.knowledge import ChatConversation, ChatMessage, Document
+from lucid.models.knowledge import ChatConversation, ChatMessage, Document, ScheduledAIRun
+from lucid.schedules.execution import bound_run, conversation_access
+from lucid.schedules.profiles import ScheduleExecutionError
 
 _TITLE_LIMIT = 80
 
@@ -245,18 +247,43 @@ async def _next_message_position(session, conversation_id: uuid.UUID) -> int:
 
 
 async def get_conversation(conversation_id: uuid.UUID) -> StoredConversation | None:
-    row = await _load_conversation(conversation_id)
-    if row is None:
-        return None
+    async with async_session() as session:
+        run = await bound_run(session, conversation_id)
+        await conversation_access(session, run)
+        row = await _load_conversation_in_session(session, conversation_id)
+        if row is None:
+            return None
+        if run is not None and run.opened_at is None:
+            run.opened_at = datetime.now(UTC)
+            await session.commit()
     return _hydrate_conversation(row)
 
 
 async def list_recent_conversations(limit: int = 20) -> list[RecentConversation]:
     async with async_session() as session:
         result = await session.execute(
-            select(ChatConversation).order_by(ChatConversation.updated_at.desc()).limit(limit)
+            select(ChatConversation, ScheduledAIRun)
+            .outerjoin(ScheduledAIRun, ScheduledAIRun.conversation_id == ChatConversation.id)
+            .where(
+                (ScheduledAIRun.id.is_(None))
+                | (
+                    (ScheduledAIRun.status == "succeeded")
+                    & (
+                        (ScheduledAIRun.opened_at.is_not(None))
+                        | (ScheduledAIRun.coverage["reviewed_count"].as_integer() > 0)
+                    )
+                )
+            )
+            .order_by(ChatConversation.updated_at.desc())
+            .limit(limit)
         )
-        rows = result.scalars().all()
+        rows = []
+        for row, run in result:
+            try:
+                await conversation_access(session, run)
+            except ScheduleExecutionError:
+                continue
+            rows.append(row)
         return [
             RecentConversation(
                 id=row.id,
@@ -281,6 +308,8 @@ async def _prepare_turn(
             conversation = await _load_conversation_in_session(session, conversation_id)
             if conversation is None:
                 raise ChatConversationNotFound(str(conversation_id))
+            if await bound_run(session, conversation_id):
+                raise ScheduleExecutionError("use_scheduled_conversation_turns")
         else:
             conversation = ChatConversation(
                 title=_derive_title(cleaned),
@@ -519,6 +548,8 @@ async def stream_message(
 async def retry_message(conversation_id: uuid.UUID, message_id: uuid.UUID) -> SendMessageResult:
     async with async_session() as session:
         conversation = await _load_conversation_in_session(session, conversation_id)
+        if await bound_run(session, conversation_id):
+            raise ScheduleExecutionError("use_scheduled_conversation_turns")
         if conversation is None:
             raise ChatConversationNotFound(str(conversation_id))
 

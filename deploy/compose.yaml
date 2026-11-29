@@ -77,6 +77,26 @@ services:
         condition: service_completed_successfully
     stop_grace_period: 60s
 
+  scheduled-ai:
+    <<: *backend
+    environment:
+      <<: *environment
+      DATABASE_URL: ${LUCID_ROLLOUT_DATABASE_URL:-postgresql+psycopg://lucid:${LUCID_DB_PASSWORD:?Run setup first}@postgres:5432/lucid}
+    command: [/app/.venv/bin/python, -m, lucid.workers.scheduled]
+    restart: unless-stopped
+    stop_grace_period: 11m
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: [CMD, /app/.venv/bin/python, -c, "import os,time; assert time.time()-os.stat('/tmp/lucid-scheduled-ai.heartbeat').st_mtime < 65"]
+      interval: 10s
+      start_period: 25s
+      timeout: 3s
+      retries: 3
+
   web:
     image: ${LUCID_WEB_IMAGE:?Select a prebuilt web image}
     platform: ${LUCID_PLATFORM}

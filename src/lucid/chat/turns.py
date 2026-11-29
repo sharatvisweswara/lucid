@@ -15,6 +15,7 @@ from lucid.chat.agent import ChatAgentMessage
 from lucid.chat.service import (
     StoredChatMessage,
     StoredConversation,
+    _agent_message,
     _clean_message,
     _derive_title,
     _hydrate_conversation,
@@ -29,7 +30,9 @@ from lucid.models.knowledge import (
     ChatMessage,
     ChatTurn,
     ChatTurnEvent,
+    ScheduledAIRun,
 )
+from lucid.schedules.execution import bound_run, conversation_access
 
 ACTIVE_TURN_STATUSES = ("queued", "running", "cancel_requested")
 TERMINAL_TURN_STATUSES = ("succeeded", "failed", "cancelled")
@@ -189,12 +192,16 @@ async def _submission_from_row(row: ChatTurn) -> ChatTurnSubmission:
 async def get_turn(turn_id: uuid.UUID) -> StoredChatTurn | None:
     async with async_session() as session:
         row = await _load_turn(session, turn_id)
+        if row:
+            await conversation_access(session, await bound_run(session, row.conversation_id))
         return _hydrate_turn(row) if row else None
 
 
 async def get_turn_submission(turn_id: uuid.UUID) -> ChatTurnSubmission | None:
     async with async_session() as session:
         row = await _load_turn(session, turn_id)
+        if row:
+            await conversation_access(session, await bound_run(session, row.conversation_id))
         return await _submission_from_row(row) if row else None
 
 
@@ -234,7 +241,11 @@ async def list_turn_events(
     after_sequence: int = 0,
 ) -> list[StoredChatTurnEvent]:
     async with async_session() as session:
-        turn_exists = await session.scalar(select(ChatTurn.id).where(ChatTurn.id == turn_id))
+        turn_exists = await session.scalar(
+            select(ChatTurn.conversation_id).where(ChatTurn.id == turn_id)
+        )
+        if turn_exists:
+            await conversation_access(session, await bound_run(session, turn_exists))
         if turn_exists is None:
             raise ChatTurnNotFound(str(turn_id))
         rows = (
@@ -254,6 +265,52 @@ async def list_turn_events(
         return [_hydrate_event(row) for row in rows]
 
 
+async def _new_turn_rows(session, conversation, cleaned, cleaned_key):
+    next_position = await _next_message_position(session, conversation.id)
+    user_message = ChatMessage(
+        conversation_id=conversation.id,
+        position=next_position,
+        role="user",
+        content=cleaned,
+        status="ready",
+    )
+    assistant_message = ChatMessage(
+        conversation_id=conversation.id,
+        position=next_position + 1,
+        role="assistant",
+        content="",
+        status="pending",
+    )
+    session.add_all([user_message, assistant_message])
+    await session.flush()
+
+    now = datetime.now(UTC)
+    turn = ChatTurn(
+        conversation_id=conversation.id,
+        user_message_id=user_message.id,
+        assistant_message_id=assistant_message.id,
+        idempotency_key=cleaned_key,
+        status="queued",
+        phase="queued",
+        deadline_at=now + timedelta(seconds=settings.chat_turn_timeout),
+    )
+    session.add(turn)
+    return turn
+
+
+async def create_scheduled_turn(
+    session, *, content: str, idempotency_key: str, title: str
+) -> ChatTurn:
+    """Create all four chat records inside the caller's run transaction."""
+    conversation = ChatConversation(title=title[:160], preview="", status="processing")
+    session.add(conversation)
+    await session.flush()
+    turn = await _new_turn_rows(session, conversation, _clean_message(content), idempotency_key)
+    await session.flush()
+    await _append_event(session, turn, "turn_queued", {"attempt": 0})
+    return turn
+
+
 async def create_turn(
     *,
     conversation_id: uuid.UUID | None,
@@ -262,6 +319,8 @@ async def create_turn(
 ) -> ChatTurnSubmission:
     cleaned = _clean_message(content)
     cleaned_key = idempotency_key.strip()
+    if cleaned_key.startswith("scheduled-run/"):
+        raise ValueError("Reserved idempotency key")
     if not cleaned_key or len(cleaned_key) > 128:
         raise ValueError("Idempotency-Key must contain 1-128 characters")
 
@@ -282,6 +341,7 @@ async def create_turn(
             .scalar_one_or_none()
         )
         if existing is not None:
+            await conversation_access(session, await bound_run(session, existing.conversation_id))
             if existing.user_message.content != cleaned or (
                 conversation_id is not None and existing.conversation_id != conversation_id
             ):
@@ -311,6 +371,11 @@ async def create_turn(
             )
             if conversation is None:
                 raise ChatTurnNotFound(str(conversation_id))
+            run = await bound_run(session, conversation_id)
+            if run is not None:
+                await conversation_access(session, run)
+                if run.status != "succeeded":
+                    raise ChatTurnConflict("Wait for the scheduled result before following up.")
             active = await session.scalar(
                 select(ChatTurn.id).where(
                     ChatTurn.conversation_id == conversation_id,
@@ -320,35 +385,7 @@ async def create_turn(
             if active is not None:
                 raise ChatTurnConflict("conversation already has an active turn")
 
-        next_position = await _next_message_position(session, conversation.id)
-        user_message = ChatMessage(
-            conversation_id=conversation.id,
-            position=next_position,
-            role="user",
-            content=cleaned,
-            status="ready",
-        )
-        assistant_message = ChatMessage(
-            conversation_id=conversation.id,
-            position=next_position + 1,
-            role="assistant",
-            content="",
-            status="pending",
-        )
-        session.add_all([user_message, assistant_message])
-        await session.flush()
-
-        now = datetime.now(UTC)
-        turn = ChatTurn(
-            conversation_id=conversation.id,
-            user_message_id=user_message.id,
-            assistant_message_id=assistant_message.id,
-            idempotency_key=cleaned_key,
-            status="queued",
-            phase="queued",
-            deadline_at=now + timedelta(seconds=settings.chat_turn_timeout),
-        )
-        session.add(turn)
+        turn = await _new_turn_rows(session, conversation, cleaned, cleaned_key)
         try:
             await session.flush()
         except IntegrityError:
@@ -390,11 +427,16 @@ async def record_job_id(turn_id: uuid.UUID, job_id: int) -> bool:
         return True
 
 
-async def claim_turn(turn_id: uuid.UUID, job_id: int | None = None) -> ChatTurnExecution | None:
+async def claim_turn(
+    turn_id: uuid.UUID, job_id: int | None = None, *, scheduled: bool = False
+) -> ChatTurnExecution | None:
     async with async_session() as session:
         turn = await _load_turn(session, turn_id, for_update=True)
         if turn is None:
             raise ChatTurnNotFound(str(turn_id))
+        run = await bound_run(session, turn.conversation_id)
+        if (run is not None) != scheduled or (run is not None and run.turn_id == turn.id):
+            return None
         if turn.status != "queued":
             return None
 
@@ -415,7 +457,7 @@ async def claim_turn(turn_id: uuid.UUID, job_id: int | None = None) -> ChatTurnE
         await session.commit()
 
         transcript = [
-            ChatAgentMessage(role=message.role, content=message.content)
+            _agent_message(message)
             for message in turn.conversation.messages
             if message.position <= turn.user_message.position
         ]
@@ -425,6 +467,7 @@ async def claim_turn(turn_id: uuid.UUID, job_id: int | None = None) -> ChatTurnE
 async def record_progress(
     turn_id: uuid.UUID,
     *,
+    expected_attempt: int | None = None,
     event: str,
     payload: dict[str, Any] | None = None,
     phase: str | None = None,
@@ -434,6 +477,8 @@ async def record_progress(
         turn = await _load_turn(session, turn_id, for_update=True)
         if turn is None:
             raise ChatTurnNotFound(str(turn_id))
+        if expected_attempt is not None and turn.attempt != expected_attempt:
+            raise ChatTurnConflict("This execution attempt has been superseded.")
         if turn.status != "running":
             return False
         if phase is not None:
@@ -449,6 +494,7 @@ async def record_progress(
 async def complete_turn(
     turn_id: uuid.UUID,
     *,
+    expected_attempt: int | None = None,
     content: str,
     citations: list[dict],
     tool_trace: list[dict],
@@ -457,6 +503,8 @@ async def complete_turn(
         turn = await _load_turn(session, turn_id, for_update=True)
         if turn is None:
             raise ChatTurnNotFound(str(turn_id))
+        if expected_attempt is not None and turn.attempt != expected_attempt:
+            raise ChatTurnConflict("This execution attempt has been superseded.")
         if turn.status == "cancel_requested":
             return await _cancel_locked(session, turn)
         if turn.status == "succeeded":
@@ -486,6 +534,7 @@ async def complete_turn(
 async def fail_turn(
     turn_id: uuid.UUID,
     *,
+    expected_attempt: int | None = None,
     error_code: str,
     error: str,
 ) -> StoredChatTurn:
@@ -493,6 +542,8 @@ async def fail_turn(
         turn = await _load_turn(session, turn_id, for_update=True)
         if turn is None:
             raise ChatTurnNotFound(str(turn_id))
+        if expected_attempt is not None and turn.attempt != expected_attempt:
+            raise ChatTurnConflict("This execution attempt has been superseded.")
         if turn.status in TERMINAL_TURN_STATUSES:
             return _hydrate_turn(turn)
         if turn.status == "cancel_requested":
@@ -555,6 +606,10 @@ async def request_cancellation(turn_id: uuid.UUID) -> CancellationRequest:
         turn = await _load_turn(session, turn_id, for_update=True)
         if turn is None:
             raise ChatTurnNotFound(str(turn_id))
+        if await session.scalar(
+            select(ScheduledAIRun.id).where(ScheduledAIRun.turn_id == turn_id)
+        ):
+            raise ChatTurnNotCancellable("Cancel this scheduled run from its history.")
         if turn.status == "queued":
             job_id = turn.procrastinate_job_id
             stored = await _cancel_locked(session, turn)
@@ -597,7 +652,9 @@ async def _cancel_locked(session, turn: ChatTurn) -> StoredChatTurn:
     return _hydrate_turn(turn)
 
 
-async def finalize_cancelled(turn_id: uuid.UUID) -> StoredChatTurn:
+async def finalize_cancelled(
+    turn_id: uuid.UUID, *, expected_attempt: int | None = None
+) -> StoredChatTurn:
     async with async_session() as session:
         turn = await _load_turn(session, turn_id, for_update=True)
         if turn is None:
@@ -614,6 +671,13 @@ async def retry_turn(turn_id: uuid.UUID) -> ChatTurnSubmission:
         turn = await _load_turn(session, turn_id, for_update=True)
         if turn is None:
             raise ChatTurnNotFound(str(turn_id))
+        scheduled = await bound_run(session, turn.conversation_id)
+        if scheduled:
+            if scheduled.turn_id == turn.id or any(
+                m.position > turn.assistant_message.position for m in turn.conversation.messages
+            ):
+                raise ChatTurnNotRetryable("Use the scheduled run history for this retry.")
+            await conversation_access(session, scheduled)
         if turn.status not in ("failed", "cancelled"):
             raise ChatTurnNotRetryable(f"cannot retry turn in {turn.status}")
         active = await session.scalar(
@@ -653,7 +717,21 @@ async def retry_turn(turn_id: uuid.UUID) -> ChatTurnSubmission:
     return stored
 
 
-async def list_unenqueued_turn_ids() -> list[uuid.UUID]:
+def _execution_lane(scheduled):
+    predicate = (
+        select(ScheduledAIRun.id)
+        .where(ScheduledAIRun.conversation_id == ChatTurn.conversation_id)
+        .exists()
+    )
+    if not scheduled:
+        return ~predicate
+    return (
+        predicate
+        & ~select(ScheduledAIRun.id).where(ScheduledAIRun.turn_id == ChatTurn.id).exists()
+    )
+
+
+async def list_unenqueued_turn_ids(*, scheduled: bool = False) -> list[uuid.UUID]:
     now = datetime.now(UTC)
     async with async_session() as session:
         return list(
@@ -661,6 +739,7 @@ async def list_unenqueued_turn_ids() -> list[uuid.UUID]:
                 await session.scalars(
                     select(ChatTurn.id).where(
                         ChatTurn.status == "queued",
+                        _execution_lane(scheduled),
                         ChatTurn.procrastinate_job_id.is_(None),
                         ChatTurn.deadline_at > now,
                     )
@@ -686,7 +765,7 @@ async def list_stale_running_turn_ids() -> list[uuid.UUID]:
         )
 
 
-async def expire_overdue_turns() -> list[uuid.UUID]:
+async def expire_overdue_turns(*, scheduled: bool = False) -> list[uuid.UUID]:
     now = datetime.now(UTC)
     async with async_session() as session:
         turn_ids = list(
@@ -694,6 +773,7 @@ async def expire_overdue_turns() -> list[uuid.UUID]:
                 await session.scalars(
                     select(ChatTurn.id).where(
                         ChatTurn.status.in_(ACTIVE_TURN_STATUSES),
+                        _execution_lane(scheduled),
                         ChatTurn.deadline_at <= now,
                     )
                 )

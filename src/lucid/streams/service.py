@@ -685,7 +685,7 @@ async def _poll_all_email_stream(stream: Stream) -> None:
             for uid in uids:
                 try:
                     await conn.select(mailbox)
-                    fetch_resp = await conn.uid("FETCH", str(uid), "(BODY.PEEK[])")
+                    fetch_resp = await conn.uid("FETCH", str(uid), "(INTERNALDATE BODY.PEEK[])")
                     if fetch_resp.result != "OK" or len(fetch_resp.lines) < 2:
                         observe("item_errors")
                         log.warning("email stream %s: UID FETCH failed for uid=%d", stream.id, uid)
@@ -718,7 +718,10 @@ async def _poll_all_email_stream(stream: Stream) -> None:
                                     document_id=existing_doc_id,
                                 )
                             else:
+                                from lucid.ingest.streams.imap import receipt_metadata
+
                                 await _triage_and_ingest(
+                                    receipt=receipt_metadata(fetch_resp.lines, uid),
                                     msg=msg,
                                     raw_rfc822=raw_rfc822,
                                     stream=stream,
@@ -942,14 +945,17 @@ async def _capture_pending_email(stream: Stream, claim, *, conn) -> EmailCapture
                 ready=await _observed_document_ready(existing_document_id),
             )
 
+        receipt = {}
         raw_rfc822 = await fetch_imap_message_body(
             conn,
             claim.mailbox,
             claim.uidvalidity,
             claim.uid,
+            metadata=receipt,
         )
         body_fetched = True
         acquired = await acquire_email_message(raw_rfc822, stream.id, claim.uid, claim.uidvalidity)
+        acquired.meta.update(receipt)
         acquired.meta.update(
             {
                 # ``acquire_email_message`` retains the legacy mailbox-less
@@ -996,6 +1002,7 @@ async def _triage_and_ingest(
     update_ledger_document_id,
     acquire_email_message,
     policy_version: str,
+    receipt: dict | None = None,
 ) -> None:
     """Run triage on one message and ingest if admitted."""
     from lucid.models.knowledge import TriageDisposition
@@ -1006,6 +1013,8 @@ async def _triage_and_ingest(
     subject = decode_mail_header(msg.get("Subject") or "")
     # Always store subject for display. Also store re-fetch info for quarantined items.
     message_ref: dict = {"subject": subject} if subject else {}
+    if receipt:
+        message_ref.update(receipt)
     if result.disposition == TriageDisposition.quarantined and message_id_header:
         message_ref.update(
             {"message_id": message_id_header, "mailbox": mailbox, "uidvalidity": uidvalidity}
@@ -1028,6 +1037,7 @@ async def _triage_and_ingest(
 
     if result.disposition == TriageDisposition.indexed:
         acquired = await acquire_email_message(raw_rfc822, stream.id, uid, uidvalidity)
+        acquired.meta.update(receipt or {})
         try:
             doc_id = await ingest_stream_item(acquired, "email", stream.id, external_id)
             await ingest_email_attachments(

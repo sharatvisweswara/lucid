@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 from datetime import UTC, datetime
 from time import monotonic
@@ -66,15 +67,54 @@ def _is_transient_pre_output(exc: BaseException) -> bool:
     }
 
 
-async def enqueue_chat_turn(turn_id: str) -> int:
+async def enqueue_chat_turn(turn_id: str, *, queue_app=None) -> int:
     """Defer one turn exactly once and persist the active job id."""
 
-    job_id = await run_chat_turn_job.configure(queueing_lock=f"chat-turn:{turn_id}").defer_async(
-        turn_id=turn_id
-    )
+    from sqlalchemy import select, text
+
+    from lucid.db import async_session
+    from lucid.models.knowledge import ChatTurn
+    from lucid.schedules.execution import bound_run
+
+    async with async_session() as session:
+        cid = await session.scalar(
+            select(ChatTurn.conversation_id).where(ChatTurn.id == uuid_from_string(turn_id))
+        )
+        run = await bound_run(session, cid) if cid else None
+    queue_app = app if queue_app is None else queue_app
+    if run is not None:
+        if run.turn_id == uuid_from_string(turn_id):
+            raise ValueError("Dispatch the initial scheduled turn through its run.")
+        deferrer = queue_app.configure_task(
+            "run_scheduled_followup",
+            queue="scheduled-ai-execution",
+            queueing_lock=f"chat-turn:{turn_id}",
+        )
+    else:
+        deferrer = run_chat_turn_job.configure(queueing_lock=f"chat-turn:{turn_id}")
+    try:
+        job_id = await deferrer.defer_async(turn_id=turn_id)
+    except Exception as exc:
+        from lucid.workers.streams import _is_duplicate_queueing_lock
+
+        if run is None or not _is_duplicate_queueing_lock(exc):
+            raise
+        async with async_session() as session:
+            job_id = await session.scalar(
+                text("""SELECT id FROM procrastinate_jobs
+                WHERE queueing_lock=:lock AND task_name='run_scheduled_followup'
+                AND queue_name='scheduled-ai-execution' AND args->>'turn_id'=:turn
+                AND status IN ('todo','doing') ORDER BY id DESC LIMIT 1"""),
+                {"lock": f"chat-turn:{turn_id}", "turn": turn_id},
+            )
+            if job_id is None:
+                stored = await session.get(ChatTurn, uuid_from_string(turn_id))
+                if stored is not None and stored.procrastinate_job_id is not None:
+                    return stored.procrastinate_job_id
+                raise
     recorded = await record_job_id(uuid_from_string(turn_id), job_id)
     if not recorded:
-        await app.job_manager.cancel_job_by_id_async(job_id, abort=False)
+        await queue_app.job_manager.cancel_job_by_id_async(job_id, abort=False)
     return job_id
 
 
@@ -284,3 +324,67 @@ async def reconcile_chat_turns(timestamp: int) -> None:
             log.info("re-enqueued chat turn %s during reconciliation", turn_id)
         except Exception:  # noqa: BLE001 - leave queued for the next reconciliation tick
             log.exception("failed to reconcile queued chat turn %s", turn_id)
+
+
+async def run_scheduled_followup(context, turn_id: str) -> None:
+    """Execute the existing turn within the original schedule's immutable evidence boundary."""
+    from lucid.chat.turns import ChatTurnConflict
+    from lucid.db import async_session
+    from lucid.schedules.execution import answer_followup, bound_run
+    from lucid.schedules.profiles import ScheduleExecutionError
+
+    ident = uuid_from_string(turn_id)
+    execution = await claim_turn(ident, context.job.id, scheduled=True)
+    if execution is None:
+        return
+    attempt = execution.turn.attempt
+
+    async def dispatch():
+        if not await record_progress(
+            ident, expected_attempt=attempt, event="thinking_started", phase="model_dispatched"
+        ):
+            await finalize_cancelled(ident, expected_attempt=attempt)
+            raise ChatTurnConflict("Scheduled follow-up no longer owns its turn.")
+
+    try:
+        async with async_session() as session:
+            run = await bound_run(session, execution.turn.conversation_id)
+        seconds = max(0, (execution.turn.deadline_at - datetime.now(UTC)).total_seconds())
+        async with asyncio.timeout(seconds):
+            text, citations, _coverage = await answer_followup(run, execution.transcript, dispatch)
+        await complete_turn(
+            ident, expected_attempt=attempt, content=text, citations=citations, tool_trace=[]
+        )
+    except asyncio.CancelledError:
+        with contextlib.suppress(ChatTurnConflict):
+            await asyncio.shield(
+                fail_turn(
+                    ident,
+                    expected_attempt=attempt,
+                    error_code="scheduled_followup_interrupted",
+                    error="The worker stopped; the model request may have run.",
+                )
+            )
+        raise
+    except ChatTurnConflict:
+        # A cancellation or later attempt owns the durable slot.
+        return
+    except Exception as exc:
+        code = (
+            exc.code
+            if isinstance(exc, ScheduleExecutionError)
+            else "scheduled_followup_interrupted"
+        )
+        try:
+            await fail_turn(ident, expected_attempt=attempt, error_code=code, error=code)
+        except ChatTurnConflict:
+            return
+
+
+async def reconcile_scheduled_followups(*, queue_app=None) -> None:
+    await expire_overdue_turns(scheduled=True)
+    for ident in await list_unenqueued_turn_ids(scheduled=True):
+        try:
+            await enqueue_chat_turn(str(ident), queue_app=queue_app)
+        except Exception:
+            log.warning("Scheduled follow-up remains queued for reconciliation")

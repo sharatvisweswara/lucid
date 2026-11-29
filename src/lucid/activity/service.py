@@ -133,6 +133,12 @@ async def _current_events(jobs):
     for event in entries:
         if event["job_id"] is None:
             entry = event_dict(type("Event", (), dict(event))())
+            if event["category"] == "scheduled_ai":
+                # Schedule transitions and their journal event commit together.
+                # Only the schedule runner can classify an abandoned attempt.
+                if not event["terminal"] and event["status"] in ("queued", "running"):
+                    active.append(entry)
+                continue
             entry["status"] = "running" if event["lease_live"] else "interrupted"
             if not event["lease_live"]:
                 entry["message"] = (
@@ -213,7 +219,11 @@ async def _reconcile_orphans():
                 SELECT candidate.run_id FROM activity_runs candidate
                 LEFT JOIN procrastinate_jobs j ON j.id = candidate.job_id
                 LEFT JOIN procrastinate_workers w ON w.id = j.worker_id
-                WHERE NOT candidate.terminal AND
+                WHERE NOT candidate.terminal AND NOT EXISTS (
+                    SELECT 1 FROM activity_events scheduled
+                    WHERE scheduled.id=candidate.latest_event_id
+                      AND scheduled.category='scheduled_ai'
+                ) AND
                     CASE WHEN candidate.job_id IS NULL
                         THEN coalesce(candidate.lease_until, candidate.updated_at
                             + :stale * interval '1 second') < clock_timestamp()
@@ -293,6 +303,24 @@ async def _list_activity(
         with suppress(Exception):
             await _reconcile_orphans()
     active = await _current_events(jobs)
+    if category == "scheduled_ai":
+        # The general and bank workers cannot consume scheduled jobs. Verify
+        # both native subscribers advertised by the schedule service's DB session.
+        async with _read_session() as session:
+            worker_status = await session.scalar(
+                text("""
+                SELECT CASE WHEN EXISTS (
+                    SELECT FROM pg_stat_activity p
+                    JOIN procrastinate_workers d ON d.id::text=split_part(p.application_name,':',2)
+                    JOIN procrastinate_workers e ON e.id::text=split_part(p.application_name,':',3)
+                    WHERE p.datname=current_database()
+                      AND p.application_name LIKE 'lucid-schedules:%'
+                      AND least(d.last_heartbeat,e.last_heartbeat) >=
+                          clock_timestamp() - :stale * interval '1 second'
+                ) THEN 'online' ELSE 'offline' END
+            """),
+                {"stale": settings.worker_stale_seconds},
+            )
     query = select(ActivityEvent).order_by(ActivityEvent.id.desc()).limit(limit + 1)
     if cursor is not None:
         query = query.where(ActivityEvent.id < cursor)

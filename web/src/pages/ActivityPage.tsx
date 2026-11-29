@@ -12,6 +12,7 @@ function EventReferences({ event }: { event: ActivityEvent }) {
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-label text-caption text-on-surface-variant">
       {event.source_name ? <span className="break-words">{event.source_name}</span> : null}
+      {event.category === "scheduled_ai" && event.run_id && <Link to="/settings" search={{ tab: "schedules", run: event.run_id }} className="text-secondary underline-offset-4 hover:underline">View scheduled run</Link>}
       {event.document_id ? (
         <Link to="/library" search={{ selected: event.document_id }} className="inline-flex min-w-0 items-center gap-1 text-secondary underline-offset-4 hover:underline">
           <Icon name="article" className="shrink-0 text-sm" />
@@ -43,7 +44,7 @@ function ActivityRow({ event, current = false, onFollowRun }: { event: ActivityE
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 font-label text-caption">
             <span className={cn("font-semibold", presentation.color)}>{event.status === "running" && !current ? "Started" : presentation.label}</span>
             <span className="text-outline" aria-hidden>·</span>
-            <span className="text-on-surface-variant">{event.category === "sync" ? "Source sync" : "Processing"}</span>
+            <span className="text-on-surface-variant">{event.category === "sync" ? "Source sync" : event.category === "scheduled_ai" ? "Scheduled AI" : "Processing"}</span>
             {duration ? <span className="text-on-surface-variant">· {duration}</span> : null}
           </div>
           <p className="break-words font-body text-body-sm leading-relaxed text-on-surface-variant">{event.message}</p>
@@ -101,7 +102,7 @@ export function ActivityPage() {
           <header className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <h2 className="font-display text-2xl font-bold text-on-surface">Behind the scenes</h2>
-              <p className="mt-1 max-w-xl font-body text-body-sm leading-relaxed text-on-surface-variant">Source checks, syncs and document processing, from start to outcome.</p>
+              <p className="mt-1 max-w-xl font-body text-body-sm leading-relaxed text-on-surface-variant">Source checks, document processing and scheduled AI runs, from start to outcome.</p>
             </div>
             <Button type="button" variant="outline" disabled={head.isFetching || query.isFetching} onClick={() => { void head.refetch(); if (filtered) void history.refetch(); }}>
               <Icon name="refresh" className={cn("text-base", head.isFetching && "animate-spin motion-reduce:animate-none")} />Refresh
@@ -123,7 +124,7 @@ export function ActivityPage() {
             ) : head.data ? (
               <div className="flex items-center gap-3 rounded-xl border border-outline-variant bg-surface-container-low p-5">
                 <Icon name={stale ? "cloud_off" : "done_all"} className="text-2xl text-outline" />
-                <div><p className="font-label text-body-sm font-semibold text-on-surface">{stale || head.data.worker_status === "unknown" ? "Current work cannot be confirmed" : "No syncs or imports in progress"}</p><p className="mt-1 font-body text-body-sm text-on-surface-variant">{head.data.worker_status === "offline" ? "The worker is offline. Queued work will wait until it reconnects." : head.data.worker_status === "unknown" ? "Worker status is unavailable. Use Refresh to check again." : "Scheduled sources will appear here when their next check starts."}</p></div>
+                <div><p className="font-label text-body-sm font-semibold text-on-surface">{stale || head.data.worker_status === "unknown" ? "Current work cannot be confirmed" : "No work in progress"}</p><p className="mt-1 font-body text-body-sm text-on-surface-variant">{head.data.worker_status === "offline" ? "The worker is offline. Queued work will wait until it reconnects." : head.data.worker_status === "unknown" ? "Worker status is unavailable. Use Refresh to check again." : "Operations appear here while queued or running."}</p></div>
               </div>
             ) : null}
             {active.length === 50 ? <p className="font-label text-caption text-outline">Showing the 50 most recent active operations.</p> : null}
@@ -138,12 +139,12 @@ export function ActivityPage() {
               <div className="flex flex-wrap gap-2">
                 <label className="flex items-center gap-2 font-label text-caption text-on-surface-variant">Type
                   <select aria-label="Activity type" value={category} onChange={(event) => changeFilter("category", event.target.value)} className="max-w-full rounded-lg border border-outline-variant bg-surface px-2 py-2 text-on-surface focus:outline-secondary">
-                    <option value="">All types</option><option value="sync">Source syncs</option><option value="processing">Processing</option>
+                    <option value="">All types</option><option value="sync">Source syncs</option><option value="processing">Processing</option><option value="scheduled_ai">Scheduled AI</option>
                   </select>
                 </label>
                 <label className="flex items-center gap-2 font-label text-caption text-on-surface-variant">Outcome
                   <select aria-label="Activity outcome" value={status} onChange={(event) => changeFilter("status", event.target.value)} className="max-w-full rounded-lg border border-outline-variant bg-surface px-2 py-2 text-on-surface focus:outline-secondary">
-                    <option value="">All outcomes</option><option value="queued">Queued</option><option value="running">Started</option><option value="succeeded">Completed</option><option value="failed">Failed</option><option value="skipped">Skipped</option><option value="interrupted">Interrupted</option>
+                    <option value="">All outcomes</option><option value="queued">Queued</option><option value="running">Started</option><option value="succeeded">Completed</option><option value="failed">Failed</option><option value="skipped">Skipped</option><option value="interrupted">Interrupted</option><option value="cancelled">Cancelled</option>
                   </select>
                 </label>
               </div>

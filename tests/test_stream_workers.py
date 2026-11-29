@@ -194,7 +194,7 @@ async def test_ingest_email_message_processes_attachments():
             assert mailbox == "INBOX"
 
         async def uid(self, *args):
-            assert args == ("FETCH", "99", "(BODY.PEEK[])")
+            assert args == ("FETCH", "99", "(INTERNALDATE BODY.PEEK[])")
             marker = f"1 FETCH (UID 99 BODY[] {{{len(raw_rfc822)}}}".encode()
             return SimpleNamespace(result="OK", lines=[marker, bytearray(raw_rfc822), b")"])
 

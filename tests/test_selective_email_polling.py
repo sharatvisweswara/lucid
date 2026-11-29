@@ -64,9 +64,7 @@ async def test_metadata_upsert_is_atomic_under_concurrent_observation():
     from lucid.triage.service import upsert_email_metadata
 
     stream = await create_stream(kind=StreamKind.email, url="imap://atomic.example.com")
-    record = ImapMessageMetadata(
-        "INBOX", 91, 43, "<atomic@example.com>", ("\\Seen",)
-    )
+    record = ImapMessageMetadata("INBOX", 91, 43, "<atomic@example.com>", ("\\Seen",))
 
     ledger_ids = await asyncio.gather(
         upsert_email_metadata(stream.id, record),
@@ -128,9 +126,7 @@ async def test_pending_signal_decision_is_monotonic_after_flag_removal():
     from lucid.triage.service import upsert_email_metadata
 
     stream = await create_stream(kind=StreamKind.email, url="imap://monotonic.example.com")
-    flagged = ImapMessageMetadata(
-        "INBOX", 4, 12, "<monotonic@example.com>", ("\\Flagged",)
-    )
+    flagged = ImapMessageMetadata("INBOX", 4, 12, "<monotonic@example.com>", ("\\Flagged",))
     ledger_id = await upsert_email_metadata(stream.id, flagged)
 
     async with async_session() as session:
@@ -176,9 +172,7 @@ async def test_metadata_upsert_preserves_historical_terminal_decisions():
         locations = list(
             (
                 await session.execute(
-                    select(EmailMessageLocation).where(
-                        EmailMessageLocation.ledger_id == ledger_id
-                    )
+                    select(EmailMessageLocation).where(EmailMessageLocation.ledger_id == ledger_id)
                 )
             ).scalars()
         )
@@ -372,9 +366,7 @@ async def test_uidvalidity_reset_retires_old_locations_before_reconciliation():
     async with async_session() as session:
         location = (
             await session.execute(
-                select(EmailMessageLocation).where(
-                    EmailMessageLocation.ledger_id == ledger_id
-                )
+                select(EmailMessageLocation).where(EmailMessageLocation.ledger_id == ledger_id)
             )
         ).scalar_one()
     assert location.present is False
@@ -589,9 +581,7 @@ async def test_selective_body_capture_validates_uidvalidity_and_uses_peek():
                 result="OK", lines=[b"[UIDVALIDITY 31] UIDs valid", b"1 EXISTS"]
             )
         ),
-        uid=AsyncMock(
-            return_value=SimpleNamespace(result="OK", lines=[b"1 FETCH", raw_rfc822])
-        ),
+        uid=AsyncMock(return_value=SimpleNamespace(result="OK", lines=[b"1 FETCH", raw_rfc822])),
     )
     document_id = uuid.uuid4()
     acquired = SimpleNamespace(
@@ -610,15 +600,13 @@ async def test_selective_body_capture_validates_uidvalidity_and_uses_peek():
         patch(
             "lucid.streams.service.ingest_email_attachments", new=AsyncMock(return_value=[])
         ) as attachments,
-        patch(
-            "lucid.triage.service.complete_pending_email_capture", new=AsyncMock()
-        ) as complete,
+        patch("lucid.triage.service.complete_pending_email_capture", new=AsyncMock()) as complete,
     ):
         result = await _capture_pending_email(stream, claim, conn=conn)
 
     assert result.indexed is True
     assert result.body_fetched is True
-    conn.uid.assert_awaited_once_with("FETCH", "7", "(BODY.PEEK[])")
+    conn.uid.assert_awaited_once_with("FETCH", "7", "(INTERNALDATE BODY.PEEK[])")
     assert acquired.meta["external_id"] == claim.external_id
     assert claim.external_id.startswith("imap-fallback:v1:")
     attachments.assert_awaited_once_with(
@@ -639,9 +627,7 @@ async def test_explicit_capture_all_retains_the_existing_triage_poller():
     )
     with (
         patch("lucid.streams.service._poll_all_email_stream", new=AsyncMock()) as all_poller,
-        patch(
-            "lucid.streams.service._poll_selective_email_stream", new=AsyncMock()
-        ) as selective,
+        patch("lucid.streams.service._poll_selective_email_stream", new=AsyncMock()) as selective,
     ):
         await _poll_email_stream(stream)
 

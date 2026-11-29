@@ -6,6 +6,7 @@ export const activityStatuses: Record<ActivityStatus, { label: string; icon: str
   succeeded: { label: "Completed", icon: "check_circle", color: "text-secondary" },
   failed: { label: "Failed", icon: "error", color: "text-status-failed" },
   skipped: { label: "Skipped", icon: "skip_next", color: "text-on-surface-variant" },
+  cancelled: { label: "Cancelled", icon: "cancel", color: "text-on-surface-variant" },
   interrupted: { label: "Interrupted", icon: "pause_circle", color: "text-status-failed" },
 };
 

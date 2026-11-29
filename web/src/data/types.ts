@@ -594,8 +594,8 @@ export interface DataClientError {
 }
 
 
-export type ActivityCategory = "sync" | "processing";
-export type ActivityStatus = "queued" | "running" | "succeeded" | "failed" | "skipped" | "interrupted";
+export type ActivityCategory = "sync" | "processing" | "scheduled_ai";
+export type ActivityStatus = "queued" | "running" | "succeeded" | "failed" | "skipped" | "interrupted" | "cancelled";
 
 export interface ActivityEvent {
   id: string;

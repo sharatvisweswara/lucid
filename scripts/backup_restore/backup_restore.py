@@ -83,19 +83,48 @@ UPDATE documents SET status='failed', error_message='Interrupted at backup; revi
  WHERE status='processing';
 UPDATE intelligence_sessions SET status='failed', error='Interrupted at backup; rerun explicitly.'
  WHERE status='processing';
+CREATE TEMP TABLE interrupted_turns ON COMMIT DROP AS
+ SELECT id FROM chat_turns WHERE status IN ('running','cancel_requested');
+DO $restore$
+BEGIN
+ IF to_regclass('public.ai_schedules') IS NOT NULL THEN
+   -- The backup cannot establish whether further model calls happened at the source.
+   UPDATE ai_schedules SET enabled=false, next_due_at=NULL
+    WHERE enabled OR next_due_at IS NOT NULL;
+   INSERT INTO interrupted_turns SELECT t.id FROM chat_turns t
+    WHERE t.status='queued' AND EXISTS (SELECT 1 FROM scheduled_ai_runs r
+                                         WHERE r.conversation_id=t.conversation_id);
+   UPDATE scheduled_ai_attempts SET status='interrupted', finished_at=now(),
+     error_code=CASE WHEN dispatched_at IS NULL THEN 'backup_interrupted'
+                     ELSE 'model_outcome_unknown' END WHERE status IN ('queued','running');
+   WITH interrupted AS (
+     UPDATE scheduled_ai_runs r SET status='interrupted',
+        error_code=coalesce((SELECT a.error_code FROM scheduled_ai_attempts a
+                              WHERE a.run_id=r.id AND a.number=r.attempt), 'backup_interrupted')
+      WHERE r.status IN ('queued','running') RETURNING r.id
+   )
+   INSERT INTO activity_events(run_id,category,status,stage,title,message,counts)
+    SELECT id::text,'scheduled_ai','interrupted','result','Scheduled AI',
+           'Scheduled AI run interrupted at restore.','{}'::jsonb FROM interrupted;
+   PERFORM procrastinate_cancel_job_v1(id,false,false) FROM procrastinate_jobs
+     WHERE status='todo' AND ((queue_name='scheduled-ai-execution' AND
+       task_name IN ('run_scheduled_ai','run_scheduled_followup')) OR
+       (queue_name='scheduled-ai-dispatch' AND task_name='schedule_ai_tick'));
+ END IF;
+END $restore$;
 INSERT INTO chat_turn_events(turn_id, sequence, event, payload)
  SELECT id, event_sequence+1, 'message_failed',
  '{"error_code":"backup_interrupted","error":"Interrupted at backup; retry explicitly."}'::jsonb
- FROM chat_turns WHERE status IN ('running','cancel_requested');
+ FROM chat_turns WHERE id IN (SELECT id FROM interrupted_turns);
 UPDATE chat_messages SET status='failed', error='Interrupted at backup; retry explicitly.'
  WHERE id IN (SELECT assistant_message_id FROM chat_turns
-              WHERE status IN ('running','cancel_requested'));
+              WHERE id IN (SELECT id FROM interrupted_turns));
 UPDATE chat_conversations SET status='failed'
  WHERE id IN (SELECT conversation_id FROM chat_turns
-              WHERE status IN ('running','cancel_requested'));
+              WHERE id IN (SELECT id FROM interrupted_turns));
 UPDATE chat_turns SET status='failed', phase='failed', error_code='backup_interrupted',
  error='Interrupted at backup; retry explicitly.', finished_at=now(), updated_at=now(),
- event_sequence=event_sequence+1 WHERE status IN ('running','cancel_requested');
+ event_sequence=event_sequence+1 WHERE id IN (SELECT id FROM interrupted_turns);
 COMMIT;
 """
 
@@ -276,7 +305,7 @@ def backup(args):
     running = compose.call("ps", "--status", "running", "--services").decode().split()
     resume = [
         service
-        for service in ("api", "worker", "plaid-sandbox", "plaid-production")
+        for service in ("api", "worker", "plaid-sandbox", "plaid-production", "scheduled-ai")
         if service in running
     ]
     if "postgres" not in running:
@@ -286,7 +315,11 @@ def backup(args):
         write_private(work / "operator.env", env.read_bytes())
         write_private(work / "deployment.json", json.dumps(deployment).encode())
         try:
-            scoped = [service for service in resume if service.startswith("plaid-")]
+            scoped = [
+                service
+                for service in resume
+                if service.startswith("plaid-") or service == "scheduled-ai"
+            ]
             if scoped:
                 compose.call("stop", "-t", "660", *scoped)
             ordinary = [service for service in resume if service not in scoped]
@@ -359,7 +392,7 @@ def backup(args):
                     compose.call("images", "-q", "postgres").decode().strip()
                 ),
                 "owner": {"uid": info.st_uid, "gid": info.st_gid},
-                "queue_policy": "pending-preserved; interrupted-failed-on-restore",
+                "queue_policy": "ordinary-pending-preserved; schedules-disarmed",
             }
             write_private(work / "manifest.json", json.dumps(manifest, indent=2).encode())
             pack(work, archive)

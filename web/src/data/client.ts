@@ -39,6 +39,7 @@ import type {
 } from "./types";
 
 export interface DataClient {
+  schedules: import("./schedules").SchedulesApi | null;
   getActivity(filters?: ActivityFilters, signal?: AbortSignal): Promise<ActivityResponse>;
   bootstrap(signal?: AbortSignal): Promise<Bootstrap>;
   capabilities(): Promise<Capabilities>;

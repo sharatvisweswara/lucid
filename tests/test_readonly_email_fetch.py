@@ -32,7 +32,7 @@ class Mailbox:
         if items in {"(RFC822)", "(RFC822 UID)", "(BODY[])", "(BODY[] UID)"}:
             self.flags[int(uid)].add(r"\Seen")
         else:
-            assert items in {"(BODY.PEEK[])", "(BODY.PEEK[] UID)"}
+            assert items in {"(INTERNALDATE BODY.PEEK[])", "(UID INTERNALDATE BODY.PEEK[])"}
         raw = f"Message-ID: <{uid}@example.invalid>\r\n\r\nMessage {uid}\r\n".encode()
         marker = f"{uid} FETCH (UID {uid} BODY[] {{{len(raw)}}}".encode()
         return SimpleNamespace(result="OK", lines=[marker, bytearray(raw), b")"])

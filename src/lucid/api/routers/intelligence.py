@@ -517,6 +517,17 @@ async def post_chat_message_stream(
     if await get_conversation(conversation_id) is None:
         raise APIError("not_found", str(conversation_id), 404)
 
+    from lucid.db import async_session
+    from lucid.schedules.execution import bound_run
+
+    async with async_session() as session:
+        if await bound_run(session, conversation_id):
+            raise APIError(
+                "use_scheduled_conversation_turns",
+                "Stream scheduled answers using the durable chat turns endpoint.",
+                409,
+            )
+
     async def event_stream():
         async for item in stream_message(conversation_id, body.message):
             if item.event == "message_started":

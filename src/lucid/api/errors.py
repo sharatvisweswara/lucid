@@ -29,6 +29,16 @@ def _error_body(code: str, message: str) -> dict:
 def register_error_handlers(app: FastAPI) -> None:
     """Attach handlers so all errors return the JSON error envelope, never HTML."""
     from lucid.ingest.policy import ProcessingPolicyError
+    from lucid.schedules.profiles import ScheduleExecutionError
+
+    @app.exception_handler(ScheduleExecutionError)
+    async def _handle_scheduled_chat(_request: Request, exc: ScheduleExecutionError):
+        message = (
+            "Continue this scheduled conversation using the durable chat turns endpoint."
+            if exc.code == "use_scheduled_conversation_turns"
+            else "This scheduled conversation cannot access its saved evidence or model."
+        )
+        return JSONResponse(status_code=409, content=_error_body(exc.code, message))
 
     @app.exception_handler(ProcessingPolicyError)
     async def _handle_processing_policy(_request: Request, exc: ProcessingPolicyError):

@@ -58,6 +58,7 @@ def main():
         shutil.copy2(ROOT / ".env.example", folder / "configuration-inventory.env.example")
         shutil.copy2(ROOT / "docs/guides/server-release.md", folder / "server-release.md")
         shutil.copy2(ROOT / "docs/guides/plaid-source.md", folder / "plaid-source.md")
+        shutil.copy2(ROOT / "docs/guides/scheduled-ai-jobs.md", folder / "scheduled-ai-jobs.md")
         shutil.copy2(args.backup_script, folder / "backup_restore.py")
         shutil.copy2(args.backup_guide, folder / "backup-restore.md")
         shutil.copy2(args.mcp_launcher, folder / "mcp-stdio.sh")

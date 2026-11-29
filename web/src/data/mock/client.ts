@@ -712,6 +712,7 @@ function createEntityCurationMethods(): EntityCurationMethods {
 }
 
 const baseMockDataClient: DataClient = {
+  schedules: null,
   async bootstrap(): Promise<Bootstrap> {
     await mockDelay();
     return {

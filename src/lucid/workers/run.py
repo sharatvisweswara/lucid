@@ -11,6 +11,9 @@ from lucid.config import settings
 from lucid.logging import setup_logging
 from lucid.workers import app
 
+# Per-stream Plaid queues and the scheduled AI queues have their own workers.
+ORDINARY_QUEUES = ["builtin", "default", "poll", "ingest", "intelligence", "chat"]
+
 
 def main() -> None:
     """Open the procrastinate app and run the worker loop until interrupted."""
@@ -21,6 +24,7 @@ def main() -> None:
         # before the worker loop can run.
         async with app.open_async():
             await app.run_worker_async(
+                queues=ORDINARY_QUEUES,
                 update_heartbeat_interval=settings.worker_heartbeat_seconds,
                 stalled_worker_timeout=settings.worker_stale_seconds,
             )

@@ -29,6 +29,7 @@ import {
   SYSTEM_DARK_THEME_ID,
   SYSTEM_LIGHT_THEME_ID,
 } from "@/theme/theme.registry";
+import { SchedulesPanel } from "@/components/settings/schedules/SchedulesPanel";
 import { ReaderSettings } from "@/components/settings/ReaderSettings";
 
 function streamConfigSummary(stream: Stream): string {
@@ -94,6 +95,7 @@ export function SettingsPage() {
   const sections = [
     { id: "backend", label: "Backend" },
     { id: "sources", label: "Sources" },
+    { id: "schedules", label: "Schedules" },
     { id: "appearance", label: "Appearance" },
     { id: "processing", label: "Processing" },
     { id: "dev", label: "Dev" },
@@ -126,7 +128,8 @@ export function SettingsPage() {
           {sections.map((s) => (
             <button
               key={s.id}
-              onClick={() => patchSearch({ tab: s.id === "backend" ? undefined : s.id })}
+              aria-current={tab === s.id ? "page" : undefined}
+              onClick={() => patchSearch({ tab: s.id === "backend" ? undefined : s.id, schedule: undefined, scheduleView: undefined, run: undefined })}
               className={cn(
                 "shrink-0 rounded-md px-3 py-2 text-left text-body-dense transition-colors",
                 tab === s.id
@@ -228,6 +231,7 @@ export function SettingsPage() {
             </div>
           )}
 
+          {tab === "schedules" && <SchedulesPanel />}
           {tab === "sources" && (
             <div className="max-w-2xl space-y-6">
               <section>

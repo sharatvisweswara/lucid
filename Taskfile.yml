@@ -78,9 +78,14 @@ tasks:
       - uv run lucid {{.CLI_ARGS}}
 
   worker:
-    desc: Start the background worker (stream polling, ingest queue)
+    desc: Start the ordinary background worker (use task worker:scheduled for scheduled AI)
     cmds:
       - uv run lucid-worker
+
+  worker:scheduled:
+    desc: Start the scheduled AI worker alongside task worker for host development
+    cmds:
+      - uv run python -m lucid.workers.scheduled
 
   mcp:
     desc: Run the MCP server
@@ -95,7 +100,7 @@ tasks:
   backend:build:
     desc: Build the backend Docker image
     cmds:
-      - docker compose build api worker migrate
+      - docker compose build api worker scheduled-ai migrate
 
   backend:check-pdf-runtime:
     desc: Build a clean backend image and exercise Docling PDF conversion
@@ -109,15 +114,15 @@ tasks:
       - docker compose run --rm migrate
 
   backend:up:
-    desc: Start the Dockerized backend stack (Postgres + API + worker)
+    desc: Start the Dockerized backend stack (Postgres + API + workers)
     cmds:
-      # depends_on ordering runs postgres (healthy) -> migrate (completed) -> api + worker.
-      - docker compose up -d postgres api worker
+      # depends_on ordering runs postgres (healthy) -> migrate (completed) -> api and both workers.
+      - docker compose up -d postgres api worker scheduled-ai
 
   backend:down:
     desc: Stop the Dockerized backend stack
     cmds:
-      - docker compose stop postgres api worker
+      - docker compose stop postgres api worker scheduled-ai
 
   backend:logs:
     desc: Tail Docker backend logs
@@ -127,10 +132,10 @@ tasks:
   stack:build:
     desc: Build the full Docker stack (backend + web)
     cmds:
-      - docker compose build api worker migrate web
+      - docker compose build api worker scheduled-ai migrate web
 
   stack:up:
-    desc: Start the full Docker stack (Postgres + API + worker + web)
+    desc: Start the full Docker stack (Postgres + API + workers + web)
     cmds:
       - docker compose up -d
 

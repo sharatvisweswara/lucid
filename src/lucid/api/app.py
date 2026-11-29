@@ -23,6 +23,7 @@ from lucid.api.routers import (
     processing,
     quarantine,
     query,
+    schedules,
     streams,
 )
 from lucid.logging import setup_logging
@@ -75,6 +76,7 @@ def create_app() -> FastAPI:
         library,
         documents,
         query,
+        schedules,
         intelligence,
         entities,
         streams,

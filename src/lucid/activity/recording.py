@@ -18,8 +18,8 @@ from lucid.config import settings
 from lucid.db import async_session
 from lucid.models.knowledge import ActivityEvent
 
-STATUSES = {"queued", "running", "succeeded", "failed", "skipped", "interrupted"}
-CATEGORIES = {"sync", "processing"}
+STATUSES = {"queued", "running", "succeeded", "failed", "skipped", "interrupted", "cancelled"}
+CATEGORIES = {"sync", "processing", "scheduled_ai"}
 STAGES = {
     "queue": "Waiting for worker",
     "worker": "Worker started",

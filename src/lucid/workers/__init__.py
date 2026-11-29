@@ -16,6 +16,7 @@ app = procrastinate.App(
         "lucid.workers.intelligence",
         "lucid.workers.chat",
         "lucid.workers.snooze",
+        "lucid.workers.schedules",
         "lucid.workers.associations",
     ],
     worker_defaults={"delete_jobs": "always"},

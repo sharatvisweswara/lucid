@@ -1074,3 +1074,81 @@ class ActivityRun(Base):
     updated_at: Mapped[datetime] = mapped_column(_ts, nullable=False)
     lease_owner: Mapped[str | None] = mapped_column(String(36))
     lease_until: Mapped[datetime | None] = mapped_column(_ts)
+
+
+class AISchedule(Base):
+    __tablename__ = "ai_schedules"
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    revision: Mapped[int] = mapped_column(Integer, default=1)
+    definition: Mapped[dict] = mapped_column(JSONB)
+    enabled: Mapped[bool] = mapped_column(default=True)
+    archived: Mapped[bool] = mapped_column(default=False)
+    next_due_at: Mapped[datetime | None] = mapped_column(_ts, index=True)
+    created_at: Mapped[datetime] = mapped_column(_ts, server_default=func.now())
+
+
+class AIScheduleRevision(Base):
+    __tablename__ = "ai_schedule_revisions"
+    schedule_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("ai_schedules.id"), primary_key=True)
+    revision: Mapped[int] = mapped_column(Integer, primary_key=True)
+    definition: Mapped[dict] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(_ts, server_default=func.now())
+
+
+class ScheduledAIRun(Base):
+    __tablename__ = "scheduled_ai_runs"
+    __table_args__ = (
+        Index(
+            "uq_scheduled_ai_occurrence",
+            "schedule_id",
+            "scheduled_for",
+            unique=True,
+            postgresql_where=text("trigger = 'scheduled'"),
+        ),
+        Index(
+            "uq_scheduled_ai_active",
+            "schedule_id",
+            unique=True,
+            postgresql_where=text("status in ('queued','running')"),
+        ),
+        Index("ix_scheduled_ai_history", "created_at", "id"),
+        Index("ix_scheduled_ai_state", "status", "created_at"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    schedule_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("ai_schedules.id"))
+    revision: Mapped[int | None] = mapped_column(Integer)
+    trigger: Mapped[str] = mapped_column(String(16))
+    status: Mapped[str] = mapped_column(String(16))
+    request_key: Mapped[str | None] = mapped_column(String(128), unique=True)
+    request_hash: Mapped[str | None] = mapped_column(String(64))
+    scheduled_for: Mapped[datetime] = mapped_column(_ts)
+    window_start: Mapped[datetime] = mapped_column(_ts)
+    window_end: Mapped[datetime] = mapped_column(_ts)
+    snapshot: Mapped[dict] = mapped_column(JSONB)
+    manifest: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
+    coverage: Mapped[dict] = mapped_column(JSONB, default=dict)
+    conversation_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("chat_conversations.id"), unique=True
+    )
+    turn_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("chat_turns.id"), unique=True)
+    assistant_message_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("chat_messages.id"))
+    error_code: Mapped[str | None] = mapped_column(String(64))
+    attempt: Mapped[int] = mapped_column(default=0)
+    opened_at: Mapped[datetime | None] = mapped_column(_ts)
+    created_at: Mapped[datetime] = mapped_column(_ts, server_default=func.now())
+
+
+class ScheduledAIAttempt(Base):
+    __tablename__ = "scheduled_ai_attempts"
+    run_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("scheduled_ai_runs.id"), primary_key=True)
+    number: Mapped[int] = mapped_column(Integer, primary_key=True)
+    claim: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), default=uuid.uuid4)
+    status: Mapped[str] = mapped_column(String(16))
+    job_id: Mapped[int | None] = mapped_column(BigInteger)
+    retry_key: Mapped[str | None] = mapped_column(String(128))
+    error_code: Mapped[str | None] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(_ts, server_default=func.now())
+    heartbeat_at: Mapped[datetime | None] = mapped_column(_ts)
+    dispatched_at: Mapped[datetime | None] = mapped_column(_ts)
+    finished_at: Mapped[datetime | None] = mapped_column(_ts)
+    __table_args__ = (UniqueConstraint("run_id", "retry_key"),)

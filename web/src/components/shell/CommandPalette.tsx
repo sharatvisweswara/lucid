@@ -71,6 +71,11 @@ export function CommandPalette({
               ))}
             </Command.Group>
             <Command.Group heading="Actions">
+              {(["Open schedules", "New schedule"] as const).map((label) => <Command.Item key={label} value={label}
+                onSelect={() => run(() => void navigate({ to: "/settings", search: { tab: "schedules", ...(label === "New schedule" && { scheduleView: "new" }) } }))}
+                className="flex cursor-pointer items-center gap-4 rounded-xl p-4 font-label font-bold text-on-surface aria-selected:bg-surface-container">
+                <Icon name="schedule" className="text-base text-secondary" />{label}
+              </Command.Item>)}
               {canArchiveSelected && (
                 <Command.Item
                   value="archive-selected"

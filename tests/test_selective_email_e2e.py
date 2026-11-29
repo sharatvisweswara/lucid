@@ -110,13 +110,17 @@ class StatefulFakeImap:
             for message in self._current().messages
             if message.uid in set(self._uids(uid_set))
         }
-        if spec == "(BODY.PEEK[])":
+        if spec == "(INTERNALDATE BODY.PEEK[])":
             self.body_fetches += 1
             if self.fail_next_body_fetch:
                 self.fail_next_body_fetch = False
                 return SimpleNamespace(result="NO", lines=[])
             message = messages[int(uid_set)]
-            return SimpleNamespace(result="OK", lines=[b"1 FETCH", message.body])
+            envelope = (
+                f'1 FETCH (UID {message.uid} INTERNALDATE "10-Mar-2026 02:15:00 -0700" '
+                f"BODY[] {{{len(message.body)}}}"
+            ).encode()
+            return SimpleNamespace(result="OK", lines=[envelope, message.body])
         if spec == "(UID FLAGS)":
             self.flag_fetches.append((self.selected or "", tuple(sorted(messages))))
             return SimpleNamespace(
@@ -213,9 +217,7 @@ async def _poll_with_fake(stream_id, conn: StatefulFakeImap, indexed: list[str])
 
     attachments = AsyncMock()
     with (
-        patch(
-            "lucid.streams.service.resolve_stream_secret", new=AsyncMock(return_value="secret")
-        ),
+        patch("lucid.streams.service.resolve_stream_secret", new=AsyncMock(return_value="secret")),
         patch("lucid.ingest.streams.imap.connect_imap", new=AsyncMock(return_value=conn)),
         patch(
             "lucid.streams.service.ingest_stream_item",
@@ -279,6 +281,8 @@ async def test_stateful_flag_transition_indexes_once_without_unflagged_body_fetc
     assert document.source_meta is not None
     assert document.source_meta["capture_signal"] == "\\Flagged"
     assert document.source_meta["capture_mailbox"] == "INBOX"
+    assert document.source_meta["received_at"] == "2026-03-10T09:15:00+00:00"
+    assert document.source_meta["received_at_source"] == "imap_internaldate"
     assert "flags" not in document.source_meta
     assert location.flags == ["\\Seen", "\\Flagged"]
 

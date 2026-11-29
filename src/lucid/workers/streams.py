@@ -220,7 +220,7 @@ async def ingest_email_message(
 
     try:
         await conn.select(mailbox)
-        fetch_resp = await conn.uid("FETCH", str(uid), "(BODY.PEEK[])")
+        fetch_resp = await conn.uid("FETCH", str(uid), "(INTERNALDATE BODY.PEEK[])")
         if fetch_resp.result != "OK" or len(fetch_resp.lines) < 2:
             outcome(failed=True)
             log.error(
@@ -245,6 +245,9 @@ async def ingest_email_message(
             uid=uid,
             uidvalidity=uidvalidity,
         )
+        from lucid.ingest.streams.imap import receipt_metadata
+
+        acquired.meta.update(receipt_metadata(fetch_resp.lines, uid))
         external_id: str = acquired.meta["external_id"]
 
         doc_id = await ingest_stream_item(acquired, "email", sid, external_id)

@@ -507,11 +507,36 @@ def _selected_uidvalidity_and_exists(response, mailbox: str) -> tuple[int, int]:
     return server_uidvalidity, exists_count
 
 
+def receipt_metadata(lines, uid: int) -> dict:
+    """Read INTERNALDATE only from the server's FETCH envelope, never the MIME literal."""
+    from datetime import UTC, datetime
+
+    if not lines or not isinstance(lines[0], (bytes, bytearray)):
+        return {}
+    envelope = bytes(lines[0])
+    match = re.search(
+        rb'(?i)\bINTERNALDATE "([ 0-9]{2}-[A-Za-z]{3}-[0-9]{4} [0-9:]{8} [+-][0-9]{4})"', envelope
+    )
+    returned_uid = re.search(rb"(?i)\bUID ([0-9]+)\b", envelope)
+    if not match or (returned_uid and int(returned_uid[1]) != uid):
+        return {}
+    try:
+        instant = datetime.strptime(match[1].decode("ascii").strip(), "%d-%b-%Y %H:%M:%S %z")
+    except ValueError:
+        return {}
+    return {
+        "received_at": instant.astimezone(UTC).isoformat(timespec="seconds"),
+        "received_at_source": "imap_internaldate",
+    }
+
+
 async def fetch_imap_message_body(
     conn,
     mailbox: str,
     uidvalidity: int,
     uid: int,
+    *,
+    metadata: dict | None = None,
 ) -> bytes:
     """Fetch one claimed RFC822 message without changing its ``\\Seen`` flag.
 
@@ -534,12 +559,14 @@ async def fetch_imap_message_body(
             f"({uidvalidity} -> {selected_uidvalidity})"
         )
 
-    fetched = await conn.uid("FETCH", str(uid), "(BODY.PEEK[])")
+    fetched = await conn.uid("FETCH", str(uid), "(INTERNALDATE BODY.PEEK[])")
     if fetched.result != "OK" or len(fetched.lines) < 2:
         raise RuntimeError("IMAP body fetch failed")
     raw_rfc822 = fetched.lines[1]
     if not isinstance(raw_rfc822, (bytes, bytearray)):
         raise RuntimeError("IMAP body fetch returned an unexpected payload")
+    if metadata is not None:
+        metadata.update(receipt_metadata(fetched.lines, uid))
     return bytes(raw_rfc822)
 
 

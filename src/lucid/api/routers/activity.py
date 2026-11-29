@@ -14,8 +14,10 @@ async def get_activity(
     limit: int = Query(50, ge=1, le=100),
     before: str | None = None,
     run_id: str | None = Query(None, max_length=100),
-    category: Literal["sync", "processing"] | None = None,
-    status: Literal["queued", "running", "succeeded", "failed", "skipped", "interrupted"]
+    category: Literal["sync", "processing", "scheduled_ai"] | None = None,
+    status: Literal[
+        "queued", "running", "succeeded", "failed", "skipped", "interrupted", "cancelled"
+    ]
     | None = None,
 ) -> dict:
     try:
