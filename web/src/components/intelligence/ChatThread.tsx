@@ -96,6 +96,14 @@ export function ChatThread({
                 </div>
               )}
             </div>
+            {m.tool_trace?.some((entry) => entry.scheduled_read) && (
+              <details className="mt-3 rounded border border-border px-3 py-2 text-caption">
+                <summary className="cursor-pointer font-semibold">Read operations</summary>
+                <ol className="mt-2 list-decimal space-y-1 pl-5">{m.tool_trace.filter((entry) => entry.scheduled_read).map((entry,i) => (
+                  <li key={i}>{entry.tool_name.replaceAll("_", " ")} · {entry.ok === false ? "Unavailable" : `${entry.returned_document_ids.length} ${entry.returned_document_ids.length === 1 ? "record" : "records"} returned`}</li>
+                ))}</ol>
+              </details>
+            )}
             {m.citations && m.citations.length > 0 && (
               <FoundationalSources
                 citations={m.citations}

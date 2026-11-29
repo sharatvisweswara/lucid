@@ -345,14 +345,35 @@ async def run_scheduled_followup(context, turn_id: str) -> None:
             await finalize_cancelled(ident, expected_attempt=attempt)
             raise ChatTurnConflict("Scheduled follow-up no longer owns its turn.")
 
+    async def persist_scope(manifest):
+        from lucid.models.knowledge import ChatTurn, ScheduledAIRun
+
+        async with async_session() as session, session.begin():
+            turn = await session.get(ChatTurn, ident, with_for_update=True)
+            if not turn or turn.status != "running" or turn.attempt != attempt:
+                raise ChatTurnConflict("Scheduled follow-up no longer owns its turn.")
+            parent = await session.get(ScheduledAIRun, run.id, with_for_update=True)
+            parent.manifest = manifest
+
     try:
         async with async_session() as session:
             run = await bound_run(session, execution.turn.conversation_id)
         seconds = max(0, (execution.turn.deadline_at - datetime.now(UTC)).total_seconds())
         async with asyncio.timeout(seconds):
-            text, citations, _coverage = await answer_followup(run, execution.transcript, dispatch)
+            if run.manifest and run.manifest.get("read_protocol") == 2:
+                text, citations, coverage = await answer_followup(
+                    run, execution.transcript, dispatch, persist_scope
+                )
+            else:
+                text, citations, coverage = await answer_followup(
+                    run, execution.transcript, dispatch
+                )
         await complete_turn(
-            ident, expected_attempt=attempt, content=text, citations=citations, tool_trace=[]
+            ident,
+            expected_attempt=attempt,
+            content=text,
+            citations=citations,
+            tool_trace=coverage.get("_tool_trace", []),
         )
     except asyncio.CancelledError:
         with contextlib.suppress(ChatTurnConflict):

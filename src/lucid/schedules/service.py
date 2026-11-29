@@ -90,11 +90,14 @@ async def definition_snapshot(s, body):
     if not wanted <= valid:
         fail("invalid_account", "Select accounts from the chosen sources.", 422)
     basis = body.scope.time_basis
-    if basis != "posted" and (wanted or any(row["kind"] == "plaid" for row in rows)):
+    if basis not in {"posted", "source"} and (
+        wanted or any(row["kind"] == "plaid" for row in rows)
+    ):
         fail("invalid_scope", "Select posting dates and accounts for Plaid transactions.", 422)
-    if basis == "posted" and any(
-        row["kind"] != "plaid" or not any(a["id"] in wanted for a in row["accounts"])
+    if (basis == "posted" and any(row["kind"] != "plaid" for row in rows)) or any(
+        not any(a["id"] in wanted for a in row["accounts"])
         for row in rows
+        if row["kind"] == "plaid"
     ):
         fail(
             "invalid_scope", "Posting dates require selected Plaid accounts for each source.", 422
@@ -218,7 +221,7 @@ async def new_run(
         scheduled_for=when,
         window_start=start,
         window_end=end,
-        snapshot=snapshot,
+        snapshot={**snapshot, "read_protocol": 2},
         request_key=key,
         request_hash=digest,
         status="skipped" if skipped else "queued",

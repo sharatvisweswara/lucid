@@ -27,6 +27,13 @@ function resultLabel(run: ScheduleRun) {
 }
 function reason(code: string) {
   const reasons: Record<string, string> = {
+    model_tool_request_rejected: "The model endpoint rejected this tool-calling request. Check its support for Chat Completions tools.",
+    evidence_budget_exceeded: "This conversation reached its saved evidence limit. Use a new run with a narrower question.",
+    tool_call_limit: "The model exhausted its read-operation limit before it could finish.",
+    model_did_not_read_sources: "This model did not use Lucid’s read tools. Choose a model that supports tool calls.",
+    evidence_scope_changed: "A source, account, or previously read record changed. Start a new run to use the current library.",
+    invalid_model_citation: "The model cited evidence it did not read. Review or retry the run.",
+    missing_model_citations: "The model returned findings without citing the records it read.",
     model_unavailable: "The chosen model is unavailable. Check its backend configuration.",
     profile_unavailable: "The selected model profile is unavailable.",
     provider_timeout: "The model timed out.",
@@ -75,6 +82,7 @@ export function ScheduleRunDetail({
   const counts = [
     ["Eligible records", coverage.eligible_count],
     ["Records reviewed", coverage.reviewed_count],
+    ["Read operations", coverage.tool_calls],
     ["Missed occurrences", coverage.skipped_count],
     ["Stale sources", coverage.stale_sources],
     ["Sources with incomplete history", coverage.incomplete_sources],

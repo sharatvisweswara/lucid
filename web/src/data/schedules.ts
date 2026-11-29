@@ -1,4 +1,4 @@
-export type ScheduleBasis = "captured" | "received" | "posted";
+export type ScheduleBasis = "captured" | "received" | "posted" | "source";
 export interface ScheduleDefinition {
   name: string;
   prompt: string;

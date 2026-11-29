@@ -1,6 +1,7 @@
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import { expect, test } from "playwright/test";
+import type { ChatMessage } from "../src/data/types";
 import type { Schedule, ScheduleDefinition, ScheduleRun } from "../src/data/schedules";
 
 const times = ["2026-11-01T08:30:00Z", "2026-11-08T09:30:00Z", "2026-11-15T09:30:00Z"];
@@ -49,11 +50,12 @@ for (const appearance of ["light", "dark"] as const)
     let acceptedRevision: string | undefined;
     const keys: string[] = [];
     const capabilities = { triage: true, handled_state: true, dev_streams: false, graph_viz: false };
-    const messages = [
+    const messages: ChatMessage[] = [
       {
         id: "answer",
         role: "assistant",
         content: "The fixture email sets a Friday deadline.",
+        tool_trace: [{ scheduled_read: true, ok: true, tool_name: "search_records", arguments: {}, returned_document_ids: ["fixture-doc"] }],
         status: "ready",
       },
     ];
@@ -238,6 +240,14 @@ for (const appearance of ["light", "dark"] as const)
     await page.goto("/settings?tab=schedules");
     await expect(page.getByRole("heading", { name: "Schedules", exact: true })).toBeVisible();
     await page.getByRole("button", { name: "New schedule", exact: true }).click();
+    await page.getByRole("button", { name: "Compare receipts and postings" }).click();
+    await expect(page.getByLabel("Date used")).toHaveValue("source");
+    await page.getByRole("checkbox", { name: "Fixture mailbox" }).check();
+    await page.getByRole("checkbox", { name: "Fixture credit union" }).check();
+    await expect(page.getByRole("button", { name: "Test run" })).toBeDisabled();
+    await page.getByRole("checkbox", { name: "Checking", exact: true }).check();
+    await expect(page.getByRole("button", { name: "Test run" })).toBeEnabled();
+    await expect(page.getByRole("option", { name: /Hosted chat/ })).toHaveJSProperty("disabled", true);
     await page.getByRole("button", { name: "Transactions to review", exact: true }).click();
     await expect(page.getByRole("option", { name: /Hosted chat/ })).toHaveJSProperty("disabled", true);
     await expect(page.getByRole("button", { name: "Save schedule" })).toBeDisabled();
@@ -298,6 +308,8 @@ for (const appearance of ["light", "dark"] as const)
     await page.getByRole("link", { name: "Open chat" }).click();
     await expect(page).toHaveURL(/mode=chat.*session=existing-thread/);
     await expect(page.getByText("The fixture email sets a Friday deadline.")).toBeVisible();
+    await page.getByText("Read operations", {exact:true}).click();
+    await expect(page.getByText("search records · 1 record returned")).toBeVisible();
     await page.getByPlaceholder("Message your corpus…").fill("Which message?");
     await page.getByPlaceholder("Message your corpus…").press("Enter");
     await expect(page.getByText("The request is in the fixture message.")).toBeVisible();

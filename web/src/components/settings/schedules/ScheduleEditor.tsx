@@ -29,6 +29,11 @@ const examples = {
     window: "previous_day",
     basis: "received",
   },
+  receipts: {
+    name: "Receipts and bank postings",
+    prompt: "Compare receipts in the selected mailboxes with posted transactions from the selected accounts. Cite both sides of each likely match and explain any unresolved differences.",
+    cron: "0 8 * * 1", window: "previous_week", basis: "source",
+  },
   finance: {
     name: "Transactions to review",
     prompt:
@@ -44,6 +49,7 @@ function toggleId(ids: string[], id: string) {
 }
 
 function supportsBasis(source: ScheduleSource, basis: ScheduleBasis) {
+  if (basis === "source") return true;
   return basis === "captured"
     ? source.kind !== "plaid"
     : basis === "received"
@@ -100,8 +106,7 @@ export function ScheduleEditor({ api, schedule, sources, profiles, defaultProfil
   const profileAllowed =
     chosenProfile?.available && (chosenProfile.local || (!requiresLocal && draft.allow_hosted));
   const allAccountsSelected =
-    draft.scope.time_basis !== "posted" ||
-    selectedSources.every((s) => s.accounts.some((a) => draft.scope.account_ids.includes(a.id)));
+    selectedSources.filter((s) => s.kind === "plaid").every((s) => s.accounts.some((a) => draft.scope.account_ids.includes(a.id)));
   const allSourcesAvailable =
     selectedSources.length === draft.scope.stream_ids.length &&
     selectedSources.every((s) => supportsBasis(s, draft.scope.time_basis));
@@ -155,7 +160,7 @@ export function ScheduleEditor({ api, schedule, sources, profiles, defaultProfil
       time_basis: basis,
       stream_ids: remaining.map((s) => s.id),
       account_ids:
-        basis === "posted"
+        (basis === "posted" || basis === "source")
           ? draft.scope.account_ids.filter((id) => remaining.some((s) => s.accounts.some((a) => a.id === id)))
           : [],
     });
@@ -235,6 +240,7 @@ export function ScheduleEditor({ api, schedule, sources, profiles, defaultProfil
             <Button type="button" size="sm" variant="outline" onClick={() => applyExample("finance")}>
               Transactions to review
             </Button>
+            <Button type="button" size="sm" variant="outline" onClick={() => applyExample("receipts")}>Compare receipts and postings</Button>
           </div>
         )}
         <label className={label}>
@@ -283,6 +289,7 @@ export function ScheduleEditor({ api, schedule, sources, profiles, defaultProfil
                 <option value="captured">Captured by Lucid</option>
                 <option value="received">Email received</option>
                 <option value="posted">Transaction posted</option>
+                <option value="source">Date by source · combine sources</option>
               </select>
             </label>
           </div>
@@ -302,7 +309,7 @@ export function ScheduleEditor({ api, schedule, sources, profiles, defaultProfil
                     {!s.enabled && <small className="ml-2 text-muted-foreground">Sync paused</small>}
                   </span>
                 </label>
-                {draft.scope.time_basis === "posted" && draft.scope.stream_ids.includes(s.id) && (
+                {s.kind === "plaid" && draft.scope.stream_ids.includes(s.id) && (
                   <fieldset className="mb-2 ml-5 border-l border-border pl-3">
                     <legend className={muted}>Accounts at {s.title}</legend>
                     {s.accounts.length ? (
@@ -337,7 +344,7 @@ export function ScheduleEditor({ api, schedule, sources, profiles, defaultProfil
               </p>
             )}
             <p className={muted}>
-              {draft.scope.time_basis === "posted"
+              {draft.scope.time_basis === "source" ? "Email uses verified receipt time, bank transactions use posting date, and other sources use capture time. Select the bank accounts Lucid may read." : draft.scope.time_basis === "posted"
                 ? "Choose at least one imported account at each selected bank."
                 : "Only records already captured in Lucid are included."}
             </p>

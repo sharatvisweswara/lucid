@@ -67,7 +67,7 @@ async def change(s, r, a, status, *, code=None, result=None):
             answer, citations, coverage = result
             msg.content = turn.assistant_draft = answer
             msg.citations = citations
-            msg.tool_trace = []
+            msg.tool_trace = coverage.pop("_tool_trace", [])
             r.coverage = coverage
             convo.preview = " ".join(answer.split())[:160]
         msg.status = "ready" if status == "succeeded" else turn.status
@@ -153,14 +153,26 @@ async def execute(id, number, job_id):
     async def persist_manifest(new):
         async with async_session() as s, s.begin():
             r, _ = await owned(s, id, number, claim)
-            if r.manifest is None:
+            if r.manifest is None or new.get("read_protocol") == 2:
                 r.manifest = new
+                if trace := new.get("current_tool_trace"):
+                    message = await s.get(ChatMessage, r.assistant_message_id)
+                    message.tool_trace = trace
+                    returned = {i for event in trace for i in event["returned_document_ids"]}
+                    r.coverage = {
+                        **new.get("coverage", {}),
+                        "tool_calls": len(trace),
+                        "reviewed_count": len(returned),
+                        "partial": True,
+                    }
             return r.manifest
 
     async def mark_dispatched():
         async with async_session() as s, s.begin():
             r, a = await owned(s, id, number, claim)
             if a.dispatched_at is not None:
+                if r.snapshot.get("read_protocol") == 2:
+                    return
                 raise LostClaim
             if r.manifest is None:
                 raise ValueError("An evidence manifest is required before inference.")
