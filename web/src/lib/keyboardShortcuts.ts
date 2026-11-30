@@ -21,6 +21,11 @@ export const GO_TO_ROUTES = {
 } as const;
 
 export const KEYBOARD_SHORTCUTS = {
+  goBack: {
+    id: "go-back",
+    label: "Command+[ (macOS) / Alt+Left (Windows/Linux)",
+    description: "Go back",
+  },
   commandPalette: {
     id: "command-palette",
     label: "/ or Cmd+K or Ctrl+K",
@@ -96,6 +101,7 @@ export const KEYBOARD_HELP_SECTIONS = [
   {
     title: "Everywhere",
     items: [
+      KEYBOARD_SHORTCUTS.goBack,
       KEYBOARD_SHORTCUTS.commandPalette,
       KEYBOARD_SHORTCUTS.goTo,
       KEYBOARD_SHORTCUTS.dismiss,
@@ -129,4 +135,11 @@ export function matchesShortcut(
       return true;
     }) ?? false
   );
+}
+
+export function matchesGoBack(event: KeyboardEvent, mac: boolean) {
+  if (event.ctrlKey || event.shiftKey) return false;
+  return mac
+    ? event.metaKey && !event.altKey && event.key === "["
+    : event.altKey && !event.metaKey && event.key === "ArrowLeft";
 }

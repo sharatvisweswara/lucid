@@ -9,6 +9,7 @@ export function useSelectedId(): string | null {
 export function useSetSelectedId() {
   const patchSearch = usePatchSearch();
   return (id: string | null) => {
-    patchSearch({ selected: id ?? undefined }, { replace: true });
+    // Selection is an in-app location: preserve it for Back/Forward traversal.
+    patchSearch({ selected: id ?? undefined });
   };
 }

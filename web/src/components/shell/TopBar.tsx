@@ -1,4 +1,5 @@
 import { Link, useRouterState, useSearch } from "@tanstack/react-router";
+import { GoBackButton } from "./GoBackButton";
 import { ActivityIndicator } from "@/components/activity/ActivityIndicator";
 import { Icon } from "@/components/ui/icon";
 import { useInbox, useStreams } from "@/data/hooks";
@@ -41,7 +42,8 @@ export function TopBar({ title, onOpenCommandCenter }: TopBarProps) {
 
   return (
     <header className="sticky top-0 z-50 flex h-14 shrink-0 items-center justify-between border-b border-outline-variant bg-surface px-3 sm:px-gutter">
-      <div className="flex min-w-0 items-center gap-8">
+      <div className="flex min-w-0 items-center gap-3 sm:gap-8">
+        <GoBackButton />
         <div className="min-w-0">
           {!inboxMode && (
             <h1 className="truncate font-display text-xl font-bold tracking-tight text-primary">{title}</h1>
