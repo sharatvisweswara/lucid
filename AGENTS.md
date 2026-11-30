@@ -17,7 +17,7 @@ The full product vision is in `docs/vision.md`.
 - **Graph strategy**: GraphRAG-lite in Postgres (entities and typed relationships stored as relational data, no separate graph DB)
 - **Processing model**: Async background workers via procrastinate (Postgres-backed task queue)
 - **DB driver**: psycopg (v3), used by both SQLAlchemy and procrastinate
-- **AI models**: Local-first via Ollama (OpenAI-compatible API), with OpenRouter for expensive tasks. No direct OpenAI/Anthropic API key dependency.
+- **AI models**: Local-first via Ollama (OpenAI-compatible API), with optional OpenRouter or OpenAI providers. Financial evidence requires local processing.
 - **Document parsing**: Docling (PDF, DOCX, XLSX, HTML, images) + trafilatura (web content extraction for URLs)
 
 ## Key Components
@@ -61,7 +61,7 @@ All common commands are in `Taskfile.yml` and run via `task <name>`. Key ones:
 | Format code | `task format` |
 | Start database | `task db:up` |
 | Apply migrations | `task migrate` |
-| New migration | `task migrate:new -- "description"` |
+| New migration | `task db:migrate:new -- "description"` |
 | Reset database | `task db:reset` |
 | Run CLI | `task cli` |
 | Run MCP server | `task mcp` |

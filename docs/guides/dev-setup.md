@@ -111,9 +111,9 @@ task test:db
 | `task format` | Format code |
 | `task db:up` | Start local Docker Postgres |
 | `task db:reset` | Delete the local Docker Postgres volume |
-| `task backend:up` | Start Docker Postgres + API + worker |
+| `task backend:up` | Start Docker Postgres + API + ordinary and scheduled workers |
 | `task backend:down` | Stop the Docker backend stack |
-| `task stack:up` | Start Docker Postgres + API + worker + web |
+| `task stack:up` | Start Docker Postgres + API + workers + web |
 | `task stack:down` | Stop the full Docker stack |
 | `task db:migrate` | Apply migrations to the current `DATABASE_URL` |
 | `task backend:migrate` | Apply migrations through Docker Compose |
@@ -121,6 +121,8 @@ task test:db
 | `task cli` | Run the Lucid CLI |
 | `task web:dev` | Run the web frontend |
 | `task desktop:dev` | Run the Tauri desktop client |
+| `task worker` | Run the ordinary host worker, including Understanding |
+| `task worker:scheduled` | Run the scheduled AI worker alongside the ordinary host worker |
 | `task mcp` | Run the MCP server |
 
 ## Code Layout

@@ -1,6 +1,16 @@
 # CLI Reference
 
-Entry point: `lucid` (or `task cli` during development).
+Entry point: `lucid` (or `task cli` during development). Start the backend first,
+then configure the CLI with its trusted origin before running API-backed commands:
+
+```sh
+lucid endpoint set http://127.0.0.1:8000
+lucid endpoint show
+lucid endpoint test
+```
+
+Use the actual trusted backend origin if it differs. `set` verifies and saves it;
+`test` checks connectivity without changing the saved setting.
 
 ---
 

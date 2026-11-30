@@ -7,7 +7,7 @@ a web app, desktop client, CLI, or MCP-compatible AI client.
 
 Local-first means you control the backend, database, and model endpoints. Run
 everything on one machine or connect clients to your own private server. Local
-inference uses Ollama; OpenRouter is an explicit optional provider.
+inference uses Ollama; OpenRouter and OpenAI are optional hosted providers.
 
 ## What you can do
 
@@ -22,27 +22,40 @@ inference uses Ollama; OpenRouter is an explicit optional provider.
 - Use the same corpus through the web UI, Tauri desktop app, HTTP CLI, and MCP
   tools.
 
-Additional connectors and optional document-understanding features have their
-own setup requirements. See the [roadmap](docs/roadmap.md) for current status
+Document Understanding is always required: captured inputs remain processing
+until their current analysis and summary are complete. A complete result may
+have no findings. See the [Understanding guide](docs/guides/document-understanding.md)
+for model setup, progress and retry. See the [roadmap](docs/roadmap.md) for current status
 and the [product vision](docs/vision.md) for the longer-term direction.
+
+In **Settings → Models & providers**, General models serve chat and summaries,
+Decision controls classification, and Extraction covers both structured objects
+and verified entity extraction. Verified entity extraction recognizes and checks
+mentions for the graph; the former standalone General extractor has been removed.
+Mentions are document-local unless an explicit alias or unambiguous curated
+identity matches. A generated same-topic link needs two shared entity IDs and is
+a navigation signal to review against the sources.
 
 ## Quick start
 
 Run these commands from the repository root. The containerized path needs
-Docker with Compose **2.24.4 or newer** and a running Ollama server; host Python
-and Node.js are optional for this path.
+Docker with Compose **2.24.4 or newer**, Python 3 for model preparation, and a
+running Ollama server. Node.js is optional for this path.
 
 Pull the default local models:
 
 ```sh
 ollama pull nomic-embed-text
 ollama pull llama3.2:3b
+ollama pull tev1:0.8b-mxfp8
+ollama pull numind/nuextract3:Q4_K_M
+python3 scripts/prepare-understanding.py --base-url http://127.0.0.1:11434
 ```
 
 Build the services and provision the private configuration:
 
 ```sh
-docker compose build api worker migrate web
+docker compose build api worker scheduled-ai migrate web
 scripts/docker/setup.sh
 ```
 
@@ -61,7 +74,7 @@ docker compose up -d
 ```
 
 Startup brings up Postgres, applies the database and task-queue migrations, and
-starts the API, worker, and web client. Open **http://127.0.0.1:4173** and select
+starts the API, ordinary and scheduled workers, and web client. Open **http://127.0.0.1:4173** and select
 **http://127.0.0.1:8000** as the backend origin during onboarding.
 
 ```sh

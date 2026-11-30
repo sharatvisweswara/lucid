@@ -146,52 +146,15 @@ version (3.8.1):
 
 ## Scheduling and the worker
 
-Streams require a running background worker; the synchronous `asyncio.run` path
-the CLI uses for manual ingestion isn't enough because nothing would trigger
-polls. The model:
-
-- A periodic task (the "scheduler tick"), declared with `@app.periodic`, runs on
-  a cron interval, lists enabled feeds whose next poll is due, and enqueues one
-  poll job per feed onto the `poll` queue.
-- Each poll job is independent and isolated. A feed that errors or hangs fails
-  its own job and increments its failure counter; it doesn't block other feeds
-  or the scheduler.
-- Polls enqueue per-item ingest work onto the `ingest` queue. Because
-  `ingest_and_process` already commits per document, a feed that yields ten new
-  items produces ten independent units of work, and a failure on one item doesn't
-  roll back the others.
-
-The new periodic and poll tasks live alongside `process_url` and friends in the
-`lucid.workers` package (already covered by the app's `import_paths`).
-
-### Queue topology and local-model concurrency
-
-Enrichment runs against a local LLM, so only one document may be enriched at a
-time. Polling, by contrast, is cheap network I/O and benefits from running many
-feeds at once. Those two needs are split across two queues:
-
-| Queue | Work | Worker concurrency |
-|---|---|---|
-| `poll` | Scheduler tick + per-feed fetch/parse/discover; enqueues ingest jobs | `> 1` (parallel polling) |
-| `ingest` | Per-item embed / summarize / extract against the local LLM | `1` (serialized at the model) |
-
-Concurrency in Procrastinate is per-worker, not per-queue, so this maps to two
-worker processes: one started with `queues=["poll"]` at higher concurrency, one
-with `queues=["ingest"]` at `concurrency=1`. The `ingest` worker's single slot
-(`WORKER_CONCURRENCY = 1`, enforced by a semaphore) is the mechanism that
-guarantees one document through the LLM at a time. To keep operations simple
-early on, both queues can be served by a single `concurrency=1` worker; that
-preserves correctness but serializes polling, and is the easy first step before
-splitting the workers.
-
-> **Note — manual ingestion bypasses this.** The CLI and MCP `ingest_*` paths
-> don't go through the queue today; they call `ingest_and_process` in-process and
-> synchronously. Two concurrent manual ingests, or a manual ingest overlapping a
-> stream poll, can run more than one document against the local LLM at once and
-> potentially violate the single-document limit. This isn't being addressed now:
-> manual CLI/MCP ingestion is rare and the streams design is the priority. The
-> eventual fix is to route manual ingestion through the `ingest` queue so every
-> path shares the one worker slot, but it's out of scope for this milestone.
+The ordinary worker runs the periodic stream scheduler and serves the `poll`,
+`ingest` and `understanding` queues alongside its other ordinary queues. The
+scheduler checks enabled streams for due polls and uses a per-stream queueing
+lock; individual adapters maintain their own cursors and failure policies.
+Captured documents remain processing until required Understanding completes.
+The CLI talks to the backend API, and manual input does not imply that background
+Understanding has completed. Plaid scoped workers and the scheduled AI worker
+have separate queues. See [source setup](../guides/source-setup.md) and
+[the pipeline](pipeline.md) for current operation and recovery.
 
 ## Integration with existing features
 

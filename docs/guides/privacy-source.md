@@ -1,9 +1,9 @@
 # Privacy read-only source
 
 Privacy is a source adapter on the ordinary stream worker and document pipeline.
-It imports payment evidence, not a bank ledger. Plaid ingestion, transaction ↔
-email matching, transfers, totals and automatic financial confirmation are
-separate work.
+It imports payment evidence, not a bank ledger. Plaid is a separate bank source;
+transaction ↔ email matching, transfers, totals and automatic financial
+confirmation are separate work.
 
 ## Connect
 
@@ -53,7 +53,9 @@ Secret encryption protects credentials, not the whole corpus.
 
 ## Sync and processing
 
-The ordinary scheduler polls every five minutes. Each poll reads at most one
+The ordinary scheduler checks due streams every minute. New Privacy streams default
+to a five-minute interval; settings, queue availability and provider backoff affect
+actual timing. Each poll reads at most one
 10-record card page and one 10-record transaction page. Responses are capped at
 1 MiB, individual HTTP calls at 20 seconds, and the entire poll at 600 seconds.
 Setup has the shared 15-second deadline. Pages and processing are sequential;

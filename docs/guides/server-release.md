@@ -2,15 +2,12 @@
 
 # Preparing and installing a private server bundle
 
-This is the D3 **preparation** contract. No Lucid images or release tags were
-published by this work. The selected first server is the current Apple M4 Mac running linux/arm64
-containers; publication is private GHCR under personal sharatvisweswara only.
-Remote package permissions and released-artifact acceptance still need verification. The bundle is
+This guide covers preparing and installing a source-free server bundle. Verify
+package permissions and acceptance for the exact release before installation. The bundle is
 for one trusted operator on one trusted server, using an existing private model
 endpoint. It contains no Ollama, accelerator stack, application login, or public
 reverse proxy. The bundle includes the fixed MCP stdio launcher; its remote
-transport/client contract is documented in the
-[MCP guide](https://github.com/sharatvisweswara/lucid/blob/c4a46f7bf90165d80412e66851b52771eea7cfd5/docs/guides/mcp.md).
+transport/client contract is documented in the MCP guide in the source repository.
 
 ## What is prepared
 
@@ -25,6 +22,7 @@ The source definitions live in `deploy/`; the isolated install artifact contains
 | `configuration-inventory.env.example` | Full backend inventory copied from the source version's `.env.example`. Add optional settings to `operator.env` as needed. |
 | `backup_restore.py`, `backup-restore.md` | Unmodified D4 backup/isolated restore baseline; requires host Python 3.11+ without pip packages. |
 | `plaid-source.md` | Optional bank-connection settings, account selection and recovery. |
+| `scheduled-ai-jobs.md` | Scheduled jobs, source discovery, model and privacy guidance. |
 | `server-release.md`, `SHA256SUMS` | This guide and payload integrity checks. |
 
 Backend and web images are separate. The web runtime is nginx serving compiled
@@ -32,14 +30,12 @@ assets and SPA routes on container port 4173; it contains no npm, Python backend
 operator env, or connector credentials. The Python dependency lock retains the
 CPU-only Linux torch index. GPU compatibility and throughput are not established.
 
-The M4 frozen web build exposed npm advisories. Compatible locked updates remove
-all high/critical findings from the omit-dev audit, while one low build-tool
-finding and dev/test advisories remain; the final nginx runtime has no Node/npm
-or test runner. This is not a zero-audit or security-clean claim. See the
-[M4 evidence and dependency triage](../history/server-m4-release-build-2026-11-15.md)
-for exact findings, emitted-bundle checks, and the deferred Vitest major migration.
-
 ## Before enabling publication
+
+The current publication preflight requires the source repository itself to be
+private as well as the GHCR packages. It fails for a public repository; making
+packages private alone does not satisfy that check. Review and update the release
+policy and workflow before using it with a public repository.
 
 The selected packages are **ghcr.io/sharatvisweswara/lucid-backend** and
 **ghcr.io/sharatvisweswara/lucid-web**, associated with the private personal
@@ -133,81 +129,19 @@ or a non-executable MCP launcher. `--mcp-launcher` can select a verified launche
 from another integrated source tree; by default it uses `scripts/mcp-stdio.sh`.
 It packages existing images; it neither builds nor publishes them.
 
-## Bounded package metadata diagnosis
-
-Two publication attempts stopped before builds on HTTP 400 from the personal
-package-list endpoint. One read-only diagnostic run then observed HTTP 400
-`Invalid argument.` for all five namespace-list variants (defaults, page30,
-page100, newest documented API version and authenticated-user list), while the
-direct selected backend request returned 404 `Package not found.`. These are
-observations from run 43703655330, not a categorical claim about GitHub tokens;
-none established package absence or successful metadata access. See the exact
-[M4 evidence matrix](../history/server-m4-release-build-2026-11-15.md).
-
-The separate `.github/workflows/package-access-diagnostics.yml` is manual-only,
-read-only and guarded to the personal owner/private repository and exact reviewed
-source SHA. It has no image build, login or publication path. It can now use the
-optional `LUCID_PACKAGE_READ_TOKEN` for its same six fixed package probes,
-while GH_TOKEN remains the job token for the private-repository guard. The report
-labels the credential mode without its value. Output remains bounded/redacted;
-single-page results never prove complete inventory or package absence. All
-production owner/private/version/source and pre/post-publication checks remain
-required, and a diagnostic 404 is still a failure.
-
-### Human credential setup after local review
-
-The local checks are complete; successful personal metadata access and private
-pull authentication are still pending. Create a **personal classic PAT with
-only `read:packages`** for `sharatvisweswara`. Do not grant `repo`, `write:packages`
-or `delete:packages`; private repository identity and registry writes continue
-using the existing repository/job credentials. GitHub documents the
-[classic package-read scope and registry authentication](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry#authenticating-to-the-container-registry).
-
-When the coordinator requests this human setup, enter the token directly into
-the interactive prompts for these commands, never into chat or a command-line
-argument containing the token:
-
-```sh
-gh secret set LUCID_PACKAGE_READ_TOKEN --repo sharatvisweswara/lucid
-docker login ghcr.io -u sharatvisweswara
-```
-
-The [GitHub CLI secret command](https://cli.github.com/manual/gh_secret_set)
-sets only the named personal repository secret; the CLI's existing authorization
-is separate from the read-only PAT value being stored. At Docker's password
-prompt, enter a classic package-read PAT rather than the account password;
-[Docker documents this interactive login](https://docs.docker.com/reference/cli/docker/login/).
-Use normal credential storage. Do not extract or reuse existing Docker auth,
-print Docker config/credential-helper output, log token values, or increase token
-scopes to work around a failure. No secret or Docker login has been configured
-by this code change. If setup is deferred, retain the validated local images and
-leave publication blocked; there is no automatic credential acquisition.
-
-After human setup, the coordinator can review/dispatch the read-only diagnostic
-at an exact reviewed SHA to verify split routing without publishing. A successful
-metadata credential still does not establish collision-free/private publication,
-private pulls or desktop/upgrade acceptance; those checks remain separate.
-
 ## Install without a development toolchain
 
 The operator host needs a Docker-compatible container API, Docker CLI,
-Compose v2.24.4+, POSIX shell, standard Unix utilities and SSH. The actual
-2026-11-15 M4 profile is macOS 26.5.1 arm64, Docker CLI 28.1.1 and Compose 2.35.1
-using context `default`, connected to **Podman Engine 6.0.2** on Fedora 44 arm64
-(kernel 7.1.3-200.fc44.aarch64), with four vCPUs and about 9.7 GiB RAM. BuildKit
-built the Dockerfiles; Podman's Docker-compatible API ran the containers. This
-bounded configured profile passed local bundle checks; this record does not
-establish Docker Desktop runtime acceptance. No engine/context switch is needed. Python, npm, uv and compilers are
+Compose v2.24.4+, POSIX shell, standard Unix utilities and SSH. Python, npm, uv and compilers are
 unnecessary for installation; host Python 3.11+ is needed only for the standalone backup
 utility. Choose a Linux image architecture matching the server. With Docker Engine, use
-28+ for its localhost-published-port isolation fix; the observed Podman profile
-was checked directly for private bindings. Keep the server firewall private; Docker documents the
+28+ for its localhost-published-port isolation fix; check the container runtime for private bindings. Keep the server firewall private; Docker documents the
 older-engine localhost publishing caveat in
 [port publishing](https://docs.docker.com/engine/network/port-publishing/).
 
 Obtain the approved artifact and verify its outer checksum through the trusted
 distribution path. Extract into a private persistent directory, such as
-`/srv/lucid/releases/v0.1.0-rc.1-linux-arm64`, owned by the operator:
+`/srv/lucid/releases/example`, owned by the operator:
 
 ```sh
 umask 077
@@ -224,6 +158,29 @@ sha256sum -c SHA256SUMS
 ./lucid start
 ./lucid diagnose
 ```
+
+Before starting ingestion, prepare the required Understanding models on the
+operator-managed Ollama server. For the example configuration, pull
+`tev1:0.8b-mxfp8` and `numind/nuextract3:Q4_K_M`, then create the 8K classifier
+alias on that server:
+
+```sh
+ollama pull tev1:0.8b-mxfp8
+ollama pull numind/nuextract3:Q4_K_M
+cat > Modelfile.lucid-tev <<'EOF'
+FROM tev1:0.8b-mxfp8
+PARAMETER num_ctx 8192
+EOF
+ollama create lucid-tev-8k -f Modelfile.lucid-tev
+```
+
+Set `UNDERSTANDING_BASE_URL` to the reachable Ollama root (without `/v1`),
+`UNDERSTANDING_CLASSIFIER_MODEL=lucid-tev-8k`,
+`UNDERSTANDING_CLASSIFIER_CONTEXT=8192`, and
+`UNDERSTANDING_EXTRACTOR_MODEL=numind/nuextract3:Q4_K_M` in `operator.env`.
+The general model and embedding endpoint must also be reachable. The ordinary
+worker serves required Understanding; `scheduled-ai` separately runs scheduled
+jobs. Both start with `./lucid start`.
 
 `pull` downloads only the three prebuilt images in `release.env`. `setup` requires
 that backend image already be local and runs without a network. It writes a
@@ -297,7 +254,7 @@ Open `http://127.0.0.1:4173` on the Mac and choose
 SSH to the remote server, so the image's initial loopback suggestion works without
 rebuilding web assets for each hostname. Existing independent desktop/HTTP CLI
 clients can select that same loopback API origin. For MCP, use the
-[MCP guide](https://github.com/sharatvisweswara/lucid/blob/c4a46f7bf90165d80412e66851b52771eea7cfd5/docs/guides/mcp.md)
+MCP guide in the source repository
 and the fixed `mcp-stdio.sh` launcher. It does not expose a remote HTTP MCP endpoint.
 
 If local ports conflict, use different client-side forwarding ports (for example
@@ -333,7 +290,7 @@ PDF conversion can also download missing default assets lazily if not warmed.
 The `download-parser-models` command warms layout/tableformer/rapidocr, but it
 **does not alone warm PDF structure-aware chunking**. Docling's default
 HybridChunker also requires tokenizer/config files from
-`sentence-transformers/all-MiniLM-L6-v2` in `HF_HOME`. The M4 acceptance probe used
+`sentence-transformers/all-MiniLM-L6-v2` in `HF_HOME`. One verified profile used
 revision `1110a243fdf4706b3f48f1d95db1a4f5529b4d41`: `config.json`,
 `sentence_bert_config.json`, `special_tokens_map.json`, `tokenizer.json`,
 `tokenizer_config.json`, and `vocab.txt` (698,882 bytes total, no model weights).
@@ -402,107 +359,6 @@ then use `start` for ordered migrations. Never run both release directories for
 the same project simultaneously. An incompatible schema needs isolated restoration
 of the pre-upgrade backup; a blind Alembic downgrade is not a general rollback.
 
-## Local evidence and remaining release acceptance
+## Release acceptance
 
-`deploy/verify-bundle.sh` is a developer fixture check, not an operator prerequisite.
-It requires local prebuilt images, Docker, host Python and curl, creates a unique
-project with dynamically assigned loopback HTTP ports, uses local model listings
-and synthetic disabled connector credentials, and removes only its own resources.
-It exercises setup preservation, resolved Compose privacy/no-build rules, real
-D2 liveness/readiness, nginx SPA serving, separate-worker decryption, restart of
-DB/key/cache state, forced migration exit 73 after a previous success, and recovery.
-No actual model inference, live source integration or paid call occurs.
-`deploy/verify-cold-install.sh` separately stubs Docker and verifies that the
-documented first `pull` works with only `release.env`, validates all image/platform
-selections before requesting any pull, and never needs operator secrets.
-
-The earlier preparation evidence below predates the full frozen M4 build; see
-[the M4 build record](../history/server-m4-release-build-2026-11-15.md) for current
-image identities and verification. Earlier evidence identified **linux/arm64**
-but called the engine Docker Desktop without establishing its identity. Current
-inspection identifies the Podman profile above; retain that correction when
-interpreting the old local image evidence.
-The backend smoke image reuses D1's CPU-compatible dependency image with current
-D2 source/migrations/scripts copied in; this is not a full build of the pinned
-release Dockerfile. The nginx web image is built from `web/Dockerfile`. Record
-exact local image IDs and completed commands in the coordinator's acceptance
-record. The completed preparation check used backend
-`sha256:d5fb1db289ad5edc20f6ee1d525fa298c87197dff20d39d1d8b923ff87a1be85`
-and web
-`sha256:3f72b4aa7c8a378f0efca5e11d93f1a7931efa96872cca6adc2cf79d6afbbab7`;
-these are local image IDs, not published registry manifest digests:
-
-```sh
-LUCID_BUNDLE_TEST_BACKEND=lucid-d3-bundle-smoke-api \
-LUCID_BUNDLE_TEST_WEB=lucid-d3-bundle-smoke-web deploy/verify-bundle.sh
-deploy/verify-cold-install.sh
-actionlint .github/workflows/server-images.yml
-shellcheck deploy/lucid deploy/verify-bundle.sh deploy/verify-cold-install.sh
-```
-
-Both amd64/arm64 **template** artifacts also passed `compose config --quiet` and
-payload checksum/D4 byte-preservation checks using synthetic manifest references;
-that does not test either published image.
-
-The final narrow D4 bundle backup smoke passed with the unchanged script from
-`7c89b81e0edf75275f58deb5615218ef14407371`, explicit JSON `CORS_ORIGINS`, and
-`COMPOSE_ENV_FILES` selecting both artifact/operator files. It verified a private
-mode-0600 archive, all backup payload checksums, the exact operator file including
-JSON CORS, source API/worker resume, API bootstrap availability and retained
-worker credential decryptability. The disposable project was
-`lucid-bundle-1794726615-57701`; its containers, volumes and private fixture
-files were removed. It reused the same backend/web image IDs above and Postgres
-local image ID
-`sha256:ea96e1a928194d1e68177f53a4d05cf972ce6bbf2eeff6d7e94b447b95c6395c`.
-No image builds, pulls, real sources or paid calls were needed:
-
-```sh
-LUCID_BUNDLE_TEST_BACKEND=lucid-d3-bundle-smoke-api \
-LUCID_BUNDLE_TEST_WEB=lucid-d3-bundle-smoke-web \
-LUCID_BUNDLE_TEST_BACKUP_ONLY=1 \
-LUCID_BUNDLE_TEST_BACKUP_SCRIPT=/Users/sharat/Projects/lucid/scripts/backup_restore/backup_restore.py \
-  deploy/verify-bundle.sh
-```
-
-`LUCID_BUNDLE_TEST_BACKUP_ONLY=1` skips the already completed broad lifecycle checks after creating
-a fresh synthetic credential fixture. The unchanged current D4 script and guide
-also passed byte-preservation and every install payload checksum check, using
-synthetic registry manifest references solely to exercise packaging. The private
-operator file is excluded from install artifacts. Verified source file SHA-256:
-
-| Packaged file | SHA-256 |
-| --- | --- |
-| `backup_restore.py` | `9c1183badf50ad2b74e11188b37796397e1bb591151252abf78c5a6ac325969c` |
-| `backup-restore.md` | `3fe143d3ea3ee00fd931018e51ee29a5ece0bcf23391c1673189ae18ce5213d9` |
-
-The bundle packager also verified the settled D5 launcher from
-`c4a46f7bf90165d80412e66851b52771eea7cfd5`. Source, tar member and extracted
-`mcp-stdio.sh` match byte-for-byte and retain mode **0755**, beside `release.env`,
-`compose.yaml` and the operator template. Its SHA-256 is
-`aaf19b64e89bc4fd25667e78313b57c51cc496176a6ee53f8f0bc950e38045d6` and is
-included in `SHA256SUMS`; every package payload checksum passed. The D4 script
-and guide still match unchanged, and a missing or non-executable launcher is
-rejected before any output archive is created. These packaging checks used
-synthetic image manifest references and removed their temporary review artifact;
-they establish no released artifact digest or new MCP runtime acceptance.
-
-This establishes local bundle backup compatibility for the tested image, not a
-new restore/upgrade or released-artifact acceptance claim. Native Linux amd64,
-the workflow run, package publication/pull permissions,
-a real separate-host SSH tunnel, real desktop/AI-client sessions,
-real parser asset downloads/PDF conversion and
-note/URL/PDF ingestion with cited retrieval through released artifacts remain
-unverified. No supported hardware or released-product claim follows from this check.
-
-Primary pin references: [Docker build action](https://github.com/docker/build-push-action),
-[Buildx releases](https://github.com/docker/buildx/releases),
-[BuildKit releases](https://github.com/moby/buildkit/releases),
-[uv Docker guidance](https://docs.astral.sh/uv/guides/integration/docker/),
-[official Python images](https://github.com/docker-library/python),
-[Node images](https://github.com/nodejs/docker-node),
-[nginx images](https://github.com/nginx/docker-nginx), and
-[pgvector images](https://github.com/pgvector/pgvector#docker).
-Action commit pins were resolved from their upstream GitHub tag refs; image
-index digests were resolved from the upstream registries with `imagetools inspect`.
-Review dependency/base-image updates explicitly rather than replacing pins with
-mutable installer scripts.
+Verify the exact bundle, its image digests, privacy policy, upgrade and backup/restore behavior before deployment. Historical build evidence is retained in the source repository history.

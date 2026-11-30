@@ -11,7 +11,7 @@ For the broader rationale, see the
 
 ## What the stack contains
 
-`docker-compose.yml` defines five pieces:
+`docker-compose.yml` defines six services:
 
 | Service | Role |
 |---|---|
@@ -19,26 +19,26 @@ For the broader rationale, see the
 | `migrate` | One-shot. Runs Alembic plus the procrastinate queue schema, explicitly before `api`/`worker`. |
 | `api` | FastAPI server. Binds `0.0.0.0:8000`, published on loopback host port `8000`. |
 | `worker` | procrastinate worker. Shares the same image and environment as `api`. |
+| `scheduled-ai` | Dedicated scheduled-job dispatch and execution worker. |
 | `web` | Production web bundle served on host port `4173`. It remains a separate browser client and defaults to `http://127.0.0.1:8000` for first-run onboarding. |
 
-`api`, `worker`, and `migrate` all build from the single root `Dockerfile`. The
+`api`, `worker`, `scheduled-ai`, and `migrate` all build from the single root `Dockerfile`. The
 `web` service builds from `web/Dockerfile`. The corpus, connector ciphertext, and queue state persist in Postgres.
 The encryption key persists in the private operator env file and is shared by API
 and worker. Model/parser cache persistence is not yet defined by the stock Compose file.
 
 ## First installation and repeat setup
 
-This slice still builds from a source checkout; versioned deployment images are
-future work. Install Docker with **Compose v2.24.4 or newer**. Python/uv on the
+This guide builds from a source checkout. For a source-free bundle, follow the bundled server-release guide. Install Docker with **Compose v2.24.4 or newer**. Python/uv on the
 host is optional: provisioning runs the image's existing `lucid secrets
 ensure-key` command. Run these commands from the repository root:
 
 ```sh
-docker compose build api worker migrate
+docker compose build api worker scheduled-ai migrate
 scripts/docker/setup.sh
 # Edit .env: choose reachable model endpoints, installed model names, and CORS origins.
 docker compose run --rm --no-deps api /app/.venv/bin/python scripts/docker/check_config.py --models
-docker compose up -d postgres api worker
+docker compose up -d postgres api worker scheduled-ai
 ```
 
 Building and `task db:up` work before `.env` exists. API, worker, and migrations
@@ -149,6 +149,12 @@ classifier and extractor, and keep the ordinary worker running: it serves the
 dedicated `understanding` queue as well as the other ordinary queues. A capture
 remains processing until required analysis completes. For model preparation,
 upgrade behavior and retry, see [Document understanding](document-understanding.md).
+The former standalone General entity extractor is no longer a pipeline step.
+Verified entity extraction recognizes and verifies source-backed mentions for
+the graph; Understanding object extraction separately extracts structured objects.
+Matching names remain document-local unless they resolve to an explicit alias or
+an unambiguous curated identity. Generated same-topic links require two shared
+entity IDs; a link is a navigation signal, not proof of a relationship.
 
 Lucid checks stored source evidence and screens typed or pasted text locally before
 hosted Chat or scheduled inference. Financial evidence and uncertain inputs require
@@ -189,15 +195,15 @@ inference; see the operational limits below.
 ## Start, stop, inspect
 
 ```sh
-task backend:build     # build the api/worker/migrate image
-task backend:up        # start postgres, run migrations, start api + worker
+task backend:build     # build the backend services
+task backend:up        # start postgres, migrations, API and both workers
 task backend:logs      # tail logs (pass a service, e.g. task backend:logs -- api)
 task backend:down      # stop the stack (data is preserved)
 ```
 
 `task backend:up` starts only the backend services. Compose's `depends_on`
 ordering starts Postgres, waits for it to be healthy, runs the one-shot
-`migrate` service to completion, then starts `api` and `worker`. Migrations are
+`migrate` service to completion, then starts `api`, `worker` and `scheduled-ai`. Migrations are
 an explicit step (the `migrate` service), never hidden inside process startup —
 this keeps local behavior predictable and translates cleanly to a later cloud
 release flow. The `migrate` step applies the relational schema with Alembic and

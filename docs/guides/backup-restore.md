@@ -239,5 +239,5 @@ pending job; and exercises wrong/missing keys plus actual `pg_restore` failure
 cleanup. Deterministic embedding vectors replace model inference in that
 retrieval check. Only the two generated projects/volumes are cleaned up.
 
-See [the baseline evidence](../history/server-backup-restore-2026-11-14.md)
+See the baseline evidence in the source repository history
 for exact results and the remaining D3 acceptance dependency.

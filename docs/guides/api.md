@@ -38,12 +38,13 @@ macOS/Linux/iOS).
 
 ## Routes
 
-All paths are prefixed with `/api`.
+All paths are prefixed with `/api`. This table is a selection; the running
+backend's `/docs` lists the complete current schema.
 
 | Method + path | Wraps | Notes |
 |---|---|---|
 | `GET /bootstrap` | — | Product handshake for frontend onboarding. Returns backend version, API compatibility version, capability flags, and supported stream kinds. |
-| `GET /capabilities` | — | Feature flags: `triage`, `handled_state`, `dev_streams`, `graph_viz`. Split mode currently reports `triage=true`, `handled_state=true`, `dev_streams=false`, `graph_viz=false`. |
+| `GET /capabilities` | — | Feature flags include `triage=true`, `handled_state=true`, `dev_streams=true` and `graph_viz=false`; association availability is configuration-dependent. |
 | `GET /inbox?segment&stream&cursor&limit` | `triage.service.get_inbox_feed` | `segment=all`, `archived`, or `snoozed` lists indexed inbox-stream documents. Focus excludes future snoozes; Snoozed lists schedules next-due first. |
 | `POST /inbox/{id}/snooze` | `docs.service.snooze_inbox_document` | Creates/replaces a future RFC 3339 schedule using `snoozed_until` and `expected_snoozed_until` optimistic-concurrency values. |
 | `DELETE /inbox/{id}/snooze` | `docs.service.cancel_inbox_snooze` | Cancels exactly the supplied `expected_snoozed_until`; stale schedules return `409 snooze_changed`. |
@@ -51,7 +52,9 @@ All paths are prefixed with `/api`.
 | `GET /documents/{id}` | `docs.service.get_document` | Document detail with summary, source kind, and metadata. |
 | `GET /documents/{id}/entities` | `graph.service.get_document_entities` | Entities extracted from the document. |
 | `GET /documents/{id}/links` | `graph.service.get_document_links` | Typed links (incoming + outgoing). |
-| `POST /documents/{id}/reprocess` | `ingest.service.reprocess_document` | Re-runs the pipeline in place; returns the updated document. |
+| `GET /documents/{id}/understanding` | Understanding service | Current analysis and stage outcomes; raw diagnostics require `include_raw=true`. |
+| `POST /documents/{id}/understanding/retry` | Understanding service | Queue analysis retry; `stage` can be `all`, `extraction`, `summary`, or `entities`. |
+| `POST /documents/{id}/reprocess` | Ingest/Understanding services | Retry a failed document's appropriate stage; returns 202 with its updated state. |
 | `DELETE /documents/{id}` | `docs.service.delete_document` | Deletes the document; derived rows cascade. |
 | `POST /search` | `query.service.search` | Body `{query, limit?, source_type?}` → `SearchResult[]`. |
 | `POST /answer` | `query.service.answer` | Body `{question, limit?, source_type?}` → `{answer, citations[]}`. |
@@ -62,6 +65,8 @@ All paths are prefixed with `/api`.
 | `POST /streams/email` | `streams.setup.connect_source` | Validate IMAP TLS/auth/mailbox access without bodies, then atomically persist encrypted password/capture policy and queue first poll. |
 | `POST /streams/github` | `streams.setup.connect_source` | Validate token/repository read access, then atomically persist encrypted token and queue first poll. |
 | `POST /streams/jira` | `streams.setup.connect_source` | Validate identity/project/JQL access, then atomically persist encrypted token and queue first poll. |
+| `POST /streams/privacy` | Privacy setup | Connect the read-only Privacy source; see the [Privacy guide](privacy-source.md). |
+| `GET /streams/plaid/config`, `POST /streams/plaid/connect` | Plaid setup | Check configuration and begin Link; see the [Plaid guide](plaid-source.md) for account selection and recovery. |
 | `POST /streams/slack/oauth/start` | Slack OAuth adapter | Begins configured Slack authorization; requires backend client configuration. |
 | `GET /streams/slack/oauth/callback` | Slack OAuth/stream services | Exchanges the code and creates a disabled stream pending channel selection. |
 | `PATCH /streams/{id}/slack-channels` | Slack setup service | Validate selected channel access, then atomically activate and queue first snapshot; OAuth alone remains inactive. |
@@ -75,13 +80,10 @@ All paths are prefixed with `/api`.
 | `POST /inbox/{ledger_id}/admit` | `triage.service.admit_quarantined` | Admit a quarantined ledger item; returns the created document. |
 | `POST /inbox/{ledger_id}/reject` | `triage.service.reject_quarantined` | Body `{reason}`; records the review decision on the ledger row. |
 
-## Known gaps
-
-- **`handled_state` (archive / read / unread)** is not implemented. It needs a
-  new column on `documents` plus an Alembic migration, which is a separate pending
-  decision. `POST /inbox/{id}/archive` is intentionally omitted and
-  `GET /capabilities` returns `handled_state: false`. See the
-  `TODO(handled_state)` marker in `src/lucid/api/routers/inbox.py`.
+Archive and unarchive operations are available at `POST /inbox/{id}/archive`
+and `POST /inbox/{id}/unarchive`, with batch variants at `/inbox/archive` and
+`/inbox/unarchive`. Captured documents stay processing until required
+Understanding completes; a successful provider poll alone does not mean ready.
 
 ## Running the web UI in HTTP mode
 
