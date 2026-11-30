@@ -305,7 +305,14 @@ def backup(args):
     running = compose.call("ps", "--status", "running", "--services").decode().split()
     resume = [
         service
-        for service in ("api", "worker", "plaid-sandbox", "plaid-production", "scheduled-ai")
+        for service in (
+            "api",
+            "worker",
+            "plaid-sandbox",
+            "plaid-production",
+            "scheduled-ai",
+            "interactive-chat",
+        )
         if service in running
     ]
     if "postgres" not in running:
@@ -318,7 +325,7 @@ def backup(args):
             scoped = [
                 service
                 for service in resume
-                if service.startswith("plaid-") or service == "scheduled-ai"
+                if service.startswith("plaid-") or service in {"scheduled-ai", "interactive-chat"}
             ]
             if scoped:
                 compose.call("stop", "-t", "660", *scoped)

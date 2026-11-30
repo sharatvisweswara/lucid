@@ -42,7 +42,7 @@ def schema_heads() -> set[str]:
 async def database_components(settings: Settings) -> dict[str, dict[str, Any]]:
     result = {
         name: component("blocked", "database_unavailable", "Check DATABASE_URL and Postgres.")
-        for name in ("database", "schema", "queue", "worker", "sources")
+        for name in ("database", "schema", "queue", "worker", "interactive_chat_worker", "sources")
     }
     stage = "database"
     try:
@@ -92,7 +92,7 @@ async def database_components(settings: Settings) -> dict[str, dict[str, Any]]:
                 result["schema"] = component(
                     "ok", "current", "Relational schema matches this server."
                 )
-                for name in ("queue", "worker", "sources"):
+                for name in ("queue", "worker", "interactive_chat_worker", "sources"):
                     result[name] = component(
                         "blocked", "probe_incomplete", "Dependency probe incomplete."
                     )
@@ -175,6 +175,25 @@ async def database_components(settings: Settings) -> dict[str, dict[str, Any]]:
                     orphaned_running_jobs=orphaned,
                     oldest_due_age_seconds=lag,
                     lag_warning_seconds=settings.queue_lag_warning_seconds,
+                )
+                interactive = await (
+                    await conn.execute(
+                        """
+                        SELECT EXISTS (SELECT FROM pg_stat_activity p
+                        JOIN procrastinate_workers w ON
+                            p.application_name='lucid-interactive-chat:'||w.id::text
+                        WHERE p.datname=current_database()
+                        AND w.last_heartbeat>=clock_timestamp() - %s * interval '1 second')
+                    """,
+                        (settings.worker_stale_seconds,),
+                    )
+                ).fetchone()
+                result["interactive_chat_worker"] = component(
+                    "ok" if interactive[0] else "error",
+                    "heartbeat_fresh" if interactive[0] else "worker_missing_or_stale",
+                    "Interactive chat worker is online."
+                    if interactive[0]
+                    else "Start the interactive-chat worker to run conversations.",
                 )
                 stage = "sources"
                 row = await (

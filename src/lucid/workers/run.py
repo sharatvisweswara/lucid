@@ -8,7 +8,7 @@ from lucid.workers import app
 from lucid.workers.understanding_recovery import recover_stalled
 
 # Per-stream Plaid queues and the scheduled AI queues have their own workers.
-ORDINARY_QUEUES = ["builtin", "default", "poll", "ingest", "understanding", "intelligence", "chat"]
+ORDINARY_QUEUES = ["builtin", "default", "poll", "ingest", "understanding", "intelligence"]
 
 
 async def run_with_recovery(queues):

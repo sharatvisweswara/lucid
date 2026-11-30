@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import joinedload
 
@@ -446,7 +446,11 @@ async def record_job_id(turn_id: uuid.UUID, job_id: int) -> bool:
 
 
 async def claim_turn(
-    turn_id: uuid.UUID, job_id: int | None = None, *, scheduled: bool = False
+    turn_id: uuid.UUID,
+    job_id: int | None = None,
+    *,
+    scheduled: bool = False,
+    registered: bool = False,
 ) -> ChatTurnExecution | None:
     async with async_session() as session:
         turn = await _load_turn(session, turn_id, for_update=True)
@@ -455,10 +459,19 @@ async def claim_turn(
         run = await bound_run(session, turn.conversation_id)
         if (run is not None) != scheduled or (run is not None and run.turn_id == turn.id):
             return None
-        if turn.status != "queued":
+        if registered and turn.procrastinate_job_id != job_id:
+            return None
+        if turn.status != "queued" or (
+            job_id is not None and turn.procrastinate_job_id not in (None, job_id)
+        ):
             return None
 
         now = datetime.now(UTC)
+        if turn.deadline_at <= now:
+            await _fail_locked(
+                session, turn, "turn_timeout", "overall chat turn deadline exceeded"
+            )
+            return None
         turn.status = "running"
         turn.phase = "starting"
         turn.attempt += 1
@@ -574,39 +587,49 @@ async def fail_turn(
         if turn.status == "cancel_requested":
             return await _cancel_locked(session, turn)
 
-        now = datetime.now(UTC)
-        public_error = f"Chat failed: {' '.join(error.split()).strip() or 'unknown error'}"
-        turn.status = "failed"
-        turn.phase = "failed"
-        turn.error_code = error_code
-        turn.error = public_error
-        turn.finished_at = now
-        turn.updated_at = now
-        turn.assistant_message.content = public_error
-        turn.assistant_message.status = "failed"
-        turn.assistant_message.error = public_error
-        turn.conversation.preview = _preview_from_text(public_error)
-        turn.conversation.status = "failed"
-        turn.conversation.updated_at = now
-        await _append_event(
-            session,
-            turn,
-            "message_failed",
-            {"error_code": error_code, "error": public_error},
-        )
+        return await _fail_locked(session, turn, error_code, error)
+
+
+async def _fail_locked(session, turn, error_code, error, *, commit=True):
+    now = datetime.now(UTC)
+    public_error = f"Chat failed: {' '.join(error.split()).strip() or 'unknown error'}"
+    turn.status = "failed"
+    turn.phase = "failed"
+    turn.error_code = error_code
+    turn.error = public_error
+    turn.finished_at = now
+    turn.updated_at = now
+    turn.assistant_message.content = public_error
+    turn.assistant_message.status = "failed"
+    turn.assistant_message.error = public_error
+    turn.conversation.preview = _preview_from_text(public_error)
+    turn.conversation.status = "failed"
+    turn.conversation.updated_at = now
+    await _append_event(
+        session,
+        turn,
+        "message_failed",
+        {"error_code": error_code, "error": public_error},
+    )
+    if commit:
         await session.commit()
-        return _hydrate_turn(turn)
+    return _hydrate_turn(turn)
 
 
 async def schedule_automatic_retry(
     turn_id: uuid.UUID,
     *,
+    expected_attempt: int | None = None,
     error_code: str,
     error: str,
 ) -> bool:
     async with async_session() as session:
         turn = await _load_turn(session, turn_id, for_update=True)
-        if turn is None or turn.status != "running":
+        if (
+            turn is None
+            or turn.status != "running"
+            or (expected_attempt is not None and turn.attempt != expected_attempt)
+        ):
             return False
         turn.status = "queued"
         turn.phase = "retry_scheduled"
@@ -659,7 +682,7 @@ async def request_cancellation(turn_id: uuid.UUID) -> CancellationRequest:
         raise ChatTurnNotCancellable(f"cannot cancel turn in {turn.status}")
 
 
-async def _cancel_locked(session, turn: ChatTurn) -> StoredChatTurn:
+async def _cancel_locked(session, turn: ChatTurn, *, commit=True) -> StoredChatTurn:
     now = datetime.now(UTC)
     turn.status = "cancelled"
     turn.phase = "cancelled"
@@ -673,7 +696,8 @@ async def _cancel_locked(session, turn: ChatTurn) -> StoredChatTurn:
     turn.conversation.status = "cancelled"
     turn.conversation.updated_at = now
     await _append_event(session, turn, "message_cancelled")
-    await session.commit()
+    if commit:
+        await session.commit()
     return _hydrate_turn(turn)
 
 
@@ -794,12 +818,26 @@ async def list_stale_running_turn_ids() -> list[uuid.UUID]:
         )
 
 
-async def expire_overdue_turns(*, scheduled: bool = False) -> list[uuid.UUID]:
+async def expire_overdue_turns(
+    *, scheduled: bool = False, interactive_queue: str | None = None
+) -> list[uuid.UUID]:
     now = datetime.now(UTC)
+    lane = (
+        []
+        if interactive_queue is None
+        else [
+            text(
+                "NOT EXISTS (SELECT FROM procrastinate_jobs j "
+                "WHERE j.id=chat_turns.procrastinate_job_id "
+                "AND (j.queue_name<>:queue OR j.task_name<>'run_chat_turn'))"
+            ).bindparams(queue=interactive_queue)
+        ]
+    )
     async with async_session() as session:
         candidates = (
             await session.execute(
                 select(ChatTurn.id, ChatTurn.attempt).where(
+                    *lane,
                     ChatTurn.status.in_(ACTIVE_TURN_STATUSES),
                     _execution_lane(scheduled),
                     ChatTurn.deadline_at <= now,

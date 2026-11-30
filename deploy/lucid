@@ -83,7 +83,7 @@ case "${1:-help}" in
   migrate)
     if [ -n "$scope" ]; then compose stop "plaid-$scope"; fi
     # Keep applications off if any schema phase fails. Never delete any volume.
-    compose stop scheduled-ai web api worker
+    compose stop interactive-chat scheduled-ai web api worker
     compose up -d --wait postgres
     # Retain the completed named migration service for Compose dependency checks
     # and the unmodified backup utility's later `compose start` operation.
@@ -92,12 +92,12 @@ case "${1:-help}" in
   start)
     # Always rerun idempotent migrations; a previously successful container is no gate.
     "$0" migrate
-    compose up -d --no-deps scheduled-ai api worker web
+    compose up -d --no-deps interactive-chat scheduled-ai api worker web
     if [ -n "$scope" ]; then compose up -d --no-deps "plaid-$scope"; fi
     ;;
   stop)
     if [ -n "$scope" ]; then compose stop "plaid-$scope"; fi
-    compose stop scheduled-ai web api worker postgres
+    compose stop interactive-chat scheduled-ai web api worker postgres
     ;;
   status) compose ps -a ;;
   logs) shift; compose logs --tail 100 "$@" ;;

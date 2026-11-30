@@ -87,6 +87,11 @@ tasks:
     cmds:
       - uv run python -m lucid.workers.scheduled
 
+  worker:chat:
+    desc: Run the dedicated interactive chat worker
+    cmds:
+      - uv run python -m lucid.workers.interactive_chat
+
   mcp:
     desc: Run the MCP server
     cmds:
@@ -100,7 +105,7 @@ tasks:
   backend:build:
     desc: Build the backend Docker image
     cmds:
-      - docker compose build api worker scheduled-ai migrate
+      - docker compose build api worker interactive-chat scheduled-ai migrate
 
   backend:check-pdf-runtime:
     desc: Build a clean backend image and exercise Docling PDF conversion
@@ -116,13 +121,13 @@ tasks:
   backend:up:
     desc: Start the Dockerized backend stack (Postgres + API + workers)
     cmds:
-      # depends_on ordering runs postgres (healthy) -> migrate (completed) -> api and both workers.
-      - docker compose up -d postgres api worker scheduled-ai
+      # depends_on ordering runs postgres (healthy) -> migrate (completed) -> api and workers.
+      - docker compose up -d postgres api worker interactive-chat scheduled-ai
 
   backend:down:
     desc: Stop the Dockerized backend stack
     cmds:
-      - docker compose stop postgres api worker scheduled-ai
+      - docker compose stop postgres api worker interactive-chat scheduled-ai
 
   backend:logs:
     desc: Tail Docker backend logs
@@ -132,7 +137,7 @@ tasks:
   stack:build:
     desc: Build the full Docker stack (backend + web)
     cmds:
-      - docker compose build api worker scheduled-ai migrate web
+      - docker compose build api worker interactive-chat scheduled-ai migrate web
 
   stack:up:
     desc: Start the full Docker stack (Postgres + API + workers + web)

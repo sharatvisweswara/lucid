@@ -128,7 +128,9 @@ def test_existing_project_any_resource_is_refused(monkeypatch, kind):
         br.require_fresh_project("test-project")
 
 
-@pytest.mark.parametrize("scope_service", [None, "plaid-sandbox", "plaid-production"])
+@pytest.mark.parametrize(
+    "scope_service", [None, "plaid-sandbox", "plaid-production", "scheduled-ai", "interactive-chat"]
+)
 @pytest.mark.parametrize("failed_command", ["stop", "exec"])
 def test_backup_command_failure_resumes_source_and_cleans_temp(
     tmp_path, monkeypatch, failed_command, scope_service

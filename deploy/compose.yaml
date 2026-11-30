@@ -77,7 +77,7 @@ services:
         condition: service_completed_successfully
     stop_grace_period: 60s
 
-  scheduled-ai:
+  scheduled-ai: &scoped-ai-worker
     <<: *backend
     environment:
       <<: *environment
@@ -90,12 +90,19 @@ services:
         condition: service_healthy
       migrate:
         condition: service_completed_successfully
-    healthcheck:
+    healthcheck: &ai-worker-health
       test: [CMD, /app/.venv/bin/python, -c, "import os,time; assert time.time()-os.stat('/tmp/lucid-scheduled-ai.heartbeat').st_mtime < 65"]
       interval: 10s
       start_period: 25s
       timeout: 3s
       retries: 3
+
+  interactive-chat:
+    <<: *scoped-ai-worker
+    command: [/app/.venv/bin/python, -m, lucid.workers.interactive_chat]
+    healthcheck:
+      <<: *ai-worker-health
+      test: [CMD, /app/.venv/bin/python, -c, "import os,time; assert time.time()-os.stat('/tmp/lucid-interactive-chat.heartbeat').st_mtime < 65"]
 
   web:
     image: ${LUCID_WEB_IMAGE:?Select a prebuilt web image}

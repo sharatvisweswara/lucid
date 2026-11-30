@@ -198,12 +198,17 @@ def test_compose_bootstraps_without_operator_file_and_shares_config(tmp_path):
         check=True,
     )
     services = json.loads(result.stdout)["services"]
-    for name in ("migrate", "api", "worker"):
+    for name in ("migrate", "api", "worker", "scheduled-ai", "interactive-chat"):
         config = services[name]["environment"]
         assert config["LUCID_ENCRYPTION_KEY"] == key
         assert config["EMBEDDING_BASE_URL"] == "http://private-model:11434/v1"
         assert config["LLM_OLLAMA_MODEL"] == "fixture-model"
         assert config["SLACK_OAUTH_CLIENT_SECRET"] == "fixture-secret"
         assert config["LUCID_PLAID_SECRET"] == "fixture-plaid"
+    chat = services["interactive-chat"]
+    assert chat["command"] == ["/app/.venv/bin/python", "-m", "lucid.workers.interactive_chat"]
+    assert chat["restart"] == "unless-stopped"
+    assert not chat.get("ports")
+    assert "lucid-interactive-chat.heartbeat" in str(chat["healthcheck"]["test"])
     assert "LUCID_PLAID_SECRET" not in str(services["web"])
     assert "LUCID_ENCRYPTION_KEY" not in str(services["web"])

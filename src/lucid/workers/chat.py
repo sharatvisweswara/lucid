@@ -30,6 +30,7 @@ from lucid.workers import app
 
 log = logging.getLogger(__name__)
 
+INTERACTIVE_QUEUE = "interactive-chat"
 _DRAFT_FLUSH_SECONDS = 0.25
 _DRAFT_FLUSH_CHARS = 1024
 
@@ -91,7 +92,24 @@ async def enqueue_chat_turn(turn_id: str, *, queue_app=None) -> int:
             queueing_lock=f"chat-turn:{turn_id}",
         )
     else:
-        deferrer = run_chat_turn_job.configure(queueing_lock=f"chat-turn:{turn_id}")
+        # The worker can claim only after both the job and its domain owner commit.
+        async with async_session() as session, session.begin():
+            turn = await session.get(ChatTurn, uuid_from_string(turn_id), with_for_update=True)
+            if turn is None:
+                raise ValueError("Chat turn no longer exists.")
+            if turn.procrastinate_job_id is not None:
+                return turn.procrastinate_job_id
+            if turn.status != "queued" or turn.deadline_at <= datetime.now(UTC):
+                raise ValueError("Chat turn is no longer eligible for dispatch.")
+            conn = await session.connection()
+            raw = await conn.get_raw_connection()
+            turn.procrastinate_job_id = await queue_app.configure_task(
+                "run_chat_turn",
+                queue=INTERACTIVE_QUEUE,
+                connection=raw.driver_connection,
+                queueing_lock=f"chat-turn:{turn_id}:{turn.event_sequence}",
+            ).defer_async(turn_id=turn_id)
+            return turn.procrastinate_job_id
     try:
         job_id = await deferrer.defer_async(turn_id=turn_id)
     except Exception as exc:
@@ -126,7 +144,7 @@ def uuid_from_string(value: str):
 
 @app.task(
     name="run_chat_turn",
-    queue="chat",
+    queue=INTERACTIVE_QUEUE,
     pass_context=True,
     retry=RetryStrategy(
         max_attempts=1,
@@ -138,7 +156,11 @@ async def run_chat_turn_job(context: JobContext, turn_id: str) -> None:
     """Execute one durable chat turn and persist progress independently of HTTP."""
 
     parsed_turn_id = uuid_from_string(turn_id)
-    execution = await claim_turn(parsed_turn_id, context.job.id)
+    execution = await claim_turn(
+        parsed_turn_id,
+        context.job.id,
+        registered=getattr(context.job, "queue", None) == INTERACTIVE_QUEUE,
+    )
     if execution is None:
         log.info("chat turn %s was not queued; skipping duplicate delivery", turn_id)
         return
@@ -151,6 +173,7 @@ async def run_chat_turn_job(context: JobContext, turn_id: str) -> None:
         execution.turn.attempt,
     )
 
+    attempt = execution.turn.attempt
     draft = ""
     last_flushed_length = 0
     last_flush_at = monotonic()
@@ -180,6 +203,7 @@ async def run_chat_turn_job(context: JobContext, turn_id: str) -> None:
                 elif update.kind == "thinking_started":
                     await record_progress(
                         parsed_turn_id,
+                        expected_attempt=attempt,
                         event="thinking_started",
                         phase="thinking",
                     )
@@ -193,6 +217,7 @@ async def run_chat_turn_job(context: JobContext, turn_id: str) -> None:
                         )
                     if not await record_progress(
                         parsed_turn_id,
+                        expected_attempt=attempt,
                         event="tool_call_started",
                         phase=f"tool:{update.tool_name or 'unknown'}",
                         payload={
@@ -200,7 +225,7 @@ async def run_chat_turn_job(context: JobContext, turn_id: str) -> None:
                             "arguments": update.tool_args,
                         },
                     ):
-                        await finalize_cancelled(parsed_turn_id)
+                        await finalize_cancelled(parsed_turn_id, expected_attempt=attempt)
                         return
                 elif update.kind in ("tool_call_completed", "tool_call_failed"):
                     emitted_effect = True
@@ -212,11 +237,12 @@ async def run_chat_turn_job(context: JobContext, turn_id: str) -> None:
                         payload["returned_document_ids"] = update.returned_document_ids or []
                     if not await record_progress(
                         parsed_turn_id,
+                        expected_attempt=attempt,
                         event=update.kind,
                         phase="thinking",
                         payload=payload,
                     ):
-                        await finalize_cancelled(parsed_turn_id)
+                        await finalize_cancelled(parsed_turn_id, expected_attempt=attempt)
                         return
                 elif update.kind == "assistant_delta":
                     emitted_effect = True
@@ -234,12 +260,13 @@ async def run_chat_turn_job(context: JobContext, turn_id: str) -> None:
                     ):
                         if not await record_progress(
                             parsed_turn_id,
+                            expected_attempt=attempt,
                             event="assistant_snapshot",
                             phase="answering",
                             payload={"content": draft},
                             assistant_draft=draft,
                         ):
-                            await finalize_cancelled(parsed_turn_id)
+                            await finalize_cancelled(parsed_turn_id, expected_attempt=attempt)
                             return
                         last_flush_at = now
                         last_flushed_length = len(draft)
@@ -260,47 +287,66 @@ async def run_chat_turn_job(context: JobContext, turn_id: str) -> None:
             result.content != draft or len(draft) > last_flushed_length
         ) and not await record_progress(
             parsed_turn_id,
+            expected_attempt=attempt,
             event="assistant_snapshot",
             phase="finalizing",
             payload={"content": result.content},
             assistant_draft=result.content,
         ):
-            await finalize_cancelled(parsed_turn_id)
+            await finalize_cancelled(parsed_turn_id, expected_attempt=attempt)
             return
 
         citations = await _load_citations(result.citation_document_ids)
         await complete_turn(
             parsed_turn_id,
+            expected_attempt=attempt,
             content=result.content,
             citations=citations,
             tool_trace=result.tool_trace,
         )
         log.info("chat turn %s succeeded job=%s", turn_id, context.job.id)
     except asyncio.CancelledError:
-        await asyncio.shield(finalize_cancelled(parsed_turn_id))
+        await asyncio.shield(finalize_cancelled(parsed_turn_id, expected_attempt=attempt))
         log.info("chat turn %s cancelled job=%s", turn_id, context.job.id)
         raise
     except Exception as exc:  # noqa: BLE001 - classify and persist every provider failure
         deadline_exceeded = datetime.now(UTC) >= execution.turn.deadline_at
         code = "turn_timeout" if deadline_exceeded else _error_code(exc)
+        # Model exceptions can include request/response bodies. Persist and log
+        # only the failure class or a budget message generated by Lucid.
+        safe_error = (
+            str(exc)
+            if isinstance(exc, ChatTurnBudgetExceeded)
+            else {
+                "provider_timeout": "The model provider timed out.",
+                "provider_unavailable": "Could not reach the model provider.",
+                "provider_rate_limited": "The model provider rate-limited this turn.",
+                "turn_timeout": "The overall chat deadline elapsed.",
+            }.get(code, "The model could not complete this turn.")
+        )
         if (
             context.job.attempts == 0
             and not emitted_effect
             and not deadline_exceeded
             and _is_transient_pre_output(exc)
         ):
-            await schedule_automatic_retry(
+            if not await schedule_automatic_retry(
                 parsed_turn_id,
+                expected_attempt=attempt,
                 error_code=code,
-                error=str(exc),
-            )
-            log.warning("chat turn %s scheduled one automatic retry: %s", turn_id, exc)
-            raise RetryableChatTurnError(str(exc)) from exc
-        await fail_turn(parsed_turn_id, error_code=code, error=str(exc))
-        log.exception("chat turn %s failed job=%s", turn_id, context.job.id)
+                error=safe_error,
+            ):
+                return
+            log.warning("chat turn %s scheduled one automatic retry: %s", turn_id, code)
+            raise RetryableChatTurnError(safe_error) from None
+        await fail_turn(
+            parsed_turn_id, expected_attempt=attempt, error_code=code, error=safe_error
+        )
+        log.warning("chat turn %s failed job=%s code=%s", turn_id, context.job.id, code)
 
 
-@app.periodic(cron="* * * * *")
+# Kept registered for already-queued jobs in older installations. New workers
+# reconcile active turns directly and do not generate one queued job per minute.
 @app.task(name="reconcile_chat_turns", queue="chat")
 async def reconcile_chat_turns(timestamp: int) -> None:
     """Expire overdue turns and recover turns committed before enqueue."""

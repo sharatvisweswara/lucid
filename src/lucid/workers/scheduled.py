@@ -6,25 +6,18 @@ from contextlib import suppress
 from pathlib import Path
 
 import procrastinate
-from procrastinate.manager import JobManager
 from procrastinate.worker import Worker
 from sqlalchemy import text
 
 from lucid.config import settings
 from lucid.db import async_session, engine
 from lucid.logging import setup_logging
+from lucid.workers.isolated import IsolatedJobManager
 from lucid.workers.schedules import register_tasks
 
 DISPATCH = "scheduled-ai-dispatch"
 EXECUTION = "scheduled-ai-execution"
 HEARTBEAT = Path("/tmp/lucid-scheduled-ai.heartbeat")
-
-
-class ScheduleJobManager(JobManager):
-    async def prune_stalled_workers(self, seconds_since_heartbeat):
-        # Procrastinate's startup pruning spans every queue. Domain recovery below
-        # releases only stale deliveries from this service.
-        return []
 
 
 def build_app():
@@ -34,7 +27,7 @@ def build_app():
         max_size=6,
     )
     target = procrastinate.App(connector=connector)
-    target.job_manager = ScheduleJobManager(connector)
+    target.job_manager = IsolatedJobManager(connector)
     _, _, dispatch = register_tasks(target)
     return target, dispatch
 

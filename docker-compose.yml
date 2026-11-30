@@ -62,7 +62,7 @@ services:
     extra_hosts: *model-hosts
     environment: *backend-env
 
-  scheduled-ai:
+  scheduled-ai: &scoped-ai-worker
     build: .
     stop_grace_period: 11m
     depends_on:
@@ -74,6 +74,17 @@ services:
     env_file: *backend-env-file
     extra_hosts: *model-hosts
     environment: *backend-env
+
+  interactive-chat:
+    <<: *scoped-ai-worker
+    command: ["/app/.venv/bin/python", "-m", "lucid.workers.interactive_chat"]
+    restart: unless-stopped
+    healthcheck:
+      test: [CMD, /app/.venv/bin/python, -c, "import os,time; assert time.time()-os.stat('/tmp/lucid-interactive-chat.heartbeat').st_mtime < 65"]
+      interval: 10s
+      start_period: 25s
+      timeout: 3s
+      retries: 3
 
   web:
     build:

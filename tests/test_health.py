@@ -419,3 +419,23 @@ def test_deployment_entrypoint_explains_heartbeat_window(tmp_path):
     assert "WORKER_STALE_SECONDS must be at least 3x WORKER_HEARTBEAT_SECONDS" in result.stdout
     assert "secret-invalid" not in result.stdout + result.stderr
     assert "Traceback" not in result.stderr
+
+
+async def test_interactive_chat_health_requires_its_registered_worker(health_db):
+    identifier = (
+        await (await health_db.execute("SELECT procrastinate_register_worker_v1()")).fetchone()
+    )[0]
+    report = await health.database_components(configured())
+    assert report["interactive_chat_worker"]["code"] == "worker_missing_or_stale"
+    await health_db.execute(
+        "SELECT set_config('application_name',%s,false)", (f"lucid-interactive-chat:{identifier}",)
+    )
+    report = await health.database_components(configured())
+    assert report["interactive_chat_worker"]["code"] == "heartbeat_fresh"
+    await health_db.execute(
+        "UPDATE procrastinate_workers SET last_heartbeat=now()-interval '1 day' WHERE id=%s",
+        (identifier,),
+    )
+    assert (await health.database_components(configured()))["interactive_chat_worker"][
+        "code"
+    ] == "worker_missing_or_stale"
