@@ -55,7 +55,7 @@ python3 scripts/prepare-understanding.py --base-url http://127.0.0.1:11434
 Build the services and provision the private configuration:
 
 ```sh
-docker compose build api worker scheduled-ai migrate web
+docker compose build api worker interactive-chat scheduled-ai migrate web
 scripts/docker/setup.sh
 ```
 
@@ -74,8 +74,13 @@ docker compose up -d
 ```
 
 Startup brings up Postgres, applies the database and task-queue migrations, and
-starts the API, ordinary and scheduled workers, and web client. Open **http://127.0.0.1:4173** and select
+starts the API, ordinary, interactive Chat and scheduled workers, and web client. Open **http://127.0.0.1:4173** and select
 **http://127.0.0.1:8000** as the backend origin during onboarding.
+
+Use the **Go back** button in the top bar to return to the previous view. Its
+shortcut is **Command+[** on macOS and **Alt+Left** on Windows and Linux. The
+shortcut leaves text inputs and open dialogs or menus to their own keyboard
+handling; it does nothing when there is no previous view in Lucid.
 
 ```sh
 docker compose logs -f api worker  # Inspect backend activity

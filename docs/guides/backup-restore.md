@@ -85,7 +85,7 @@ python3 scripts/backup_restore/backup_restore.py backup \
 ```
 
 The source Postgres must already be running. The utility records which services
-are running. It first stops the scheduled AI and scoped Plaid workers, allowing
+are running. It first stops the interactive Chat, scheduled AI and scoped Plaid workers, allowing
 up to 660 seconds to finish their work. It then stops the active API and
 ordinary worker with a 60-second grace period. Stop external writers,
 migrations, CLI ingestion and any other queue workers before the backup and
@@ -95,7 +95,7 @@ snapshot while application writes are quiesced. `web` need not stop because
 it cannot write directly to Postgres. No model or source request is made.
 
 Normal success, command failure, SIGINT, and SIGTERM attempt to restart exactly
-the source API/worker services that were running before the backup. Services
+the source API and managed worker services that were running before the backup. Services
 that were already stopped stay stopped. The archive is published atomically
 without replacing an existing path. A failed dump/key check creates no final
 archive and removes private staging files. If restarting the source fails, the

@@ -15,7 +15,7 @@ The source definitions live in `deploy/`; the isolated install artifact contains
 
 | File | Purpose |
 | --- | --- |
-| `compose.yaml`, `lucid`, `provision.py` | Separate Postgres, migration, API, worker and static web services; operator lifecycle commands. No source checkout/build contexts. |
+| `compose.yaml`, `lucid`, `provision.py` | Separate Postgres, migration, API, ordinary, interactive Chat and scheduled workers, and static web services; operator lifecycle commands. No source checkout/build contexts. |
 | `mcp-stdio.sh` | Unmodified executable D5 launcher beside the configuration/Compose files; starts an MCP process in the already running API container. |
 | `release.env` | Version/source revision, selected architecture, immutable backend/web/Postgres image references, stable project name, loopback host ports. Contains no keys. |
 | `operator.env.example` | Small private configuration template; setup creates `operator.env` beside it. |
@@ -179,8 +179,10 @@ Set `UNDERSTANDING_BASE_URL` to the reachable Ollama root (without `/v1`),
 `UNDERSTANDING_CLASSIFIER_CONTEXT=8192`, and
 `UNDERSTANDING_EXTRACTOR_MODEL=numind/nuextract3:Q4_K_M` in `operator.env`.
 The general model and embedding endpoint must also be reachable. The ordinary
-worker serves required Understanding; `scheduled-ai` separately runs scheduled
-jobs. Both start with `./lucid start`.
+worker serves required Understanding; `interactive-chat` serves interactive
+Chat and `scheduled-ai` runs scheduled jobs. All start with `./lucid start`.
+Use `./lucid status` to inspect each service; the interactive worker has its
+own heartbeat-based container health check.
 
 `pull` downloads only the three prebuilt images in `release.env`. `setup` requires
 that backend image already be local and runs without a network. It writes a
@@ -208,14 +210,14 @@ not inference quality/throughput. It contacts only the explicitly selected endpo
 
 ## Migration ordering and failure behavior
 
-Use `./lucid start` for every first install and upgrade. It stops API, worker
+Use `./lucid start` for every first install and upgrade. It stops the API, workers
 and web, starts/waits for Postgres, runs the explicit one-shot migration command,
 and starts application services **only if migration exits zero**. Migrations run
 Alembic first and then Procrastinate's queue schema. `./lucid migrate` performs
 only the stop/database/migration steps. Compose also declares migration-success
 dependencies; startup never hides migrations inside API/worker entrypoints.
 
-A migration failure returns nonzero and leaves API, worker and web stopped,
+A migration failure returns nonzero and leaves the API, workers and web stopped,
 while preserving Postgres, volumes and configuration. Inspect `./lucid logs`
 and the migration output privately. A failed migration may have already committed
 schema changes: there is no automatic schema/image rollback. Resolve the error
@@ -227,9 +229,11 @@ Do not bypass the wrapper with `up --no-deps` in normal operation.
 container/host restarts use the already selected images and do not pull or rotate
 keys. `./lucid status`, `logs [service]`, and `diagnose` show container status,
 bounded Docker logs and D2 readiness respectively. Docker log rotation is 3 x
-10 MB per service. API container health uses `/api/health/live`; missing models
-or a stopped worker make `/api/health/ready` fail without blocking library routes.
-Bootstrap is a separate compatibility handshake.
+10 MB per service. API container health uses `/api/health/live`. The readiness
+report includes a separate `interactive_chat_worker` heartbeat component, but
+that component does not determine overall readiness. Inspect it and `./lucid
+status` for the interactive Chat worker's container health. Bootstrap is a
+separate compatibility handshake.
 
 ## Connect a separate Mac/client through authenticated SSH
 

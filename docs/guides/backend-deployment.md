@@ -11,7 +11,7 @@ For the broader rationale, see the
 
 ## What the stack contains
 
-`docker-compose.yml` defines six services:
+`docker-compose.yml` defines seven services:
 
 | Service | Role |
 |---|---|
@@ -19,10 +19,11 @@ For the broader rationale, see the
 | `migrate` | One-shot. Runs Alembic plus the procrastinate queue schema, explicitly before `api`/`worker`. |
 | `api` | FastAPI server. Binds `0.0.0.0:8000`, published on loopback host port `8000`. |
 | `worker` | procrastinate worker. Shares the same image and environment as `api`. |
+| `interactive-chat` | Dedicated worker for interactive Chat. |
 | `scheduled-ai` | Dedicated scheduled-job dispatch and execution worker. |
 | `web` | Production web bundle served on host port `4173`. It remains a separate browser client and defaults to `http://127.0.0.1:8000` for first-run onboarding. |
 
-`api`, `worker`, `scheduled-ai`, and `migrate` all build from the single root `Dockerfile`. The
+`api`, `worker`, `interactive-chat`, `scheduled-ai`, and `migrate` all build from the single root `Dockerfile`. The
 `web` service builds from `web/Dockerfile`. The corpus, connector ciphertext, and queue state persist in Postgres.
 The encryption key persists in the private operator env file and is shared by API
 and worker. Model/parser cache persistence is not yet defined by the stock Compose file.
@@ -34,11 +35,11 @@ host is optional: provisioning runs the image's existing `lucid secrets
 ensure-key` command. Run these commands from the repository root:
 
 ```sh
-docker compose build api worker scheduled-ai migrate
+docker compose build api worker interactive-chat scheduled-ai migrate
 scripts/docker/setup.sh
 # Edit .env: choose reachable model endpoints, installed model names, and CORS origins.
 docker compose run --rm --no-deps api /app/.venv/bin/python scripts/docker/check_config.py --models
-docker compose up -d postgres api worker scheduled-ai
+docker compose up -d postgres api worker interactive-chat scheduled-ai
 ```
 
 Building and `task db:up` work before `.env` exists. API, worker, and migrations
@@ -196,18 +197,28 @@ inference; see the operational limits below.
 
 ```sh
 task backend:build     # build the backend services
-task backend:up        # start postgres, migrations, API and both workers
+task backend:up        # start postgres, migrations, API and workers
 task backend:logs      # tail logs (pass a service, e.g. task backend:logs -- api)
 task backend:down      # stop the stack (data is preserved)
 ```
 
 `task backend:up` starts only the backend services. Compose's `depends_on`
 ordering starts Postgres, waits for it to be healthy, runs the one-shot
-`migrate` service to completion, then starts `api`, `worker` and `scheduled-ai`. Migrations are
+`migrate` service to completion, then starts `api`, `worker`, `interactive-chat`
+and `scheduled-ai`. Check each service with `docker compose ps`; the interactive
+worker has its own heartbeat-based container health check. Migrations are
 an explicit step (the `migrate` service), never hidden inside process startup —
 this keeps local behavior predictable and translates cleanly to a later cloud
 release flow. The `migrate` step applies the relational schema with Alembic and
 then installs procrastinate's task-queue schema, both idempotently.
+
+Interactive turns use the `interactive-chat` queue, separate from the ordinary
+worker and scheduled-job execution. The interactive worker runs its own direct
+maintenance sweep for overdue or unenqueued turns and interrupted deliveries;
+it does not add a periodic reconciliation job to the interactive queue. A turn
+whose deadline has passed is failed before inference. If a worker stopped during
+a model call, review the interrupted turn and retry it; the request may already
+have reached the model.
 
 To run the same-machine browser client inside Compose as well:
 

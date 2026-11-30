@@ -32,8 +32,10 @@ The report includes `ready`, `status`, `library_available`, `checked_at`,
 `cache_seconds`, `probe_timeout_seconds`, and `components`. Each component has a
 `status`, stable `code`, and safe recovery `message`; worker, queue and sources
 also include aggregate metrics. Required components are `database`, `schema`,
-`queue`, `worker`, `embedding`, `generation`, and `chat`. `sources` and the
-disabled optional `decision_model` do not affect overall readiness.
+`queue`, `worker`, `embedding`, `generation`, and `chat`. The separate
+`interactive_chat_worker` component, `sources` and the disabled optional
+`decision_model` do not affect overall readiness. Check the interactive worker
+component even when the overall response is successful.
 
 Queue lag or orphaned running work produces a `warning` while a fresh worker
 can still serve new work. Warnings do not fail overall readiness. A missing or
@@ -48,6 +50,7 @@ Inspect warnings even when the HTTP status is 200.
 | `schema_unavailable` / `schema_mismatch` | Alembic revisions match this release's migration bundle; documents and pgvector are available | Run the matching release's `lucid-migrate` (Compose: `docker compose run --rm migrate`); inspect migration failures before restarting services |
 | `queue_unavailable` | Procrastinate heartbeat/defer/fetch functions and queue tables are queryable | Inspect migration logs and installed Procrastinate schema; `lucid-migrate` installs a fresh queue but does not repair a partial/existing queue schema automatically |
 | `worker_missing_or_stale` | At least one native Procrastinate durable heartbeat is fresh | Start/restart `lucid-worker` (Compose: `docker compose up -d worker`); check worker DB access and logs |
+| `interactive_chat_worker` / `worker_missing_or_stale` | Dedicated interactive worker registration and fresh native heartbeat | Start/restart it with `docker compose up -d interactive-chat` or `task worker:chat` for host development; inspect its logs and database access |
 | `queue_delayed` (warning) | Due job count, oldest due age, running jobs and jobs with absent/stale owning workers | Inspect backlog, model/parser throughput, worker logs and stalled jobs; assess interrupted jobs before retrying side effects |
 | `model_configuration_invalid` | Selected model URL, key and name are structurally valid | Correct that component's `BASE_URL`, `API_KEY`, and `MODEL`; restart API/worker to load configuration |
 | `model_endpoint_unavailable` | Bounded authenticated `GET /models` succeeds with a valid catalog | Check the selected server, routing, credentials, catalog response size and API compatibility |
