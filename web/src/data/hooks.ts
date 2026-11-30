@@ -66,14 +66,20 @@ export function useLibrary(
   return useQuery({
     queryKey: queryKeys.library(filters, cursor),
     queryFn: () => dataClient.library(filters, cursor),
+    refetchInterval: (query) => query.state.data?.items.some(doc => isProcessing(doc.status)) ? 3000 : false,
     ...options,
   });
+}
+
+function isProcessing(status?: string) {
+  return status === "pending" || status === "processing";
 }
 
 export function useDocument(id: string | null) {
   return useQuery({
     queryKey: queryKeys.document(id ?? ""),
     queryFn: () => dataClient.getDocument(id!),
+    refetchInterval: (query) => isProcessing(query.state.data?.status) ? 3000 : false,
     enabled: !!id,
   });
 }
@@ -86,17 +92,17 @@ export function useDocumentEntities(id: string | null) {
   });
 }
 
-export function useDocumentUnderstanding(id: string) {
+export function useDocumentUnderstanding(id: string, documentStatus?: string) {
   const qc = useQueryClient();
   const result = useQuery({
     queryKey: ["document", id, "understanding"],
     queryFn: () => dataClient.getDocumentUnderstanding(id),
-    refetchInterval: (query) => ["queued", "running"].includes(query.state.data?.status ?? "")
+    refetchInterval: (query) => isProcessing(documentStatus) || ["queued", "running"].includes(query.state.data?.status ?? "")
       ? 3000 : false,
   });
   const status = result.data?.status;
   useEffect(() => {
-    if (status === "succeeded" || status === "partial") {
+    if (status && ["succeeded", "partial", "failed", "cancelled", "interrupted"].includes(status)) {
       void qc.invalidateQueries({ queryKey: queryKeys.document(id), exact: true });
       void qc.invalidateQueries({ queryKey: queryKeys.documentEntities(id) });
       void qc.invalidateQueries({ queryKey: queryKeys.documentLinks(id) });
@@ -114,7 +120,10 @@ export function useRetryUnderstanding(id: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (stage: "all" | "extraction" | "summary" | "entities" = "all") => dataClient.retryDocumentUnderstanding(id, stage),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["document", id, "understanding"] }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: queryKeys.document(id) });
+      invalidateAfterIngest(qc);
+    },
   });
 }
 
@@ -255,6 +264,7 @@ export function useProcessingQueue() {
   return useQuery({
     queryKey: queryKeys.processingQueue,
     queryFn: () => dataClient.getProcessingQueue(),
+    refetchInterval: (query) => query.state.data?.some(doc => isProcessing(doc.status)) ? 3000 : false,
   });
 }
 

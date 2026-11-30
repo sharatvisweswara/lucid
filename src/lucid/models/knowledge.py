@@ -187,6 +187,8 @@ class Document(Base):
     normalized_content: Mapped[str | None] = mapped_column(Text, nullable=True)
     canonical_json: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
     evidence_generation: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # Pins the analysis responsible for publishing this generation's completed ingestion.
+    ingestion_understanding_run_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
     status: Mapped[DocumentStatus] = mapped_column(
         default=DocumentStatus.pending,
     )
@@ -205,6 +207,14 @@ class Document(Base):
     updated_at: Mapped[datetime] = mapped_column(
         _ts, server_default=func.now(), onupdate=func.now()
     )
+
+    @property
+    def indexed_for_understanding(self) -> bool:
+        """The source is durably indexed, even while its mandatory analysis is pending."""
+        return self.status == DocumentStatus.ready or (
+            self.evidence_generation is not None
+            and self.ingestion_understanding_run_id is not None
+        )
 
     source: Mapped["Source"] = relationship(back_populates="documents")
     stream: Mapped["Stream | None"] = relationship(

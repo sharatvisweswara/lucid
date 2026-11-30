@@ -142,9 +142,11 @@ async def search_page(
             doc = await session.execute(
                 select(Document)
                 .options(joinedload(Document.summary), joinedload(Document.source))
-                .where(Document.id == doc_id)
+                .where(Document.id == doc_id, Document.status == DocumentStatus.ready)
             )
-            doc = doc.scalar_one()
+            doc = doc.scalar_one_or_none()
+            if doc is None:
+                continue
             summary_text = ""
             if doc.summary:
                 summary_text = doc.summary.summary or doc.summary.abstract or ""
@@ -253,8 +255,13 @@ async def search_chunks(
     results: list[ChunkResult] = []
     async with async_session() as session:
         for chunk_id, doc_id, content, score, section_path, chunk_type, page in ranked:
-            doc = await session.execute(select(Document).where(Document.id == doc_id))
-            doc = doc.scalar_one()
+            doc = await session.scalar(
+                select(Document).where(
+                    Document.id == doc_id, Document.status == DocumentStatus.ready
+                )
+            )
+            if doc is None:
+                continue
             results.append(
                 ChunkResult(
                     chunk_id=chunk_id,

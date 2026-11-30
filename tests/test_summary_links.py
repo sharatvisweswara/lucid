@@ -13,7 +13,15 @@ from lucid.api.schemas import AnswerResponse, Citation, DocumentSummary, SearchR
 from lucid.db import async_session
 from lucid.docs.service import get_document, query_library, query_processing_queue
 from lucid.llm import summarize
-from lucid.models.knowledge import Document, Source, Stream, StreamKind, StreamMode, Summary
+from lucid.models.knowledge import (
+    Document,
+    DocumentStatus,
+    Source,
+    Stream,
+    StreamKind,
+    StreamMode,
+    Summary,
+)
 from lucid.summary_text import clean_summary_text
 
 
@@ -175,7 +183,8 @@ async def test_summary_cleanup_also_covers_raw_salvage_and_fallback(
     assert result.abstract == abstract
 
 
-async def test_saved_summary_normal_reads_are_clean_without_writing_stored_rows():
+@pytest.mark.parametrize("status", [DocumentStatus.pending, DocumentStatus.ready])
+async def test_saved_summary_normal_reads_are_clean_without_writing_stored_rows(status):
     url = "https://example.test/report?token=synthetic"
     original_summary = f"Delivered {url}"
     original_abstract = f"**Delivered**\n\n- [Case 001]({url})."
@@ -187,6 +196,7 @@ async def test_saved_summary_normal_reads_are_clean_without_writing_stored_rows(
         await session.flush()
         doc = Document(
             title="Delivery complete",
+            status=status,
             content_type="message/rfc822",
             source_id=source.id,
             stream_id=stream.id,
@@ -206,23 +216,28 @@ async def test_saved_summary_normal_reads_are_clean_without_writing_stored_rows(
         updated_at = doc.updated_at
         summary_id = saved_summary.id
 
-    # Service consumers and all normal UI list/detail projections see clean output.
+    ready = status == DocumentStatus.ready
+    queued = await query_processing_queue()
+    assert bool(queued) == (not ready)
     for row in [
         await get_document(document_id),
         *(await query_library()),
-        *(await query_processing_queue()),
+        *queued,
     ]:
-        assert row.summary == "Delivered"
-        assert row.abstract == "**Delivered**\n\n- Case 001."
+        assert row.summary == ("Delivered" if ready else None)
+        assert row.abstract == ("**Delivered**\n\n- Case 001." if ready else None)
         assert row.url == url
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         detail = (await client.get(f"/api/documents/{document_id}")).json()
         library = (await client.get("/api/library")).json()["items"][0]
-        processing = (await client.get("/api/processing-queue")).json()[0]
+        processing = (await client.get("/api/processing-queue")).json()
         inbox = (await client.get("/api/inbox")).json()["items"][0]["document"]
-    for row in (detail, library, processing, inbox):
-        assert row["summary"]["summary"] == "Delivered"
+    for row in (detail, library, *processing, inbox):
+        if ready:
+            assert row["summary"]["summary"] == "Delivered"
+        else:
+            assert row["summary"] is None
         assert row["url"] == url
     assert detail["normalized_content"] == original_body
 

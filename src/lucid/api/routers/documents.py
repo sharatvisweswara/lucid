@@ -12,9 +12,10 @@ from lucid.api.schemas import (
     DocumentSummary,
     EntityModel,
 )
-from lucid.docs.service import delete_document, get_document
+from lucid.docs.service import delete_document, get_document, get_document_status
 from lucid.graph.service import get_document_entities, get_document_links
 from lucid.ingest.service import ReprocessEligibility, mark_failed_document_pending
+from lucid.models.knowledge import DocumentStatus
 from lucid.workers.pipeline import reprocess_document_by_id
 
 router = APIRouter()
@@ -30,23 +31,26 @@ async def document_understanding(document_id: str, include_raw: bool = False) ->
     return result
 
 
+SUPERSEDED_CAPTURE_MESSAGE = (
+    "This interrupted capture was superseded by the source’s current record."
+)
+
+
 @router.post("/documents/{document_id}/understanding/retry", status_code=202)
 async def retry_document_understanding(
     document_id: str, stage: Literal["all", "extraction", "summary", "entities"] = "all"
 ) -> dict:
-    from lucid.config import settings
     from lucid.understanding.service import get_understanding, retry_understanding
 
     identifier = parse_uuid(document_id)
     result = await get_understanding(identifier)
     if result is None:
         raise APIError("not_found", "Document not found", 404)
-    if not settings.understanding_enabled:
-        raise APIError("disabled", "Document understanding is not enabled", 409)
     try:
         run_id = await retry_understanding(identifier, stage)
     except ValueError as exc:
         messages = {
+            "superseded_source_capture": SUPERSEDED_CAPTURE_MESSAGE,
             "source_unavailable": (
                 "The original source content is not available. "
                 "Reimport this document to analyze it."
@@ -134,6 +138,7 @@ def _doc_model(doc) -> DocumentDetailModel:
         id=doc.document_id,
         title=doc.title,
         status=doc.status,
+        processing_stage=doc.processing_stage,
         content_type=doc.content_type,
         summary=DocumentSummary(abstract=doc.abstract, summary=doc.summary)
         if (doc.abstract or doc.summary)
@@ -158,17 +163,31 @@ async def get_document_detail(document_id: str) -> DocumentDetailModel:
     return _doc_model(doc)
 
 
+async def _require_completed_graph(document_id):
+    identifier = parse_uuid(document_id)
+    status = await get_document_status(identifier)
+    if status is not None and status != DocumentStatus.ready:
+        raise APIError(
+            "understanding_incomplete",
+            f"Document understanding is incomplete ({status.value}).",
+            409,
+        )
+    return identifier
+
+
 @router.get("/documents/{document_id}/entities", response_model=list[EntityModel])
 async def document_entities(document_id: str) -> list[EntityModel]:
     """Return the entities extracted from a document."""
-    results = await get_document_entities(parse_uuid(document_id))
+    results = await get_document_entities(await _require_completed_graph(document_id))
     return [EntityModel.model_validate(r) for r in results]
 
 
 @router.get("/documents/{document_id}/links", response_model=list[DocumentLinkModel])
 async def document_links(document_id: str) -> list[DocumentLinkModel]:
     """Return the typed links for a document (incoming and outgoing)."""
-    results = await get_document_links(parse_uuid(document_id))
+    results = await get_document_links(
+        await _require_completed_graph(document_id), ready_only=True
+    )
     return [DocumentLinkModel.model_validate(r) for r in results]
 
 
@@ -178,7 +197,7 @@ async def document_links(document_id: str) -> list[DocumentLinkModel]:
     status_code=202,
 )
 async def reprocess(document_id: str) -> DocumentDetailModel:
-    """Queue a reprocess job for a failed document and return it in pending state.
+    """Resume the failed ingestion stage and return the latest document state.
 
     Only documents currently in ``failed`` status may be reprocessed; a
     document in any other status yields a 409 ``not_failed`` error.
@@ -193,7 +212,12 @@ async def reprocess(document_id: str) -> DocumentDetailModel:
             f"document {document_id} is not in failed status",
             409,
         )
-    await reprocess_document_by_id.defer_async(document_id=document_id)
+    if eligibility is ReprocessEligibility.superseded_source_capture:
+        raise APIError("superseded_source_capture", SUPERSEDED_CAPTURE_MESSAGE, 409)
+    if eligibility is ReprocessEligibility.retry_understanding:
+        await retry_document_understanding(document_id, "all")
+    else:
+        await reprocess_document_by_id.defer_async(document_id=document_id)
     updated = await get_document(doc_uuid)
     if updated is None:  # pragma: no cover - deleted concurrently
         raise APIError("not_found", f"document {document_id} not found", 404)

@@ -343,7 +343,7 @@ async def get_inbox_feed(
                     archived_at=doc.archived_at,
                     snoozed_until=doc.snoozed_until,
                     resurfaced_at=doc.resurfaced_at,
-                    doc_summary=doc_summary,
+                    doc_summary=doc_summary if doc.status.value == "ready" else None,
                 )
             )
         return items

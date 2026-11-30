@@ -18,14 +18,13 @@ STEPS = {
     "schedules": "Scheduled jobs",
     "document_summary": "Document summaries",
     "document_title": "Document titles",
-    "entity_extraction": "Entity and relationship extraction",
     "email_triage": "Email triage",
     "email_cleanup": "Email content cleanup",
     "slack_summary": "Slack thread summaries",
     "ask": "Ask",
     "understanding_classification": "Understanding classification",
     "understanding_extraction": "Understanding object extraction",
-    "understanding_entities": "Understanding entity extraction and verification",
+    "understanding_entities": "Verified entity extraction",
 }
 CLASSIFIER = "understanding_classification"
 NATIVE = {CLASSIFIER, "understanding_extraction", "understanding_entities"}

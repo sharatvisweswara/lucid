@@ -238,7 +238,6 @@ async def test_preserved_policy_uuid_is_opaque_across_namespace_change(monkeypat
     from lucid.models.knowledge import AssociationDecision
     from tests.test_associations import approve, cards, change, decision, document, policy, run
 
-    monkeypatch.setattr(settings, "understanding_enabled", True)
     rules = policies.validate_rules([policy()])
     monkeypatch.setattr(settings, "association_policies", rules)
     a, b = await document(), await document()

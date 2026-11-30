@@ -2,7 +2,7 @@
 
 import asyncio
 import uuid
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock
 
 import pytest
 from sqlalchemy import func, select, text
@@ -27,8 +27,7 @@ from lucid.graph.service import (
     upsert_entities,
 )
 from lucid.ingest.acquire import acquire_note
-from lucid.ingest.service import ingest_and_process, reprocess_document
-from lucid.llm import SummaryResult
+from lucid.ingest.service import ingest_and_process
 from lucid.models.knowledge import (
     Document,
     DocumentEntity,
@@ -335,12 +334,7 @@ async def test_merge_and_extraction_use_deadlock_safe_name_lock_order(monkeypatc
             document_id = await _make_document(session, "Concurrent extraction")
             await session.execute(
                 text("select pg_advisory_xact_lock(hashtextextended(:lock_key, 0))"),
-                {
-                    "lock_key": (
-                        "lucid:entity:organization:"
-                        f"{entity_name_key(target_name)}"
-                    )
-                },
+                {"lock_key": (f"lucid:entity:organization:{entity_name_key(target_name)}")},
             )
             extraction_holds_name_lock.set()
             await merge_reached_name_locks.wait()
@@ -514,12 +508,8 @@ async def test_merge_affected_document_count_excludes_target_only_documents():
     async with async_session() as session:
         moved = await _make_document(session, "Moved document")
         target_only = await _make_document(session, "Target-only document")
-        source = (
-            await _add_entities(session, moved, (source_name, "project", None))
-        )[0]
-        target = (
-            await _add_entities(session, target_only, (target_name, "project", None))
-        )[0]
+        source = (await _add_entities(session, moved, (source_name, "project", None)))[0]
+        target = (await _add_entities(session, target_only, (target_name, "project", None)))[0]
         source_id, target_id = source.id, target.id
         await session.commit()
 
@@ -1026,147 +1016,59 @@ async def test_get_document_links():
 # --- Pipeline integration ---
 
 
-def _fake_embeddings(texts):
-    return [[0.1] * 768 for _ in texts]
-
-
 @pytest.fixture
-def _mock_ai_with_entities():
-    with (
-        patch("lucid.ingest.service.embed_texts", new_callable=AsyncMock) as mock_embed,
-        patch("lucid.ingest.service.summarize", new_callable=AsyncMock) as mock_sum,
-        patch("lucid.ingest.service.extract_entities", new_callable=AsyncMock) as mock_ent,
-    ):
-        mock_embed.side_effect = _fake_embeddings
-        mock_sum.return_value = SummaryResult(summary="Test summary.", abstract=None)
-        mock_ent.return_value = [
-            {"name": _unique("Python"), "type": "project", "description": "Programming language"},
-            {"name": _unique("SQLAlchemy"), "type": "product", "description": "ORM library"},
-        ]
-        yield mock_embed, mock_sum, mock_ent
-
-
-@pytest.mark.usefixtures("_mock_ai_with_entities")
-async def test_ingest_pipeline_extracts_entities():
-    """Entity extraction runs as part of ingest and persists entities."""
-    note_text = "Python with SQLAlchemy is great for database access."
-    acquired = acquire_note(note_text, title="Test Note")
-    doc_id, status = await ingest_and_process(acquired, source_name="note", note_text=note_text)
-
-    assert status == DocumentStatus.ready
-
-    # Verify via the document-scoped query
-    ents = await get_document_entities(doc_id)
-    assert len(ents) == 2
-    types = {e.entity_type for e in ents}
-    assert "project" in types
-    assert "product" in types
-
-
-@pytest.mark.usefixtures("_mock_ai_with_entities")
-async def test_ingest_entity_failure_does_not_fail_document():
-    """Entity extraction errors do not change document status to failed."""
-    with patch("lucid.ingest.service.extract_entities", new_callable=AsyncMock) as mock_ent:
-        mock_ent.side_effect = RuntimeError("LLM unavailable")
-        with (
-            patch("lucid.ingest.service.embed_texts", new_callable=AsyncMock) as mock_emb,
-            patch("lucid.ingest.service.summarize", new_callable=AsyncMock) as mock_sum,
-        ):
-            mock_emb.side_effect = _fake_embeddings
-            mock_sum.return_value = SummaryResult(summary="Summary.", abstract=None)
-            acquired = acquire_note("Some content", title="Note")
-            doc_id, status = await ingest_and_process(
-                acquired, source_name="note", note_text="Some content"
-            )
-
-    assert status == DocumentStatus.ready
-
-    async with async_session() as session:
-        doc = await session.get(Document, doc_id)
-        assert doc.status == DocumentStatus.ready
-
-
-async def test_reprocess_document_replaces_document_entities():
-    """Reprocessing removes stale document-entity links before adding new ones."""
-    with (
-        patch("lucid.ingest.service.embed_texts", new_callable=AsyncMock) as mock_embed,
-        patch("lucid.ingest.service.summarize", new_callable=AsyncMock) as mock_sum,
-        patch("lucid.ingest.service.extract_entities", new_callable=AsyncMock) as mock_ent,
-    ):
-        mock_embed.side_effect = _fake_embeddings
-        mock_sum.return_value = SummaryResult(summary="Summary.", abstract=None)
-        mock_ent.return_value = [
-            {"name": _unique("LegacyProject"), "type": "project", "description": None},
-            {"name": _unique("LegacyProduct"), "type": "product", "description": None},
-        ]
-
-        note_text = "Original note content."
-        acquired = acquire_note(note_text, title="Reprocess Note")
-        doc_id, status = await ingest_and_process(
-            acquired,
-            source_name="note",
-            note_text=note_text,
-        )
-
-        assert status == DocumentStatus.ready
-        original_names = {e.name for e in await get_document_entities(doc_id)}
-        assert len(original_names) == 2
-
-        mock_ent.return_value = [
-            {"name": _unique("FreshOrg"), "type": "organization", "description": None}
-        ]
-        await reprocess_document(doc_id)
-
-    updated_entities = await get_document_entities(doc_id)
-    updated_names = {e.name for e in updated_entities}
-    assert len(updated_entities) == 1
-    assert updated_names.isdisjoint(original_names)
-
-
-async def test_ingest_and_reprocess_reconcile_both_link_directions():
-    shared_names = [_unique("PipelineTopicA"), _unique("PipelineTopicB")]
-    with (
-        patch("lucid.ingest.service.embed_texts", new_callable=AsyncMock) as mock_embed,
-        patch("lucid.ingest.service.summarize", new_callable=AsyncMock) as mock_sum,
-        patch("lucid.ingest.service.extract_entities", new_callable=AsyncMock) as mock_ent,
-    ):
-        mock_embed.side_effect = _fake_embeddings
-        mock_sum.return_value = SummaryResult(summary="Summary.", abstract=None)
-        mock_ent.return_value = [
-            {"name": name, "type": "project", "description": None} for name in shared_names
-        ]
-        first_id, _ = await ingest_and_process(
-            acquire_note("First note", title="First"),
-            source_name="note",
-            note_text="First note",
-        )
-        second_id, _ = await ingest_and_process(
-            acquire_note("Second note", title="Second"),
-            source_name="note",
-            note_text="Second note",
-        )
-
-        first_links = await get_document_links(first_id)
-        second_links = await get_document_links(second_id)
-        assert any(
-            link.direction == "outgoing" and link.other_document_id == second_id
-            for link in first_links
-        )
-        assert any(
-            link.direction == "outgoing" and link.other_document_id == first_id
-            for link in second_links
-        )
-
-        mock_ent.return_value = [
-            {"name": _unique("ReplacementTopic"), "type": "project", "description": None}
-        ]
-        await reprocess_document(second_id)
-
-    assert not any(
-        link.link_type == "same-topic" and link.other_document_id == second_id
-        for link in await get_document_links(first_id)
+def capture(monkeypatch):
+    monkeypatch.setattr(
+        "lucid.ingest.service.embed_texts",
+        AsyncMock(side_effect=lambda texts: [[0.1] * 768 for _ in texts]),
     )
-    assert not any(
-        link.link_type == "same-topic" and link.other_document_id == first_id
-        for link in await get_document_links(second_id)
+
+    async def capture_note(body):
+        return await ingest_and_process(
+            acquire_note(body, title="Fixture"), "note", note_text=body
+        )
+
+    return capture_note
+
+
+def _named_runtime(names):
+    from tests.test_entity_understanding import Runtime, candidate
+    from tests.test_understanding import RuntimeDouble
+
+    class NamedRuntime(Runtime, RuntimeDouble):
+        def __init__(self):
+            RuntimeDouble.__init__(self)
+            Runtime.__init__(self, [candidate(name) for name in names])
+
+    return NamedRuntime()
+
+
+async def test_graph_ingestion_waits_for_verified_entities(capture, finish_understanding):
+    first, second = _unique("Vendor"), _unique("Supplier")
+    doc_id, status = await capture(f"{first} and {second} completed the order.")
+    assert status == DocumentStatus.processing
+    assert not await get_document_entities(doc_id)
+    assert (
+        await finish_understanding(doc_id, _named_runtime([first, second])) == DocumentStatus.ready
     )
+    assert {entity.name for entity in await get_document_entities(doc_id)} == {first, second}
+
+
+async def test_failed_entity_verification_blocks_required_ingestion(capture, finish_understanding):
+    name = _unique("Vendor")
+    doc_id, _ = await capture(f"{name} completed the order.")
+    runtime = _named_runtime([name])
+    runtime.verify_entity_candidates = AsyncMock(side_effect=TimeoutError())
+    assert await finish_understanding(doc_id, runtime) == DocumentStatus.failed
+    assert not await get_document_entities(doc_id)
+
+
+async def test_changed_source_replaces_verified_entities(capture, finish_understanding):
+    from lucid.ingest.service import reprocess_document_from_stream
+
+    original, fresh = _unique("Vendor"), _unique("Supplier")
+    doc_id, _ = await capture(f"{original} completed the order.")
+    assert await finish_understanding(doc_id, _named_runtime([original])) == DocumentStatus.ready
+    await reprocess_document_from_stream(doc_id, acquire_note(f"{fresh} completed the order."))
+    assert await finish_understanding(doc_id, _named_runtime([fresh])) == DocumentStatus.ready
+    assert {entity.name for entity in await get_document_entities(doc_id)} == {fresh}

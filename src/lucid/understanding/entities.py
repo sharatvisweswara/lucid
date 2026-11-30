@@ -12,6 +12,10 @@ from lucid.understanding.views import (
     view_windows,
 )
 
+ENCODED_TOKEN = re.compile(
+    r"\\(?:u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8}|x[0-9a-fA-F]{2})|%[0-9a-fA-F]{2}|&#(?:x[0-9a-fA-F]+|[0-9]+);"
+)
+
 REVISION = "grounded-mentions-v4"
 KINDS = ["person", "organization", "project", "product", "location", "event"]
 REJECT_KINDS = [
@@ -128,13 +132,16 @@ def wire_list(response, key):
 def supporting_spans(candidate, view):
     """Anchor the name inside its quoted context, not an unrelated earlier occurrence."""
     quote, name = candidate["evidence"], candidate["name"]
+    # A literal-looking name inside a transport escape is not a source mention.
+    encoded = ENCODED_TOKEN.finditer(view.text)
+    excluded = {index for token in encoded for index in range(token.start(), token.end())}
     start = view.text.find(quote)
     while start >= 0:
         quoted = View(quote, view.offsets[start : start + len(quote)], view.source_chars, True)
         quote_spans = source_segments(quoted, quote)
         for match in re.finditer(re.escape(name), quote):
             absolute = start + match.start()
-            if not name_boundary(view.text, absolute, name):
+            if absolute in excluded or not name_boundary(view.text, absolute, name):
                 continue
             named = View(
                 name, view.offsets[absolute : absolute + len(name)], view.source_chars, True
@@ -247,6 +254,7 @@ async def extract_view_mentions(view, runtime, *, max_windows=16):
     async with stage("entities"):
         for index, window in enumerate(view_windows(view)):
             if index >= max_windows:
+                report["code"] = "source_window_limit"
                 report["coverage"]["complete"] = False
                 break
             entry = {"index": index, "status": "running"}

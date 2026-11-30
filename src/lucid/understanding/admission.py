@@ -14,12 +14,8 @@ _owner: ContextVar[asyncio.Lock | None] = ContextVar("model_admission_owner", de
 
 @asynccontextmanager
 async def model_slot(*, interactive: bool = False, timeout: float = 30):
-    from lucid.config import settings
     from lucid.db import engine
 
-    if not settings.understanding_enabled:
-        yield
-        return
     inherited = _owner.get()
     if inherited is not None:
         # Tool-side model calls within a chat turn share its reservation, but

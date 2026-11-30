@@ -4,10 +4,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from lucid.llm import (
-    _parse_entity_json,
     clean_email_markdown,
     derive_titles,
-    extract_entities,
     summarize,
 )
 
@@ -413,47 +411,6 @@ async def test_clean_email_markdown_logs_empty_model_response(mock_get_client, c
     assert "input_chars" in caplog.text
 
 
-def test_parse_entity_json_ignores_removed_entity_types():
-    content = """
-    {"entities": [
-        {"name": "OpenAI", "type": "organization", "description": "AI company"},
-        {"name": "GraphQL", "type": "topic", "description": "Query language"},
-        {"name": "role", "type": "concept", "description": "Access control"}
-    ]}
-    """
-
-    result = _parse_entity_json(content)
-
-    assert result == [{"name": "OpenAI", "type": "organization", "description": "AI company"}]
-
-
-def test_parse_entity_json_repairs_missing_outer_object_brace():
-    content = (
-        '{"entities": ['
-        '{"name": "Amazon", "type": "organization", "description": null}, '
-        '{"name": "SEATTLE", "type": "location", "description": null}]'
-    )
-
-    result = _parse_entity_json(content)
-
-    assert result == [
-        {"name": "Amazon", "type": "organization", "description": None},
-        {"name": "SEATTLE", "type": "location", "description": None},
-    ]
-
-
-def test_parse_entity_json_logs_no_json_object(caplog):
-    with caplog.at_level(logging.WARNING, logger="lucid.llm"):
-        result = _parse_entity_json(
-            "No structured output.",
-            context={"operation": "extract_entities", "finish_reason": "stop"},
-        )
-
-    assert result == []
-    assert "entity_no_json_object" in caplog.text
-    assert "No structured output" in caplog.text
-
-
 @patch("lucid.llm._get_client")
 async def test_derive_titles_parses_json_inside_chatty_response(mock_get_client):
     client = AsyncMock()
@@ -505,49 +462,6 @@ async def test_derive_titles_logs_failure_context(mock_get_client, caplog):
     assert result == ["fallback"]
     assert "derive_titles_no_json_object" in caplog.text
     assert "batch_size" in caplog.text
-
-
-@patch("lucid.llm._get_client")
-async def test_extract_entities_prompt_excludes_topics_and_concepts(mock_get_client):
-    client = AsyncMock()
-    choice = MagicMock()
-    choice.message.content = '{"entities": []}'
-    resp = MagicMock()
-    resp.choices = [choice]
-    client.chat.completions.create = AsyncMock(return_value=resp)
-    mock_get_client.return_value = client
-
-    await extract_entities("OpenAI built a product.", title="Entity Test")
-
-    messages = client.chat.completions.create.call_args.kwargs["messages"]
-    assert messages[0]["role"] == "system"
-    assert messages[1]["role"] == "user"
-    prompt = messages[0]["content"]
-    assert "untrusted data" in prompt
-    assert "one of: event, location, organization, person, product, project" in prompt
-    assert "branch names" in prompt
-    assert "field names" in prompt
-
-
-@patch("lucid.llm._get_client")
-async def test_extract_entities_uses_structured_outputs_for_vetted_models(mock_get_client):
-    client = AsyncMock()
-    choice = MagicMock()
-    choice.message.content = '{"entities": []}'
-    resp = MagicMock()
-    resp.choices = [choice]
-    client.chat.completions.create = AsyncMock(return_value=resp)
-    mock_get_client.return_value = client
-
-    result = await extract_entities("OpenAI built a product.", title="Entity Test")
-
-    assert result == []
-    response_format = client.chat.completions.create.call_args.kwargs["response_format"]
-    schema = response_format["json_schema"]["schema"]
-    assert schema["required"] == ["entities"]
-    assert schema["properties"]["entities"]["items"]["properties"]["type"]["enum"] == sorted(
-        ["event", "location", "organization", "person", "product", "project"]
-    )
 
 
 async def test_answer_keeps_rule_confirmation_distinct_from_personal_review(monkeypatch):

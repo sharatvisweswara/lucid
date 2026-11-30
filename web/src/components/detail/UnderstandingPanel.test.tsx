@@ -78,14 +78,14 @@ describe("Document understanding", () => {
   });
 
   it("does not fetch understanding until its section is expanded", async () => {
-    await act(async () => root.render(<UnderstandingPanel documentId="doc" />));
+    await act(async () => root.render(<UnderstandingPanel documentId="doc" documentStatus="processing" />));
     expect(mocks.query).not.toHaveBeenCalled();
     await act(async () => {
       const details = container.querySelector("details")!;
       details.open = true;
       details.dispatchEvent(new Event("toggle"));
     });
-    expect(mocks.query).toHaveBeenCalledWith("doc");
+    expect(mocks.query).toHaveBeenCalledWith("doc", "processing");
   });
 
   it("queues only analysis on retry and disables the control while running", async () => {

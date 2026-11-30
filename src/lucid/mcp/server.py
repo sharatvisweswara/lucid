@@ -73,7 +73,7 @@ async def ingest_url(url: str) -> str:
     result = await _ingest(url)
     if result.failed:
         return f"Failed to process URL (document {result.doc_id})"
-    return f"Ingested URL as document {result.doc_id}"
+    return f"URL document {result.doc_id}: {result.status.value}."
 
 
 @mcp.tool()
@@ -84,7 +84,7 @@ async def ingest_note(text: str, title: str = "") -> str:
     result = await _ingest(text, title=title or None)
     if result.failed:
         return f"Failed to process note (document {result.doc_id})"
-    return f"Ingested note as document {result.doc_id}"
+    return f"Note document {result.doc_id}: {result.status.value}."
 
 
 @mcp.tool()
@@ -343,6 +343,16 @@ async def entity_aliases(entity_id: PositiveEntityId) -> str:
     return prefix + header + "\n".join(lines)
 
 
+async def _graph_status(document_id: uuid.UUID) -> str | None:
+    from lucid.docs.service import get_document_status
+    from lucid.models.knowledge import DocumentStatus
+
+    status = await get_document_status(document_id)
+    if status is None or status == DocumentStatus.ready:
+        return None
+    return f"Document understanding is incomplete ({status.value})."
+
+
 @mcp.tool()
 async def document_entities(document_id: str) -> str:
     """Get all entities extracted from a document (by document ID)."""
@@ -354,6 +364,8 @@ async def document_entities(document_id: str) -> str:
     except ValueError:
         return f"Invalid document ID: {document_id}"
 
+    if message := await _graph_status(doc_uuid):
+        return message
     entities = await get_document_entities(doc_uuid)
     if not entities:
         return f"No entities found for document {document_id}."
@@ -380,7 +392,9 @@ async def document_links(document_id: str) -> str:
     except ValueError:
         return f"Invalid document ID: {document_id}"
 
-    links = await get_document_links(doc_uuid)
+    if message := await _graph_status(doc_uuid):
+        return message
+    links = await get_document_links(doc_uuid, ready_only=True)
     if not links:
         return f"No links found for document {document_id}."
 

@@ -125,6 +125,7 @@ async def test_model_window_limit_is_partial():
     report = await extract_mentions("x " * 5000, Runtime([]), max_windows=1)
     assert report["status"] == "partial"
     assert not report["coverage"]["complete"]
+    assert report["code"] == "source_window_limit"
 
 
 async def test_identity_resolution_is_source_local_idempotent_and_respects_explicit_aliases():
@@ -192,7 +193,6 @@ async def test_runtime_uses_grammar_and_url_free_view(monkeypatch):
     from lucid.config import settings
     from lucid.understanding.runtime import LocalRuntime
 
-    monkeypatch.setattr(settings, "understanding_enabled", False)
     monkeypatch.setattr(settings, "understanding_base_url", "http://localhost:11434")
     sent = []
 
@@ -212,7 +212,6 @@ async def test_runtime_uses_grammar_and_url_free_view(monkeypatch):
 
 
 async def test_entity_only_retry_does_not_need_classifier_or_summary(monkeypatch):
-    from lucid.config import settings
     from lucid.ingest.acquire import acquire_note
     from lucid.ingest.normalize import NormalizedDocument
     from lucid.ingest.service import _get_or_create_source, store_evidence
@@ -224,7 +223,6 @@ async def test_entity_only_retry_does_not_need_classifier_or_summary(monkeypatch
         queue_understanding,
     )
 
-    monkeypatch.setattr(settings, "understanding_enabled", True)
     async with async_session() as session:
         doc = Document(
             id=uuid.uuid4(),

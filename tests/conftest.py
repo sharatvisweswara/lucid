@@ -144,3 +144,30 @@ def synthetic_ollama_metadata(monkeypatch, request):
         }
 
     monkeypatch.setattr(policy, "_ollama_show", show)
+
+
+@pytest.fixture
+def finish_understanding(monkeypatch):
+    """Run the actual required job against deterministic synthetic model responses."""
+    from unittest.mock import AsyncMock
+
+    from lucid.db import async_session
+    from lucid.llm import SummaryResult
+    from lucid.models.knowledge import Document
+    from lucid.understanding.service import process_understanding
+    from tests.test_understanding import RuntimeDouble
+
+    monkeypatch.setattr(
+        "lucid.llm.summarize", AsyncMock(return_value=SummaryResult("Test summary.", None))
+    )
+
+    async def finish(document_id, runtime=None):
+        async with async_session() as session:
+            document = await session.get(Document, document_id)
+            run_id = document.ingestion_understanding_run_id
+            assert run_id is not None
+        await process_understanding(run_id, runtime=runtime or RuntimeDouble())
+        async with async_session() as session:
+            return (await session.get(Document, document_id)).status
+
+    return finish

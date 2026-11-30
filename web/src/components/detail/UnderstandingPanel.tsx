@@ -22,8 +22,6 @@ function retryError(error: unknown): string {
       return "The source changed while preparing analysis. Try again.";
     case "stage_inputs_unavailable":
       return "Run the full analysis before retrying this stage.";
-    case "disabled":
-      return "Document understanding is not enabled on this backend.";
     case "queue_unavailable":
       return "Analysis could not be queued. Check the worker in Activity and try again.";
     case "network_error":
@@ -115,15 +113,18 @@ function ObjectCard({ object, data }: { object: ExtractedObject; data: DocumentU
   </article>;
 }
 
-export function UnderstandingContent({ documentId }: { documentId: string }) {
-  const { data, isPending, isError } = useDocumentUnderstanding(documentId);
+type UnderstandingProps = { documentId: string; documentStatus?: string };
+
+export function UnderstandingContent({ documentId, documentStatus }: UnderstandingProps) {
+  const { data, isPending, isError } = useDocumentUnderstanding(documentId, documentStatus);
   const retry = useRetryUnderstanding(documentId);
   const [showModel, setShowModel] = useState(false);
   const [openEntitySource, setOpenEntitySource] = useState<string | null>(null);
   if (isPending) return <p role="status">Loading analysis…</p>;
   if (isError || !data) return <p role="alert">Analysis could not be loaded. Try opening this section again.</p>;
-  if (!data.enabled && !data.report) return <p>Document understanding is not enabled on this backend.</p>;
   const running = ["queued", "running"].includes(data.status);
+  const awaitingCapture = data.status === "not_requested" && ["pending", "processing"].includes(documentStatus ?? "");
+  const captureFailed = data.status === "not_requested" && documentStatus === "failed";
   const labels = Object.entries(data.report?.classification?.labels ?? {});
   const entries = Object.entries(data.report?.extraction ?? {}).filter(([key]) => !data.interpretation_id || data.report?.selected_classes?.includes(key));
   const classOrder = data.report?.selected_classes ?? entries.map(([key]) => key);
@@ -133,7 +134,7 @@ export function UnderstandingContent({ documentId }: { documentId: string }) {
     partial: "Analysis partly complete", failed: "Analysis could not finish", stale: "Analysis needs updating",
     cancelled: "Analysis stopped", interrupted: "Analysis was interrupted", not_requested: "Not analyzed yet" } as Record<string, string>)[data.status] ?? label(data.status);
   return <div className="space-y-4 pt-4">
-    <p role="status">{status}{running ? " — you can continue using the library." : ""}</p>
+    <p role="status">{captureFailed ? "Understanding needs a successful capture." : awaitingCapture ? "Understanding starts after capture finishes." : status}{running ? " — you can continue using the library." : ""}</p>
     {labels.length > 0 && <div className="flex flex-wrap gap-2">
       {labels.filter(([key, entry]) => data.interpretation_id ? data.report?.selected_classes?.includes(key) : entry.decision === "selected").map(([key]) =>
         <span key={key} className="rounded-full bg-surface-container px-3 py-1 text-caption">{categoryLabel(key)}</span>)}
@@ -178,14 +179,14 @@ export function UnderstandingContent({ documentId }: { documentId: string }) {
         <ul className="space-y-1 text-body-sm">{data.report.entities.rejected.map((candidate, index) => <li key={index} className="break-words">{candidate.name ?? "Invalid candidate"} · {label(candidate.reason)}</li>)}</ul>
       </details>}
     </section>}
-    {data.enabled && <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+    {!awaitingCapture && !captureFailed && <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
       <button type="button" disabled={running || retry.isPending} onClick={() => retry.mutate("all")}
       className="rounded-lg border border-outline-variant px-3 py-2 text-body-sm disabled:opacity-50">
       {retry.isPending ? "Queuing…" : data.run_id ? "Retry analysis" : "Analyze document"}
       </button>
-      <button type="button" disabled={running || retry.isPending} className="py-2 text-body-sm underline disabled:opacity-50" onClick={() => retry.mutate("entities")}>Analyze entities only</button>
+      {documentStatus !== "failed" && <button type="button" disabled={running || retry.isPending} className="py-2 text-body-sm underline disabled:opacity-50" onClick={() => retry.mutate("entities")}>Analyze entities only</button>}
     </div>}
-    {data.enabled && data.report?.classification && <div className="flex flex-wrap items-center gap-x-4 gap-y-3 text-body-sm">
+    {documentStatus !== "failed" && data.report?.classification && <div className="flex flex-wrap items-center gap-x-4 gap-y-3 text-body-sm">
       <button type="button" className="underline disabled:opacity-50" disabled={running || retry.isPending}
         onClick={() => retry.mutate("extraction")}>Retry extraction only</button>
       <button type="button" className="underline disabled:opacity-50" disabled={running || retry.isPending}
@@ -195,12 +196,12 @@ export function UnderstandingContent({ documentId }: { documentId: string }) {
   </div>;
 }
 
-export function UnderstandingPanel({ documentId }: { documentId: string }) {
+export function UnderstandingPanel({ documentId, documentStatus }: UnderstandingProps) {
   const [open, setOpen] = useState(false);
   return <details className="rounded-2xl border border-outline-variant bg-surface-container-low p-5"
     onToggle={(event) => setOpen(event.currentTarget.open)}>
     <summary className="cursor-pointer font-semibold">Document understanding</summary>
-    {open && <UnderstandingContent documentId={documentId} />}
+    {open && <UnderstandingContent documentId={documentId} documentStatus={documentStatus} />}
   </details>;
 }
 

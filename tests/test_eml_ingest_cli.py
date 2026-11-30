@@ -14,7 +14,6 @@ from lucid.ingest.service import (
     ingest_eml_file,
     process_file_document,
 )
-from lucid.llm import SummaryResult
 from lucid.models.knowledge import Document, DocumentStatus, Link, Source
 
 runner = CliRunner()
@@ -83,18 +82,12 @@ async def test_ingest_eml_file_uses_email_pipeline(tmp_path):
             return_value=cleaned,
         ) as mock_clean,
         patch("lucid.ingest.service.embed_texts", new_callable=AsyncMock) as mock_embed,
-        patch("lucid.ingest.service.summarize", new_callable=AsyncMock) as mock_summarize,
-        patch("lucid.ingest.service.derive_title", new_callable=AsyncMock) as mock_title,
-        patch("lucid.ingest.service.extract_entities", new_callable=AsyncMock) as mock_entities,
     ):
         mock_embed.side_effect = _fake_embeddings
-        mock_summarize.return_value = SummaryResult(summary="Test summary.", abstract=None)
-        mock_title.return_value = "Project Update"
-        mock_entities.return_value = []
 
         result = await ingest_eml_file(str(eml))
 
-    assert result.status == DocumentStatus.ready
+    assert result.status == DocumentStatus.processing
     mock_clean.assert_awaited_once()
 
     async with async_session() as session:
@@ -153,18 +146,12 @@ async def test_ingest_eml_file_ingests_pdf_attachment_as_linked_document(tmp_pat
             return_value=cleaned,
         ) as mock_clean,
         patch("lucid.ingest.service.embed_texts", new_callable=AsyncMock) as mock_embed,
-        patch("lucid.ingest.service.summarize", new_callable=AsyncMock) as mock_summarize,
-        patch("lucid.ingest.service.derive_title", new_callable=AsyncMock) as mock_title,
-        patch("lucid.ingest.service.extract_entities", new_callable=AsyncMock) as mock_entities,
     ):
         mock_embed.side_effect = _fake_embeddings
-        mock_summarize.return_value = SummaryResult(summary="Test summary.", abstract=None)
-        mock_title.return_value = "Derived Title"
-        mock_entities.return_value = []
 
         result = await ingest_eml_file(str(eml))
 
-    assert result.status == DocumentStatus.ready
+    assert result.status == DocumentStatus.processing
     assert len(result.attachment_ids) == 1
     mock_clean.assert_awaited_once()
 
@@ -214,14 +201,8 @@ async def test_pending_eml_document_uses_email_pipeline_and_attachments(tmp_path
             return_value=cleaned,
         ) as mock_clean,
         patch("lucid.ingest.service.embed_texts", new_callable=AsyncMock) as mock_embed,
-        patch("lucid.ingest.service.summarize", new_callable=AsyncMock) as mock_summarize,
-        patch("lucid.ingest.service.derive_title", new_callable=AsyncMock) as mock_title,
-        patch("lucid.ingest.service.extract_entities", new_callable=AsyncMock) as mock_entities,
     ):
         mock_embed.side_effect = _fake_embeddings
-        mock_summarize.return_value = SummaryResult(summary="Test summary.", abstract=None)
-        mock_title.return_value = "Derived Title"
-        mock_entities.return_value = []
 
         await process_file_document(doc_id)
 
@@ -229,7 +210,7 @@ async def test_pending_eml_document_uses_email_pipeline_and_attachments(tmp_path
     async with async_session() as session:
         parent = await session.get(Document, doc_id)
         assert parent is not None
-        assert parent.status == DocumentStatus.ready
+        assert parent.status == DocumentStatus.processing
         assert parent.normalized_content == cleaned
         assert parent.source_meta["filename"] == "queued-message.eml"
         assert parent.source_meta["eml_import"] is True

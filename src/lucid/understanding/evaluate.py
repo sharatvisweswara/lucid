@@ -144,6 +144,7 @@ async def evaluate(
                 windows(state, 3 * settings.understanding_classifier_context)
             ):
                 if index >= settings.understanding_max_windows:
+                    report["classification"]["code"] = "source_window_limit"
                     complete = False
                     class_complete = {key: False for key in registry}
                     break
@@ -250,6 +251,7 @@ async def evaluate(
         async with stage("extract"):
             for index, window in enumerate(windows(state, 20000)):
                 if index >= settings.understanding_max_windows:
+                    result["code"] = "source_window_limit"
                     extraction_complete = False
                     break
                 entry = {"start": window["start"], "end": window["end"]}

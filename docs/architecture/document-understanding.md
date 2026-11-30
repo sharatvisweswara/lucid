@@ -19,8 +19,9 @@ a shared engine with registered class definitions. There is no shared-engine
 
 An input can belong to several classes. Each class has an independent score and
 cutoff; scores do not sum to one. Selected classes can produce zero, one or many
-objects, each retaining its own children. Summaries reflect the relevant classes
-without requiring extraction to succeed.
+objects, each retaining its own children. A summary can be produced even when
+extraction is incomplete, but required ingestion is not ready until all
+required stages complete.
 
 Structured fields and unstructured text are complementary evidence. An email's
 headers do not replace its body. A Jira issue's typed fields do not replace its
@@ -44,7 +45,9 @@ without replacing unchanged embeddings.
 
 Model stages release application transactions before inference. Version and
 request-generation checks prevent stale work from publishing into newer inputs.
-No legacy conversion or old-data backfill is implemented.
+The required-Understanding upgrade retains matching complete reports and queues
+missing work for older records; see the
+[current guide](../guides/document-understanding.md#when-processing-is-complete).
 
 ## Validated named mentions and identity
 
@@ -92,8 +95,8 @@ refetch or re-embed content. Same-input retries that completely fail model
 evaluation retain the last successful validated names with an explicit notice.
 Entity-only retries copy prior stage reports before updating them, preventing
 failed retries from overwriting their own fallback evidence. Full reprocessing
-requests a retry even when the source generation is unchanged. When understanding
-is disabled, the existing legacy enrichment path remains in use.
+requests a retry even when the source generation is unchanged. Understanding is
+required for new ingestion.
 
 Apply migration `d0f3a6b9c2e5` before running the new code. It adds identity scope
 to the active entity uniqueness key. It does not backfill or reevaluate existing
@@ -220,8 +223,9 @@ extraction is empty, incomplete or failed. A class result unavailable in time
 falls back to generic summarization and remains visibly unavailable.
 
 No stage extracts exact values from a generated summary. Retrieval indexing
-uses source-derived content; it is not replaced with extracted objects. Ordinary
-document availability remains independent of optional understanding outcomes.
+uses source-derived content; it is not replaced with extracted objects. A
+summary may exist after a partial attempt, but a newly ingested document does
+not become ready until required Understanding completes and is published.
 
 ### Multi-object extraction and validation
 

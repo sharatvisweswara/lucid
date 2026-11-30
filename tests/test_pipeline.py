@@ -9,7 +9,6 @@ from lucid.db import async_session
 from lucid.ingest.acquire import AcquiredContent, acquire_note
 from lucid.ingest.normalize import NormalizedDocument
 from lucid.ingest.service import ingest_and_process
-from lucid.llm import SummaryResult
 from lucid.models.knowledge import Chunk, Document, DocumentStatus, Summary
 
 
@@ -17,28 +16,21 @@ def _fake_embeddings(texts: list[str]) -> list[list[float]]:
     return [[0.1] * 768 for _ in texts]
 
 
-def _fake_summary(*_args, **_kwargs) -> SummaryResult:
-    return SummaryResult(summary="Test summary.", abstract="Test summary.\n\n- Point 1")
-
-
 @pytest.fixture
 def _mock_ai():
-    with (
-        patch("lucid.ingest.service.embed_texts", new_callable=AsyncMock) as mock_embed,
-        patch("lucid.ingest.service.summarize", new_callable=AsyncMock) as mock_summarize,
-        patch("lucid.ingest.service.extract_entities", new_callable=AsyncMock) as mock_entities,
-    ):
-        mock_embed.side_effect = _fake_embeddings
-        mock_summarize.side_effect = _fake_summary
-        mock_entities.return_value = []
-        yield mock_embed, mock_summarize, mock_entities
+    with patch("lucid.ingest.service.embed_texts", side_effect=_fake_embeddings):
+        yield
 
 
 @pytest.mark.usefixtures("_mock_ai")
-async def test_ingest_note_pipeline():
+async def test_ingest_note_pipeline(finish_understanding):
     note_text = "This is a test note about knowledge engines."
     acquired = acquire_note(note_text)
     doc_id, _ = await ingest_and_process(acquired, source_name="note", note_text=note_text)
+
+    async with async_session() as session:
+        assert (await session.get(Document, doc_id)).status == DocumentStatus.processing
+    assert await finish_understanding(doc_id) == DocumentStatus.ready
 
     async with async_session() as session:
         doc = await session.get(Document, doc_id)
@@ -82,7 +74,6 @@ async def test_ingest_with_broken_embedding():
             new_callable=AsyncMock,
             side_effect=ConnectionError("Ollama not running"),
         ),
-        patch("lucid.ingest.service.summarize", new_callable=AsyncMock),
     ):
         acquired = acquire_note("test note")
         doc_id, _ = await ingest_and_process(acquired, source_name="note", note_text="test note")
@@ -90,7 +81,8 @@ async def test_ingest_with_broken_embedding():
     async with async_session() as session:
         doc = await session.get(Document, doc_id)
         assert doc.status == DocumentStatus.failed
-        assert "Ollama not running" in doc.error_message
+        assert doc.error_message
+        assert "Ollama not running" not in doc.error_message
 
 
 async def test_email_pipeline_cleans_markdown_before_chunking():
@@ -117,23 +109,15 @@ async def test_email_pipeline_cleans_markdown_before_chunking():
             return_value=cleaned,
         ) as mock_clean,
         patch("lucid.ingest.service.embed_texts", new_callable=AsyncMock) as mock_embed,
-        patch("lucid.ingest.service.summarize", new_callable=AsyncMock) as mock_summarize,
-        patch("lucid.ingest.service.derive_title", new_callable=AsyncMock) as mock_title,
-        patch("lucid.ingest.service.extract_entities", new_callable=AsyncMock) as mock_entities,
     ):
         mock_embed.side_effect = _fake_embeddings
-        mock_summarize.side_effect = _fake_summary
-        mock_title.return_value = "Noisy Email"
-        mock_entities.return_value = []
 
         doc_id, status = await ingest_and_process(acquired, source_name="email")
 
-    assert status == DocumentStatus.ready
+    assert status == DocumentStatus.processing
     mock_clean.assert_awaited_once()
     assert mock_clean.call_args.args[0] == "# Noisy Email\n\nClean body."
     assert mock_embed.call_args.args[0] == [final_cleaned]
-    assert mock_summarize.call_args.args[0] == final_cleaned
-    assert mock_summarize.call_args.kwargs["force"] is True
 
     async with async_session() as session:
         doc = await session.get(Document, doc_id)
@@ -153,22 +137,14 @@ async def test_non_email_pipeline_does_not_clean_markdown():
             "lucid.ingest.service.normalize",
             return_value=NormalizedDocument(markdown="# Feed Item\n\nBody", canonical_json=None),
         ),
-        patch(
-            "lucid.ingest.service.clean_email_markdown", new_callable=AsyncMock
-        ) as mock_clean,
+        patch("lucid.ingest.service.clean_email_markdown", new_callable=AsyncMock) as mock_clean,
         patch("lucid.ingest.service.embed_texts", new_callable=AsyncMock) as mock_embed,
-        patch("lucid.ingest.service.summarize", new_callable=AsyncMock) as mock_summarize,
-        patch("lucid.ingest.service.derive_title", new_callable=AsyncMock) as mock_title,
-        patch("lucid.ingest.service.extract_entities", new_callable=AsyncMock) as mock_entities,
     ):
         mock_embed.side_effect = _fake_embeddings
-        mock_summarize.side_effect = _fake_summary
-        mock_title.return_value = "Feed Item"
-        mock_entities.return_value = []
 
         _, status = await ingest_and_process(acquired, source_name="rss")
 
-    assert status == DocumentStatus.ready
+    assert status == DocumentStatus.processing
     mock_clean.assert_not_awaited()
 
 
@@ -190,16 +166,12 @@ async def test_rss_pipeline_keeps_medium_entry_title_over_generic_page_title():
             ),
         ),
         patch("lucid.ingest.service.embed_texts", new_callable=AsyncMock) as mock_embed,
-        patch("lucid.ingest.service.summarize", new_callable=AsyncMock) as mock_summarize,
-        patch("lucid.ingest.service.extract_entities", new_callable=AsyncMock) as mock_entities,
     ):
         mock_embed.side_effect = _fake_embeddings
-        mock_summarize.side_effect = _fake_summary
-        mock_entities.return_value = []
 
         doc_id, status = await ingest_and_process(acquired, source_name="rss")
 
-    assert status == DocumentStatus.ready
+    assert status == DocumentStatus.processing
     async with async_session() as session:
         doc = await session.get(Document, doc_id)
         assert doc is not None

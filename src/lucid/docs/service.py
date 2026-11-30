@@ -56,8 +56,8 @@ class LibraryRow:
 
     def __post_init__(self) -> None:
         self.title = decode_title_entities(self.title)
-        self.abstract = clean_summary_text(self.abstract)
-        self.summary = clean_summary_text(self.summary)
+        self.abstract = clean_summary_text(self.abstract) if self.status == "ready" else None
+        self.summary = clean_summary_text(self.summary) if self.status == "ready" else None
 
 
 @dataclass
@@ -78,11 +78,17 @@ class DocumentDetail:
     updated_at: datetime
     source_meta: dict = field(default_factory=dict)
     url: str | None = None
+    processing_stage: str | None = None
 
     def __post_init__(self) -> None:
         self.title = decode_title_entities(self.title)
-        self.abstract = clean_summary_text(self.abstract)
-        self.summary = clean_summary_text(self.summary)
+        self.abstract = clean_summary_text(self.abstract) if self.status == "ready" else None
+        self.summary = clean_summary_text(self.summary) if self.status == "ready" else None
+
+
+async def get_document_status(document_id: uuid.UUID) -> DocumentStatus | None:
+    async with async_session() as session:
+        return await session.scalar(select(Document.status).where(Document.id == document_id))
 
 
 async def get_document(document_id: uuid.UUID) -> DocumentDetail | None:
@@ -105,6 +111,10 @@ async def get_document(document_id: uuid.UUID) -> DocumentDetail | None:
                 source_meta["plaid_transaction_categories"] = categories
         return DocumentDetail(
             document_id=doc.id,
+            processing_stage="understanding"
+            if doc.ingestion_understanding_run_id
+            and doc.status in {DocumentStatus.processing, DocumentStatus.failed}
+            else None,
             title=doc.title,
             status=doc.status.value,
             content_type=doc.content_type,

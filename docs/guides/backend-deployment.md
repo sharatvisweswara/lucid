@@ -104,7 +104,7 @@ with `https://openrouter.ai/api/v1`. Direct OpenAI uses `LLM_OPENAI_API_KEY` wit
 Restart the backend services after changing their private environment.
 
 Open **Settings → Models & providers** to select defaults for three kinds of work.
-General models serve Chat, Schedules, Ask, titles, summaries, email triage and cleanup, and ordinary entity linking. Each configured provider offers three tool-capable tiers. Small prioritizes cost or memory, Medium balances cost and capability, and Large is the most capable choice in that provider’s shortlist. Availability depends on the installed model or the account’s catalog.
+General models serve Chat, Schedules, Ask, titles, summaries, email triage and cleanup. Each configured provider offers three tool-capable tiers. Small prioritizes cost or memory, Medium balances cost and capability, and Large is the most capable choice in that provider’s shortlist. Availability depends on the installed model or the account’s catalog.
 
 | General provider | Small | Medium | Large |
 | --- | --- | --- | --- |
@@ -135,13 +135,20 @@ Only the designated operator classifier can grant financial disclosure clearance
 The financial disclosure screen always uses the operator's native
 classifier. The optional shadow email deciders use their separate configuration.
 
-**Extraction** controls Understanding object extraction and entity proposal and
-verification. Lucid verifies the native model's template and instructions roles.
+**Extraction** controls Understanding object extraction and **Verified entity
+extraction** (the `understanding_entities` pipeline step). Lucid verifies the
+native model's template and instructions roles.
 The operator’s `UNDERSTANDING_EXTRACTOR_MODEL` and compatible NuExtract3 alias
 can serve these steps. If a previous release saved a general model for an extraction
 step, Settings retains that old selection and shows the effective local extractor.
 Future extraction uses the compatible specialist. Earlier analysis keeps its original
 model provenance.
+
+Understanding is required for new documents. Install and configure the local
+classifier and extractor, and keep the ordinary worker running: it serves the
+dedicated `understanding` queue as well as the other ordinary queues. A capture
+remains processing until required analysis completes. For model preparation,
+upgrade behavior and retry, see [Document understanding](document-understanding.md).
 
 Lucid checks stored source evidence and screens typed or pasted text locally before
 hosted Chat or scheduled inference. Financial evidence and uncertain inputs require

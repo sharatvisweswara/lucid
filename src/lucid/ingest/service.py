@@ -5,7 +5,7 @@ import hashlib
 import logging
 import mimetypes
 import uuid
-from datetime import UTC, datetime
+from datetime import timedelta
 from pathlib import Path
 
 from sqlalchemy import func, select, update
@@ -19,13 +19,7 @@ from lucid.embed import embed_texts
 from lucid.ingest.acquire import AcquiredContent, acquire_file, acquire_note, acquire_url
 from lucid.ingest.chunk import chunk_document, chunk_text
 from lucid.ingest.normalize import clean_email_markdown_noise, normalize, normalize_email_html
-from lucid.llm import (
-    SummaryResult,
-    clean_email_markdown,
-    derive_title,
-    extract_entities,
-    summarize,
-)
+from lucid.llm import clean_email_markdown
 from lucid.models.knowledge import (
     Chunk,
     Document,
@@ -80,35 +74,38 @@ async def update_document_source_meta(
     Update source fields without re-embedding unchanged body text. A new source
     snapshot invalidates understanding even if display markdown is unchanged.
     """
-    async with async_session() as session:
-        await session.execute(
-            update(Document)
-            .where(Document.id == document_id)
-            .values(
-                source_meta=source_meta,
-                updated_at=func.now(),
-            )
+    reindex = False
+    async with async_session() as session, session.begin():
+        doc = await session.get(Document, document_id, with_for_update=True)
+        if doc is None or doc.error_message == "superseded_source_capture":
+            return
+        doc.source_meta = source_meta
+        doc.updated_at = func.greatest(
+            func.clock_timestamp(), doc.updated_at + timedelta(microseconds=1)
         )
         if acquired is not None:
-            doc = await session.get(Document, document_id)
-            if doc is not None:
+            if not doc.indexed_for_understanding:
+                reindex = True
+            else:
                 previous_generation = doc.evidence_generation
                 source_name = await session.scalar(
                     select(Source.name).where(Source.id == doc.source_id)
                 )
                 normalized = normalize(acquired.raw_bytes, acquired.content_type)
                 await _capture_evidence(session, doc, acquired, normalized, source_name or "")
-                if (
-                    settings.understanding_enabled
-                    and previous_generation != doc.evidence_generation
-                ):
+                if previous_generation != doc.evidence_generation:
                     from sqlalchemy import delete
 
-                    await session.execute(delete(Summary).where(Summary.document_id == doc.id))
-                from lucid.understanding.service import queue_understanding
+                    from lucid.understanding.service import queue_understanding
 
-                await queue_understanding(session, doc.id)
-        await session.commit()
+                    await session.execute(delete(Summary).where(Summary.document_id == doc.id))
+                    await queue_understanding(session, doc.id, retry=True, ingestion=True)
+    if reindex:
+        # An interrupted capture has no confirmed index to reuse.
+        from dataclasses import replace
+
+        await reprocess_document_from_stream(document_id, replace(acquired, meta=source_meta))
+        return
     observe("metadata_updated")
     log.info("document %s: metadata-only update", document_id)
 
@@ -156,7 +153,6 @@ async def _run_pipeline(
     acquired: AcquiredContent,
     note_text: str | None,
     source_name: str = "",
-    pre_entity_document_ids: set[uuid.UUID] | None = None,
 ) -> None:
     from lucid.ingest.policy import document_context_is_restricted, is_restricted
     from lucid.pipeline_models import pipeline_scope
@@ -170,9 +166,7 @@ async def _run_pipeline(
             [doc.id], session=session, require_clearance=False
         ),
     ):
-        await _process_document(
-            session, doc, acquired, note_text, source_name, pre_entity_document_ids
-        )
+        await _process_document(session, doc, acquired, note_text, source_name)
 
 
 async def _process_document(
@@ -181,17 +175,16 @@ async def _process_document(
     acquired: AcquiredContent,
     note_text: str | None,
     source_name: str = "",
-    pre_entity_document_ids: set[uuid.UUID] | None = None,
 ) -> None:
     """Run the processing pipeline against an already-persisted document row.
 
-    Normalizes, chunks, embeds, summarizes, and extracts entities, mutating
-    ``doc`` in place (status, title, normalized content). Entity extraction is
-    non-fatal — its failure leaves the document in ``ready`` status. Does not
-    commit; the caller owns the transaction.
+    Index the source, then hand the current evidence to the mandatory Understanding
+    worker. Only its fenced publication can make this document ready.
     """
     doc_id = doc.id
-    # Persist each stage boundary; inference never owns a document transaction.
+    generation = doc.evidence_generation
+    doc.ingestion_understanding_run_id = None
+    doc.status = DocumentStatus.processing
     await session.commit()
     run = current.get()
     if run:
@@ -223,6 +216,7 @@ async def _process_document(
             from lucid.pipeline_models import set_source_input
 
             set_source_input(envelope.analysis_text)
+            generation = envelope.generation
             await session.commit()
             if not normalized.markdown.strip():
                 import json
@@ -242,9 +236,6 @@ async def _process_document(
                     exc_info=True,
                 )
 
-        doc.normalized_content = normalized.markdown
-        doc.canonical_json = normalized.canonical_json
-
         async with stage("chunk"):
             if normalized.canonical_json is not None:
                 chunks = chunk_document(normalized.canonical_json)
@@ -256,11 +247,19 @@ async def _process_document(
 
         observe("chunks", len(chunks))
         texts = [c.text for c in chunks]
-        await session.commit()
         async with stage("embed"):
             embeddings = await embed_texts(texts)
         observe("embeddings", len(embeddings))
 
+        await session.refresh(doc, with_for_update=True)
+        if (
+            doc.evidence_generation != generation
+            or doc.status != DocumentStatus.processing
+            or doc.ingestion_understanding_run_id is not None
+        ):
+            return
+        doc.normalized_content = normalized.markdown
+        doc.canonical_json = normalized.canonical_json
         for i, (chunk, emb) in enumerate(zip(chunks, embeddings, strict=True)):
             session.add(
                 Chunk(
@@ -275,81 +274,15 @@ async def _process_document(
                 )
             )
 
-        await session.commit()
-        result = SummaryResult(None, None)
-        if not settings.understanding_enabled:
-            async with stage("summarize"):
-                result = await summarize(normalized.markdown, title=acquired.title, force=is_email)
-                if result.summary or result.abstract:
-                    session.add(
-                        Summary(
-                            document_id=doc_id, abstract=result.abstract, summary=result.summary
-                        )
-                    )
-
-        await session.commit()
-        # An RSS entry title is the feed's explicit label for this article.
-        # Keep it over a fetched publisher-shell title (for example, Medium)
-        # while still allowing page title extraction for entries without one.
         async with stage("title"):
-            rss_entry_title = str(acquired.meta.get("rss_entry_title") or "").strip()
-            if acquired.content_type != "text/x-note" and not rss_entry_title:
-                if normalized.extracted_title:
-                    doc.title = normalized.extracted_title
-                else:
-                    derive_input = result.abstract or result.summary or ""
-                    if derive_input:
-                        doc.title = await derive_title(derive_input, hint=acquired.title)
-                log.debug("document %s title: %r", doc_id, doc.title)
-
+            if (
+                acquired.content_type != "text/x-note"
+                and not (acquired.meta.get("rss_entry_title") or "").strip()
+                and normalized.extracted_title
+            ):
+                doc.title = normalized.extracted_title
         if run:
             run.document_title = doc.title
-        doc.status = DocumentStatus.ready
-        log.info("document %s processed successfully", doc_id)
-
-    except Exception:
-        doc.status = DocumentStatus.failed
-        import traceback
-
-        doc.error_message = traceback.format_exc()
-        log.exception("failed to process document %s", doc_id)
-
-    # Entity extraction and cross-source links are non-fatal: failures leave the
-    # document in ready status.
-    if doc.status == DocumentStatus.ready:
-        await session.commit()
-        entities: list[dict] = []
-        if not settings.understanding_enabled:
-            try:
-                from lucid.graph.service import upsert_entities
-
-                async with stage("entities"):
-                    entities = await extract_entities(
-                        doc.normalized_content or "", title=doc.title
-                    )
-                    if entities:
-                        await upsert_entities(session, doc_id, entities)
-                observe("entities", len(entities))
-            except Exception:
-                log.exception("entity extraction failed for document %s (non-fatal)", doc_id)
-            try:
-                from lucid.graph.service import reconcile_processed_document_links
-
-                async with stage("relationships"):
-                    links_created = await reconcile_processed_document_links(
-                        session,
-                        doc_id,
-                        pre_entity_document_ids,
-                    )
-                observe("relationships", links_created)
-                log.info(
-                    "document %s: %d entities, %d new links",
-                    doc_id,
-                    len(entities),
-                    links_created,
-                )
-            except Exception:
-                log.exception("entity link reconciliation failed for document %s", doc_id)
         try:
             from lucid.graph.service import extract_cross_source_links
 
@@ -370,17 +303,30 @@ async def _process_document(
             log.exception("cross-source link extraction failed for document %s", doc_id)
         from lucid.understanding.service import queue_understanding
 
-        await queue_understanding(session, doc_id, retry=True)
+        await queue_understanding(session, doc_id, retry=True, ingestion=True)
+    except Exception:
+        log.exception("document %s: ingestion failed", doc_id)
+        await session.rollback()
+        await session.refresh(doc, with_for_update=True)
+        if (
+            doc.evidence_generation == generation
+            and doc.status == DocumentStatus.processing
+            and doc.ingestion_understanding_run_id is None
+        ):
+            doc.status = DocumentStatus.failed
+            doc.error_message = "Ingestion could not finish indexing or queueing Understanding."
 
 
-async def _clear_document_derivatives(
-    session: AsyncSession, document_id: uuid.UUID
-) -> set[uuid.UUID]:
+async def _clear_document_derivatives(session: AsyncSession, document_id: uuid.UUID) -> None:
     """Remove derived rows for a document before reprocessing it."""
     from sqlalchemy import and_, or_
     from sqlalchemy import delete as sa_delete
 
-    from lucid.graph.service import delete_orphan_entities, document_entity_impact_set
+    from lucid.graph.service import (
+        delete_orphan_entities,
+        document_entity_impact_set,
+        reconcile_document_links,
+    )
     from lucid.models.knowledge import DocumentEntity, Link
 
     pre_entity_document_ids = await document_entity_impact_set(session, document_id)
@@ -406,7 +352,14 @@ async def _clear_document_derivatives(
         )
     )
     await delete_orphan_entities(session, candidates=prior_entities)
-    return pre_entity_document_ids
+    await reconcile_document_links(session, pre_entity_document_ids)
+
+
+def _capture_outcome(status: DocumentStatus) -> None:
+    outcome(
+        failed=status == DocumentStatus.failed,
+        message_key="awaiting_understanding" if status == DocumentStatus.processing else None,
+    )
 
 
 @processing
@@ -443,7 +396,7 @@ async def ingest_and_process(
 
         final_status = doc.status
         await session.commit()
-        outcome(failed=final_status == DocumentStatus.failed)
+        _capture_outcome(final_status)
 
     return doc_id, final_status
 
@@ -463,12 +416,15 @@ async def reprocess_document_from_stream(
     Returns (document_id, final_status), or None if the document does not exist.
     """
     async with async_session() as session:
-        doc = await session.get(Document, document_id)
+        doc = await session.get(Document, document_id, with_for_update=True)
         if doc is None:
             outcome(skipped=True, message_key="document_missing")
             return None
 
-        pre_entity_document_ids = await _clear_document_derivatives(session, document_id)
+        if doc.error_message == "superseded_source_capture":
+            outcome(skipped=True)
+            return None
+        await _clear_document_derivatives(session, document_id)
 
         note_text = (
             acquired.raw_bytes.decode("utf-8", errors="replace")
@@ -483,7 +439,9 @@ async def reprocess_document_from_stream(
         doc.url = _url_from_meta(acquired.meta)
         doc.content_type = acquired.content_type
         doc.title = acquired.title
-        doc.updated_at = datetime.now(UTC)  # type: ignore[misc]
+        doc.updated_at = func.greatest(
+            func.clock_timestamp(), doc.updated_at + timedelta(microseconds=1)
+        )
 
         await _run_pipeline(
             session,
@@ -492,12 +450,11 @@ async def reprocess_document_from_stream(
             note_text,
             source_name=await session.scalar(select(Source.name).where(Source.id == doc.source_id))
             or "",
-            pre_entity_document_ids=pre_entity_document_ids,
         )
 
         final_status = doc.status
         await session.commit()
-        outcome(failed=final_status == DocumentStatus.failed)
+        _capture_outcome(final_status)
 
     return document_id, final_status
 
@@ -505,6 +462,8 @@ async def reprocess_document_from_stream(
 @processing
 async def reprocess_document(
     document_id: uuid.UUID,
+    *,
+    pending_only: bool = False,
 ) -> tuple[uuid.UUID, DocumentStatus] | None:
     """Re-run the processing pipeline for an existing document in place.
 
@@ -513,12 +472,21 @@ async def reprocess_document(
     (document_id, final_status), or None if the document does not exist.
     """
     async with async_session() as session:
-        doc = await session.get(Document, document_id)
+        doc = await session.get(Document, document_id, with_for_update=True)
         if doc is None:
             outcome(skipped=True, message_key="document_missing")
             return None
 
-        pre_entity_document_ids = await _clear_document_derivatives(session, document_id)
+        if doc.error_message == "superseded_source_capture":
+            outcome(skipped=True)
+            return None
+        if pending_only and (
+            doc.status not in {DocumentStatus.pending, DocumentStatus.processing}
+            or doc.ingestion_understanding_run_id is not None
+        ):
+            outcome(skipped=True)
+            return document_id, doc.status
+        await _clear_document_derivatives(session, document_id)
 
         evidence = await session.scalar(
             select(EvidenceVersion).where(
@@ -551,13 +519,12 @@ async def reprocess_document(
             doc,
             acquired,
             note_text,
-            pre_entity_document_ids=pre_entity_document_ids,
             source_name=envelope.source if envelope else "",
         )
 
         final_status = doc.status
         await session.commit()
-        outcome(failed=final_status == DocumentStatus.failed)
+        _capture_outcome(final_status)
 
     return document_id, final_status
 
@@ -812,6 +779,8 @@ class ReprocessEligibility(enum.Enum):
     """
 
     ok = "ok"
+    retry_understanding = "retry_understanding"
+    superseded_source_capture = "superseded_source_capture"
     not_found = "not_found"
     not_failed = "not_failed"
 
@@ -824,8 +793,15 @@ async def mark_document_pending(document_id: uuid.UUID) -> bool:
     async with async_session() as session:
         result = await session.execute(
             update(Document)
-            .where(Document.id == document_id)
-            .values(status=DocumentStatus.pending, error_message=None)
+            .where(
+                Document.id == document_id,
+                Document.error_message.is_distinct_from("superseded_source_capture"),
+            )
+            .values(
+                status=DocumentStatus.pending,
+                error_message=None,
+                ingestion_understanding_run_id=None,
+            )
             .returning(Document.id)
         )
         await session.commit()
@@ -841,21 +817,19 @@ async def mark_failed_document_pending(
     ``error_message`` on success. Returns :class:`ReprocessEligibility`
     so the caller can distinguish missing documents from ineligible ones.
     """
-    async with async_session() as session:
-        result = await session.execute(
-            update(Document)
-            .where(Document.id == document_id, Document.status == DocumentStatus.failed)
-            .values(status=DocumentStatus.pending, error_message=None)
-            .returning(Document.id)
-        )
-        if result.scalar_one_or_none() is not None:
-            await session.commit()
-            return ReprocessEligibility.ok
-        existing = await session.get(Document, document_id)
-        await session.commit()
-        if existing is None:
+    async with async_session() as session, session.begin():
+        doc = await session.get(Document, document_id, with_for_update=True)
+        if doc is None:
             return ReprocessEligibility.not_found
-        return ReprocessEligibility.not_failed
+        if doc.error_message == "superseded_source_capture":
+            return ReprocessEligibility.superseded_source_capture
+        if doc.status != DocumentStatus.failed:
+            return ReprocessEligibility.not_failed
+        if doc.ingestion_understanding_run_id is not None:
+            return ReprocessEligibility.retry_understanding
+        doc.status = DocumentStatus.pending
+        doc.error_message = None
+        return ReprocessEligibility.ok
 
 
 @processing
@@ -866,10 +840,16 @@ async def process_url_document(document_id: uuid.UUID) -> None:
     content_type, then runs normalize/chunk/embed/summarize/entities.
     """
     async with async_session() as session:
-        doc = await session.get(Document, document_id)
+        doc = await session.get(Document, document_id, with_for_update=True)
         if doc is None:
             log.warning("process_url_document: document %s not found", document_id)
             outcome(skipped=True, message_key="document_missing")
+            return
+        if (
+            doc.status not in {DocumentStatus.pending, DocumentStatus.processing}
+            or doc.indexed_for_understanding
+        ):
+            outcome(skipped=True)
             return
         url = (doc.source_meta or {}).get("url")
         if not url:
@@ -882,13 +862,28 @@ async def process_url_document(document_id: uuid.UUID) -> None:
         doc.error_message = None
         await session.commit()
 
-    async with stage("acquire"):
-        acquired = await acquire_url(url)
+    try:
+        async with stage("acquire"):
+            acquired = await acquire_url(url)
+    except Exception:
+        async with async_session() as session, session.begin():
+            doc = await session.get(Document, document_id, with_for_update=True)
+            if (
+                doc
+                and doc.status == DocumentStatus.processing
+                and not doc.indexed_for_understanding
+            ):
+                doc.status = DocumentStatus.failed
+                doc.error_message = "Could not fetch this URL. Retry the document."
+        raise RuntimeError("URL capture failed.") from None
 
     async with async_session() as session:
-        doc = await session.get(Document, document_id)
+        doc = await session.get(Document, document_id, with_for_update=True)
         if doc is None:
             outcome(skipped=True, message_key="document_missing")
+            return
+        if doc.status != DocumentStatus.processing or doc.indexed_for_understanding:
+            outcome(skipped=True)
             return
         doc.raw_content = acquired.raw_bytes or None
         doc.content_type = acquired.content_type
@@ -896,7 +891,7 @@ async def process_url_document(document_id: uuid.UUID) -> None:
         doc.url = _url_from_meta(acquired.meta)
         await _run_pipeline(session, doc, acquired, None, source_name="url")
         await session.commit()
-        outcome(failed=doc.status == DocumentStatus.failed)
+        _capture_outcome(doc.status)
 
 
 @processing
@@ -904,15 +899,27 @@ async def process_file_document(document_id: uuid.UUID) -> None:
     """Run the pipeline on a pending document using its stored raw_content."""
     attachment_payload: tuple[bytes, dict] | None = None
     async with async_session() as session:
-        doc = await session.get(Document, document_id)
+        doc = await session.get(Document, document_id, with_for_update=True)
         if doc is None:
             log.warning("process_file_document: document %s not found", document_id)
             outcome(skipped=True, message_key="document_missing")
             return
+        if (
+            doc.status not in {DocumentStatus.pending, DocumentStatus.processing}
+            or doc.indexed_for_understanding
+        ):
+            outcome(skipped=True)
+            return
         raw_bytes = doc.raw_content or b""
         pending_meta = doc.source_meta or {}
         if _is_eml_upload(doc.content_type, pending_meta):
-            acquired = await _acquire_eml_upload(raw_bytes, pending_meta)
+            try:
+                acquired = await _acquire_eml_upload(raw_bytes, pending_meta)
+            except Exception:
+                doc.status = DocumentStatus.failed
+                doc.error_message = "Could not read this email. Retry the document."
+                await session.commit()
+                raise RuntimeError("Email capture failed.") from None
             doc.source_id = await _get_or_create_source(session, "email")
             doc.raw_content = acquired.raw_bytes or None
             doc.content_type = acquired.content_type
@@ -935,7 +942,7 @@ async def process_file_document(document_id: uuid.UUID) -> None:
         doc.error_message = None
         await _run_pipeline(session, doc, acquired, None, source_name=source_name)
         await session.commit()
-        outcome(failed=doc.status == DocumentStatus.failed)
+        _capture_outcome(doc.status)
 
     if attachment_payload is not None:
         raw_rfc822, parent_meta = attachment_payload

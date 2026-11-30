@@ -37,9 +37,11 @@ def _apply_queue_schema() -> None:
         asyncio.run(_apply())
 
     from lucid.activity.native import NATIVE_SQL
+    from lucid.understanding.backfill import enqueue_legacy_documents
 
     with psycopg.connect(raw) as conn:
         conn.execute(NATIVE_SQL)
+        enqueue_legacy_documents(conn)
 
 
 def main() -> None:

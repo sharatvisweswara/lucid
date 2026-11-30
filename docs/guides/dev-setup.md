@@ -50,6 +50,10 @@ ollama pull llama3.2:3b
 ```
 
 `nomic-embed-text` is used for embeddings; `llama3.2:3b` is the default LLM.
+Understanding is also required before a document becomes ready. Install the
+classifier and extractor and prepare the classifier alias as described in
+[Document understanding](document-understanding.md#local-configuration); ensure
+the worker can reach those models before ingesting content.
 
 **5. Start the backend**
 

@@ -160,9 +160,7 @@ def require_processing_policy(meta):
     if not is_restricted(meta):
         return
     require_local_embedding()
-    endpoints = [settings.llm_ollama_base_url]
-    if settings.understanding_enabled:
-        endpoints.append(settings.understanding_base_url)
+    endpoints = [settings.llm_ollama_base_url, settings.understanding_base_url]
     if not all(map(_local_endpoint, endpoints)):
         raise ProcessingPolicyError(
             "This source requires local model endpoints. Update backend model settings."
@@ -200,7 +198,7 @@ async def local_screen(text):
     from lucid.understanding.validation import probabilities
 
     # Bound preflight cost. Oversized/unavailable inputs stay on local models.
-    if not settings.understanding_enabled or not text.strip() or len(text.encode()) > 48000:
+    if not text.strip() or len(text.encode()) > 48000:
         return False
     from lucid.model_routing import CLASSIFIER, native
 

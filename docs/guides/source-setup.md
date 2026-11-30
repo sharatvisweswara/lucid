@@ -39,7 +39,11 @@ Command Center and Settings distinguish queued, running, completed, failed, and
 inactive sources. While polls are queued/running, the client refreshes source
 status every two seconds and invalidates inbox, Library, and processing queries
 as source data changes. A completed poll does not promise that the source had
-new eligible content.
+new eligible content or that captured documents have finished Understanding.
+Capture and indexing queue required analysis; a document remains processing until
+its current Understanding result is complete. Check document status and Activity
+for analysis progress or failure, and retry failed processing after correcting the
+cause. See [Document understanding](document-understanding.md).
 
 `source_validation_failed` (HTTP 400) means settings could not be validated;
 correct them and submit again. `sync_queue_unavailable` (HTTP 503) means the

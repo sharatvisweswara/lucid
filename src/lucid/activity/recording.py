@@ -62,6 +62,7 @@ RESULT_MESSAGES = {
     "fallback": "Model output was unusable; fallback preserved. Check model settings.",
     "connections_complete": "Related-document check completed.",
     "connections_limited": "Related-document check reached the pilot limit. Review the coverage.",
+    "awaiting_understanding": "Capture complete. Document understanding is queued.",
     "understanding_complete": "Document analysis completed.",
     "understanding_stale": (
         "A newer analysis or source superseded this result; it was not published."
@@ -78,6 +79,7 @@ COUNT_KEYS = {
     "suggestions",
     "confirmed_connections",
     "discovered",
+    "captured",
     "processed",
     "failed",
     "skipped",
@@ -322,7 +324,7 @@ async def lifecycle(
                     "sync_failed"
                     if run.failed
                     else "sync_empty"
-                    if not (run.counts.get("processed", 0) or run.counts.get("indexed", 0))
+                    if not any(run.counts.get(key) for key in ("processed", "indexed", "captured"))
                     else "sync_succeeded"
                 )
                 if (category == "sync" and run.confirmed)
@@ -342,7 +344,12 @@ async def lifecycle(
                 await lease_task
         current.reset(token)
         if parent and category == "processing":
-            observe("failed" if run.failed else "processed" if run.confirmed else "item_errors")
+            if run.confirmed and not run.failed and run.message_key == "awaiting_understanding":
+                observe("captured")
+            else:
+                observe(
+                    "failed" if run.failed else "processed" if run.confirmed else "item_errors"
+                )
 
 
 @dataclass

@@ -257,15 +257,10 @@ async def document(monkeypatch):
     monkeypatch.setattr(
         ingest, "embed_texts", AsyncMock(side_effect=lambda texts: [[0.1] * 768 for _ in texts])
     )
-    monkeypatch.setattr(
-        ingest, "summarize", AsyncMock(return_value=SummaryResult("Old summary", None))
-    )
-    monkeypatch.setattr(ingest, "extract_entities", AsyncMock(return_value=[]))
     acquired = acquire_note("Order 001 for Store: Mug")
     document_id, _ = await ingest_and_process(
         acquired, "note", note_text=acquired.raw_bytes.decode()
     )
-    monkeypatch.setattr(settings, "understanding_enabled", True)
     monkeypatch.setattr(
         "lucid.llm.summarize", AsyncMock(return_value=SummaryResult("New summary", None))
     )
@@ -280,12 +275,23 @@ async def queued(document_id):
 
 
 async def test_queue_and_record_are_atomic_and_duplicate_requests_are_idempotent(document):
+    from lucid.ingest.service import store_evidence
+
     async with async_session() as session:
-        await queue_understanding(session, document)
+        doc = await session.get(Document, document)
+        original = doc.ingestion_understanding_run_id
+        await store_evidence(session, doc, envelope("replacement source to roll back"))
+        provisional = await queue_understanding(session, document, ingestion=True)
+        assert provisional != original
         await session.rollback()
     async with async_session() as session:
-        assert await session.scalar(select(func.count()).select_from(UnderstandingRun)) == 0
-        assert await session.scalar(text("SELECT count(*) FROM procrastinate_jobs")) == 0
+        doc = await session.get(Document, document)
+        assert doc.ingestion_understanding_run_id == original
+        assert await session.get(UnderstandingRun, provisional) is None
+        assert doc.status == DocumentStatus.processing
+        assert doc.ingestion_understanding_run_id is not None
+        assert await session.scalar(select(func.count()).select_from(UnderstandingRun)) == 1
+        assert await session.scalar(text("SELECT count(*) FROM procrastinate_jobs")) == 1
     first = await queued(document)
     assert await queued(document) == first
     async with async_session() as session:
@@ -325,6 +331,84 @@ async def test_processing_does_not_hold_a_document_transaction_during_inference(
         )
 
 
+async def test_required_analysis_failure_and_retry_preserve_indexed_source(document, monkeypatch):
+    from lucid.ingest.service import ReprocessEligibility, mark_failed_document_pending
+    from lucid.models.knowledge import Chunk
+    from lucid.understanding.service import retry_understanding
+
+    async def state():
+        async with async_session() as session:
+            doc = await session.get(Document, document)
+            chunks = (
+                await session.scalars(select(Chunk.id).where(Chunk.document_id == document))
+            ).all()
+            return doc.status, doc.ingestion_understanding_run_id, doc.evidence_generation, chunks
+
+    status, run_id, generation, chunks = await state()
+    assert status == DocumentStatus.processing and run_id and generation and chunks
+    runtime = RuntimeDouble()
+    runtime.entity_candidates = AsyncMock(side_effect=TimeoutError)
+    await process_understanding(run_id, runtime)
+    assert await state() == (DocumentStatus.failed, run_id, generation, chunks)
+    assert await mark_failed_document_pending(document) == ReprocessEligibility.retry_understanding
+    assert await retry_understanding(document, "all") == run_id
+    assert await state() == (DocumentStatus.processing, run_id, generation, chunks)
+    await process_understanding(run_id, RuntimeDouble(), request_generation=2)
+    assert await state() == (DocumentStatus.ready, run_id, generation, chunks)
+    report = (await get_understanding(document))["report"]
+    assert report["entities"]["mentions"] == []
+    assert report["selected_classes"] == []
+
+
+async def test_unvisited_source_windows_have_actionable_document_failure(monkeypatch):
+    from lucid.ingest import service
+
+    monkeypatch.setattr(settings, "understanding_max_windows", 1)
+    monkeypatch.setattr(
+        service, "embed_texts", AsyncMock(side_effect=lambda texts: [[0.1] * 768 for _ in texts])
+    )
+    from lucid.llm import SummaryResult
+
+    monkeypatch.setattr(
+        "lucid.llm.summarize", AsyncMock(return_value=SummaryResult("Excerpt.", None))
+    )
+    body = "long source text " * 600
+    document_id, status = await ingest_and_process(acquire_note(body), "note", note_text=body)
+    assert status == DocumentStatus.processing
+    run_id = await queued(document_id)
+    await process_understanding(run_id, RuntimeDouble())
+    async with async_session() as session:
+        doc = await session.get(Document, document_id)
+        assert doc.status == DocumentStatus.failed
+        assert "smaller sections" in doc.error_message
+        assert (await session.get(UnderstandingRun, run_id)).report["entities"][
+            "code"
+        ] == "source_window_limit"
+
+
+async def test_final_projection_must_commit_before_document_becomes_ready(document, monkeypatch):
+    from lucid.understanding import corrections
+
+    run_id = await queued(document)
+
+    async def fail_projection(session, doc, result):
+        async with async_session() as reader:
+            visible = await reader.get(Document, document)
+            assert visible.status == DocumentStatus.processing
+            assert (
+                await reader.scalar(select(Summary.id).where(Summary.document_id == document))
+                is None
+            )
+        raise RuntimeError("synthetic projection failure")
+
+    monkeypatch.setattr(corrections, "project", fail_projection)
+    with pytest.raises(RuntimeError, match="synthetic projection failure"):
+        await process_understanding(run_id, RuntimeDouble(), request_generation=1)
+    async with async_session() as session:
+        assert (await session.get(Document, document)).status == DocumentStatus.failed
+        assert (await session.get(UnderstandingRun, run_id)).status == "failed"
+
+
 async def test_stale_source_cannot_publish_summary_or_results(document):
     run_id = await queued(document)
     runtime = RuntimeDouble()
@@ -342,7 +426,7 @@ async def test_stale_source_cannot_publish_summary_or_results(document):
         assert (await session.get(UnderstandingRun, run_id)).status == "stale"
         assert (
             await session.scalar(select(Summary.summary).where(Summary.document_id == document))
-            == "Old summary"
+            is None
         )
 
 
@@ -359,7 +443,6 @@ async def test_cancellation_is_recorded_and_propagates(document):
 async def test_model_admission_serializes_nested_tools_and_releases_on_cancellation(monkeypatch):
     from lucid.understanding.admission import model_slot
 
-    monkeypatch.setattr(settings, "understanding_enabled", True)
     active = peak = 0
 
     async def tool():
@@ -397,7 +480,7 @@ async def test_inspection_api_and_selective_retry(document):
     ) as client:
         response = await client.get(f"/api/documents/{document}/understanding")
         assert response.status_code == 200
-        assert response.json()["status"] == "not_requested"
+        assert response.json()["status"] == "queued"
         response = await client.post(f"/api/documents/{document}/understanding/retry")
         assert response.status_code == 202
         run_id = response.json()["run_id"]
@@ -458,6 +541,29 @@ async def test_retry_only_calls_requested_model_stage(document, requested_stage)
     assert llm.summarize.call_count == summaries + (1 if requested_stage == "summary" else 0)
 
 
+async def test_reclaimed_same_native_attempt_fences_original_publisher(document):
+    from datetime import UTC, datetime, timedelta
+
+    run_id = await queued(document)
+    runtime = RuntimeDouble()
+
+    async def reclaimed(state, specs):
+        async with async_session() as session, session.begin():
+            run = await session.get(UnderstandingRun, run_id)
+            run.started_at = datetime.now(UTC) - timedelta(
+                seconds=2 * settings.understanding_run_timeout_seconds
+            )
+        await process_understanding(run_id, RuntimeDouble(), request_generation=1)
+        raise AssertionError("Old worker resumed after a successful replacement.")
+
+    runtime.classify = reclaimed
+    await process_understanding(run_id, runtime, request_generation=1)
+    async with async_session() as session:
+        run = await session.get(UnderstandingRun, run_id)
+        assert (run.request_generation, run.attempt, run.status) == (1, 2, "succeeded")
+        assert (await session.get(Document, document)).status == DocumentStatus.ready
+
+
 async def test_retried_request_fences_an_old_execution_even_with_the_same_source(document):
     from datetime import UTC, datetime, timedelta
 
@@ -484,7 +590,7 @@ async def test_retried_request_fences_an_old_execution_even_with_the_same_source
         assert run.request_generation == 2
         assert (
             await session.scalar(select(Summary.summary).where(Summary.document_id == document))
-            == "Old summary"
+            is None
         )
     await process_understanding(run_id, RuntimeDouble(), request_generation=2)
     assert (await get_understanding(document))["status"] == "succeeded"
@@ -550,7 +656,7 @@ async def test_retry_committing_during_final_publication_cannot_be_overwritten(
 
                 async def get(model, identity, **kwargs):
                     nonlocal intercepted
-                    if model is not UnderstandingRun or intercepted:
+                    if model is not Document or intercepted:
                         return await original_get(model, identity, **kwargs)
                     intercepted = True
                     locked, commit = asyncio.Event(), asyncio.Event()
@@ -576,7 +682,7 @@ async def test_retry_committing_during_final_publication_cannot_be_overwritten(
                                             "SELECT count(*) FROM pg_stat_activity "
                                             "WHERE datname=current_database() "
                                             "AND wait_event_type='Lock' "
-                                            "AND query LIKE '%understanding_runs%'"
+                                            "AND query LIKE '%documents%'"
                                         )
                                     )
                                 if waiting:
@@ -602,7 +708,7 @@ async def test_retry_committing_during_final_publication_cannot_be_overwritten(
         assert run.status == "queued"
         assert (
             await session.scalar(select(Summary.summary).where(Summary.document_id == document))
-            == "Old summary"
+            is None
         )
 
 
@@ -652,7 +758,6 @@ async def test_analyze_pre_snapshot_email_uses_retained_original_and_coalesces_r
     from lucid.api.app import app
     from lucid.models.knowledge import EvidenceVersion
 
-    monkeypatch.setattr(settings, "understanding_enabled", True)
     identifier = await retained_document(content_type=content_type, raw=raw)
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app), base_url="http://test"
@@ -684,7 +789,6 @@ async def test_unretained_original_is_an_explicit_conflict_not_a_backend_failure
     from lucid.api.app import app
     from lucid.models.knowledge import EvidenceVersion
 
-    monkeypatch.setattr(settings, "understanding_enabled", True)
     identifier = await retained_document(source=source, raw=raw)
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app), base_url="http://test"
@@ -701,7 +805,6 @@ async def test_unretained_original_is_an_explicit_conflict_not_a_backend_failure
 async def test_retained_note_analysis_prepares_only_original_text(retained_document, monkeypatch):
     from lucid.understanding.service import retry_understanding
 
-    monkeypatch.setattr(settings, "understanding_enabled", True)
     identifier = await retained_document(source="note", content_type="text/x-note")
     await retry_understanding(identifier)
     value = await get_understanding(identifier)
@@ -715,7 +818,6 @@ async def test_changed_source_cannot_publish_a_prepared_snapshot(retained_docume
     import lucid.ingest.retained as retained
     from lucid.understanding.service import retry_understanding
 
-    monkeypatch.setattr(settings, "understanding_enabled", True)
     identifier = await retained_document()
     original = retained.retained_envelope
     entered, release = asyncio.Event(), threading.Event()
@@ -749,7 +851,6 @@ async def test_retained_analysis_waits_for_active_source_processing(
 ):
     from lucid.api.app import app
 
-    monkeypatch.setattr(settings, "understanding_enabled", True)
     identifier = await retained_document()
     async with async_session() as session:
         doc = await session.get(Document, identifier)

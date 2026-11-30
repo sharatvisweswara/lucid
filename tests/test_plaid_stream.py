@@ -74,7 +74,6 @@ def bank(monkeypatch):
         "plaid_client_id": "fixture-client",
         "plaid_secret": "fixture-operator-secret",
         "plaid_redirect_uri": "",
-        "understanding_enabled": False,
         "associations_enabled": False,
     }.items():
         monkeypatch.setattr(settings, key, val)
@@ -111,13 +110,6 @@ def bank(monkeypatch):
     monkeypatch.setattr(plaid_client.httpx, "AsyncClient", FixtureClient)
     with (
         patch("lucid.ingest.service.embed_texts", new_callable=AsyncMock) as embed,
-        patch(
-            "lucid.ingest.service.summarize",
-            new_callable=AsyncMock,
-            return_value=SummaryResult(summary="A fixture transaction.", abstract=None),
-        ),
-        patch("lucid.ingest.service.derive_title", new_callable=AsyncMock, return_value=None),
-        patch("lucid.ingest.service.extract_entities", new_callable=AsyncMock, return_value=[]),
     ):
         embed.side_effect = lambda values: [[0.1] * 768 for _ in values]
         yield calls, replies
@@ -636,7 +628,6 @@ async def test_auto_analyzes_new_plaid_transaction_and_leaves_manual_requests_he
 
     monkeypatch.setenv("LUCID_PLAID_WORKER_ENVIRONMENT", environment)
     monkeypatch.setattr(settings, "plaid_environment", environment)
-    monkeypatch.setattr(settings, "understanding_enabled", True)
     monkeypatch.setattr(
         "lucid.understanding.service.LocalRuntime", lambda **kwargs: RuntimeDouble()
     )
@@ -697,7 +688,6 @@ async def test_legacy_analysis_claims_only_pinned_native_ids_and_respects_domain
     from lucid.workers import plaid_scoped as polls
     from lucid.workers import plaid_understanding as analysis
 
-    monkeypatch.setattr(settings, "understanding_enabled", True)
     sid = await connect(client)
     await poll_stream(stream_id=sid)
     monkeypatch.setenv("LUCID_PLAID_SANDBOX_WORKER", "1")
@@ -706,6 +696,11 @@ async def test_legacy_analysis_claims_only_pinned_native_ids_and_respects_domain
         legacy = await session.scalar(
             text("SELECT id FROM procrastinate_jobs WHERE task_name='understand_document_by_id'")
         )
+        # Explicitly recreate the queue used by releases predating required Understanding.
+        await session.execute(
+            text("UPDATE procrastinate_jobs SET queue_name='ingest' WHERE id=:id"), {"id": legacy}
+        )
+        await session.commit()
     assert not await analysis.choose(profile, [])
     (job,) = await analysis.choose(profile, [legacy])
     assert job.job == legacy and job.queue_name == "ingest"
@@ -753,9 +748,6 @@ async def test_production_scope_refuses_sandbox_stream_and_legacy_jobs(client, b
     monkeypatch.setattr(settings, "plaid_environment", "production")
     monkeypatch.setenv("LUCID_SANDBOX_LEGACY_JOB", str(legacy))
     monkeypatch.setenv("LUCID_SANDBOX_ANALYSIS_LEGACY_IDS", str(legacy))
-    with pytest.raises(RuntimeError, match="requires local Understanding"):
-        worker.configured_profile()
-    monkeypatch.setattr(settings, "understanding_enabled", True)
     profile = worker.configured_profile()
     assert worker.legacy_poll_id() == 0 and analysis.legacy_ids() == []
     assert not await worker.next_jobs(profile)
@@ -1221,7 +1213,8 @@ async def test_timeout_during_new_document_keeps_identity_and_recovers_same_jour
     assert len(bank[0]) == before
     async with async_session() as session:
         assert await session.scalar(select(func.count()).select_from(Document)) == 1
-        assert (await session.get(Document, doc.id)).status.value == "ready"
+        captured = await session.get(Document, doc.id)
+        assert captured.status.value == "processing" and captured.ingestion_understanding_run_id
         assert (await session.get(SourceObservation, oid)).document_id == doc.id
         assert await session.get(PlaidSyncBatch, (sid, ACCOUNT)) is None
 

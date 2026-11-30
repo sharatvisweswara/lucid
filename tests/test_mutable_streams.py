@@ -5,7 +5,7 @@ These test the upsert/reprocess path, ledger extensions, and content-hash gating
 
 import uuid
 from datetime import UTC, datetime
-from unittest.mock import AsyncMock, patch
+from unittest.mock import patch
 
 import pytest
 from sqlalchemy import select
@@ -16,7 +16,6 @@ from lucid.ingest.service import (
     ingest_and_process,
     reprocess_document_from_stream,
 )
-from lucid.llm import SummaryResult
 from lucid.models.knowledge import (
     Chunk,
     Document,
@@ -42,33 +41,8 @@ from lucid.triage.service import (
 
 @pytest.fixture(autouse=True)
 def _mock_ai_services():
-    """Force deterministic AI service outputs.
-
-    The real ``summarize`` skips short documents (the test fixtures here are
-    only a few bytes), which would otherwise leave no summary to assert on. The
-    other AI calls are outside this test module's concern and should stay local.
-    """
-    with (
-        patch(
-            "lucid.ingest.service.summarize",
-            new_callable=AsyncMock,
-            return_value=SummaryResult(summary="Test summary.", abstract=None),
-        ),
-        patch(
-            "lucid.ingest.service.embed_texts",
-            new_callable=AsyncMock,
-            return_value=[[0.1] * 768],
-        ),
-        patch(
-            "lucid.ingest.service.derive_title",
-            new_callable=AsyncMock,
-            return_value="Test Article",
-        ),
-        patch(
-            "lucid.ingest.service.extract_entities",
-            new_callable=AsyncMock,
-            return_value=[],
-        ),
+    with patch(
+        "lucid.ingest.service.embed_texts", side_effect=lambda texts: [[0.1] * 768 for _ in texts]
     ):
         yield
 
@@ -103,7 +77,7 @@ def _markdown_acquired(*, title: str, body: str, url: str) -> AcquiredContent:
 
 
 @pytest.mark.asyncio
-async def test_reprocess_document_from_stream_replaces_derived_rows():
+async def test_reprocess_document_from_stream_replaces_derived_rows(finish_understanding):
     """Reprocessing a document clears old chunks/summary and produces new ones,
     keeping the same document id."""
     async with async_session() as session:
@@ -112,6 +86,7 @@ async def test_reprocess_document_from_stream_replaces_derived_rows():
         await session.flush()
 
     doc_id, _status = await ingest_and_process(_ACQUIRED_V1, "test-source")
+    assert await finish_understanding(doc_id) == DocumentStatus.ready
 
     # verify initial derived rows
     async with async_session() as session:
@@ -130,6 +105,7 @@ async def test_reprocess_document_from_stream_replaces_derived_rows():
     result = await reprocess_document_from_stream(doc_id, _ACQUIRED_V2)
     assert result is not None
     assert result[0] == doc_id  # same id
+    assert await finish_understanding(doc_id) == DocumentStatus.ready
 
     # verify old derived rows gone, new ones created
     async with async_session() as session:
@@ -194,7 +170,7 @@ async def test_upsert_stream_item_new_doc():
         assert doc is not None
         assert doc.stream_id == stream.id
         assert doc.external_id == "item-001"
-        assert doc.status == DocumentStatus.ready
+        assert doc.status == DocumentStatus.processing
 
 
 @pytest.mark.asyncio
@@ -217,7 +193,7 @@ async def test_upsert_stream_item_existing_doc_triggers_reprocess():
     async with async_session() as session:
         doc_second = await session.get(Document, doc_id_second)
         # normalized content should have changed (or at least pipeline re-ran)
-        assert doc_second.status in (DocumentStatus.ready, DocumentStatus.failed)
+        assert doc_second.status == DocumentStatus.processing
 
 
 @pytest.mark.asyncio

@@ -15,7 +15,6 @@ from sqlalchemy import event
 import lucid.db as db_mod
 from lucid.api.app import app
 from lucid.db import async_session
-from lucid.llm import SummaryResult
 from lucid.models.knowledge import (
     Chunk,
     Document,
@@ -49,15 +48,9 @@ async def client():
 
 @pytest.fixture
 def _mock_ai():
-    """Mock the fatal AI calls in the ingest pipeline (embeddings, summaries)."""
-    with (
-        patch("lucid.ingest.service.embed_texts", new_callable=AsyncMock) as embed,
-        patch("lucid.ingest.service.summarize", new_callable=AsyncMock) as summarize,
+    with patch(
+        "lucid.ingest.service.embed_texts", side_effect=lambda texts: [[0.1] * 768 for _ in texts]
     ):
-        embed.side_effect = lambda texts: [[0.1] * 768 for _ in texts]
-        summarize.side_effect = lambda *a, **k: SummaryResult(
-            summary="A summary.", abstract="A summary."
-        )
         yield
 
 
@@ -697,6 +690,28 @@ async def test_reprocess_document(client):
     mock_task.defer_async.assert_awaited_once_with(document_id=str(doc_id))
 
 
+@pytest.mark.usefixtures("_mock_ai")
+async def test_reprocess_failed_understanding_reuses_capture(client, finish_understanding):
+    from tests.test_understanding import RuntimeDouble
+
+    result = await client.post("/api/ingest/note", json={"text": "Short fixture note"})
+    identifier = result.json()["id"]
+    doc_id = uuid.UUID(identifier)
+    runtime = RuntimeDouble()
+    runtime.entity_candidates = AsyncMock(side_effect=TimeoutError())
+    assert await finish_understanding(doc_id, runtime) == DocumentStatus.failed
+    async with async_session() as session:
+        initial_generation = (await session.get(Document, doc_id)).evidence_generation
+    with patch("lucid.api.routers.documents.reprocess_document_by_id.defer_async") as recapture:
+        retry = await client.post(f"/api/documents/{identifier}/reprocess")
+        assert retry.status_code == 202, retry.text
+        assert retry.json()["processing_stage"] == "understanding"
+        recapture.assert_not_called()
+    assert await finish_understanding(doc_id) == DocumentStatus.ready
+    async with async_session() as session:
+        assert (await session.get(Document, doc_id)).evidence_generation == initial_generation
+
+
 async def test_reprocess_document_not_found(client):
     resp = await client.post(f"/api/documents/{uuid.uuid4()}/reprocess")
     assert resp.status_code == 404
@@ -1244,11 +1259,18 @@ async def test_ingest_url_mocked(client):
 
 
 @pytest.mark.usefixtures("_mock_ai")
-async def test_ingest_note_and_file(client):
+async def test_ingest_note_and_file(client, finish_understanding):
     resp = await client.post("/api/ingest/note", json={"text": "a short note", "title": "note"})
     assert resp.status_code == 200, resp.text
-    assert resp.json()["status"] == "ready"
-    assert "id" in resp.json()
+    assert resp.json()["status"] == "processing"
+    identifier = resp.json()["id"]
+    detail = (await client.get(f"/api/documents/{identifier}")).json()
+    assert detail["processing_stage"] == "understanding"
+    for graph_read in ("entities", "links"):
+        assert (await client.get(f"/api/documents/{identifier}/{graph_read}")).status_code == 409
+    assert await finish_understanding(uuid.UUID(identifier)) == DocumentStatus.ready
+    detail = (await client.get(f"/api/documents/{identifier}")).json()
+    assert detail["status"] == "ready" and detail["processing_stage"] is None
 
     fake_id = uuid.uuid4()
     with (

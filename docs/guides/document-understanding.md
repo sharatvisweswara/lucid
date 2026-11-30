@@ -2,7 +2,7 @@
 
 The shared pipeline uses structured source fields and original acquired text to
 classify content, extract lists of objects, and guide summaries. It applies to
-captured notes/files/URLs, RSS, email, GitHub, Jira and Slack. Source acquisition
+captured notes/files/URLs, RSS, email, GitHub, Jira, Slack and financial sources. Source acquisition
 and capture rules stay in stream adapters. Class definitions and summary profiles
 live in `src/lucid/understanding/registry.py`.
 
@@ -17,28 +17,28 @@ issues and software releases are deferred. Cutoffs remain 0.5; context remains 8
 
 ## Local configuration
 
-The walkthrough now uses the selected D3 4B alias `lucid-d3-8k` at **8,192
-tokens**. The original Tev bootstrap recipe below remains available for a fresh
-Tev installation; it does not describe the selected walkthrough classifier. Extraction uses
-`numind/nuextract3:Q4_K_M`; summarization uses the normal configured LLM. There
-is no automatic hosted fallback. The classifier is separate from email triage
-and its fixed four-label shadow experiment.
-
-With the source Tev model already cached in Ollama, prepare the app-specific
-Tev variant without loading a model or downloading weights. This optional
-historical recipe does not create `lucid-d3-8k` and is unnecessary for the
-current walkthrough, where that D3 alias is already cached:
+For the example configuration, install the source classifier and extractor on
+the selected Ollama server, then prepare the 8K classifier alias from the cached
+source. Run the preparation script from the source checkout, pointing it at that
+server's Ollama root:
 
 ```sh
+ollama pull tev1:0.8b-mxfp8
+ollama pull numind/nuextract3:Q4_K_M
 .venv/bin/python scripts/prepare-understanding.py --base-url http://127.0.0.1:11434
 ```
+
+The preparation script creates `lucid-tev-8k` from cached weights without
+running inference. For a remote Ollama server, run the pulls on that server and
+use its reachable root URL for the script. Summarization uses the configured
+general LLM. There is no automatic hosted fallback. The classifier is separate
+from email triage and its shadow experiment.
 
 Set the API and worker's shared operator configuration:
 
 ```dotenv
-UNDERSTANDING_ENABLED=true
 UNDERSTANDING_BASE_URL=http://host.docker.internal:11434
-UNDERSTANDING_CLASSIFIER_MODEL=lucid-d3-8k
+UNDERSTANDING_CLASSIFIER_MODEL=lucid-tev-8k
 UNDERSTANDING_CLASSIFIER_CONTEXT=8192
 UNDERSTANDING_EXTRACTOR_MODEL=numind/nuextract3:Q4_K_M
 UNDERSTANDING_TIMEOUT_SECONDS=90
@@ -48,9 +48,42 @@ UNDERSTANDING_MAX_WINDOWS=16
 
 For host-native processes use `http://127.0.0.1:11434`. The endpoint is the
 Ollama root, without `/v1`. Apply migrations before starting the updated backend
-and worker. No legacy data conversion or backward-compatible deployment is
-required. Enabling schedules analysis for newly processed or source-updated
-documents; it does not launch a corpus-wide reprocessing job.
+and worker. Understanding is required for ingestion; there is no opt-out switch.
+The classifier, extractor and summary models must be reachable by the worker.
+
+## When processing is complete
+
+Receiving an input or fetching a provider page is not the same as completing its
+processing. Lucid captures and indexes the input, then queues Understanding.
+While that required analysis is queued or running, the document remains
+`processing`; once its analysis run is bound, document detail reports
+`processing_stage: "understanding"`. It becomes `ready` only after a complete report for its current
+evidence is published with a current summary. Classification, named-entity
+analysis and summary must succeed, as must extraction for each selected
+extractable class. An empty successful extraction or no selected categories is a
+valid no-findings result, not a failure. It does not certify that the model found
+every fact.
+
+If required analysis fails, is partial or is cancelled, the document is marked
+`failed`, rather than ready. Inspect the analysis and Activity for the incomplete
+stage, correct model, worker or source configuration, and use **Retry** in the
+document detail or **Retry analysis** in Document understanding. A retry uses
+retained evidence rather than fetching the source again.
+If capture or indexing itself failed, use the document retry action to resume
+ingestion. A new source version can supersede an in-flight analysis; the older
+result cannot make the new version ready.
+
+The upgrade retains genuinely complete results matching the current evidence and
+summary. Older ready records without one return to `processing`; `lucid-migrate`
+hands existing work or new backfill jobs to the dedicated `understanding` queue
+after installing the queue schema. The ordinary worker serves that queue. Keep
+it running with the required models available while the backlog completes.
+Historical records and user corrections are retained. Records without usable
+retained source material fail with a reimport message.
+
+An interrupted historical Plaid placeholder superseded by the source's current
+record is marked failed and cannot be retried; the retry endpoints return
+`409 superseded_source_capture`. Open the current source record instead.
 
 The runtime verifies that the selected classifier really declares the configured
 context. The default downloaded Tev model has a 2K setting despite its larger
@@ -98,11 +131,10 @@ views, while original reader links remain available.
 Normal reads omit raw responses; `?include_raw=true` includes private diagnostics.
 The read-only MCP tool is `document_understanding(document_id)`.
 Retries reuse captured evidence and do not refetch a source or re-embed its body.
-For a document captured before evidence snapshots existed, **Analyze document**
-prepares a snapshot on demand from retained original bytes (or retained canonical
-parser output), then queues analysis. It does not use a generated display title,
-cleaned email body or summary as the original. Preparation is limited to that
-document and does not launch a backfill. If original content was not retained
+For a document captured before evidence snapshots existed, required backfill or
+**Analyze document** prepares a snapshot from retained original bytes (or retained
+canonical parser output), then queues analysis. It does not use a generated display
+title, cleaned email body or summary as the original. If original content was not retained
 (for example, older summary-only Slack captures or notes without raw bytes), the
 app explains that reimport is needed. Active source processing and queue/connection
 failures have separate messages.
@@ -120,12 +152,11 @@ and longer abstract links are retained.
 
 ## Operations and limitations
 
-Set `UNDERSTANDING_ENABLED=false` to stop new analysis. Pending runs stop when
-claimed. Existing source documents and ordinary library access remain available.
-Models are experimental; app correctness checks do not establish extraction
-accuracy. Review finance and non-finance examples, especially wrong-kind IDs,
+Understanding is part of processing every input. Models are experimental; app
+correctness checks do not establish extraction accuracy. Review finance and
+non-finance examples, especially wrong-kind IDs,
 multiple parents, partial objects, and long-document coverage on the actual
-runtime before broad activation.
+runtime.
 
 Evidence versions and raw model diagnostics contain private content. They remain
 in the application database and cascade with document deletion, never in Activity
@@ -154,8 +185,8 @@ recoveries. The [coverage/source review](../history/library-backfill-review-2026
 records excerpted summaries, candidate caps and observed quality issues. The
 walkthrough uses 64 sequential
 windows and a 1800-second document deadline for the long existing file, retaining
-the same 8K per-call context. Activity retains its processing steps. Enabling the
-pipeline alone still does not start a corpus backfill.
+the same 8K per-call context. Activity retains its processing steps. This is a
+historical backfill record, separate from the required-analysis upgrade above.
 
 Local build/model/UI evidence: [2026-11-22 acceptance](../history/document-understanding-2026-11-22.md).
 

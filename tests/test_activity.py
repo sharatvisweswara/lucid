@@ -15,7 +15,6 @@ from lucid.activity.service import list_activity, prune_activity
 from lucid.api.app import create_app
 from lucid.db import async_session
 from lucid.ingest.service import ingest_note
-from lucid.llm import SummaryResult
 from lucid.models.knowledge import ActivityEvent, DocumentStatus, Stream, StreamKind
 
 
@@ -35,12 +34,6 @@ def mock_ai(monkeypatch):
         return [[0.1, 0.2, 0.3] for _ in texts]
 
     monkeypatch.setattr("lucid.ingest.service.embed_texts", embed)
-    monkeypatch.setattr(
-        "lucid.ingest.service.summarize",
-        AsyncMock(return_value=SummaryResult(summary="Fixture", abstract="Fixture")),
-    )
-    monkeypatch.setattr("lucid.ingest.service.extract_entities", AsyncMock(return_value=[]))
-    monkeypatch.setattr("lucid.ingest.service.derive_title", AsyncMock(return_value="Fixture"))
 
 
 async def stream_fixture(kind=StreamKind.rss):
@@ -114,35 +107,16 @@ async def test_api_filters_limits_cursors_and_run_id():
         assert body["items"][0]["counts"] == {}
 
 
-async def test_pipeline_stages_optional_failure_private_error_and_transaction(
-    mock_ai, monkeypatch
-):
-    secret = "secret-body https://host/private?token=credential password=raw"
-    monkeypatch.setattr(
-        "lucid.ingest.service.extract_entities", AsyncMock(side_effect=RuntimeError(secret))
-    )
+async def test_capture_activity_waits_for_terminal_understanding(mock_ai, finish_understanding):
     result = await asyncio.wait_for(ingest_note("Fixture note", title="Fixture"), timeout=5)
-    assert result.status == DocumentStatus.ready
+    assert result.status == DocumentStatus.processing
     journal = await events()
-    assert len({e.run_id for e in journal}) == 1
-    assert any(e.stage == "entities" and e.status == "failed" for e in journal)
-    assert journal[-1].status == "succeeded"
-    for name in (
-        "normalize",
-        "chunk",
-        "embed",
-        "summarize",
-        "title",
-        "relationships",
-        "references",
-    ):
-        assert any(e.stage == name and e.status == "running" for e in journal)
-    encoded = json.dumps((await list_activity())["items"], default=str)
-    assert secret not in encoded and "credential" not in encoded and "secret-body" not in encoded
-    assert all(e.document_id == str(result.doc_id) for e in journal if e.stage != "acquire")
-    # Independent inserts completed while doc/source rows were still uncommitted:
-    # this would time out if the journal had document/source foreign keys.
+    assert journal[-1].message == recording.RESULT_MESSAGES["awaiting_understanding"]
     assert journal[-1].counts["chunks"] >= 1
+    for name in ("normalize", "chunk", "embed", "title", "references"):
+        assert any(e.stage == name and e.status == "running" for e in journal)
+    assert await finish_understanding(result.doc_id) == DocumentStatus.ready
+    assert (await events())[-1].status == "succeeded"
 
 
 async def test_failed_embedding_preserves_swallowed_failure(mock_ai, monkeypatch):
@@ -204,7 +178,7 @@ async def test_journal_unavailable_preserves_ingestion_and_bounds_retries(mock_a
     # A failing session factory must not affect the ingest factory or call once per stage.
     monkeypatch.setattr(recording, "async_session", mock)
     result = await ingest_note("Telemetry unavailable fixture")
-    assert result.status == DocumentStatus.ready
+    assert result.status == DocumentStatus.processing
     assert mock.call_count == 1
     monkeypatch.setattr(recording, "async_session", original)
 
@@ -245,7 +219,10 @@ async def test_native_queue_to_stage_to_result_and_legacy_snapshot(mock_ai):
     assert [e.status for e in run][:2] == ["queued", "running"]
     assert any(e.stage == "embed" for e in run)
     assert run[-1].status == "succeeded"
-    assert (await list_activity())["active"] == []
+    active = (await list_activity())["active"]
+    assert len(active) == 1
+    assert active[0]["status"] == "queued" and active[0]["document_id"] == run[-1].document_id
+    assert run[-1].message == recording.RESULT_MESSAGES["awaiting_understanding"]
     # Existing native work has current visibility without a historical backfill.
     async with async_session() as session:
         await session.execute(
@@ -524,20 +501,17 @@ async def test_retention_cap_and_projection_cleanup_are_bounded():
     assert feed["active"] == []
 
 
-async def test_swallowed_invalid_model_output_is_visible_without_changing_result(
-    mock_ai, monkeypatch
+async def test_required_model_failure_is_reported_without_private_payload(
+    mock_ai, finish_understanding
 ):
-    from lucid.llm import _parse_entity_json
+    from tests.test_understanding import RuntimeDouble
 
-    async def invalid_entities(*args, **kwargs):
-        return _parse_entity_json("PRIVATE invalid provider payload")
-
-    monkeypatch.setattr("lucid.ingest.service.extract_entities", invalid_entities)
-    result = await ingest_note("Fixture malformed optional model response")
-    assert result.status == DocumentStatus.ready
+    result = await ingest_note("Fixture malformed model response")
+    runtime = RuntimeDouble()
+    runtime.entity_candidates = AsyncMock(side_effect=RuntimeError("PRIVATE provider payload"))
+    assert await finish_understanding(result.doc_id, runtime) == DocumentStatus.failed
     journal = await events()
-    assert any(e.stage == "entities" and e.status == "failed" for e in journal)
-    assert journal[-1].status == "succeeded"
+    assert journal[-1].status == "failed"
     assert "PRIVATE" not in json.dumps((await list_activity())["items"], default=str)
 
 

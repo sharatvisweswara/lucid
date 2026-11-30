@@ -503,8 +503,17 @@ async def test_new_role_defaults_and_scope_integrity(catalog, monkeypatch):
             ).status_code == 422
         async with async_session() as db, db.begin():
             prefs = await routing.preferences(db, lock=True)
-            prefs.overrides = {"understanding_entities": old}
+            prefs.overrides = {"understanding_entities": old, "entity_extraction": old}
         state = (await c.get("/api/model-settings")).json()
+        assert "entity_extraction" not in {s["id"] for s in state["steps"]}
+        assert (
+            await c.patch(
+                "/api/model-settings",
+                json={"revision": state["revision"], "overrides": {"entity_extraction": None}},
+            )
+        ).status_code == 422
+        async with async_session() as db:
+            assert (await routing.preferences(db)).overrides["entity_extraction"] == old
         step = next(s for s in state["steps"] if s["id"] == "understanding_entities")
         assert (
             step["inactive_override"]

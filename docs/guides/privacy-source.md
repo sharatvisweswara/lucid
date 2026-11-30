@@ -67,8 +67,11 @@ use the normal **Sync now** control to continue sooner. Privacy's page API does
 not provide a database-style snapshot: moving pages may require a subsequent
 scan to pick up changes. The integration does not promise audited completeness.
 
-A page advances only after its items finish. On failure, earlier completed items
-stay saved and the page retries; unchanged ready documents are not reprocessed.
+A page advances after its items have been captured and indexed; required
+Understanding can still be queued or running. On failure, earlier captured items
+stay saved and the page retries; unchanged indexed documents are not reprocessed
+merely because analysis is still pending. Check document processing and
+[Understanding](document-understanding.md) separately from provider sync.
 Per-source advisory locking serializes polls. Authentication refusal disables
 the source with a fixed message. A rate limit preserves progress and respects a
 bounded Retry-After delay. Transient failures use the normal source failure

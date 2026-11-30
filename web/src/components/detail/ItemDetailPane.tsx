@@ -55,8 +55,9 @@ export function ItemDetailPane({
 }: ItemDetailPaneProps) {
   const setSelected = useSetSelectedId();
   const { data: doc, isLoading, isError, error } = useDocument(documentId);
-  const { data: entities = [] } = useDocumentEntities(documentId);
-  const { data: links = [] } = useDocumentLinks(documentId);
+  const readyId = doc?.status === "ready" ? documentId : null;
+  const { data: entities = [] } = useDocumentEntities(readyId);
+  const { data: links = [] } = useDocumentLinks(readyId);
   const { data: inboxData } = useInbox("all");
   const { data: snoozedInboxData } = useInbox("snoozed");
   const archive = useArchiveInboxItem();
@@ -161,6 +162,12 @@ export function ItemDetailPane({
   const intelligenceSummary = rawIntelligenceSummary
     ? stripDuplicateLeadingTitle(rawIntelligenceSummary, doc.title).trim()
     : null;
+  const captureErrors: Record<string, string> = {
+    superseded_source_capture: "This interrupted capture was superseded by the source’s current record.",
+    source_unavailable: "The original source is unavailable. Reimport this item to analyze it.",
+    source_changed: "The source changed during analysis. Retry to use the latest version.",
+  };
+  const failureMessage = doc.error_message ? captureErrors[doc.error_message] ?? doc.error_message : null;
   const retryDocument = () => {
     setReprocessError(null);
     reprocess.mutate(doc.id, {
@@ -370,20 +377,18 @@ export function ItemDetailPane({
                     <div className="flex items-center gap-2 text-body">
                       <Icon name="progress_activity" className="text-base animate-spin text-status-processing motion-reduce:animate-none" />
                       <span>
-                        Processing
-                        {typeof doc.source_meta.stage === "string"
-                          ? ` — ${doc.source_meta.stage}`
-                          : ""}
+                        {doc.processing_stage === "understanding" ? "Waiting for document understanding to finish"
+                          : typeof doc.source_meta.stage === "string" ? `Processing — ${doc.source_meta.stage}` : "Processing"}
                       </span>
                     </div>
                   )}
                   {doc.status === "failed" && (
                     <div className="space-y-2">
                       <StatusMarker status="failed" />
-                      <p className="text-body text-status-failed">{doc.error_message}</p>
-                      <Button size="sm" variant="outline" onClick={retryDocument} disabled={reprocess.isPending}>
+                      <p className="text-body text-status-failed">{failureMessage}</p>
+                      {doc.error_message !== "superseded_source_capture" && <Button size="sm" variant="outline" onClick={retryDocument} disabled={reprocess.isPending}>
                         {reprocess.isPending ? "Queuing…" : "Retry"}
-                      </Button>
+                      </Button>}
                       {reprocessError && (
                         <p role="alert" className="text-body-sm text-status-failed">
                           {reprocessError}
@@ -407,8 +412,8 @@ export function ItemDetailPane({
               </section>
             )}
 
-            <UnderstandingPanel key={doc.id} documentId={doc.id} />
-            <RelatedDocumentsCard key={`connections:${doc.id}`} documentId={doc.id} />
+            {doc.error_message !== "superseded_source_capture" && <UnderstandingPanel key={doc.id} documentId={doc.id} documentStatus={doc.status} />}
+            {readyId && <RelatedDocumentsCard key={`connections:${doc.id}`} documentId={doc.id} />}
 
             {articleContent ? (
               <section ref={readerContentRef} data-article-body>

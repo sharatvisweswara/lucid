@@ -219,6 +219,10 @@ def build_tools(collector: ToolEvidenceCollector, provider=None, previous_docume
             )
             return {"ok": False, "error": f"Document not found: {document_id}"}
 
+        if row.status != "ready":
+            collector.record("open_document", {"document_id": document_id}, [])
+            return {"ok": False, "error": "Document understanding is incomplete."}
+
         await check_context([parsed], snapshot)
         collector.record("open_document", {"document_id": document_id}, [parsed])
         log.info(
@@ -254,7 +258,7 @@ def build_tools(collector: ToolEvidenceCollector, provider=None, previous_docume
             return [{"ok": False, "error": f"Invalid document id: {document_id}"}]
 
         snapshot = await before_read()
-        rows = await get_document_links(parsed)
+        rows = await get_document_links(parsed, ready_only=True)
         limited = rows[:_MAX_RELATED_RESULTS]
         await check_context([parsed, *(row.other_document_id for row in limited)], snapshot)
         collector.record(

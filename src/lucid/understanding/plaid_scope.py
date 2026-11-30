@@ -35,7 +35,8 @@ def analysis_queue(run_id):
 # Both stream identity and the normalized transaction observation must still bind
 # to this exact document. A brand-new capture may not have bound its row yet.
 PROVENANCE = """
-    d.status='ready' AND d.source_meta->>'provider'='plaid'
+    (d.status='ready' OR d.ingestion_understanding_run_id=u.id)
+    AND d.evidence_generation=u.evidence_generation AND d.source_meta->>'provider'='plaid'
     AND d.source_meta->>'processing_policy'='local_only'
     AND so.name='plaid' AND s.kind::text='plaid'
     AND s.config->>'environment'=:environment AND s.config->>'profile'=:profile

@@ -51,8 +51,9 @@ empty, disabled, already-running, rate-limited, and failed polls. Counts describ
 actual observations in that poll, not estimated source totals. For example:
 
 - `discovered` counts returned feed/PR/issue items or claimed Slack threads.
-- `processed` counts child document pipelines that committed ready documents;
-  `failed` records observed child processing failures.
+- `captured` counts child captures that finished indexing and queued required
+  Understanding. It does not mean analysis is complete. `processed` counts
+  child document pipelines observed ready; `failed` records observed failures.
 - `unchanged`, `metadata_updated`, `quarantined`, `rejected`, and `item_errors`
   describe the corresponding observed branches.
 - Selective email records metadata fetches, new unflagged observations,
@@ -69,15 +70,14 @@ body fetches or inference. A capture is counted as indexed only after observing
 that its document is ready, even if the existing handler swallowed a pipeline
 failure.
 
-Document runs cover acquisition, normalization, email cleanup when applicable,
-chunking, embedding, summarization, title selection, entity extraction,
-relationships, references, and final commit outcome. Optional entity/link/cleanup
-failures appear as failed steps while preserving the existing nonfatal pipeline
-semantics. Invalid model output that existing parsers swallow is recorded as a failed
-step with a fixed fallback message, without changing the fallback or copying its
-diagnostics; `step_failures` reports observed failed steps. Short-content summary
-skips are explicit. A failed document pipeline still returns its existing failed status;
-telemetry does not turn it into an exception or claim it became searchable.
+Document activity covers acquisition, normalization, email cleanup when applicable,
+chunking, embedding, references and required Understanding. Capture and analysis
+can appear as separate work: a completed capture with Understanding queued is not
+a ready document. Required analysis includes classification, applicable extraction,
+entity analysis and summary. Partial or failed required analysis leaves the document
+failed; inspect its report and retry after fixing the cause. Some capture-stage
+cleanup and reference work can still report nonfatal step failures. Activity is
+observation, not a substitute for the current document and analysis status.
 
 ## Current work and interruptions
 

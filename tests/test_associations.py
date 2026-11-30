@@ -44,7 +44,6 @@ def isolated_pilot(monkeypatch):
     monkeypatch.setattr(settings, "association_policies", [])
     monkeypatch.setattr(settings, "associations_enabled", False)
     monkeypatch.setattr(settings, "association_pilot_documents", [])
-    monkeypatch.setattr(settings, "understanding_enabled", True)
 
 
 async def document(class_id="commerce.order", reference="A-1", scope="Example shop", **overrides):

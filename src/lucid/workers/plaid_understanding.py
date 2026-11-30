@@ -110,9 +110,9 @@ async def result(run, generation):
         ).one_or_none()
     if row is None or row.request_generation != generation or row.status in ("stale", "disabled"):
         return Status.ABORTED
-    if row.finished_at and row.status in ("succeeded", "partial"):
+    if row.finished_at and row.status == "succeeded":
         return Status.SUCCEEDED
-    if row.status == "failed":
+    if row.status in ("failed", "partial", "cancelled"):
         return Status.FAILED
     return None
 

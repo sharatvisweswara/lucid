@@ -25,7 +25,7 @@ async def ingest_url(body: IngestUrlRequest) -> IngestResultModel:
 
 @router.post("/ingest/note", response_model=IngestResultModel)
 async def ingest_note(body: IngestNoteRequest) -> IngestResultModel:
-    """Ingest a short note synchronously (no network fetch or heavy parsing)."""
+    """Capture and index a short note. Understanding completes in the worker."""
     result = await _ingest_note(body.text, title=body.title)
     return IngestResultModel(id=result.doc_id, status=result.status.value)
 

@@ -11,7 +11,7 @@ from lucid.ingest.acquire import AcquiredContent
 from lucid.ingest.policy import require_processing_policy
 from lucid.ingest.service import update_document_source_meta
 from lucid.ingest.streams import plaid_client as plaid
-from lucid.models.knowledge import Document, DocumentStatus, PlaidSyncBatch, Source, Stream
+from lucid.models.knowledge import Document, PlaidSyncBatch, Source, Stream
 from lucid.secrets import reveal_encrypted_secret
 from lucid.streams.observations import bind_observation, latest_observation, store_observation
 from lucid.streams.plaid_categories import reconcile_category_modification
@@ -138,12 +138,12 @@ async def save_transaction(stream, account, facts, withdrawn=None):
         return
     if (
         doc is not None
-        and doc.status == DocumentStatus.ready
+        and doc.indexed_for_understanding
         and (doc.source_meta or {}).get("observation_fingerprint") == observation.fingerprint
     ):
         if observation.document_id != doc.id:
-            # Indexing may have been interrupted just after marking the document
-            # ready. Repair the generation's queue entry before binding it.
+            # A poll may have stopped after durable indexing but before linking
+            # the observation. Reuse the generation's existing analysis job.
             from lucid.understanding.service import queue_understanding
 
             with capture_analysis(stream):
@@ -159,7 +159,7 @@ async def save_transaction(stream, account, facts, withdrawn=None):
     acquired.coverage["plaid_environment"] = stream.config["environment"]
     acquired.coverage["plaid_profile"] = stream.config["profile"]
     with capture_analysis(stream):
-        if doc and doc.status == DocumentStatus.ready and doc.raw_content == acquired.raw_bytes:
+        if doc and doc.indexed_for_understanding and doc.raw_content == acquired.raw_bytes:
             # Version changed source facts without rebuilding unchanged text and embeddings.
             await update_document_source_meta(
                 doc.id, {**(doc.source_meta or {}), **acquired.meta}, acquired=acquired
@@ -168,13 +168,12 @@ async def save_transaction(stream, account, facts, withdrawn=None):
         else:
             doc_id = await upsert_stream_item(acquired, "plaid", stream.id, external_id)
     async with async_session() as session:
+        captured = await session.get(Document, doc_id)
         plaid.require(
-            await session.scalar(select(Document.status).where(Document.id == doc_id))
-            == DocumentStatus.ready,
-            "processing_failed",
+            captured is not None and captured.indexed_for_understanding, "processing_failed"
         )
     await bind_observation(observation.id, doc_id)
-    observe("processed")
+    observe("captured")
 
 
 def coverage(selected, states):

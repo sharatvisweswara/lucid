@@ -15,6 +15,8 @@ from lucid.models.knowledge import (
     AssociationProposal,
     AssociationReview,
     ConfirmedAssociation,
+    Document,
+    DocumentStatus,
     EvidenceVersion,
 )
 
@@ -279,6 +281,12 @@ async def list_connections(
     if not enabled():
         return {"enabled": False, "items": [], "cursor": None}
     stmt = latest_proposals()
+    if confirmed_only:
+        ready = select(Document.id).where(Document.status == DocumentStatus.ready)
+        stmt = stmt.where(
+            AssociationProposal.left_document_id.in_(ready),
+            AssociationProposal.right_document_id.in_(ready),
+        )
     if document_id:
         stmt = stmt.where(
             (AssociationProposal.left_document_id == document_id)
@@ -318,13 +326,18 @@ async def list_connections(
 async def confirmed_for_documents(session, document_ids, *, both=True):
     if not enabled() or not document_ids:
         return []
+    ready = select(Document.id).where(Document.status == DocumentStatus.ready)
     left = AssociationProposal.left_document_id.in_(document_ids)
     right = AssociationProposal.right_document_id.in_(document_ids)
     proposals = (
         await session.scalars(
             select(AssociationProposal)
             .join(ConfirmedAssociation, ConfirmedAssociation.proposal_id == AssociationProposal.id)
-            .where((left & right) if both else (left | right))
+            .where(
+                (left & right) if both else (left | right),
+                AssociationProposal.left_document_id.in_(ready),
+                AssociationProposal.right_document_id.in_(ready),
+            )
             .limit(50)
         )
     ).all()

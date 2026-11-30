@@ -12,7 +12,7 @@ from sqlalchemy import select
 from lucid.activity.recording import observe, outcome, sync
 from lucid.db import async_session
 from lucid.ingest.acquire import AcquiredContent
-from lucid.models.knowledge import Document, DocumentStatus, Stream
+from lucid.models.knowledge import Document, Stream
 from lucid.streams.observations import bind_observation, latest_observation, store_observation
 from lucid.streams.service import (
     disable_stream_immediately,
@@ -304,7 +304,7 @@ async def _save_transaction(stream, facts):
         )
         ready = (
             doc is not None
-            and doc.status == DocumentStatus.ready
+            and doc.indexed_for_understanding
             and (doc.source_meta or {}).get("observation_fingerprint") == fingerprint(facts)
             and (doc.source_meta or {}).get("normalization_revision") == NORMALIZATION_REVISION
         )
@@ -318,11 +318,11 @@ async def _save_transaction(stream, facts):
     acquired.meta["source_observation_id"] = observation.id
     document_id = await upsert_stream_item(acquired, "privacy", stream.id, identity)
     async with async_session() as session:
-        status = await session.scalar(select(Document.status).where(Document.id == document_id))
-    if status != DocumentStatus.ready:
+        captured = await session.get(Document, document_id)
+    if captured is None or not captured.indexed_for_understanding:
         raise PrivacyError("processing_failed")
     await bind_observation(observation.id, document_id)
-    observe("processed")
+    observe("captured")
 
 
 @sync

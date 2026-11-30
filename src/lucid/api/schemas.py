@@ -493,6 +493,7 @@ class LibraryResponseModel(BaseModel):
 class DocumentDetailModel(BaseModel):
     """Full document record (matches TypeScript ``Document``)."""
 
+    processing_stage: Literal["understanding"] | None = None
     id: uuid.UUID
     title: str
     status: str

@@ -13,7 +13,6 @@ from lucid.config import settings
 from lucid.db import async_session
 from lucid.ingest.policy import require_processing_policy
 from lucid.ingest.streams import privacy
-from lucid.llm import SummaryResult
 from lucid.models.knowledge import (
     Document,
     DocumentStatus,
@@ -79,7 +78,6 @@ def transaction(**changes):
 def local_models(monkeypatch):
     monkeypatch.setenv("LUCID_ENCRYPTION_KEY", KEY)
     for key, value in {
-        "understanding_enabled": False,
         "associations_enabled": False,
         "llm_provider": "ollama",
         "llm_ollama_base_url": "http://127.0.0.1:11434/v1",
@@ -88,13 +86,6 @@ def local_models(monkeypatch):
         monkeypatch.setattr(settings, key, value)
     with (
         patch("lucid.ingest.service.embed_texts", new_callable=AsyncMock) as embed,
-        patch(
-            "lucid.ingest.service.summarize",
-            new_callable=AsyncMock,
-            return_value=SummaryResult(summary="Fixture card activity.", abstract=None),
-        ),
-        patch("lucid.ingest.service.derive_title", new_callable=AsyncMock, return_value=None),
-        patch("lucid.ingest.service.extract_entities", new_callable=AsyncMock, return_value=[]),
     ):
         embed.side_effect = lambda texts: [[0.1] * 768 for _ in texts]
         yield
@@ -291,7 +282,7 @@ async def test_poll_updates_same_document_keeps_versions_and_replays_idempotentl
     async with async_session() as s:
         doc = (await s.scalars(select(Document))).one()
         doc_id = doc.id
-        assert doc.status == DocumentStatus.ready
+        assert doc.status == DocumentStatus.processing and doc.ingestion_understanding_run_id
         evidence = await s.scalar(
             select(EvidenceVersion).where(EvidenceVersion.document_id == doc_id)
         )
@@ -453,7 +444,9 @@ async def test_generic_observations_preserve_reversion_and_connection_scope():
     assert a.id < b.id < c.id
 
 
-async def test_hosted_answer_and_chat_tools_cannot_disclose_local_only_documents(monkeypatch):
+async def test_hosted_answer_and_chat_tools_cannot_disclose_local_only_documents(
+    monkeypatch, finish_understanding
+):
     from types import SimpleNamespace
 
     from lucid.chat.tools import ToolEvidenceCollector, build_tools
@@ -464,6 +457,7 @@ async def test_hosted_answer_and_chat_tools_cannot_disclose_local_only_documents
     await privacy._save_transaction(stream, privacy.transaction_facts(transaction()))
     async with async_session() as s:
         doc = (await s.scalars(select(Document))).one()
+    assert await finish_understanding(doc.id) == DocumentStatus.ready
     monkeypatch.setattr(settings, "llm_provider", "openrouter")
     monkeypatch.setattr(settings, "llm_openrouter_model", "fixture/model")
     monkeypatch.setattr(settings, "llm_openrouter_api_key", "test-only-key")
@@ -606,7 +600,9 @@ async def test_native_worker_consumes_initial_poll_and_activity_is_visible(clien
         )
     async with async_session() as s:
         assert await s.scalar(select(func.count()).select_from(Document)) == 1
-        assert await s.scalar(text("SELECT count(*) FROM procrastinate_jobs")) == 0
+        assert (
+            await s.execute(text("SELECT task_name,queue_name FROM procrastinate_jobs"))
+        ).all() == [("understand_document_by_id", "understanding")]
     listing = await client.get("/api/streams")
     body = listing.json()[0]
     assert body["sync_coverage"]["history_start"] == "2026-11-01"

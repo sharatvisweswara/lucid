@@ -179,6 +179,7 @@ export interface DocumentUnderstanding {
 }
 
 export interface Document {
+  processing_stage?: "understanding" | null;
   id: string;
   title: string;
   status: DocumentStatus;

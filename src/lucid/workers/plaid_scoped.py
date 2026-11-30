@@ -22,7 +22,7 @@ from lucid.ingest.policy import require_processing_policy
 from lucid.ingest.streams import plaid_client
 from lucid.ingest.streams.plaid import poll_plaid_stream
 from lucid.models.knowledge import Stream
-from lucid.streams.plaid_scope import PRODUCTION, SANDBOX, require_scope
+from lucid.streams.plaid_scope import SANDBOX, require_scope
 from lucid.streams.queue import can_sync, enqueue_stream_poll, scoped_poll_queue
 from lucid.workers import app
 
@@ -66,8 +66,6 @@ def configured_profile():
     scope = require_scope()
     if settings.plaid_environment != scope.environment:
         raise RuntimeError("Worker requires the selected Plaid environment")
-    if scope == PRODUCTION and not settings.understanding_enabled:
-        raise RuntimeError("Production Plaid sync requires local Understanding")
     require_processing_policy({"processing_policy": "local_only"})
     return plaid_client.profile()
 

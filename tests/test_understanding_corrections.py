@@ -7,7 +7,6 @@ import httpx
 import pytest
 from sqlalchemy import func, select
 
-from lucid.config import settings
 from lucid.db import async_session
 from lucid.ingest.acquire import acquire_note
 from lucid.ingest.normalize import NormalizedDocument
@@ -79,7 +78,6 @@ def report(source, refs=("AA", "BB")):
 
 @pytest.fixture
 async def source_doc(monkeypatch):
-    monkeypatch.setattr(settings, "understanding_enabled", True)
     source = envelope()
     async with async_session() as session:
         doc = Document(

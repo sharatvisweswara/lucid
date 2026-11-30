@@ -799,6 +799,7 @@ async def _poll_selective_email_stream(stream: Stream, *, initial_backfill_count
         "reopened": 0,
         "pending_retried": 0,
         "indexed": 0,
+        "captured": 0,
         "metadata_fetches": 0,
         "body_fetches": 0,
         "missing_locations": 0,
@@ -820,6 +821,8 @@ async def _poll_selective_email_stream(stream: Stream, *, initial_backfill_count
                 summary["indexed"] += 1
             elif not capture.indexed or capture.ready is False:
                 summary["item_errors"] += 1
+            else:
+                summary["captured"] += 1
         capture_budget -= len(pending)
 
         for mailbox in mailboxes:
@@ -896,6 +899,8 @@ async def _poll_selective_email_stream(stream: Stream, *, initial_backfill_count
                     summary["indexed"] += 1
                 elif not capture.indexed or capture.ready is False:
                     summary["item_errors"] += 1
+                else:
+                    summary["captured"] += 1
         if stream_failed:
             await record_stream_failure(
                 stream.id,
@@ -923,7 +928,9 @@ async def _observed_document_ready(document_id: uuid.UUID) -> bool | None:
                 status = await session.scalar(
                     select(Document.status).where(Document.id == document_id)
                 )
-        return status == DocumentStatus.ready if status is not None else None
+        if status == DocumentStatus.ready:
+            return True
+        return False if status == DocumentStatus.failed else None
     except Exception:
         return None
 

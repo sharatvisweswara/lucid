@@ -462,7 +462,7 @@ export function LibraryPage() {
                 selected={doc.id === selectedId}
                 onClick={() => setSelected(doc.id)}
                 action={
-                  doc.status === "failed" ? (
+                  doc.status === "failed" && doc.error_message !== "superseded_source_capture" ? (
                     <Button
                       size="sm"
                       variant="outline"

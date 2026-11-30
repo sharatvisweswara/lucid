@@ -6,7 +6,7 @@ from copy import deepcopy
 from dataclasses import asdict
 from datetime import UTC, datetime
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.dialects.postgresql import insert
 
 from lucid.activity.recording import (
@@ -133,6 +133,50 @@ def policy_generation(routes=None) -> str:
     return fingerprint(stage_generations(routes))
 
 
+def complete_report(report: dict) -> bool:
+    """Require every mandatory stage; a successful empty extraction is complete."""
+    extraction = report.get("extraction")
+    selected = report.get("selected_classes")
+    if not isinstance(extraction, dict) or not isinstance(selected, list):
+        return False
+    if any(
+        report.get(stage, {}).get("status") != "succeeded"
+        for stage in ("classification", "entities", "summary")
+    ):
+        return False
+    registry = definitions()
+    return all(
+        key in registry and (not registry[key].extractable or key in extraction)
+        for key in selected
+    ) and all(item.get("status") == "succeeded" for item in extraction.values())
+
+
+def _owns_ingestion(doc, run) -> bool:
+    return (
+        doc is not None
+        and doc.status in {DocumentStatus.processing, DocumentStatus.failed}
+        and doc.ingestion_understanding_run_id == run.id
+        and doc.evidence_generation == run.evidence_generation
+    )
+
+
+def _mark_incomplete(doc, status, report=None):
+    doc.status = DocumentStatus.failed
+    report = report or {}
+    stages = [
+        report.get("classification", {}),
+        report.get("entities", {}),
+        *report.get("extraction", {}).values(),
+    ]
+    if any(stage.get("code") == "source_window_limit" for stage in stages):
+        doc.error_message = (
+            "This source exceeds the analysis size limit. Import it in smaller sections "
+            "so Understanding can review the entire source."
+        )
+    else:
+        doc.error_message = f"Understanding did not complete ({status}). Retry document analysis."
+
+
 async def queue_understanding(
     session,
     document_id: uuid.UUID,
@@ -140,6 +184,7 @@ async def queue_understanding(
     retry: bool = False,
     requested_stage: str = "all",
     class_ids: list[str] | None = None,
+    ingestion: bool = False,
 ):
     if requested_stage not in {"all", "extraction", "summary", "entities"}:
         raise ValueError("invalid_retry_stage")
@@ -149,13 +194,11 @@ async def queue_understanding(
         or set(class_ids) - {key for key, spec in definitions().items() if spec.extractable}
     ):
         raise ValueError("invalid_classes")
-    if not settings.understanding_enabled:
-        return None
     from lucid.understanding.plaid_scope import analysis_queue
     from lucid.workers.pipeline import understand_document_by_id
 
     await session.flush()
-    doc = await session.get(Document, document_id)
+    doc = await session.get(Document, document_id, with_for_update=True)
     if doc is None or not doc.evidence_generation:
         return None
     routes = await model_routes(session, doc)
@@ -185,6 +228,14 @@ async def queue_understanding(
         )
         .with_for_update()
     )
+    ingestion = ingestion or (
+        doc.ingestion_understanding_run_id is not None
+        and doc.status in {DocumentStatus.processing, DocumentStatus.failed}
+    )
+    if ingestion:
+        doc.ingestion_understanding_run_id = run.id
+        doc.status = DocumentStatus.processing
+        doc.error_message = None
     if run.status != "queued":
         fresh_running = (
             run.status == "running"
@@ -193,9 +244,24 @@ async def queue_understanding(
             < settings.understanding_run_timeout_seconds + 30
         )
         if not retry or fresh_running:
+            if ingestion and run.status not in {"queued", "running"}:
+                if (
+                    run.status == "succeeded"
+                    and complete_report(run.report)
+                    and await session.scalar(
+                        select(Summary.id).where(
+                            Summary.document_id == doc.id, Summary.is_current.is_(True)
+                        )
+                    )
+                    is not None
+                ):
+                    doc.status = DocumentStatus.ready
+                else:
+                    _mark_incomplete(doc, run.status, run.report)
             return run.id
         run.request_generation += 1
         run.status = "queued"
+        run.finished_at = None
     if requested_stage in {"extraction", "summary"}:
         expected = stage_generations(routes)
         required = ["classification"] + (["extraction"] if requested_stage == "summary" else [])
@@ -226,18 +292,28 @@ async def queue_understanding(
             raise ValueError("stage_inputs_unavailable")
         run.report = deepcopy(reusable)
     await session.flush()
-    connection = await session.connection()
-    raw = await connection.get_raw_connection()
+    lock = f"understanding:{run.id}:{run.request_generation}"
+    if await session.scalar(
+        text(
+            "SELECT EXISTS (SELECT 1 FROM procrastinate_jobs "
+            "WHERE queueing_lock=:lock AND status IN ('todo','doing'))"
+        ),
+        {"lock": lock},
+    ):
+        return run.id
     # The job and run become visible together when the caller commits.
     from lucid.workers.streams import _is_duplicate_queueing_lock
 
     try:
         async with session.begin_nested():
+            # Establish the savepoint before giving the native queue our connection.
+            connection = await session.connection()
+            raw = await connection.get_raw_connection()
             queue = analysis_queue(run.id)
             await understand_document_by_id.configure(
                 **({"queue": queue} if queue else {}),
                 connection=raw.driver_connection,
-                queueing_lock=f"understanding:{run.id}:{run.request_generation}",
+                queueing_lock=lock,
                 lock=f"understanding:{document_id}",
             ).defer_async(
                 run_id=str(run.id),
@@ -249,7 +325,9 @@ async def queue_understanding(
     except Exception as exc:
         if not _is_duplicate_queueing_lock(exc):
             run.status = "failed"
-            run.report = {"code": "queue_unavailable"}
+            run.report = {**(run.report or {}), "code": "queue_unavailable"}
+            if _owns_ingestion(doc, run):
+                _mark_incomplete(doc, "queue_unavailable")
     return run.id
 
 
@@ -291,7 +369,13 @@ async def get_understanding(document_id: uuid.UUID, *, include_raw: bool = False
         prior_state = await session.get(UnderstandingState, doc.id)
         prior_revision = prior_state.revision_id if prior_state else None
         new_revision = None
-        if report and status not in {"queued", "running"}:
+        keep_published = (
+            doc.status == DocumentStatus.ready
+            and doc.ingestion_understanding_run_id
+            and prior_state is not None
+            and status != "succeeded"
+        )
+        if report and status not in {"queued", "running"} and not keep_published:
             revision, _ = await snapshot(
                 session, doc, report, lineage={"run_id": str(run.id), "attempt": run.attempt}
             )
@@ -316,7 +400,7 @@ async def get_understanding(document_id: uuid.UUID, *, include_raw: bool = False
         await session.commit()
         return {
             **(view or {}),
-            "enabled": settings.understanding_enabled,
+            "enabled": True,
             "evidence_generation": doc.evidence_generation,
             "source": evidence.payload if evidence else None,
             "run_id": str(run.id) if run else None,
@@ -326,12 +410,32 @@ async def get_understanding(document_id: uuid.UUID, *, include_raw: bool = False
         }
 
 
-async def retry_understanding(document_id: uuid.UUID, requested_stage: str = "all"):
+def _awaits_backfill(doc):
+    return (
+        doc.status == DocumentStatus.processing
+        and doc.ingestion_understanding_run_id is None
+        and doc.error_message == "awaiting_required_understanding_backfill"
+    )
+
+
+async def retry_understanding(
+    document_id: uuid.UUID, requested_stage: str = "all", *, ingestion: bool = False
+):
     prepared = snapshot = None
     async with async_session() as session:
         doc = await session.get(Document, document_id)
-        if doc is None or not settings.understanding_enabled:
+        if doc is None:
             return None
+        if doc.error_message == "superseded_source_capture":
+            raise ValueError("superseded_source_capture")
+        if ingestion and not _awaits_backfill(doc):
+            return None
+        if (
+            doc.status in {DocumentStatus.pending, DocumentStatus.processing}
+            and not doc.ingestion_understanding_run_id
+            and not ingestion
+        ):
+            raise ValueError("source_processing")
         evidence = await session.scalar(
             select(EvidenceVersion.id).where(
                 EvidenceVersion.document_id == document_id,
@@ -341,7 +445,7 @@ async def retry_understanding(document_id: uuid.UUID, requested_stage: str = "al
         if evidence is None:
             if requested_stage not in {"all", "entities"}:
                 raise ValueError("stage_inputs_unavailable")
-            if doc.status in {DocumentStatus.pending, DocumentStatus.processing}:
+            if not ingestion and doc.status in {DocumentStatus.pending, DocumentStatus.processing}:
                 raise ValueError("source_processing")
             snapshot = {
                 key: getattr(doc, key)
@@ -367,6 +471,15 @@ async def retry_understanding(document_id: uuid.UUID, requested_stage: str = "al
         doc = await session.get(Document, document_id, with_for_update=True)
         if doc is None:
             return None
+        if doc.error_message == "superseded_source_capture":
+            raise ValueError("superseded_source_capture")
+        if ingestion and not _awaits_backfill(doc):
+            return None
+        required = ingestion or (
+            doc.status != DocumentStatus.ready and doc.ingestion_understanding_run_id is not None
+        )
+        if not required and doc.status in {DocumentStatus.pending, DocumentStatus.processing}:
+            raise ValueError("source_processing")
         if prepared is not None:
             existing = await session.scalar(
                 select(EvidenceVersion.id).where(
@@ -375,7 +488,10 @@ async def retry_understanding(document_id: uuid.UUID, requested_stage: str = "al
                 )
             )
             if existing is None:
-                if doc.status in {DocumentStatus.pending, DocumentStatus.processing} or any(
+                if (
+                    not ingestion
+                    and doc.status in {DocumentStatus.pending, DocumentStatus.processing}
+                ) or any(
                     getattr(doc, key) != snapshot[key]
                     for key in (
                         "raw_content",
@@ -389,8 +505,10 @@ async def retry_understanding(document_id: uuid.UUID, requested_stage: str = "al
                 from lucid.ingest.service import store_evidence
 
                 await store_evidence(session, doc, prepared)
+                # A reconstructed source has never completed the required analysis.
+                required = True
         run_id = await queue_understanding(
-            session, document_id, retry=True, requested_stage=requested_stage
+            session, document_id, retry=True, requested_stage=requested_stage, ingestion=required
         )
         await session.commit()
         if run_id is not None:
@@ -409,9 +527,69 @@ async def process_understanding(
     class_ids: list[str] | None = None,
     plaid_scope_profile: str | None = None,
 ):
+    started_at = datetime.now(UTC)
+    try:
+        return await _execute_understanding(
+            run_id,
+            runtime,
+            requested_stage,
+            request_generation,
+            class_ids,
+            plaid_scope_profile,
+            started_at,
+        )
+    except (Exception, asyncio.CancelledError) as exc:
+        # Failure can also happen during admission or the final projection transaction.
+        # Finish the domain attempt independently after that transaction rolls back.
+        if request_generation is not None:
+            async with async_session() as session, session.begin():
+                document_id = await session.scalar(
+                    select(UnderstandingRun.document_id).where(UnderstandingRun.id == run_id)
+                )
+                if document_id is not None:
+                    doc = await session.get(Document, document_id, with_for_update=True)
+                    run = await session.get(UnderstandingRun, run_id, with_for_update=True)
+                    if (
+                        run
+                        and run.request_generation == request_generation
+                        and (
+                            run.status == "queued"
+                            or (run.status == "running" and run.started_at == started_at)
+                        )
+                    ):
+                        run.status = (
+                            "cancelled" if isinstance(exc, asyncio.CancelledError) else "failed"
+                        )
+                        run.finished_at = datetime.now(UTC)
+                        run.report = {
+                            **run.report,
+                            "status": run.status,
+                            "code": "understanding_interrupted",
+                        }
+                        if _owns_ingestion(doc, run):
+                            _mark_incomplete(doc, run.status, run.report)
+        raise
+
+
+async def _execute_understanding(
+    run_id,
+    runtime,
+    requested_stage,
+    request_generation,
+    class_ids,
+    plaid_scope_profile,
+    started_at,
+):
     async with async_session() as session:
+        document_id = await session.scalar(
+            select(UnderstandingRun.document_id).where(UnderstandingRun.id == run_id)
+        )
+        if document_id is None:
+            outcome(skipped=True)
+            return
+        doc = await session.get(Document, document_id, with_for_update=True)
         run = await session.get(UnderstandingRun, run_id, with_for_update=True)
-        if run is None or run.status in {"succeeded", "stale"}:
+        if run is None or run.status not in {"queued", "running"}:
             outcome(skipped=True)
             return
         if request_generation is not None and run.request_generation != request_generation:
@@ -426,19 +604,19 @@ async def process_understanding(
             ):
                 outcome(skipped=True)
                 return
-        doc = await session.get(Document, run.document_id)
-        routes = (
-            await model_routes(session, doc)
-            if doc is not None and settings.understanding_enabled
-            else {}
-        )
+        routes = await model_routes(session, doc) if doc is not None else {}
         if (
-            not settings.understanding_enabled
-            or doc is None
+            doc is None
             or doc.evidence_generation != run.evidence_generation
             or run.policy_generation != policy_generation(routes)
+            or (
+                doc.status in {DocumentStatus.processing, DocumentStatus.pending}
+                and doc.ingestion_understanding_run_id != run.id
+            )
         ):
-            run.status = "stale" if settings.understanding_enabled else "disabled"
+            run.status = "stale"
+            if _owns_ingestion(doc, run):
+                _mark_incomplete(doc, "stale")
             await session.commit()
             outcome(skipped=True)
             return
@@ -459,6 +637,8 @@ async def process_understanding(
         if evidence is None:
             run.status = "failed"
             run.report = {"code": "source_evidence_missing"}
+            if _owns_ingestion(doc, run):
+                _mark_incomplete(doc, "source_evidence_missing")
             await session.commit()
             outcome(failed=True)
             return
@@ -479,8 +659,9 @@ async def process_understanding(
             activity.source_name = envelope.source
         document_id = doc.id
         generation = run.evidence_generation
-        run.status, run.started_at = "running", datetime.now(UTC)
+        run.status, run.started_at = "running", started_at
         run.attempt += 1
+        attempt = run.attempt
         from lucid.understanding.corrections import effective
 
         saved = await effective(session, doc)
@@ -503,8 +684,13 @@ async def process_understanding(
             if (
                 active is None
                 or active.request_generation != fence
+                or active.attempt != attempt
                 or source_doc is None
                 or source_doc.evidence_generation != generation
+                or (
+                    source_doc.status in {DocumentStatus.pending, DocumentStatus.processing}
+                    and source_doc.ingestion_understanding_run_id != run_id
+                )
                 or active.policy_generation != await current_policy(session, source_doc)
             ):
                 raise StaleInputs()
@@ -618,8 +804,13 @@ async def process_understanding(
                     if (
                         read_doc is None
                         or read_doc.evidence_generation != generation
+                        or (
+                            read_doc.status in {DocumentStatus.pending, DocumentStatus.processing}
+                            and read_doc.ingestion_understanding_run_id != run_id
+                        )
                         or active is None
                         or active.request_generation != fence
+                        or active.attempt != attempt
                         or active.policy_generation != await current_policy(read_session, read_doc)
                     ):
                         raise StaleInputs()
@@ -629,7 +820,8 @@ async def process_understanding(
                         )
                     summary_view = await effective(read_session, read_doc)
                     correction_version = summary_view["correction_version"] if summary_view else 0
-                    await read_session.commit()
+                    # This provisional revision is only input for the summary. Publish
+                    # revisions and graph changes together in the fenced final write.
                 summary_report = deepcopy(summary_view["report"]) if summary_view else report
                 with pipeline_scope(local_only=restricted, routes=routes):
                     summary = await summarize_evidence(envelope, summary_report)
@@ -657,18 +849,33 @@ async def process_understanding(
             # Serialize the fence check with retries that advance this row.
             # Otherwise a retry could commit between our read and publication.
             run = await session.get(UnderstandingRun, run_id, with_for_update=True)
-            if run is not None and run.request_generation == fence:
+            if run is not None and run.request_generation == fence and run.attempt == attempt:
                 stale = (
-                    not settings.understanding_enabled
-                    or doc is None
+                    doc is None
                     or doc.evidence_generation != generation
+                    or (
+                        doc.status in {DocumentStatus.pending, DocumentStatus.processing}
+                        and doc.ingestion_understanding_run_id != run.id
+                    )
                     or run.policy_generation != await current_policy(session, doc)
                 )
+                if (
+                    not stale
+                    and _owns_ingestion(doc, run)
+                    and report["status"] == "succeeded"
+                    and not complete_report(report)
+                ):
+                    report["status"] = "partial"
                 run.status = "stale" if stale else report["status"]
                 published = not stale
                 if (
                     not stale
                     and requested_stage != "summary"
+                    and (
+                        doc.status != DocumentStatus.ready
+                        or doc.ingestion_understanding_run_id is None
+                        or report["status"] == "succeeded"
+                    )
                     and any(key in report for key in ("classification", "extraction", "entities"))
                 ):
                     from lucid.understanding.corrections import effective, project, snapshot
@@ -690,6 +897,11 @@ async def process_understanding(
                 if (
                     not stale
                     and summary_current
+                    and (
+                        doc.status != DocumentStatus.ready
+                        or not doc.ingestion_understanding_run_id
+                        or run.status == "succeeded"
+                    )
                     and summary is not None
                     and (summary.summary or summary.abstract)
                 ):
@@ -703,10 +915,47 @@ async def process_understanding(
                     row.is_current = True
                     if state:
                         state.summary_stale = False
+                has_current_summary = (
+                    await session.scalar(
+                        select(Summary.id).where(
+                            Summary.document_id == document_id, Summary.is_current.is_(True)
+                        )
+                    )
+                    is not None
+                )
+                if _owns_ingestion(doc, run):
+                    if (
+                        not stale
+                        and summary_current
+                        and run.status == "succeeded"
+                        and complete_report(report)
+                        and has_current_summary
+                    ):
+                        doc.status = DocumentStatus.ready
+                        doc.error_message = None
+                    else:
+                        if run.status == "succeeded":
+                            run.status = "partial"
+                            report = {**report, "status": "partial", "code": "summary_out_of_date"}
+                            run.report = report
+                        _mark_incomplete(doc, run.status, run.report)
+                elif (
+                    not stale
+                    and doc.status == DocumentStatus.ready
+                    and doc.ingestion_understanding_run_id is not None
+                    and requested_stage in {"entities", "extraction"}
+                    and run.status == "succeeded"
+                    and not has_current_summary
+                ):
+                    # A changed verified projection invalidates its old summary.
+                    # Finish that stage without repeating the selected model work.
+                    await queue_understanding(
+                        session, document_id, retry=True, requested_stage="summary", ingestion=True
+                    )
                 await session.commit()
     observe("understanding_runs")
     outcome(
-        failed=published and report["status"] == "failed",
+        failed=published and report["status"] in {"failed", "partial", "cancelled"},
         skipped=not published,
         message_key=(
             "understanding_stale"

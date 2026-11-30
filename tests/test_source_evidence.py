@@ -11,7 +11,6 @@ from lucid.ingest import service
 from lucid.ingest.acquire import AcquiredContent, acquire_note
 from lucid.ingest.normalize import NormalizedDocument
 from lucid.ingest.streams import github, jira, slack
-from lucid.llm import SummaryResult
 from lucid.models.knowledge import Document, DocumentStatus, EvidenceVersion
 from lucid.understanding.evidence import SourceEnvelope, TextPart, build_envelope
 
@@ -20,15 +19,6 @@ from lucid.understanding.evidence import SourceEnvelope, TextPart, build_envelop
 def models(monkeypatch):
     embed = AsyncMock(side_effect=lambda texts: [[0.1] * 768 for _ in texts])
     monkeypatch.setattr(service, "embed_texts", embed)
-    monkeypatch.setattr(
-        service,
-        "summarize",
-        AsyncMock(
-            return_value=SummaryResult(summary="Generated summary", abstract="Generated abstract")
-        ),
-    )
-    monkeypatch.setattr(service, "derive_title", AsyncMock(return_value="Generated title"))
-    monkeypatch.setattr(service, "extract_entities", AsyncMock(return_value=[]))
     monkeypatch.setattr(
         service, "clean_email_markdown", AsyncMock(return_value="Only display text")
     )
@@ -71,7 +61,7 @@ def test_duplicate_parts_are_rejected():
 
 
 @pytest.mark.usefixtures("models")
-async def test_email_source_survives_generative_cleanup_and_title_replacement():
+async def test_email_source_survives_generative_cleanup():
     acquired = AcquiredContent(
         b"Original order AX-0042 with two items",
         "text/plain",
@@ -80,14 +70,14 @@ async def test_email_source_survives_generative_cleanup_and_title_replacement():
         structured={"subject": "Original subject"},
     )
     document_id, status = await service.ingest_and_process(acquired, "email")
-    assert status == DocumentStatus.ready
+    assert status == DocumentStatus.processing
     evidence = await snapshot(document_id)
     assert "AX-0042" in evidence.analysis_text
     assert evidence.title == "Original subject"
     async with async_session() as session:
         doc = await session.get(Document, document_id)
         assert doc.normalized_content == "Only display text"
-        assert doc.title == "Generated title"
+        assert doc.title == "Original subject"
     await service.reprocess_document(document_id)
     assert (await snapshot(document_id)).to_dict() == evidence.to_dict()
 
@@ -229,7 +219,7 @@ async def test_structured_input_with_no_text_is_still_ingestable():
         declared_classes=("commerce.order",),
     )
     document_id, status = await service.ingest_and_process(acquired, "custom")
-    assert status == DocumentStatus.ready
+    assert status == DocumentStatus.processing
     assert (await snapshot(document_id)).parts == ()
 
 

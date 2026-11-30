@@ -237,7 +237,6 @@ async def test_unclassified_input_screened_locally_before_any_hosted_http(
     endpoints, monkeypatch, probability, expected
 ):
     await save(endpoints["openai"], {})
-    monkeypatch.setattr(settings, "understanding_enabled", True)
     checks = []
 
     async def local_post(self, path, payload, *, route, inference=True):

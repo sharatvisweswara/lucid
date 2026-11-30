@@ -17,6 +17,7 @@ from lucid.graph.names import entity_name_key
 from lucid.models.knowledge import (
     Document,
     DocumentEntity,
+    DocumentStatus,
     Entity,
     EntityAlias,
     EntityCurationEvent,
@@ -1354,7 +1355,9 @@ async def get_document_entities(document_id: uuid.UUID) -> list[EntityResult]:
         ]
 
 
-async def get_document_links(document_id: uuid.UUID) -> list[DocumentLink]:
+async def get_document_links(
+    document_id: uuid.UUID, *, ready_only: bool = False
+) -> list[DocumentLink]:
     """Get all typed links for a document (both outgoing and incoming)."""
     async with async_session() as session:
         # Outgoing links
@@ -1364,7 +1367,6 @@ async def get_document_links(document_id: uuid.UUID) -> list[DocumentLink]:
             .where(Link.from_document_id == document_id)
             .options(joinedload(Link.to_document))
         )
-        out_rows = (await session.execute(out_stmt)).all()
 
         # Incoming links
         in_stmt = (
@@ -1372,6 +1374,16 @@ async def get_document_links(document_id: uuid.UUID) -> list[DocumentLink]:
             .join(Document, Document.id == Link.from_document_id)
             .where(Link.to_document_id == document_id)
         )
+        if ready_only:
+            source_ready = (
+                select(Document.id)
+                .where(Document.id == document_id, Document.status == DocumentStatus.ready)
+                .correlate(None)
+                .exists()
+            )
+            out_stmt = out_stmt.where(source_ready, Document.status == DocumentStatus.ready)
+            in_stmt = in_stmt.where(source_ready, Document.status == DocumentStatus.ready)
+        out_rows = (await session.execute(out_stmt)).all()
         in_rows = (await session.execute(in_stmt)).all()
 
         results: list[DocumentLink] = []

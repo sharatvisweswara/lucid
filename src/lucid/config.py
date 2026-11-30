@@ -115,7 +115,6 @@ class Settings(BaseSettings):
     decision_shadow_language: str = Field(default="und", min_length=2, max_length=35)
 
     # Shared content understanding, distinct from triage/admission policy.
-    understanding_enabled: bool = False
     understanding_base_url: str = "http://127.0.0.1:11434"
     understanding_classifier_model: str = "lucid-tev-8k"
     understanding_classifier_context: int = Field(default=8192, ge=2048, le=32768)

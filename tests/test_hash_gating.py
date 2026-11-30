@@ -1,6 +1,7 @@
 """Tests for content-hash gating and metadata-only updates (Stage 2)."""
 
-from unittest.mock import AsyncMock, patch
+from datetime import timedelta
+from unittest.mock import patch
 
 import pytest
 from sqlalchemy import select
@@ -8,7 +9,6 @@ from sqlalchemy import select
 from lucid.db import async_session
 from lucid.ingest.acquire import AcquiredContent
 from lucid.ingest.service import compute_content_hash, update_document_source_meta
-from lucid.llm import SummaryResult
 from lucid.models.knowledge import (
     Chunk,
     Document,
@@ -27,27 +27,8 @@ def _fake_embeddings(texts: list[str]) -> list[list[float]]:
 
 @pytest.fixture(autouse=True)
 def _mock_ai_services():
-    with (
-        patch(
-            "lucid.ingest.service.summarize",
-            new_callable=AsyncMock,
-            return_value=SummaryResult(summary="Test summary.", abstract=None),
-        ),
-        patch(
-            "lucid.ingest.service.embed_texts",
-            new_callable=AsyncMock,
-            side_effect=_fake_embeddings,
-        ),
-        patch(
-            "lucid.ingest.service.derive_title",
-            new_callable=AsyncMock,
-            return_value="Doc",
-        ),
-        patch(
-            "lucid.ingest.service.extract_entities",
-            new_callable=AsyncMock,
-            return_value=[],
-        ),
+    with patch(
+        "lucid.ingest.service.embed_texts", side_effect=lambda texts: [[0.1] * 768 for _ in texts]
     ):
         yield
 
@@ -125,7 +106,7 @@ async def test_update_document_source_meta_changes_meta_only():
         )
 
         assert doc_after.source_meta == {"labels": ["bug", "enhancement"], "state": "open"}
-        assert doc_after.status == DocumentStatus.ready  # unchanged
+        assert doc_after.status == doc_before.status == DocumentStatus.processing
         # chunks and normalized content untouched
         assert len(chunks_after) == len(chunks_before)
         assert doc_after.normalized_content == nc_before
@@ -151,11 +132,10 @@ async def test_update_document_source_meta_bumps_updated_at():
 
     async with async_session() as session:
         doc_before = await session.get(Document, doc_id)
-        updated_before = doc_before.updated_at
-
-    import asyncio
-
-    await asyncio.sleep(0.05)
+        # Simulate a timestamp saved ahead of this process's clock.
+        updated_before = doc_before.updated_at + timedelta(minutes=1)
+        doc_before.updated_at = updated_before
+        await session.commit()
 
     await update_document_source_meta(doc_id, {"state": "closed"})
 

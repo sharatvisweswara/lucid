@@ -15,7 +15,7 @@ const profiles: ModelProfile[] = [
   {...buildProfile("extract","ollama","fixture-extractor"),role:"extraction"},
   {...buildProfile("previous","openai","former-extractor"),role:"legacy",current_only:true},
 ];
-const work = [["chat","Chat"],["schedules","Scheduled jobs"],["email_triage","Email triage"],["understanding_classification","Understanding classification"],["understanding_extraction","Document extraction"]] as const;
+const work = [["chat","Chat"],["schedules","Scheduled jobs"],["email_triage","Email triage"],["understanding_classification","Understanding classification"],["understanding_extraction","Document extraction"],["understanding_entities","Verified entity extraction"]] as const;
 const caps = {triage:true,handled_state:true,graph_viz:false,dev_streams:false};
 for (const mode of ["light","dark"] as const) test(`settings, Chat pins and scheduled defaults in ${mode} mode`, async ({context,page,baseURL}) => {
   if (!baseURL) throw new Error("Synthetic app origin required");
@@ -37,7 +37,7 @@ for (const mode of ["light","dark"] as const) test(`settings, Chat pins and sche
     providers:[{id:"ollama",label:"Ollama",local:true,configured:true},{id:"openrouter",label:"OpenRouter",local:false,configured:true},{id:"openai",label:"OpenAI",local:false,configured:credentialsConfigured}],
     roles:[{id:"decision",label:"Decision",profile_id:roleDefaults.decision??null,operator_profile_id:"decision",eligible_profile_ids:["decision","decision-next"]},{id:"extraction",label:"Extraction",profile_id:roleDefaults.extraction??null,operator_profile_id:"extract",eligible_profile_ids:["extract"]}],
     steps:work.map(([id,label])=>{
-      const role=id==="understanding_classification"?"decision":id==="understanding_extraction"?"extraction":"general";
+      const role=id==="understanding_classification"?"decision":["understanding_extraction","understanding_entities"].includes(id)?"extraction":"general";
       const base=role==="decision"?"decision":role==="extraction"?"extract":"local";
       const inactive=role==="extraction"&&overrides[id]==="previous";
       return {id,label,role,profile_id:overrides[id]??null,inactive_override:inactive,
@@ -114,6 +114,8 @@ for (const mode of ["light","dark"] as const) test(`settings, Chat pins and sche
   await expect.poll(()=>roleDefaults).toMatchObject({decision:"decision-next",extraction:"extract"});
   await expect(page.getByText("Model settings saved.", {exact:true})).toBeVisible();
   await page.getByText("Advanced step overrides",{exact:true}).click();
+  await expect(page.getByText("Verified entity extraction",{exact:true})).toHaveCount(1);
+  await expect(page.getByText("Entity and relationship extraction",{exact:true})).toHaveCount(0);
   await expect(page.getByText(/Previous override.*former-extractor/)).toBeVisible();
   await page.getByRole("button",{name:"Change Document extraction"}).click();
   const legacy=page.getByRole("combobox",{name:"Document extraction model"});

@@ -180,7 +180,7 @@ async def saved_profiles():
         for ident in (
             [
                 row.global_profile_id,
-                *(row.overrides or {}).values(),
+                *((row.overrides or {}).get(step) for step in r.STEPS),
                 *(row.role_defaults or {}).values(),
             ]
             if row

@@ -331,8 +331,8 @@ def docs_list(
         help=(
             "Filter by processing status. "
             "pending: queued, not yet started. "
-            "processing: pipeline actively running. "
-            "ready: fully processed and queryable. "
+            "processing: indexing or awaiting document understanding. "
+            "ready: understanding complete and the document is queryable. "
             "failed: pipeline error."
         ),
     ),
